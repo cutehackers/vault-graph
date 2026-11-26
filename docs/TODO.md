@@ -230,7 +230,15 @@ code, except the manual check and the release steps.
 Each of these goes into its spec's `Open Decisions` with options and a
 recommendation. None is decided yet.
 
-- **결정필요1:** How the extractor names concepts. Free tags from the model
+- **결정필요1 (answered 2026-11-26, option 1B):** Seeded dictionary with
+  candidates. Seed concepts from the Vault's wiki titles and `aliases`, run a
+  pilot extraction on 15 to 20 sessions, cluster the tags, and let a person
+  certify them through `vg review`. In the backfill, each exchange gets the
+  20 nearest concepts by embedding, and the model picks from them or proposes
+  `new:` concepts that go to review. llama-server output is constrained by
+  `json_schema`. The fact file keeps the model's own phrase, and the alias map
+  stays in an editable dictionary. Earlier question: how the extractor names
+  concepts. Free tags from the model
   produce `사실 계약`, `facts contract`, and `session-facts` for one idea. The
   choice is free tags normalized later by the concept dictionary, or a list
   of known concepts passed into the prompt. It decides what backfill writes,
