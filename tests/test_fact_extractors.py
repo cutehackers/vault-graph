@@ -17,8 +17,15 @@ from typing import Any
 
 import pytest
 
-from vault_graph.interface.composition.adapters.claude_fact_extractor import FACTS_SCHEMA, ClaudeFactExtractor
+from vault_graph.interface.composition.adapters.claude_fact_extractor import (
+    FACTS_SCHEMA,
+    ClaudeFactExtractor,
+    build_facts_prompt,
+    parse_facts_answer,
+)
+from vault_graph.interface.composition.adapters.fact_cache import FACT_SCHEMA_VERSION, CachedFact, FactCache
 from vault_graph.interface.composition.adapters.fact_extractor import (
+    FACT_KINDS,
     ExtractedFact,
     FactExchange,
     FactExtractor,
@@ -60,7 +67,12 @@ class FakeRun:
 def fake_run(monkeypatch: pytest.MonkeyPatch) -> FakeRun:
     fake = FakeRun(
         stdout=_answer(
-            {"text": "사용자는 물려받은 보석 감정을 알아보고 있다.", "date": "2023-05-20", "exchange_id": "x0001"}
+            {
+                "text": "사용자는 물려받은 보석 감정을 알아보고 있다.",
+                "date": "2023-05-20",
+                "exchange_id": "x0001",
+                "kind": "question",
+            }
         )
     )
     monkeypatch.setattr(subprocess, "run", fake)
@@ -97,7 +109,11 @@ def _chat_body(content: str) -> bytes:
 @pytest.fixture
 def fake_urlopen(monkeypatch: pytest.MonkeyPatch) -> FakeUrlopen:
     fake = FakeUrlopen(
-        _chat_body(_answer({"text": "The user moved to Lisbon.", "date": "2023-05-14", "exchange_id": "x0002"}))
+        _chat_body(
+            _answer(
+                {"text": "The user moved to Lisbon.", "date": "2023-05-14", "exchange_id": "x0002", "kind": "change"}
+            )
+        )
     )
     monkeypatch.setattr(urllib.request, "urlopen", fake)
     return fake
@@ -170,7 +186,9 @@ def test_claude_returns_facts_in_the_session_language(fake_run: FakeRun) -> None
     facts = ClaudeFactExtractor(endpoint=None, model="claude-sonnet-5-5").extract(EXCHANGES)
 
     assert facts == [
-        ExtractedFact(text="사용자는 물려받은 보석 감정을 알아보고 있다.", date="2023-05-20", exchange_id="x0001")
+        ExtractedFact(
+            text="사용자는 물려받은 보석 감정을 알아보고 있다.", date="2023-05-20", exchange_id="x0001", kind="question"
+        )
     ]
 
 
@@ -207,10 +225,10 @@ def test_claude_nonzero_exit_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> 
         json.dumps({"items": []}),
         json.dumps({"facts": "x"}),
         _answer({"text": "a", "date": "2023-05-20"}),
-        _answer({"text": "a", "date": "20-05-2023", "exchange_id": "x0001"}),
-        _answer({"text": "a", "date": "2023-02-30", "exchange_id": "x0001"}),
-        _answer({"text": "a" * 401, "date": "2023-05-20", "exchange_id": "x0001"}),
-        _answer({"text": 3, "date": "2023-05-20", "exchange_id": "x0001"}),
+        _answer({"text": "a", "date": "20-05-2023", "exchange_id": "x0001", "kind": "other"}),
+        _answer({"text": "a", "date": "2023-02-30", "exchange_id": "x0001", "kind": "other"}),
+        _answer({"text": "a" * 401, "date": "2023-05-20", "exchange_id": "x0001", "kind": "other"}),
+        _answer({"text": 3, "date": "2023-05-20", "exchange_id": "x0001", "kind": "other"}),
     ],
 )
 def test_claude_answer_off_schema_is_invalid(monkeypatch: pytest.MonkeyPatch, stdout: str) -> None:
@@ -224,23 +242,97 @@ def test_facts_with_unknown_exchange_or_empty_text_are_dropped_and_text_is_one_l
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     stdout = _answer(
-        {"text": "  The user moved\nto Lisbon.  ", "date": "2023-05-14", "exchange_id": "x0002"},
-        {"text": "   ", "date": "2023-05-20", "exchange_id": "x0001"},
-        {"text": "Invented.", "date": "2023-05-20", "exchange_id": "x9999"},
+        {"text": "  The user moved\nto Lisbon.  ", "date": "2023-05-14", "exchange_id": "x0002", "kind": "change"},
+        {"text": "   ", "date": "2023-05-20", "exchange_id": "x0001", "kind": "other"},
+        {"text": "Invented.", "date": "2023-05-20", "exchange_id": "x9999", "kind": "decision"},
     )
     monkeypatch.setattr(subprocess, "run", FakeRun(stdout=stdout))
 
     facts = ClaudeFactExtractor(endpoint=None, model="claude-sonnet-5-5").extract(EXCHANGES)
 
-    assert facts == [ExtractedFact(text="The user moved to Lisbon.", date="2023-05-14", exchange_id="x0002")]
+    assert facts == [
+        ExtractedFact(text="The user moved to Lisbon.", date="2023-05-14", exchange_id="x0002", kind="change")
+    ]
 
 
 def test_facts_schema_matches_the_contract_fields() -> None:
     item = FACTS_SCHEMA["properties"]["facts"]["items"]
-    assert sorted(item["required"]) == ["date", "exchange_id", "text"]
+    assert sorted(item["required"]) == ["date", "exchange_id", "kind", "text"]
+    assert item["properties"]["kind"] == {"type": "string", "enum": list(FACT_KINDS)}
+    assert set(FACT_KINDS) == {"decision", "change", "problem", "preference", "question", "other"}
     assert item["properties"]["text"]["maxLength"] == 400
     assert item["properties"]["text"]["minLength"] == 1
     assert item["additionalProperties"] is False
+
+
+# Fact kinds (spec 2026-11-26-session-facts-v2-input-2 D8, F12, A8)
+
+
+def _fact(**extra: Any) -> dict[str, Any]:
+    return {"text": "The user chose Postgres.", "date": "2023-05-21", "exchange_id": "x0002", **extra}
+
+
+def test_kind_decision_is_kept_and_other_becomes_none() -> None:
+    facts = parse_facts_answer(_answer(_fact(kind="decision"), _fact(kind="other")), EXCHANGES)
+
+    assert [fact.kind for fact in facts] == ["decision", None]
+
+
+@pytest.mark.parametrize("kind", ["decision", "change", "problem", "preference", "question"])
+def test_every_named_kind_is_kept(kind: str) -> None:
+    (fact,) = parse_facts_answer(_answer(_fact(kind=kind)), EXCHANGES)
+
+    assert fact.kind == kind
+
+
+@pytest.mark.parametrize("answer", [_answer(_fact()), _answer(_fact(kind="Decision")), _answer(_fact(kind="note"))])
+def test_missing_or_unknown_kind_is_invalid(answer: str) -> None:
+    with pytest.raises(FactOutputInvalid):
+        parse_facts_answer(answer, EXCHANGES)
+
+
+def test_extra_key_beside_kind_is_invalid() -> None:
+    with pytest.raises(FactOutputInvalid):
+        parse_facts_answer(_answer(_fact(kind="decision", concepts=["db"])), EXCHANGES)
+
+
+def test_extracted_fact_kind_defaults_to_none() -> None:
+    assert ExtractedFact(text="a", date="2023-05-20", exchange_id="x0001").kind is None
+
+
+def test_prompt_names_the_five_kinds_and_other() -> None:
+    prompt = build_facts_prompt(EXCHANGES)
+
+    for kind in ("decision", "change", "problem", "preference", "question", "other"):
+        assert kind in prompt
+    assert '"kind"' in prompt
+
+
+def test_fact_cache_is_version_2_and_keeps_kind(tmp_path: Path) -> None:
+    cache = FactCache(tmp_path)
+    facts = [CachedFact(text="a", date="2023-05-20", kind="decision"), CachedFact(text="b", date="2023-05-21")]
+
+    cache.put("claude", "m", "h" * 64, facts)
+
+    assert FACT_SCHEMA_VERSION == 2
+    assert cache.get("claude", "m", "h" * 64) == facts
+    (entry,) = tmp_path.rglob("*.json")
+    stored = json.loads(entry.read_text(encoding="utf-8"))["facts"]
+    assert stored == [
+        {"text": "a", "date": "2023-05-20", "kind": "decision"},
+        {"text": "b", "date": "2023-05-21", "kind": None},
+    ]
+
+
+def test_fact_cache_entry_with_bad_kind_is_a_miss(tmp_path: Path) -> None:
+    cache = FactCache(tmp_path)
+    cache.put("claude", "m", "h" * 64, [CachedFact(text="a", date="2023-05-20", kind="decision")])
+    (entry,) = tmp_path.rglob("*.json")
+    payload = json.loads(entry.read_text(encoding="utf-8"))
+    payload["facts"][0]["kind"] = "note"
+    entry.write_text(json.dumps(payload), encoding="utf-8")
+
+    assert cache.get("claude", "m", "h" * 64) is None
 
 
 # llama-server adapter
@@ -251,7 +343,9 @@ def test_llama_posts_chat_completion_with_schema_to_the_configured_endpoint(fake
 
     facts = extractor.extract(EXCHANGES)
 
-    assert facts == [ExtractedFact(text="The user moved to Lisbon.", date="2023-05-14", exchange_id="x0002")]
+    assert facts == [
+        ExtractedFact(text="The user moved to Lisbon.", date="2023-05-14", exchange_id="x0002", kind="change")
+    ]
     ((request, timeout),) = fake_urlopen.requests
     assert request.full_url == "http://127.0.0.1:9999/v1/chat/completions"
     assert request.get_method() == "POST"
@@ -266,6 +360,12 @@ def test_llama_posts_chat_completion_with_schema_to_the_configured_endpoint(fake
         "json_schema": {"name": "session_facts", "strict": True, "schema": FACTS_SCHEMA},
     }
     # Thinking models such as Qwen3.5 would spend thousands of tokens reasoning before the JSON answer.
+    assert body["response_format"]["json_schema"]["schema"]["properties"]["facts"]["items"]["required"] == [
+        "text",
+        "date",
+        "exchange_id",
+        "kind",
+    ]
     assert body["chat_template_kwargs"] == {"enable_thinking": False}
     prompt = body["messages"][-1]["content"]
     assert body["messages"][-1]["role"] == "user"

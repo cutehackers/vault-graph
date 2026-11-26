@@ -5,7 +5,8 @@ part with the same text is not extracted again, and a job whose attachment could
 from the cache without calling the extractor. An entry with no facts records "no facts" for that exchange.
 
 Entries live in `<cache dir>/<key[:2]>/<key>.json`, `{"schema": "vault-graph-facts-cache/1", "extractor", "model",
-"schema_version", "exchange_sha256", "facts": [{"text", "date"}]}`. The default cache dir is
+"schema_version", "exchange_sha256", "facts": [{"text", "date", "kind"}]}`. `kind` is null when the extractor
+answered `other`. The default cache dir is
 `<graph-home>/facts/cache`. LongMemEval passes one folder for all its Graph Homes. Exchange ids are not cached:
 the same text may carry another id in another part.
 """
@@ -19,7 +20,9 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-FACT_SCHEMA_VERSION = 1
+from vault_graph.interface.composition.adapters.fact_extractor import NAMED_FACT_KINDS
+
+FACT_SCHEMA_VERSION = 2
 """Version of the fact schema and prompt. Raising it makes every cached entry a miss."""
 
 _CACHE_FORMAT = "vault-graph-facts-cache/1"
@@ -29,6 +32,8 @@ _CACHE_FORMAT = "vault-graph-facts-cache/1"
 class CachedFact:
     text: str
     date: str
+    kind: str | None = None
+    """One of `NAMED_FACT_KINDS`, or None for no kind."""
 
 
 def fact_cache_dir(graph_home: Path) -> Path:
@@ -67,7 +72,10 @@ class FactCache:
                 return None
             if not isinstance(item.get("text"), str) or not isinstance(item.get("date"), str):
                 return None
-            cached.append(CachedFact(text=item["text"], date=item["date"]))
+            kind = item.get("kind")
+            if kind is not None and kind not in NAMED_FACT_KINDS:
+                return None
+            cached.append(CachedFact(text=item["text"], date=item["date"], kind=kind))
         return cached
 
     def put(self, extractor: str, model: str, content_hash: str, facts: list[CachedFact]) -> None:
@@ -79,7 +87,7 @@ class FactCache:
             "model": model,
             "schema_version": FACT_SCHEMA_VERSION,
             "exchange_sha256": content_hash,
-            "facts": [{"text": fact.text, "date": fact.date} for fact in facts],
+            "facts": [{"text": fact.text, "date": fact.date, "kind": fact.kind} for fact in facts],
         }
         temporary: str | None = None
         try:

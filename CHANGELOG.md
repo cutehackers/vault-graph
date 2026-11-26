@@ -10,6 +10,7 @@ commit history, and `docs/PATCH_LOG.md`. Dates are the tag dates.
 - The extractor reads only the conversation. Tool call lines are left out of what it reads.
 - Added `vg session migrate [--vault NAME]... [--dry-run]`. It re-captures Claude Code sessions that still have old `vault-session/v1` parts, so they get exchange metadata. It needs the original transcript, which Claude Code may delete after 30 days.
 - `explore_project` now works without a registered repository. It reads the git repository of `cwd` (new argument) or the server's folder, and returns `not_a_git_repository` outside one.
+- Session facts now carry a kind (decision, change, problem, preference, question) and file and commit anchors, each with its repository id (`vault-session-facts/v2`). Anchors come from the files the session touched and commits that git confirms, never from the model. A Vault whose tools only accept the older input gets the same facts without them. The index reads both versions, and the next index reads every Vault file once because the fact chunker version changed.
 - Docs: the intent and the memory layers were rewritten (record, observation, knowledge, current state), and old design documents were removed.
 
 ## v0.8.1 - 2026-11-24
