@@ -225,61 +225,61 @@ v1과 같은 `session_facts_invalid` 경고 하나를 남기고 조각을 만들
 ### A1. v2 사실 조각이 같은 줄의 v1 조각과 같다
 - covers: D1, D3, I2, F4
 - check: tests/test_session_facts_index.py
-- evidence:
+- evidence: tests/test_session_facts_index.py `test_v2_fact_chunks_equal_the_v1_chunks_of_the_same_lines` (20 passed)
 
 같은 본문을 v1과 v2 frontmatter로 각각 색인하고 사실 조각의 문장, id, `boundary_key`, `parent_key`, 시각, `source_locators`, `section_path`, 임베딩 입력, `chunker_version`을 비교한다. 하위 줄을 붙인 v2 본문은 사실 줄 번호가 달라지므로 id와 위치는 같은 줄 번호끼리 비교한다. 하위 줄 없는 v2 사실의 `keyword_metadata`는 `None`이다. 경고는 없다.
 
 ### A2. 태그, 경로, 저장소 id, commit으로 키워드 검색이 v2 사실에 닿는다
 - covers: D2, I3
 - check: tests/test_session_facts_index.py
-- evidence:
+- evidence: tests/test_session_facts_index.py `test_keyword_search_reaches_a_v2_fact_by_tag_path_repo_and_commit` and `test_v2_sub_lines_go_to_keyword_metadata_only
 
 계약 §3 예시 같은 v2 첨부와 part 파일을 색인한다. 개념 태그 하나, 파일 경로 조각(`cli.py`), 저장소 id 조각, commit 값으로 키워드 검색을 하면 그 사실 조각이 키워드 후보에 든다. 같은 조각의 문장과 임베딩 입력에는 하위 줄 값이 없다. `keyword_metadata`는 §4에 적은 꼴과 같다.
 
 ### A3. v1 첨부 결과가 그대로다
 - covers: I1, F3, F5
 - check: tests/test_session_facts_index.py
-- evidence:
+- evidence: tests/test_session_facts_index.py: existing v1 tests unchanged except the v3 example, plus `test_v1_body_with_sub_lines_counts_them_as_bad_fact_lines` and `test_v2_without_session_id_gives_one_warning
 
 모르는 판 예를 v3로 바꾼 것 말고는 기존 v1 테스트를 고치지 않고 통과한다. 하위 줄처럼 생긴 줄을 넣은 v1 본문은 그 줄을 `session_facts_line_invalid`로 센다. `session_id`가 없는 v2 첨부는 `session_facts_invalid` 경고 하나만 낸다.
 
 ### A4. 해석 함수가 사실마다 종류, 태그, 앵커를 돌려준다
 - covers: D4
 - check: tests/test_session_facts_index.py
-- evidence:
+- evidence: tests/test_session_facts_index.py `test_parse_session_facts_returns_kind_concepts_and_anchors
 
 계약 §3 예시를 `parse_session_facts`에 넣으면 사실 둘이 나온다. 첫 사실은 종류 `decision`, 태그 둘, 파일 앵커 두 쌍(저장소 id, 경로), commit 앵커 한 쌍이고 둘째 사실은 모두 비었다. 경로에 `:`가 있는 앵커는 첫 `:`에서만 나뉜다. v1 첨부의 사실은 종류, 태그, 앵커가 모두 비었다.
 
 ### A5. 잘못된 하위 줄과 떨어진 하위 줄은 경고 하나로 건너뛴다
 - covers: D5, F1, F2
 - check: tests/test_session_facts_index.py
-- evidence:
+- evidence: tests/test_session_facts_index.py `test_bad_and_loose_sub_lines_are_skipped_with_one_warning`, now including a repeated key after an invalid first line
 
 모르는 키, 다섯 값 밖의 `kind`, `:` 없는 앵커, hex가 아닌 commit, 같은 키 두 번, 본문 첫 줄의 하위 줄, 빈 줄 다음 하위 줄, 잘못된 사실 줄 아래 하위 줄을 담은 v2 본문을 색인한다. 사실 조각은 모두 만들어지고 맞는 하위 줄 값만 `keyword_metadata`에 들어간다. 경고는 `session_facts_subline_invalid` 하나(와 잘못된 사실 줄 몫의 `session_facts_line_invalid` 하나)이고 건너뛴 줄 번호가 모두 적혀 있다.
 
 ### A6. 모르는 판은 경고 하나로 건너뛴다
 - covers: D6, F6
 - check: tests/test_session_facts_index.py
-- evidence:
+- evidence: tests/test_session_facts_index.py `test_unknown_facts_version_is_not_indexed_with_one_warning
 
 `vault-session-facts/v3` 첨부는 조각이 없고 `unknown_session_facts_schema` 경고 하나를 낸다.
 
 ### A7. 조각기 판이 `session-facts-v2`로 올라 다시 읽는다
 - covers: D1, F7
 - check: tests/test_session_facts_index.py
-- evidence:
+- evidence: tests/test_session_facts_index.py `test_version_is_session_facts_v2_and_v1_is_gone`, plus the stored-row and fact-ranking tests in the same file
 
 `SESSION_FACTS_VERSION`이 `session-facts-v2`이고 `CHUNKER_VERSIONS`에 `session-facts-v1`이 없다. 사실 조각의 `chunker_version`이 `session-facts-v2`이고, 저장(사실 날짜 범위)과 순위(사실 키 가중치)가 이 조각을 사실 조각으로 다룬다.
 
 ### A8. 저장소 전체 검증이 통과한다
 - covers: D1, D2, D4, D5
 - check: 수동: 저장소의 전체 검증(lint, type check, 전체 테스트)을 실행한다
-- evidence:
+- evidence: 수동, with evidence: bake-verify.log at 390df67 reads `4184 passed, 22 skipped, 1 warning in 143.76s`; `ruff check src tests` All checks passed; `mypy src` Success
 
 ### A9. 릴리즈와 PR이 없다
 - covers: D7
 - check: 수동: 작업이 끝난 뒤 새 버전 태그와 이 branch의 PR이 없는지 본다
-- evidence:
+- evidence: 수동: the person checks there is no new version tag and no PR. `git tag --contains 6c4988b` and `git ls-remote --heads origin feat/jh/memory-followups` both print nothing
 
 ## 9. Open decisions
 
