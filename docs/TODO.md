@@ -195,7 +195,9 @@ measured in each implementation spec.
 Work whose direction is already fixed. Each still gets its own spec before
 code, except the manual check and the release steps.
 
-- [ ] **후속1:** Read `vault-session-facts/v2` attachments in the index. Today
+- [x] **후속1:** Done in spec `docs/specs/2026-11-26-session-facts-v2-index/`
+  (chunker version `session-facts-v2`, tags and anchors in keyword metadata).
+  Original item: read `vault-session-facts/v2` attachments in the index. Today
   `indexing/ingestion/session_facts_chunker.py` reads only v1 and skips other
   versions with one warning, so a v2 attachment adds nothing to search. Keep
   the fact line chunk as in v1 and read the `kind`, `concepts`, `files`, and
