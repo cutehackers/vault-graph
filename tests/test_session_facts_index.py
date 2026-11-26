@@ -484,6 +484,7 @@ def test_bad_and_loose_sub_lines_are_skipped_with_one_warning() -> None:
         "  - concepts: beta\n"  # after a blank line
         "- 2026-11-02 Other fact. (exchange u-002)\n"
         "  - kind: idea\n"  # kind outside the five values
+        "  - kind: question\n"  # same key again after an invalid first one
         "- 2026-13-40 Bad date. (exchange u-002)\n"
         "  - kind: problem\n"  # under a bad fact line
     )
@@ -493,10 +494,10 @@ def test_bad_and_loose_sub_lines_are_skipped_with_one_warning() -> None:
 
     assert [chunk.text for chunk in item.chunks] == ["Good fact.", "Other fact."]
     assert [chunk.keyword_metadata for chunk in item.chunks] == ["kind: decision concepts: alpha", None]
-    skipped = [first_body + offset for offset in (0, 3, 4, 5, 6, 9, 11, 13)]
+    skipped = [first_body + offset for offset in (0, 3, 4, 5, 6, 9, 11, 12, 14)]
     assert item.warnings == (
         f"session_facts_line_invalid: {FACTS}: 1 lines are not "
-        f"`- <YYYY-MM-DD> <fact> (exchange <id>)` (lines {first_body + 12}); skipped them",
+        f"`- <YYYY-MM-DD> <fact> (exchange <id>)` (lines {first_body + 13}); skipped them",
         f"session_facts_subline_invalid: {FACTS}: {len(skipped)} sub-lines are not "
         f"`  - <kind|concepts|files|commits>: <value>` under a fact line (lines {', '.join(map(str, skipped))}); "
         "skipped them",
