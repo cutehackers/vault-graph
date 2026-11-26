@@ -101,11 +101,11 @@ src/vault_graph/
 
 | 영역 | 파일 | 하는 일 |
 |---|---|---|
-| M01 | `operation/scope/facts_settings.py` | Graph Home `configs/facts.json`(사실 추출 켜고 끄기, 추출기) 형식 확인과 읽기·쓰기. 파일이 없으면 `claude`로 켜짐, 깨졌으면 꺼짐. 대기열 `facts/queue/`와 실패 기록 `logs/facts-failures.json`의 경로도 정한다 |
+| M01 | `operation/scope/facts_settings.py` | Graph Home `configs/facts.json`(사실 추출 켜고 끄기, 추출기) 형식 확인과 읽기·쓰기. 파일이 없으면 `auto`로 켜짐, 깨졌으면 꺼짐. `auto`를 실제 추출기로 바꾸는 `resolve_facts_settings`도 여기 있다. 대기열 `facts/queue/`와 실패 기록 `logs/facts-failures.json`의 경로도 정한다 |
 | M02 | `indexing/ingestion/session_facts_chunker.py` | 세션 part 옆 `<part 이름>.facts.md` 첨부의 줄마다 원 교환을 가리키는 `derived` 조각을 만든다([vault-session-facts/v1 계약](contracts/vault-session-facts-v1.md)) |
 | M05 | `retrieval/search/date_expression.py` | 날짜 범위 인자와 고정 `--when` 규칙. 모델을 부르지 않는다 |
 | interface | `interface/cli/facts_commands.py` | `vg facts on`·`off`·`status`·`worker` |
-| interface | `interface/composition/adapters/fact_extractor.py`, `fact_extractor_selection.py`, `claude_fact_extractor.py`, `llama_fact_extractor.py` | 사실 추출기 포트, 설정으로 추출기 고르기, 로그인된 Claude Code(`claude -p`)와 로컬 `llama-server` 추출기 |
+| interface | `interface/composition/adapters/fact_extractor.py`, `fact_extractor_selection.py`, `claude_fact_extractor.py`, `llama_fact_extractor.py`, `llama_health.py` | 사실 추출기 포트, 설정으로 추출기 고르기, 로그인된 Claude Code(`claude -p`)와 로컬 `llama-server` 추출기, `auto`가 쓰는 llama-server 응답 확인 |
 | interface | `interface/composition/adapters/fact_queue.py`, `fact_worker.py`, `fact_cache.py`, `vault_attach_facts_cli.py` | 작업 파일 대기열, `logs/facts-worker.lock`으로 하나만 도는 분리 작업자, 교환 내용별 사실 캐시, Vault `sessions attach-facts` 실행 |
 
 `interface`는 입력 검증·전송·직렬화와 구성을 담당한다. `storage`는 포트의 구체 저장 방식과 저장 모델을 담당한다. `errors.py` 등 지원 파일과 하위 모듈은 생략했으므로 위 트리는 전체 파일 목록이 아니다.

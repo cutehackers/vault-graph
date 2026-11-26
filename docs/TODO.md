@@ -105,24 +105,33 @@ measured in each implementation spec.
 
 ### 결정3 (decision 3): Fill The Observation Layer For Every Session
 
-- [ ] **3a:** Re-capture the 35 v1 session parts as v2 parts with exchange
-  metadata. Do this first: Claude Code may delete the original transcripts
-  (`~/.claude/projects/*/<session_id>.jsonl`) after 30 days by default. Draft:
-  no v1 part remains, and each re-captured part has as many exchanges as its
-  original.
+- [x] **3a:** Re-capture v1 session parts as v2 parts with exchange metadata.
+  Done with `vg session migrate` (spec
+  `docs/specs/2026-11-25-v1-session-recapture/`, PR #45). It re-captured 53 v1
+  sessions across 5 Vaults. Every v1 part whose original transcript still
+  exists is now covered by a v2 part. Two bake sessions have no original and
+  stay v1. The v1 files themselves stay in the Vault (see 후속8).
 - [ ] **3b:** `vg facts backfill` queues parts that have no facts file or whose
   `source_sha256` changed. It reuses the current worker, lock, and
   per-exchange cache. Draft: a second run adds no extraction calls, and after
   a run no v2 part is left without facts.
-- [ ] **3c:** Fact contract v2. The LLM adds a kind (decision, change, problem,
+- [ ] **3c:** Fact contract v2. The vault-builder side is done
+  (cutehackers/vault-builder#17, contract copied to
+  [`contracts/vault-session-facts-v2.md`](contracts/vault-session-facts-v2.md)).
+  Each file and commit anchor carries a repository id. The vault-graph side is
+  open as 후속1 and 후속2. Original item: The LLM adds a kind (decision, change, problem,
   preference, question) and concept tags. Files and commits come from exchange
   metadata and regular expressions, not the LLM, and each commit is checked
   with `git cat-file`. Needs a vault-builder `attach-facts` change. Draft:
   unverified commits are not attached, and v1 attachments still read.
-- [ ] **3d:** Drop lines that hold only tool names (`Tools: Bash`) before
+- [x] **3d:** Done (spec `docs/specs/2026-11-25-facts-extractor-auto/`, PR #44).
+  The extractor drops every tool call line, arguments included, outside the
+  user's turns. Original item: drop lines that hold only tool names (`Tools: Bash`) before
   building the extraction prompt. Draft: prompt bytes for the same part go
   down and the number of extracted facts does not.
-- [ ] **3e:** Extractor `auto` becomes the default. It uses llama-server when
+- [x] **3e:** Done in the same spec and PR as 3d. The manual check A13 waits
+  for the next install (후속4). Original item: extractor `auto` becomes the
+  default. It uses llama-server when
   `127.0.0.1:8080` answers and claude otherwise. A person changes it with
   `vg facts on --extractor auto|llama-server|claude` or `configs/facts.json`.
   `vg facts status` shows the setting, the extractor it picks now, and the
@@ -161,7 +170,7 @@ measured in each implementation spec.
 - [ ] **4b:** Anchor sources: exchange metadata `files=` (absolute paths turned
   into paths relative to the git root), commits found in the text and
   verified, and anchors inherited from the exchanges a knowledge page cites.
-- [ ] **4c:** Anchors are derived data in Graph Home (principle 5), rebuilt from
+- [ ] **4c:** Anchors are derived data in Graph Home (principle 2), rebuilt from
   Vault sources and git. Graph edges are concept to path, observation to path,
   claim to path, and supersedes.
 - [ ] **4d:** Delivery is option A. On UserPromptSubmit, when the prompt matches
@@ -180,6 +189,63 @@ measured in each implementation spec.
   observations. Deleting anchor data and indexing again gives the same
   result. A prompt that matches no concept gets empty injection output, and
   injection never exceeds 200 tokens.
+
+### Follow-ups After The 2026-11-25 Merges
+
+Work whose direction is already fixed. Each still gets its own spec before
+code, except the manual check and the release steps.
+
+- [ ] **후속1:** Read `vault-session-facts/v2` attachments in the index. Today
+  `indexing/ingestion/session_facts_chunker.py` reads only v1 and skips other
+  versions with one warning, so a v2 attachment adds nothing to search. Keep
+  the fact line chunk as in v1 and read the `kind`, `concepts`, `files`, and
+  `commits` sub-lines (contract §3, §5). Must land before any v2 attachment is
+  written.
+- [ ] **후속2:** Send `vault-session-facts-input/2` from the fact worker. Files
+  come from the exchange meta `files=`: find each file's git root, set `repo`
+  by the contract rule (`origin` remote as `<host>/<owner>/<name>`, else the
+  folder name), and make the path relative to that root. Commits come from the
+  text and are kept only when `git cat-file -e <sha>^{commit}` succeeds in a
+  repository of that exchange. Files outside git are left out. Kind and
+  concept tags come from the extractor and depend on 결정필요1.
+- [ ] **후속3:** 3b `vg facts backfill`, run once after 후속1, 후속2, 결정필요1,
+  and the vault-builder release (후속5).
+- [ ] **후속4:** Manual check A13 of spec
+  `2026-11-25-facts-extractor-auto` after the next install: capture one
+  session with llama-server stopped and one with it running, and compare
+  `vg facts status` (`extractor_now`, `last_job`) with the new `.facts.md`
+  `extractor`. The installed `vg` is still the release before `auto`.
+- [ ] **후속5:** Release vault-builder with `attach-facts` v2 and update the
+  installed Vaults, so the Vault command accepts input `/2`.
+- [ ] **후속6:** Symbol anchors (`anchors.symbols`, spec 4a) in a later contract
+  version, once the code index resolves symbols.
+- [ ] **후속7:** The 결정5 follow-ups above (`vg code index` stops on an
+  untracked symlink, slow Vault side of `explore_project`).
+- [ ] **후속8:** v1 session files stay in each Vault next to the v2 parts that
+  cover them. Removing or archiving them needs a vault-builder command and
+  결정필요5.
+
+### Needs A Decision Before Its Spec
+
+Each of these goes into its spec's `Open Decisions` with options and a
+recommendation. None is decided yet.
+
+- **결정필요1:** How the extractor names concepts. Free tags from the model
+  produce `사실 계약`, `facts contract`, and `session-facts` for one idea. The
+  choice is free tags normalized later by the concept dictionary, or a list
+  of known concepts passed into the prompt. It decides what backfill writes,
+  and backfill runs once.
+- **결정필요2:** Which extractor and Vaults backfill uses. On 2026-11-25, before 3a, 70
+  of 79 parts in this project's Vault had no facts. 3a added more v2 parts. `auto` picks claude when llama-server is down, which spends the login
+  quota. Local extraction took about 14 s per part.
+- **결정필요3:** The vault-builder hook contract for UserPromptSubmit (4d), and
+  the starting numbers for strong concept match and the 200 token budget.
+- **결정필요4:** Query design choices (spec §4.2): how a person certifies a new
+  concept through `vg review`, where certified aliases live in the Vault, and
+  the answerability cut-off.
+- **결정필요5:** Whether covered v1 session files leave the Vault. Vault keeps
+  `raw/` unchanged after writing, so removing them needs an exception or an
+  archive folder.
 
 ### Query Design (spec §4.2)
 

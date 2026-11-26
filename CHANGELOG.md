@@ -3,6 +3,15 @@
 Each release lists its user-visible changes, newest first. Sources: git tags,
 commit history, and `docs/PATCH_LOG.md`. Dates are the tag dates.
 
+## Unreleased
+
+- Session fact extraction now picks its extractor with `auto` by default: a local `llama-server` when it answers at the configured endpoint (default `127.0.0.1:8080`), otherwise the logged-in Claude Code. `vg facts on --extractor auto|claude|llama-server` changes it.
+- `vg facts status` shows the extractor a job would use now and the extractor and model of the last job. Session-start recall shows one line such as `- facts: auto → claude`.
+- The extractor reads only the conversation. Tool call lines are left out of what it reads.
+- Added `vg session migrate [--vault NAME]... [--dry-run]`. It re-captures Claude Code sessions that still have old `vault-session/v1` parts, so they get exchange metadata. It needs the original transcript, which Claude Code may delete after 30 days.
+- `explore_project` now works without a registered repository. It reads the git repository of `cwd` (new argument) or the server's folder, and returns `not_a_git_repository` outside one.
+- Docs: the intent and the memory layers were rewritten (record, observation, knowledge, current state), and old design documents were removed.
+
 ## v0.8.1 - 2026-11-24
 
 - Dreaming now also runs once a day at a set local time, 01:00 by default, on macOS. `vg dream on` installs one launchd job that dreams every registered project in turn from its root folder, and `vg dream off` removes it. The run after a captured session stays.
