@@ -203,7 +203,9 @@ code, except the manual check and the release steps.
   the fact line chunk as in v1 and read the `kind`, `concepts`, `files`, and
   `commits` sub-lines (contract §3, §5). Must land before any v2 attachment is
   written.
-- [ ] **후속2:** Send `vault-session-facts-input/2` from the fact worker. Files
+- [x] **후속2:** Done (spec `docs/specs/2026-11-26-session-facts-v2-input-2/`). The
+  worker sends kind and file and commit anchors, no concept tags yet, and resends
+  `/1` when the Vault rejects `/2`. Original item: Send `vault-session-facts-input/2` from the fact worker. Files
   come from the exchange meta `files=`: find each file's git root, set `repo`
   by the contract rule (`origin` remote as `<host>/<owner>/<name>`, else the
   folder name), and make the path relative to that root. Commits come from the
