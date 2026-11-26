@@ -1,6 +1,7 @@
-"""`vault-session-facts/v1` attachments become `derived` chunks (spec 2026-11-16 D28, I1, A3, A18).
+"""`vault-session-facts/v1` and `/v2` attachments become `derived` chunks.
 
-Contract: docs/contracts/vault-session-facts-v1.md §3 and §5.
+Specs 2026-11-16 D28 and 2026-11-26-session-facts-v2-index. Contracts: docs/contracts/vault-session-facts-v1.md and
+docs/contracts/vault-session-facts-v2.md, §3 and §5.
 """
 
 from __future__ import annotations
@@ -18,7 +19,11 @@ from vault_graph.indexing.ingestion.chunker_selection import (
 from vault_graph.indexing.ingestion.document_models import ExtractedDocument, SourceDocument
 from vault_graph.indexing.ingestion.document_normalizer import DocumentNormalizer, NormalizedDocument
 from vault_graph.indexing.ingestion.document_readers import MarkdownDocumentReader
-from vault_graph.indexing.ingestion.session_facts_chunker import SESSION_FACTS_VERSION, SessionFactsChunker
+from vault_graph.indexing.ingestion.session_facts_chunker import (
+    SESSION_FACTS_VERSION,
+    SessionFactsChunker,
+    parse_session_facts,
+)
 from vault_graph.indexing.ingestion.session_group import exchange_ranges, reprocess_session_groups, session_group_key
 from vault_graph.indexing.metadata_indexer import INDEX_CODE_PARTS, MetadataIndexer
 from vault_graph.operation.readiness.search_readiness import SearchReadinessReport
@@ -26,7 +31,7 @@ from vault_graph.operation.scope.vault_catalog import QueryScope, VaultCatalog, 
 from vault_graph.retrieval.search.candidate_ranking import FACT_KEY_WEIGHT, SIGNAL_WEIGHTS, fact_key_score
 from vault_graph.retrieval.search.retrieval_service import RetrievalService
 from vault_graph.retrieval.search.search_response import SearchResponse
-from vault_graph.storage.interfaces.keyword_index import KeywordHit
+from vault_graph.storage.interfaces.keyword_index import KeywordHit, KeywordQuery
 from vault_graph.storage.local.sqlite_keyword_index import SQLiteKeywordIndex
 from vault_graph.storage.local.sqlite_metadata_store import SQLiteMetadataStore
 
@@ -138,10 +143,10 @@ def test_malformed_lines_are_skipped_with_one_warning() -> None:
 
 
 def test_unknown_facts_version_is_not_indexed_with_one_warning() -> None:
-    item = normalized(facts_text(schema="vault-session-facts/v2"))
+    item = normalized(facts_text(schema="vault-session-facts/v3"))
 
     assert item.chunks == ()
-    assert item.warnings == (f"unknown_session_facts_schema: {FACTS} has schema vault-session-facts/v2; not indexed",)
+    assert item.warnings == (f"unknown_session_facts_schema: {FACTS} has schema vault-session-facts/v3; not indexed",)
 
 
 def _index(tmp_path: Path, root: Path, name: str) -> tuple[SQLiteMetadataStore, tuple[str, ...]]:
@@ -377,3 +382,156 @@ def test_without_fact_keys_a_signal_list_fills_up_past_the_facts_and_ranks_again
     assert [(hit.chunk_id, hit.rank) for hit in kept] == [(rows[facts][1], 1)]
     assert asked == [1, 2, 3]
     assert service._hits(fetch, limit=1, include_fact_keys=True) == hits[:1]
+
+
+# v2 attachments (spec 2026-11-26-session-facts-v2-index, contract docs/contracts/vault-session-facts-v2.md §3, §5).
+
+V2 = "vault-session-facts/v2"
+BUILDER = "github.com/cutehackers/vault-builder"
+GRAPH = "github.com/cutehackers/vault-graph"
+SHA = "691176a1c7e0b0d0b5e6c1d2e3f4a5b6c7d8e9f0"
+V2_BODY = (
+    "- 2026-11-01 The user fixed the failing test in src/app.py. (exchange u-001)\n"
+    "  - kind: decision\n"
+    "  - concepts: 사실 계약, session-facts\n"
+    f"  - files: {BUILDER}:tools/wiki/cli.py, {GRAPH}:src/odd:name.py\n"
+    f"  - commits: {BUILDER}:{SHA}\n"
+    "- 2026-10-30 사용자는 데이터베이스 비밀번호를 .env에 둔다. (exchange u-001)\n"
+)
+
+
+def _chunk_view(item: NormalizedDocument) -> list[tuple[object, ...]]:
+    return [
+        (
+            chunk.text,
+            chunk.parent_key,
+            chunk.started_at,
+            chunk.ended_at,
+            chunk.section_path,
+            embedding_input_for(chunk),
+            chunk.chunker_version,
+        )
+        for chunk in item.chunks
+    ]
+
+
+def test_version_is_session_facts_v2_and_v1_is_gone() -> None:
+    assert SESSION_FACTS_VERSION == "session-facts-v2"
+    assert "session-facts-v1" not in CHUNKER_VERSIONS
+    assert SESSION_FACTS_VERSION in CHUNKER_VERSIONS
+
+
+def test_v2_fact_chunks_equal_the_v1_chunks_of_the_same_lines() -> None:
+    v1 = normalized(facts_text())
+    v2 = normalized(facts_text(schema=V2))
+
+    assert v2.warnings == ()
+    assert _chunk_view(v2) == _chunk_view(v1)
+    assert [chunk.chunk_id for chunk in v2.chunks] == [chunk.chunk_id for chunk in v1.chunks]
+    assert [chunk.source_locators for chunk in v2.chunks] == [chunk.source_locators for chunk in v1.chunks]
+    assert [chunk.keyword_metadata for chunk in v2.chunks] == [None, None]
+
+
+def test_v2_sub_lines_go_to_keyword_metadata_only() -> None:
+    item = normalized(facts_text(schema=V2, body=V2_BODY))
+    plain = normalized(facts_text(schema=V2))
+
+    assert item.warnings == ()
+    assert [chunk.text for chunk in item.chunks] == [chunk.text for chunk in plain.chunks]
+    assert [embedding_input_for(chunk) for chunk in item.chunks] == [
+        embedding_input_for(chunk) for chunk in plain.chunks
+    ]
+    first, second = item.chunks
+    assert first.keyword_metadata == (
+        "kind: decision concepts: 사실 계약, session-facts "
+        f"files: {BUILDER}:tools/wiki/cli.py {GRAPH}:src/odd:name.py commits: {BUILDER}:{SHA}"
+    )
+    assert second.keyword_metadata is None
+    line = int(dict(first.source_locators[0].coordinates)["line"])
+    assert len(first.source_locators) == 1
+    assert facts_text(schema=V2, body=V2_BODY).split("\n")[line - 1].startswith("- 2026-11-01 ")
+
+
+def test_parse_session_facts_returns_kind_concepts_and_anchors() -> None:
+    parsed = parse_session_facts(extracted(FACTS, facts_text(schema=V2, body=V2_BODY)))
+
+    assert parsed is not None
+    first, second = parsed.facts
+    assert (first.day, first.exchange_id, first.kind) == ("2026-11-01", "u-001", "decision")
+    assert first.concepts == ("사실 계약", "session-facts")
+    assert first.files == ((BUILDER, "tools/wiki/cli.py"), (GRAPH, "src/odd:name.py"))
+    assert first.commits == ((BUILDER, SHA),)
+    assert (second.kind, second.concepts, second.files, second.commits) == (None, (), (), ())
+    assert parsed.invalid_fact_lines == () and parsed.invalid_sub_lines == ()
+
+    v1 = parse_session_facts(extracted(FACTS, facts_text()))
+    assert v1 is not None
+    assert all((f.kind, f.concepts, f.files, f.commits) == (None, (), (), ()) for f in v1.facts)
+    assert parse_session_facts(extracted(FACTS, facts_text(schema="vault-session-facts/v3"))) is None
+
+
+def test_bad_and_loose_sub_lines_are_skipped_with_one_warning() -> None:
+    body = (
+        "  - kind: decision\n"  # 1: no fact above (first body line)
+        "- 2026-11-01 Good fact. (exchange u-001)\n"
+        "  - kind: decision\n"
+        "  - mood: happy\n"  # unknown key
+        "  - kind: change\n"  # same key twice
+        f"  - files: {BUILDER}:a.py, no-colon.py\n"  # anchor without ':'
+        f"  - commits: {BUILDER}:not-hex\n"  # not hex
+        "  - concepts: alpha\n"
+        "\n"
+        "  - concepts: beta\n"  # after a blank line
+        "- 2026-11-02 Other fact. (exchange u-002)\n"
+        "  - kind: idea\n"  # kind outside the five values
+        "- 2026-13-40 Bad date. (exchange u-002)\n"
+        "  - kind: problem\n"  # under a bad fact line
+    )
+    text = facts_text(schema=V2, body=body)
+    item = normalized(text)
+    first_body = text.split("\n").index("  - kind: decision") + 1
+
+    assert [chunk.text for chunk in item.chunks] == ["Good fact.", "Other fact."]
+    assert [chunk.keyword_metadata for chunk in item.chunks] == ["kind: decision concepts: alpha", None]
+    skipped = [first_body + offset for offset in (0, 3, 4, 5, 6, 9, 11, 13)]
+    assert item.warnings == (
+        f"session_facts_line_invalid: {FACTS}: 1 lines are not "
+        f"`- <YYYY-MM-DD> <fact> (exchange <id>)` (lines {first_body + 12}); skipped them",
+        f"session_facts_subline_invalid: {FACTS}: {len(skipped)} sub-lines are not "
+        f"`  - <kind|concepts|files|commits>: <value>` under a fact line (lines {', '.join(map(str, skipped))}); "
+        "skipped them",
+    )
+
+
+def test_v1_body_with_sub_lines_counts_them_as_bad_fact_lines() -> None:
+    item = normalized(facts_text(body=V2_BODY))
+
+    assert [chunk.keyword_metadata for chunk in item.chunks] == [None, None]
+    assert len(item.warnings) == 1
+    assert item.warnings[0].startswith(f"session_facts_line_invalid: {FACTS}: 4 lines")
+
+
+def test_v2_without_session_id_gives_one_warning() -> None:
+    text = facts_text(schema=V2, body=V2_BODY).replace(f'session_id: "{SESSION_ID}"\n', "")
+    item = normalized(text)
+
+    assert item.chunks == ()
+    assert item.warnings == (f"session_facts_invalid: {FACTS}: frontmatter has no session_id; not indexed",)
+
+
+def test_keyword_search_reaches_a_v2_fact_by_tag_path_repo_and_commit(tmp_path: Path) -> None:
+    item = normalized(facts_text(schema=V2, body=V2_BODY))
+    database = tmp_path / "metadata.sqlite3"
+    store = SQLiteMetadataStore(database, initialize=True)
+    store.apply_metadata_revision(
+        index_revision="metadata-1", documents=[item.document], chunks=list(item.chunks), tombstones=[]
+    )
+    scope = VaultCatalog.from_entries(
+        entries=[VaultCatalogEntry.from_root(vault_id="main", root_path=tmp_path)], active_vault_id="main"
+    ).default_scope()
+    index = SQLiteKeywordIndex(database)
+    first = item.chunks[0].chunk_id
+
+    for query in ("session-facts", "사실 계약", "cli.py", "vault-builder", SHA, "decision"):
+        hits = index.search(KeywordQuery(query_text=query, scope=scope, limit=10))
+        assert first in {hit.chunk_id for hit in hits}, query
