@@ -389,96 +389,96 @@ commit은 파일 앵커의 저장소에서만 확인한다. 파일 앵커도 없
 ### A1. git 저장소 파일을 건드린 교환의 사실이 `/2` 입력으로 저장소 id, 상대 경로, 종류를 달고 나간다
 - covers: D1, D3, D7, I1
 - check: tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_fact_worker.py `test_facts_of_an_exchange_in_a_git_repository_go_as_input_2_with_repo_paths_and_kind` (직접 실행: 127 passed)
 
 임시 폴더에 `origin`이 `https://github.com/Me/App.git`인 git 저장소를 만들고 그 안 파일 둘을 `files=`에 적은 part로 job을 돌린다. 가짜 추출기는 한 교환에서 사실 둘(`decision`, `other`)을 낸다. 가짜 Vault 실행기가 받은 입력은 `schema`가 `/2`이고, 두 사실 모두 `anchors.files`가 `github.com/me/app`과 root 기준 경로 두 쌍이다. 첫 사실만 `kind: decision`을 담고 어느 사실에도 `concepts`가 없다. 추출기에 넘긴 입력과 schema에는 앵커 칸이 없다.
 
 ### A2. 쓸 수 없는 파일은 그 파일만 빠지고 남은 앵커는 계약 형식을 지킨다
 - covers: D3, I2, F4, F5, F6, F11
 - check: tests/test_fact_anchors.py
-- evidence:
+- evidence: tests/test_fact_anchors.py `test_unusable_files_drop_out_and_the_first_32_pairs_stay_in_order`, `test_a_symlinked_folder_inside_the_repo_yields_the_real_path
 
 `exchange_anchors`에 다음을 넣는다. 없는 파일, 지운 worktree 안 파일(바깥 저장소의 `.worktrees/` 아래 경로), git 밖 파일, 이름에 쉼표가 있는 파일, root 밖을 가리키는 symlink, 같은 파일 두 번, 저장소 파일 40개. 결과에는 앞의 32개 쌍만 순서대로 중복 없이 있고, 빠진 파일의 경로는 없다. 모든 저장소 id와 경로가 계약 §2 형식 검사 함수를 통과한다.
 
 ### A3. 저장소 id는 remote 꼴과 관계없이 같고, remote가 없으면 폴더 이름이다
 - covers: D4, F7
 - check: tests/test_fact_anchors.py
-- evidence:
+- evidence: tests/test_fact_anchors.py `test_repo_id_is_the_same_for_every_remote_form`, `test_repo_id_falls_back_to_the_folder_name`, `test_a_repo_whose_folder_name_breaks_the_format_gets_no_anchors`, `test_a_worktree_and_its_main_repo_get_the_same_id
 
 `git@github.com:me/app.git`, `https://github.com/me/app`, `ssh://git@github.com/me/app.git`인 `origin`은 모두 `github.com/me/app`이 된다. `origin`이 없거나 로컬 경로인 저장소는 git root 폴더 이름이 된다. 폴더 이름에 공백이 있고 `origin`이 없는 저장소의 파일과 commit은 앵커에 들어가지 않는다. 원래 저장소와 그 worktree의 파일은 같은 id를 받는다.
 
 ### A4. SSH 호스트 별명을 풀고, 못 풀면 적힌 호스트를 쓴다
 - covers: D5, F8
 - check: tests/test_fact_anchors.py
-- evidence:
+- evidence: tests/test_fact_anchors.py `test_ssh_host_alias_resolves_and_falls_back_to_the_written_host`, `test_ssh_url_remotes_resolve_and_https_remotes_never_ask`, `test_parse_ssh_hostname_reads_the_hostname_line
 
 `repo_id`에 `me.github.com`을 `github.com`으로 돌려주는 가짜 `ssh_hostname`을 주면 `git@me.github.com:cutehackers/vault-graph.git` 저장소가 `github.com/cutehackers/vault-graph`가 된다. 가짜가 `None`을 돌려주면 `me.github.com/cutehackers/vault-graph`가 된다. `https://` remote에는 가짜를 부르지 않는다. `ssh -G` 출력에서 `hostname` 줄을 읽는 함수는 출력 예시 문자열로 따로 시험한다.
 
 ### A5. 확인된 commit만 전체 SHA로 나가고 짧은 토큰은 풀린다
 - covers: D6, I3, F10, F11, F15
 - check: tests/test_fact_anchors.py
-- evidence:
+- evidence: tests/test_fact_anchors.py `test_only_real_commits_go_out_as_full_shas_file_repo_first`, `test_commits_stop_at_16`, `test_without_cwd_only_the_file_repo_is_checked`, `test_commit_candidates_keep_hex_words_in_first_seen_order
 
 commit 몇 개가 있는 임시 git 저장소 둘(파일 저장소, `cwd` 저장소)을 만든다. 교환 문장에 각 저장소 commit의 전체 SHA와 7자 토큰, 없는 40자 hex, UUID, 64자 파일 해시, `2026`과 `deadbeef` 같은 낱말을 넣는다. 결과의 commit 앵커는 두 저장소의 실제 commit만 (저장소 id, 전체 SHA)로 담고, 파일 저장소 것이 먼저 온다. 두 commit에 걸리는 짧은 토큰은 빠진다. 확인된 commit이 20개면 16개만 남는다. `cwd`가 없는 part에서는 파일 저장소에서만 확인한다.
 
 ### A6. 옛 Vault가 `/2`를 거부하면 같은 사실이 `/1`로 다시 나간다
 - covers: D2, I4, F1, F2
 - check: tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_fact_worker.py `test_old_vault_rejecting_input_2_gets_the_same_facts_as_input_1`, `test_input_1_sent_again_and_rejected_closes_the_job_after_two_calls
 
 가짜 Vault 실행기가 `/2`에 `rejected`(`bad_input`), `/1`에 `written`을 돌려준다. job은 `written`으로 끝나고 `message`에 다시 보냈다는 문장이 있다. 두 번째 입력은 최상위 키와 사실 키가 이 변경 전 테스트의 `/1` 입력과 같다. 같은 실행에서 같은 Vault의 다음 job은 `/1` 한 번만 보낸다. `/1`도 `rejected`면 job은 `attach_rejected`로 닫히고 Vault는 두 번만 불린다.
 
 ### A7. 새 칸 때문에 난 거부도 `/1`로 다시 보낸다
 - covers: D11, F3
 - check: tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_fact_worker.py `test_input_2_rejected_for_a_new_field_goes_again_as_input_1_without_remembering_the_vault`, `test_other_rejections_of_input_2_are_not_sent_again
 
 `/2`가 `bad_kind`, `bad_concept`, `bad_anchor`, `secret` 중 하나로 거부되는 네 경우마다 `/1`로 한 번 더 보내고 그 결과로 job이 끝난다. 다음 job은 다시 `/2`부터 보낸다. 다른 이유 코드(`source_mismatch` 등)는 다시 보내지 않고 지금처럼 닫는다.
 
 ### A8. 추출기가 종류를 받고 `other`는 종류 없음이 된다
 - covers: D8, F12
 - check: tests/test_fact_extractors.py
-- evidence:
+- evidence: tests/test_fact_extractors.py `test_facts_schema_matches_the_contract_fields`, `test_kind_decision_is_kept_and_other_becomes_none`, `test_missing_or_unknown_kind_is_invalid`, `test_prompt_names_the_five_kinds_and_other`, `test_llama_posts_chat_completion_with_schema_to_the_configured_endpoint
 
 `FACTS_SCHEMA` 사실 항목의 필수 키가 `text`, `date`, `exchange_id`, `kind`이고 `kind` enum이 여섯 값이다. llama-server 요청 본문에도 같은 schema가 들어간다. `parse_facts_answer`는 `kind: decision`을 그대로, `kind: other`를 `None`으로 돌려준다. `kind`가 없거나 `Decision`, `note`면 `FactOutputInvalid`를 낸다. 프롬프트에 다섯 종류와 `other`가 적혀 있다.
 
 ### A9. 캐시 판이 2이고 항목이 종류를 담는다
 - covers: D8, F13
 - check: tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_fact_worker.py `test_cache_is_version_2_holds_kind_and_a_version_1_entry_is_extracted_again
 
 `FACT_SCHEMA_VERSION`이 2다. 같은 교환을 두 번 돌리면 두 번째는 추출기를 부르지 않고 첫 번째와 같은 `kind`를 보낸다. 판 1로 쓴 항목만 있는 캐시에서는 추출기를 다시 부른다.
 
 ### A10. git이 실패해도 job은 앵커 없이 끝나고 앵커는 캐시에 없다
 - covers: D9, F9
 - check: tests/test_fact_worker.py, tests/test_fact_anchors.py
-- evidence:
+- evidence: tests/test_fact_worker.py `test_without_git_the_job_is_written_without_anchors_and_nothing_is_cached_but_facts`, tests/test_fact_anchors.py `test_git_probe_asks_each_folder_and_root_once_with_a_5_second_limit
 
 `PATH`에 git이 없는 환경(또는 늘 실패하는 가짜 git 실행기)에서 job을 돌리면 job은 `written`으로 끝나고 사실에 `anchors`가 없다. 실패 기록과 다시 시도 시각이 생기지 않는다. 캐시 항목 파일에는 `anchors`, `files`, `commits` 키가 없다. 같은 job 안에서 같은 폴더의 git root는 한 번만 묻는다.
 
 ### A11. 앵커도 종류도 없는 사실은 세 키만 보낸다
 - covers: D1, F14
 - check: tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_fact_worker.py `test_a_fact_with_no_kind_and_no_anchors_sends_only_three_keys
 
 `files=`가 비고 hex 토큰이 없는 교환에서 `other` 사실이 나오면, `/2` 입력의 그 사실 키는 `date`, `text`, `exchange_id`뿐이다. 빈 `anchors`, 빈 목록, `concepts`가 없다.
 
 ### A12. 저장소 전체 검증이 통과한다
 - covers: D1, D3, D4, D6, D8, D9, D11
 - check: 수동: 저장소의 전체 검증(lint, type check, 전체 테스트)을 실행한다
-- evidence:
+- evidence: bake-verify.log (`.git/worktrees/feat-jh-memory-followups/bake-verify.log`, 20:11에 기록돼 commit 시각 20:02보다 뒤): `4235 passed, 22 skipped, 1 warning in 141.18s`. 직접 실행: `uv run ruff check src tests`의 결과 `All checks passed!`, `uv run mypy src`의 결과 `Success: no issues found in 283 source files
 
 ### A13. 실제 Vault 도구로 이 저장소 세션 part의 첨부를 쓴다
 - covers: D2, D4, D5
 - check: 수동: 이 저장소 파일을 건드린 실제 part 하나를 복사한 임시 Vault 둘(설치된 sgp-981-app 도구, vault-builder main 도구)에 job으로 넣고 `vg facts worker`를 돌린다
-- evidence:
+- evidence: 수동: 사람이 실제 part 복사본을 쓴 임시 Vault 둘에서 run_fact_worker를 돌렸습니다. 설치된 sgp-981-app 도구 쪽은 `written`, 메시지 "vault rejected input/2 with bad_input; sent input/1", `vault-session-facts/v1` 첨부가 나왔습니다. vault-builder 73ed3a7 도구 쪽은 `vault-session-facts/v2` 첨부에 `kind: decision`, `github.com/cutehackers/vault-graph:<path>` 파일 앵커 셋, 전체 SHA commit 셋이 나왔습니다.
 
 설치된 도구 쪽은 `/2` 거부 뒤 `/1` 첨부가 생기고 job 결과에 다시 보냈다는 문장이 있다. main 도구 쪽은 `vault-session-facts/v2` 첨부가 생기고 `files:` 하위 줄이 `github.com/cutehackers/vault-graph:<상대 경로>`이며 `commits:` 값이 이 저장소의 실제 commit이다. 실제 Vault 폴더는 건드리지 않는다.
 
 ### A14. 릴리즈와 PR이 없다
 - covers: D10
 - check: 수동: 작업이 끝난 뒤 새 버전 태그, 새 branch, 이 branch의 PR이 없는지 본다
-- evidence:
+- evidence: 수동, 직접 확인함: `git tag --points-at 61446bc`와 `gh pr list --head feat/jh/memory-followups --state all`의 결과가 없고, commit은 feat/jh/memory-followups에만 있습니다.
 
 ## 9. Open decisions
 
