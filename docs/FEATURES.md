@@ -100,6 +100,10 @@ index is missing.
 Exit code 3 means the launcher was missing, failed, or ran out of time. When
 `configs/session-export.json` in the Data Home names a folder, the same run also
 exports the session there. `vg session export` exports past sessions by hand.
+`vg session migrate [--vault NAME]... [--dry-run]` re-captures Claude Code
+sessions that still have `vault-session/v1` parts no v2 part covers, so they
+get exchange metadata. It needs the original transcript, which Claude Code may
+delete after 30 days.
 
 ### Session fact extraction
 
@@ -109,25 +113,39 @@ exports the session there. `vg session export` exports past sessions by hand.
 - **When it runs**: automatically after each capture that writes a session, in
   a background worker. It is on by default. Sessions captured before it was
   turned on are never queued.
-- **Command**: `vg facts status` shows whether it is on, the extractor, the
-  queue length, and recorded failures. `vg facts on --extractor claude|llama-server`
-  turns it on and picks the extractor. `vg facts off` turns it off.
-  `vg facts worker` processes the queue by hand.
+- **Command**: `vg facts status` shows whether it is on, the extractor setting,
+  the extractor a job would use now (`extractor_now`), the extractor and model
+  of the last job (`last_job`), the queue length, and recorded failures.
+  `vg facts on --extractor auto|claude|llama-server` turns it on and picks the
+  extractor. `vg facts off` turns it off. `vg facts worker` processes the queue
+  by hand.
+- **Extractor in recall**: session-start recall shows one line every session,
+  such as `- facts: auto → claude` or `- facts: llama-server (not answering)`.
 - **Reads and writes**: settings in `configs/facts.json`, jobs in
   `facts/queue/`, results cached per exchange in `facts/cache/`, and failures
   in `logs/facts-failures.json`, all in the Data Home. The Vault command
   `sessions attach-facts` writes the facts into the Vault. vg writes no Vault
   file.
 
+The extractor reads only the conversation. Tool call lines (`- <tool>` or
+`- <tool> <arguments>` for a tool named in the exchange's `tools=`) outside the
+user's turns are left out.
+
 Extractors:
 
-1. `claude` (default) runs the logged-in Claude Code as `claude -p` with model
+1. `auto` (default) uses `llama-server` when it answers at the configured
+   `endpoint`, and `claude` otherwise. Each job checks again. A job whose
+   server stops midway fails and the next job picks again. `.facts.md` records
+   the extractor and model that actually ran.
+2. `claude` runs the logged-in Claude Code as `claude -p` with model
    `claude-sonnet-5-5`, no tools, and no MCP servers. It uses your login, not
    `ANTHROPIC_API_KEY`. The vault-graph hooks do nothing inside that child
    session.
-2. `llama-server` sends one request to a local `llama-server` at
+3. `llama-server` sends one request to a local `llama-server` at
    `http://127.0.0.1:8080/v1/chat/completions`. Set `endpoint` and `model` in
-   `configs/facts.json` to change them. It sends no API key.
+   `configs/facts.json` to change them. It sends no API key. This fixed setting
+   never falls back to `claude`. When the server does not answer, the job fails
+   like any other failed job below.
 
 A failed job stays in the queue. Extractor and Vault command failures retry
 after 30 minutes. A job the Vault rejects is removed. The first job ever queued
@@ -399,6 +417,7 @@ or local HTTP acceptance tests.
 | Dreaming | `vg dream on`, `vg dream off`, `vg dream at`, `vg dream status`, `vg dream run` | - | - | `inferred` memory proposals in the Vault review queue |
 | Review memory proposals | `vg review`, `vg review list`, `vg review show ID`, `vg review accept ID`, `vg review reject ID --reason TEXT` | - | - | Waiting proposals with the text they change, then `accepted` or `rejected` by the Vault's `review resolve` |
 | Export sessions | `vg session export --agent claude-code --out PATH` | - | - | Raw copies and normalized session files outside every Vault |
+| Re-capture v1 sessions | `vg session migrate [--vault NAME]... [--dry-run]` | - | - | v2 session parts written by the Vault launcher |
 | Write memory | - | `remember`, `update_memory`, `retire_memory`, `supersede_claim`, `restore_memory`, `import_auto_memory` | - | `published`, `proposed` (review queue), `rejected`, or `vault_required` |
 | Clean up memory | - | `list_memory_candidates`, `mark_candidates_reviewed`, prompt `curate_memory` | - | Cleanup candidates with comparison pages and keys |
 | Diagnose setup | `vg doctor` | - | - | One fix command per index, model, or MCP problem |
