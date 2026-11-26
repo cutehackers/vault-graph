@@ -102,7 +102,7 @@ src/vault_graph/
 | 영역 | 파일 | 하는 일 |
 |---|---|---|
 | M01 | `operation/scope/facts_settings.py` | Graph Home `configs/facts.json`(사실 추출 켜고 끄기, 추출기) 형식 확인과 읽기·쓰기. 파일이 없으면 `auto`로 켜짐, 깨졌으면 꺼짐. `auto`를 실제 추출기로 바꾸는 `resolve_facts_settings`도 여기 있다. 대기열 `facts/queue/`와 실패 기록 `logs/facts-failures.json`의 경로도 정한다 |
-| M02 | `indexing/ingestion/session_facts_chunker.py` | 세션 part 옆 `<part 이름>.facts.md` 첨부의 줄마다 원 교환을 가리키는 `derived` 조각을 만든다([vault-session-facts/v1 계약](contracts/vault-session-facts-v1.md)) |
+| M02 | `indexing/ingestion/session_facts_chunker.py` | 세션 part 옆 `<part 이름>.facts.md` 첨부의 사실 줄마다 원 교환을 가리키는 `derived` 조각(조각기 판 `session-facts-v2`)을 만든다. v2 첨부의 종류, 개념 태그, 파일·commit 앵커는 조각의 키워드 메타에만 넣고, 해석 함수 `parse_session_facts`가 두 판을 읽는다([v1 계약](contracts/vault-session-facts-v1.md), [v2 계약](contracts/vault-session-facts-v2.md)) |
 | M05 | `retrieval/search/date_expression.py` | 날짜 범위 인자와 고정 `--when` 규칙. 모델을 부르지 않는다 |
 | interface | `interface/cli/facts_commands.py` | `vg facts on`·`off`·`status`·`worker` |
 | interface | `interface/composition/adapters/fact_extractor.py`, `fact_extractor_selection.py`, `claude_fact_extractor.py`, `llama_fact_extractor.py`, `llama_health.py` | 사실 추출기 포트, 설정으로 추출기 고르기, 로그인된 Claude Code(`claude -p`)와 로컬 `llama-server` 추출기, `auto`가 쓰는 llama-server 응답 확인 |
