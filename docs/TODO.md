@@ -249,7 +249,14 @@ recommendation. None is decided yet.
   turns). Earlier question: which extractor and Vaults backfill uses. On 2026-11-25, before 3a, 70
   of 79 parts in this project's Vault had no facts. 3a added more v2 parts. `auto` picks claude when llama-server is down, which spends the login
   quota. Local extraction took about 14 s per part.
-- **결정필요3:** The vault-builder hook contract for UserPromptSubmit (4d), and
+- **결정필요3 (answered 2026-11-26, as recommended):** The vault-builder hook
+  launcher registers UserPromptSubmit, like the three hooks it installs now.
+  Concept match uses only title and alias text, with no embedding model, and
+  the hook gives up after 0.3 s to start with. Prompts a person did not type
+  (messages from other sessions, scheduled task firings) get no injection.
+  Claude Code adds the hook's stdout as a system reminder the user does not
+  see, and drops it when the hook times out (default 30 s). Earlier question:
+  the vault-builder hook contract for UserPromptSubmit (4d), and
   the starting numbers for strong concept match and the 200 token budget.
 - **결정필요4:** Query design choices (spec §4.2): how a person certifies a new
   concept through `vg review`, where certified aliases live in the Vault, and
