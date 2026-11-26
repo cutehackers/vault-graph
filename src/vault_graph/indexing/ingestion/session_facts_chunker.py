@@ -125,6 +125,8 @@ class _FactBuilder:
         self.text = text
         self.exchange_id = exchange_id
         self.values: dict[str, object] = {}
+        self.seen: set[str] = set()
+        """Every key met under this fact, valid or not, so a repeated key is skipped even after a bad first one."""
 
     def add(self, text: str) -> bool:
         """Take one sub-line. False when it is not a valid, first sub-line of its key (spec D5)."""
@@ -132,7 +134,9 @@ class _FactBuilder:
         if match is None:
             return False
         key, raw = match.group("key"), match.group("value")
-        if key in self.values or not raw.strip():
+        repeated = key in self.seen
+        self.seen.add(key)
+        if repeated or not raw.strip():
             return False
         value = _sub_line_value(key, raw)
         if value is None:
