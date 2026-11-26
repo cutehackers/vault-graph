@@ -258,7 +258,14 @@ recommendation. None is decided yet.
   see, and drops it when the hook times out (default 30 s). Earlier question:
   the vault-builder hook contract for UserPromptSubmit (4d), and
   the starting numbers for strong concept match and the 200 token budget.
-- **결정필요4:** Query design choices (spec §4.2): how a person certifies a new
+- **결정필요4 (answered 2026-11-26, B first, then A):** Step B adds an
+  answerability check to the current search: the share of the query's key
+  words that match a known title or alias. Below the cut-off it returns "no
+  such concept in this Vault" with the nearest concepts. Step A then adds the
+  concept dictionary with a separate lookup per layer. A person certifies
+  concepts through `vg review`, and certified aliases live in the `aliases` of
+  wiki concept pages. The cut-off is measured in step B's spec. Earlier
+  question: query design choices (spec §4.2): how a person certifies a new
   concept through `vg review`, where certified aliases live in the Vault, and
   the answerability cut-off.
 - **결정필요5 (answered 2026-11-26):** Remove v1 files that nothing needs,
