@@ -16,6 +16,16 @@ attachment's `extractor` and `model`, and the last job record hold that real cho
 fails as unavailable in a run, the later `auto` jobs of that run use `claude` without checking. A fixed extractor is
 never swapped: once it fails as unavailable, the later jobs of the run fail without calling it.
 
+What the worker sends (spec 2026-11-26-session-facts-v2-input-2 D1, D2, D7, D9, D11). Each job sends
+`vault-session-facts-input/2`: every fact carries the `kind` the extractor answered (none for `other`) and the file
+and commit anchors of its exchange (`fact_anchors.py`), built from the exchange meta `files=`, the exchange text, the
+part `cwd` and the git repositories on disk right before sending. Anchors are never cached and never come from the
+extractor. No concept tags are sent yet. A fact with no kind and no anchors holds only `date`, `text` and
+`exchange_id`. When the Vault rejects `/2` with `bad_input` (a Vault older than contract v2), the same facts go once
+more as `/1`, and the later jobs of that run send `/1` to that Vault first. A `/2` rejected with `bad_kind`,
+`bad_concept`, `bad_anchor` or `secret` also goes once more as `/1`, but the Vault is not remembered. The result
+message says the input was sent again.
+
 What the extractor reads (spec 2026-11-25-facts-extractor-auto D1, D2, D3). Tool call lines (`- <tool>` or
 `- <tool> <arguments>`, the tool named in the exchange meta `tools=`) outside `### user` turns are left out, and so is
 a non-user turn that has nothing else. The cache key stays the hash of the exchange text as written in the part. An
@@ -55,8 +65,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
 
 from vault_graph.interface.composition.adapters import llama_health
+from vault_graph.interface.composition.adapters.fact_anchors import FactAnchors, GitProbe, exchange_anchors
 from vault_graph.interface.composition.adapters.fact_cache import (
     CachedFact,
     FactCache,
@@ -79,7 +92,8 @@ from vault_graph.interface.composition.adapters.fact_queue import (
     remove_fact_job,
 )
 from vault_graph.interface.composition.adapters.vault_attach_facts_cli import (
-    ATTACH_FACTS_INPUT_SCHEMA,
+    ATTACH_FACTS_INPUT_SCHEMA_V1,
+    ATTACH_FACTS_INPUT_SCHEMA_V2,
     AttachFactsOutcome,
     run_attach_facts,
 )
@@ -106,6 +120,9 @@ _FILE_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})-")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SPACE = re.compile(r"\s+")
 _META_TOOLS = re.compile(r"(?:^|\s)tools=(?P<value>\S*)")
+_META_FILES = re.compile(r"(?:^|\s)files=(?P<value>\S*)")
+_RESEND_REASONS = frozenset({"bad_input", "bad_kind", "bad_concept", "bad_anchor", "secret"})
+"""Vault reasons a `/2` input may get only for what `/1` does not carry. The same facts then go once more as `/1`."""
 _TURN_HEADING = re.compile(r"^### +(?P<role>\S+)")
 _TOOL_LINE = re.compile(r"^- (?P<name>[^\s`]+)(?: .*)?$")
 
@@ -147,6 +164,8 @@ class _Exchange:
     text: str
     tools: frozenset[str] = frozenset()
     """Tool names of the exchange meta `tools=`."""
+    files: tuple[str, ...] = ()
+    """Paths of the exchange meta `files=`, unquoted, in meta order."""
 
 
 @dataclass(frozen=True)
@@ -154,6 +173,8 @@ class _Part:
     session_id: str
     sha256: str
     exchanges: tuple[_Exchange, ...]
+    cwd: str | None = None
+    """Frontmatter `cwd` of the part."""
 
 
 class _JobFailed(Exception):
@@ -173,6 +194,8 @@ class _Extraction:
     extractors: dict[tuple[str, str], FactExtractor] = field(default_factory=dict)
     down: dict[str, str] = field(default_factory=dict)
     """Why an extractor could not run earlier in this run, by name. Later jobs do not call it again."""
+    v1_vaults: set[Path] = field(default_factory=set)
+    """Vault roots that rejected `/2` with `bad_input` in this run. Later jobs send them `/1` first (D2)."""
 
     def choose(self) -> FactsSettings:
         """The settings of the extractor this job uses (D6). Checks llama-server only for `auto`."""
@@ -352,7 +375,7 @@ def _run_job(
         if not facts:
             remove_fact_job(path)
             return FactJobResult(job=path.name, status="no_facts"), None, chosen
-        outcome = _attach(graph_home, job, part, chosen, facts, attach)
+        outcome, note = _attach(graph_home, job, part, chosen, facts, attach, extraction.v1_vaults)
     except _JobFailed as failed:
         if failed.closed:
             remove_fact_job(path)
@@ -361,7 +384,7 @@ def _run_job(
         result = FactJobResult(job=path.name, status=status, reason=failed.reason, message=failed.message)
         return result, failure, chosen
     remove_fact_job(path)
-    return FactJobResult(job=path.name, status=outcome.status), None, chosen
+    return FactJobResult(job=path.name, status=outcome.status, message=note), None, chosen
 
 
 def _read_part(part_path: Path) -> _Part:
@@ -388,6 +411,7 @@ def _read_part(part_path: Path) -> _Part:
         session_id=front["session_id"],
         sha256=hashlib.sha256(raw).hexdigest(),
         exchanges=tuple(_exchanges(body, fallback)),
+        cwd=front.get("cwd") or None,
     )
 
 
@@ -406,7 +430,7 @@ def _split_frontmatter(text: str) -> tuple[dict[str, str], list[str]]:
 
 def _exchanges(lines: list[str], fallback_date: str) -> list[_Exchange]:
     """Exchanges with a `vg:exchange` meta line, in file order. Text is the lines after the meta line."""
-    starts: list[tuple[int, str, str, frozenset[str]]] = []
+    starts: list[tuple[int, str, str, frozenset[str], tuple[str, ...]]] = []
     for index in range(len(lines) - 1):
         if not _EXCHANGE_HEADING.match(lines[index]):
             continue
@@ -419,13 +443,15 @@ def _exchanges(lines: list[str], fallback_date: str) -> list[_Exchange]:
         tools = frozenset(
             item.split(":", 1)[0] for item in (tools_match.group("value") if tools_match else "").split(",") if item
         )
-        starts.append((index, id_match.group("value"), day if _real_date(day) else fallback_date, tools))
+        files_match = _META_FILES.search(meta.group("body"))
+        files = tuple(unquote(item) for item in (files_match.group("value") if files_match else "").split(",") if item)
+        starts.append((index, id_match.group("value"), day if _real_date(day) else fallback_date, tools, files))
     exchanges: list[_Exchange] = []
-    for position, (index, exchange_id, day, tools) in enumerate(starts):
+    for position, (index, exchange_id, day, tools, files) in enumerate(starts):
         end = starts[position + 1][0] if position + 1 < len(starts) else len(lines)
         text = "\n".join(lines[index + 2 : end]).strip()
         if text and day:
-            exchanges.append(_Exchange(exchange_id=exchange_id, date=day, text=text, tools=tools))
+            exchanges.append(_Exchange(exchange_id=exchange_id, date=day, text=text, tools=tools, files=files))
     return exchanges
 
 
@@ -493,7 +519,7 @@ def _facts_for_part(
             continue
         emitted.add(exchange.exchange_id)
         facts.extend(
-            ExtractedFact(text=fact.text, date=fact.date, exchange_id=exchange.exchange_id)
+            ExtractedFact(text=fact.text, date=fact.date, exchange_id=exchange.exchange_id, kind=fact.kind)
             for fact in known.get(exchange.exchange_id, [])
         )
     return facts
@@ -530,7 +556,7 @@ def _extract(misses: list[_Exchange], chosen: FactsSettings, extraction: _Extrac
         # F8: only facts naming an exchange that is not in the part, or with no text, are dropped.
         if not text or fact.exchange_id not in wanted:
             continue
-        found.setdefault(fact.exchange_id, []).append(CachedFact(text=text, date=fact.date))
+        found.setdefault(fact.exchange_id, []).append(CachedFact(text=text, date=fact.date, kind=fact.kind))
     return found
 
 
@@ -541,15 +567,82 @@ def _attach(
     settings: FactsSettings,
     facts: list[ExtractedFact],
     attach: AttachRunner,
-) -> AttachFactsOutcome:
-    payload = {
-        "schema": ATTACH_FACTS_INPUT_SCHEMA,
+    v1_vaults: set[Path],
+) -> tuple[AttachFactsOutcome, str | None]:
+    """Send the facts as `/2`, or `/1` to a Vault that rejected `/2` earlier in this run (D2, D11).
+
+    Returns the outcome and a note for the job result when the facts went again as `/1`.
+    """
+    note: str | None = None
+    if job.vault_root in v1_vaults:
+        outcome = _send(graph_home, job, _input_v1(part, settings, facts), attach)
+    else:
+        outcome = _send(graph_home, job, _input_v2(part, settings, facts), attach)
+        reason = outcome.reason or ""
+        if outcome.status == "rejected" and reason in _RESEND_REASONS:
+            if reason == "bad_input":
+                v1_vaults.add(job.vault_root)
+            note = f"vault rejected input/2 with {reason}; sent input/1"
+            outcome = _send(graph_home, job, _input_v1(part, settings, facts), attach)
+    if outcome.status in ("written", "exists"):
+        return outcome, note
+    if outcome.status == "rejected":
+        # F2: a `/1` sent again and rejected closes the job with the `/1` reason, as before.
+        raise _JobFailed("attach_rejected", outcome.reason or "unknown", closed=True, retry=False)
+    if outcome.status == "writer_missing":
+        raise _JobFailed("facts_writer_missing", outcome.message or "", closed=False, retry=False)
+    raise _JobFailed("facts_writer_failed", outcome.message or "", closed=False, retry=True)
+
+
+def _input_v1(part: _Part, settings: FactsSettings, facts: list[ExtractedFact]) -> dict[str, Any]:
+    """The `/1` input, exactly as before contract v2 (I4)."""
+    payload = _input_head(ATTACH_FACTS_INPUT_SCHEMA_V1, part, settings)
+    payload["facts"] = [{"date": fact.date, "text": fact.text, "exchange_id": fact.exchange_id} for fact in facts]
+    return payload
+
+
+def _input_v2(part: _Part, settings: FactsSettings, facts: list[ExtractedFact]) -> dict[str, Any]:
+    """The `/2` input: each fact with its kind and the anchors of its exchange (D1, D7, D9, F14)."""
+    probe = GitProbe()
+    by_exchange = {exchange.exchange_id: exchange for exchange in part.exchanges}
+    anchors: dict[str, FactAnchors] = {}
+    items: list[dict[str, Any]] = []
+    for fact in facts:
+        item: dict[str, Any] = {"date": fact.date, "text": fact.text, "exchange_id": fact.exchange_id}
+        if fact.kind is not None:
+            item["kind"] = fact.kind
+        if fact.exchange_id not in anchors:
+            exchange = by_exchange.get(fact.exchange_id)
+            anchors[fact.exchange_id] = (
+                exchange_anchors(exchange.files, exchange.text, part.cwd, probe)
+                if exchange is not None
+                else FactAnchors(files=(), commits=())
+            )
+        found = anchors[fact.exchange_id]
+        block: dict[str, Any] = {}
+        if found.files:
+            block["files"] = [{"repo": repo, "path": path} for repo, path in found.files]
+        if found.commits:
+            block["commits"] = [{"repo": repo, "commit": sha} for repo, sha in found.commits]
+        if block:
+            item["anchors"] = block
+        items.append(item)
+    payload = _input_head(ATTACH_FACTS_INPUT_SCHEMA_V2, part, settings)
+    payload["facts"] = items
+    return payload
+
+
+def _input_head(schema: str, part: _Part, settings: FactsSettings) -> dict[str, Any]:
+    return {
+        "schema": schema,
         "session_id": part.session_id,
         "source_sha256": part.sha256,
         "extractor": settings.extractor,
         "model": settings.model,
-        "facts": [{"date": fact.date, "text": fact.text, "exchange_id": fact.exchange_id} for fact in facts],
     }
+
+
+def _send(graph_home: Path, job: FactJob, payload: dict[str, Any], attach: AttachRunner) -> AttachFactsOutcome:
     folder = graph_home / "facts" / "inputs"
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
@@ -558,16 +651,9 @@ def _attach(
         input_path = Path(stream.name)
         json.dump(payload, stream, ensure_ascii=False)
     try:
-        outcome = attach(job.vault_root, job.part_path, input_path)
+        return attach(job.vault_root, job.part_path, input_path)
     finally:
         input_path.unlink(missing_ok=True)
-    if outcome.status in ("written", "exists"):
-        return outcome
-    if outcome.status == "rejected":
-        raise _JobFailed("attach_rejected", outcome.reason or "unknown", closed=True, retry=False)
-    if outcome.status == "writer_missing":
-        raise _JobFailed("facts_writer_missing", outcome.message or "", closed=False, retry=False)
-    raise _JobFailed("facts_writer_failed", outcome.message or "", closed=False, retry=True)
 
 
 def _failure(name: str, job: FactJob | None, failed: _JobFailed, now: datetime) -> FactFailure:

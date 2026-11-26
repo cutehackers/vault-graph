@@ -25,13 +25,22 @@ class FactExchange:
     text: str
 
 
+FACT_KINDS: tuple[str, ...] = ("decision", "change", "problem", "preference", "question", "other")
+"""Kinds the extractor must answer for each fact. `other` means no kind and is never sent (spec 2026-11-26 D8)."""
+
+NAMED_FACT_KINDS: frozenset[str] = frozenset(FACT_KINDS) - {"other"}
+"""The kinds of `vault-session-facts-input/2`: every value of `FACT_KINDS` but `other`."""
+
+
 @dataclass(frozen=True)
 class ExtractedFact:
-    """One fact: a sentence in the session's language, its date, and the exchange it came from."""
+    """One fact: a sentence in the session's language, its date, the exchange it came from, and its kind."""
 
     text: str
     date: str
     exchange_id: str
+    kind: str | None = None
+    """One of `NAMED_FACT_KINDS`, or None when the extractor answered `other`."""
 
 
 class FactExtractorUnavailable(VaultGraphError):

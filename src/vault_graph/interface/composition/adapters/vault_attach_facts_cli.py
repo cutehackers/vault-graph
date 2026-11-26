@@ -1,6 +1,6 @@
 """Run the Vault command `sessions attach-facts` (spec 2026-11-16 D25, I7, F9).
 
-Contract: docs/contracts/vault-session-facts-v1.md.
+Contracts: docs/contracts/vault-session-facts-v1.md and docs/contracts/vault-session-facts-v2.md.
 
 The command line is `<python> -I -B <vault>/tools/wiki/cli.py sessions attach-facts --session <part> --facts <input>
 --json` with the Vault root as the working folder, the same way `vault_publish_cli.py` runs Vault commands. This
@@ -22,7 +22,8 @@ from pathlib import Path
 from typing import Literal
 
 CLI_RELATIVE_PATH = Path("tools") / "wiki" / "cli.py"
-ATTACH_FACTS_INPUT_SCHEMA = "vault-session-facts-input/1"
+ATTACH_FACTS_INPUT_SCHEMA_V1 = "vault-session-facts-input/1"
+ATTACH_FACTS_INPUT_SCHEMA_V2 = "vault-session-facts-input/2"
 ATTACH_FACTS_TIMEOUT_S = 60.0
 _USAGE_EXIT_CODE = 2
 

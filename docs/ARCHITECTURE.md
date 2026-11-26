@@ -106,7 +106,7 @@ src/vault_graph/
 | M05 | `retrieval/search/date_expression.py` | 날짜 범위 인자와 고정 `--when` 규칙. 모델을 부르지 않는다 |
 | interface | `interface/cli/facts_commands.py` | `vg facts on`·`off`·`status`·`worker` |
 | interface | `interface/composition/adapters/fact_extractor.py`, `fact_extractor_selection.py`, `claude_fact_extractor.py`, `llama_fact_extractor.py`, `llama_health.py` | 사실 추출기 포트, 설정으로 추출기 고르기, 로그인된 Claude Code(`claude -p`)와 로컬 `llama-server` 추출기, `auto`가 쓰는 llama-server 응답 확인 |
-| interface | `interface/composition/adapters/fact_queue.py`, `fact_worker.py`, `fact_cache.py`, `vault_attach_facts_cli.py` | 작업 파일 대기열, `logs/facts-worker.lock`으로 하나만 도는 분리 작업자, 교환 내용별 사실 캐시, Vault `sessions attach-facts` 실행 |
+| interface | `interface/composition/adapters/fact_queue.py`, `fact_worker.py`, `fact_cache.py`, `fact_anchors.py`, `vault_attach_facts_cli.py` | 작업 파일 대기열, `logs/facts-worker.lock`으로 하나만 도는 분리 작업자, 교환 내용별 사실 캐시(종류 포함), 교환의 `files=`·문장·part `cwd`와 디스크의 git 저장소로 만드는 파일·commit 앵커, Vault `sessions attach-facts` 실행(`/2` 입력, 옛 Vault에는 `/1`로 다시 보냄) |
 
 `interface`는 입력 검증·전송·직렬화와 구성을 담당한다. `storage`는 포트의 구체 저장 방식과 저장 모델을 담당한다. `errors.py` 등 지원 파일과 하위 모듈은 생략했으므로 위 트리는 전체 파일 목록이 아니다.
 

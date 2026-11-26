@@ -16,6 +16,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, NoReturn
+from urllib.parse import quote
 
 import pytest
 from typer.testing import CliRunner
@@ -80,6 +81,8 @@ def answer(status, code, reason=None):
     sys.exit(code)
 if target.exists():
     answer("exists", 0)
+if payload["schema"].endswith("/2") and (LOG.parent / "reject-v2").exists():
+    answer("rejected", 1, (LOG.parent / "reject-v2").read_text().strip())
 if (LOG.parent / "reject").exists():
     answer("rejected", 1, (LOG.parent / "reject").read_text().strip())
 if hashlib.sha256(part.read_bytes()).hexdigest() != payload["source_sha256"]:
@@ -232,7 +235,7 @@ def test_worker_drains_the_queue_and_writes_through_the_vault_command(
     assert all(call["argv"][4] == "--facts" and call["argv"][-1] == "--json" for call in calls)
     first = calls[0]["input"]
     assert first == {
-        "schema": "vault-session-facts-input/1",
+        "schema": "vault-session-facts-input/2",
         "session_id": SESSION_ID,
         "source_sha256": hashlib.sha256((vault.root / PART1).read_bytes()).hexdigest(),
         "extractor": "claude",
@@ -1021,3 +1024,276 @@ def test_a_job_that_fails_before_picking_writes_no_last_job(graph_home: Path, va
     run(graph_home, settings=AUTO)
 
     assert not (graph_home / "logs" / "facts-last-job.json").exists()
+
+
+# Input v2: kind and anchors, `/1` sent again (spec 2026-11-26-session-facts-v2-input-2).
+
+
+def _git(folder: Path, *arguments: str) -> str:
+    return subprocess.run(("git", *arguments), cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _repository(root: Path, origin: str | None) -> str:
+    """A git repository at `root` with `src/app.py` and `docs/a b.md` committed. Returns the commit SHA."""
+    (root / "src").mkdir(parents=True)
+    (root / "docs").mkdir()
+    (root / "src" / "app.py").write_text("print('hi')\n")
+    (root / "docs" / "a b.md").write_text("notes\n")
+    _git(root, "init", "-q")
+    _git(root, "config", "user.email", "test@example.com")
+    _git(root, "config", "user.name", "Test")
+    if origin is not None:
+        _git(root, "remote", "add", "origin", origin)
+    _git(root, "add", ".")
+    _git(root, "commit", "-q", "-m", "first")
+    return _git(root, "rev-parse", "HEAD")
+
+
+def exchange_with_files(exchange_id: str, started: str, user: str, assistant: str, files: list[Path]) -> str:
+    quoted = ",".join(quote(str(path), safe="/") for path in files)
+    return exchange(exchange_id, started, user, assistant).replace(" files= -->", f" files={quoted} -->")
+
+
+def _cwd_part(cwd: Path | None, *exchanges: str) -> str:
+    text = part_text(1, *exchanges)
+    if cwd is None:
+        return text
+    return text.replace("part: 1\n", f"part: 1\ncwd: {cwd}\n", 1)
+
+
+def test_facts_of_an_exchange_in_a_git_repository_go_as_input_2_with_repo_paths_and_kind(
+    tmp_path: Path, graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    repository = tmp_path / "work" / "app"
+    sha = _repository(repository, "https://github.com/Me/App.git")
+    files = [repository / "src" / "app.py", repository / "docs" / "a b.md"]
+    vault.add_part(
+        PART1,
+        _cwd_part(
+            repository,
+            exchange_with_files(
+                "x0001", "2023-05-20T10:00:00.000Z", "Fix the app.", f"Done in commit {sha[:7]}.", files
+            ),
+        ),
+    )
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [
+        ExtractedFact(text="User decided to fix the app.", date="2023-05-20", exchange_id="x0001", kind="decision"),
+        ExtractedFact(text="The app prints hi.", date="2023-05-20", exchange_id="x0001", kind=None),
+    ]
+
+    result = run(graph_home)
+
+    assert [item.status for item in result.results] == ["written"]
+    [call] = vault.calls()
+    sent = call["input"]
+    assert sent["schema"] == "vault-session-facts-input/2"
+    anchors = {
+        "files": [
+            {"repo": "github.com/me/app", "path": "src/app.py"},
+            {"repo": "github.com/me/app", "path": "docs/a b.md"},
+        ],
+        "commits": [{"repo": "github.com/me/app", "commit": sha}],
+    }
+    assert sent["facts"] == [
+        {
+            "date": "2023-05-20",
+            "text": "User decided to fix the app.",
+            "exchange_id": "x0001",
+            "kind": "decision",
+            "anchors": anchors,
+        },
+        {"date": "2023-05-20", "text": "The app prints hi.", "exchange_id": "x0001", "anchors": anchors},
+    ]
+    assert all("concepts" not in item for item in sent["facts"])
+    # I1: the extractor sees no anchors and its schema has no anchor field.
+    [extracted] = fake_fact_extractor.calls
+    assert "anchors" not in json.dumps([vars(item) for item in extracted])
+    from vault_graph.interface.composition.adapters.claude_fact_extractor import FACTS_SCHEMA
+
+    assert "anchors" not in json.dumps(FACTS_SCHEMA)
+
+
+def test_old_vault_rejecting_input_2_gets_the_same_facts_as_input_1(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    vault.add_part(PART1, part_text(1, EX1))
+    vault.add_part(PART2, part_text(2, EX3))
+    (vault.log.parent / "reject-v2").write_text("bad_input\n")
+    enqueue(graph_home, vault, PART1)
+    enqueue(graph_home, vault, PART2)
+    fake_fact_extractor.facts = [
+        ExtractedFact(text="User inherited jewelry.", date="2023-05-20", exchange_id="x0001", kind="change"),
+        ExtractedFact(text="사용자는 가구 감정을 고민한다.", date="2023-05-22", exchange_id="x0003", kind="question"),
+    ]
+
+    result = run(graph_home)
+
+    assert [(item.status, item.message) for item in result.results] == [
+        ("written", "vault rejected input/2 with bad_input; sent input/1"),
+        ("written", None),
+    ]
+    calls = [call["input"] for call in vault.calls()]
+    assert [call["schema"] for call in calls] == [
+        "vault-session-facts-input/2",
+        "vault-session-facts-input/1",
+        "vault-session-facts-input/1",
+    ]
+    # I4: the `/1` input has the keys it had before contract v2.
+    assert set(calls[1]) == {"schema", "session_id", "source_sha256", "extractor", "model", "facts"}
+    assert calls[1]["facts"] == [{"date": "2023-05-20", "text": "User inherited jewelry.", "exchange_id": "x0001"}]
+    assert read_fact_failures(graph_home) == []
+
+
+def test_input_1_sent_again_and_rejected_closes_the_job_after_two_calls(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    vault.add_part(PART1, part_text(1, EX1))
+    (vault.log.parent / "reject").write_text("bad_input\n")
+    job = enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [fact("User inherited jewelry.", "x0001")]
+
+    result = run(graph_home)
+
+    assert [(item.status, item.reason, item.message) for item in result.results] == [
+        ("closed", "attach_rejected", "bad_input")
+    ]
+    assert [call["input"]["schema"] for call in vault.calls()] == [
+        "vault-session-facts-input/2",
+        "vault-session-facts-input/1",
+    ]
+    assert not job.exists()
+
+
+@pytest.mark.parametrize("reason", ["bad_kind", "bad_concept", "bad_anchor", "secret"])
+def test_input_2_rejected_for_a_new_field_goes_again_as_input_1_without_remembering_the_vault(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor, reason: str
+) -> None:
+    vault.add_part(PART1, part_text(1, EX1))
+    vault.add_part(PART2, part_text(2, EX3))
+    (vault.log.parent / "reject-v2").write_text(f"{reason}\n")
+    enqueue(graph_home, vault, PART1)
+    enqueue(graph_home, vault, PART2)
+    fake_fact_extractor.facts = [fact("User inherited jewelry.", "x0001"), fact("가구 감정", "x0003", "2023-05-22")]
+
+    result = run(graph_home)
+
+    note = f"vault rejected input/2 with {reason}; sent input/1"
+    assert [(item.status, item.message) for item in result.results] == [("written", note), ("written", note)]
+    assert [call["input"]["schema"][-1] for call in vault.calls()] == ["2", "1", "2", "1"]
+
+
+def test_other_rejections_of_input_2_are_not_sent_again(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    vault.add_part(PART1, part_text(1, EX1))
+    (vault.log.parent / "reject-v2").write_text("source_mismatch\n")
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [fact("User inherited jewelry.", "x0001")]
+
+    result = run(graph_home)
+
+    assert [(item.status, item.message) for item in result.results] == [("closed", "source_mismatch")]
+    assert len(vault.calls()) == 1
+
+
+def _cache_entries(graph_home: Path) -> list[dict[str, Any]]:
+    return [json.loads(path.read_text()) for path in fact_cache_dir(graph_home).rglob("*.json")]
+
+
+def test_cache_is_version_2_holds_kind_and_a_version_1_entry_is_extracted_again(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    vault.add_part(PART1, part_text(1, EX1))
+    content = exchange_content_hash(_exchange_text(EX1))
+    old = fact_cache_dir(graph_home) / "old.json"
+    old.parent.mkdir(parents=True)
+    old.write_text(
+        json.dumps(
+            {
+                "schema": "vault-graph-facts-cache/1",
+                "extractor": "claude",
+                "model": SETTINGS.model,
+                "schema_version": 1,
+                "exchange_sha256": content,
+                "facts": [{"text": "old", "date": "2023-05-20"}],
+            }
+        )
+    )
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [
+        ExtractedFact(text="User inherited jewelry.", date="2023-05-20", exchange_id="x0001", kind="change")
+    ]
+
+    run(graph_home)
+    assert len(fake_fact_extractor.calls) == 1
+    entries = [entry for entry in _cache_entries(graph_home) if entry["schema_version"] == 2]
+    assert [entry["facts"] for entry in entries] == [
+        [{"text": "User inherited jewelry.", "date": "2023-05-20", "kind": "change"}]
+    ]
+
+    vault.add_part(PART2, part_text(2, EX1))
+    enqueue(graph_home, vault, PART2)
+    fake_fact_extractor.facts = []
+    run(graph_home, START + timedelta(minutes=1))
+    assert len(fake_fact_extractor.calls) == 1
+    assert vault.calls()[-1]["input"]["facts"][0]["kind"] == "change"
+
+
+def test_without_git_the_job_is_written_without_anchors_and_nothing_is_cached_but_facts(
+    tmp_path: Path,
+    graph_home: Path,
+    vault: Vault,
+    fake_fact_extractor: FakeFactExtractor,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repository = tmp_path / "work" / "app"
+    sha = _repository(repository, "https://github.com/me/app")
+    vault.add_part(
+        PART1,
+        _cwd_part(
+            repository,
+            exchange_with_files(
+                "x0001", "2023-05-20T10:00:00.000Z", "Fix.", f"Commit {sha}.", [repository / "src" / "app.py"]
+            ),
+        ),
+    )
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [fact("User fixed the app.", "x0001")]
+    empty = tmp_path / "no-tools"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+
+    result = run(graph_home)
+
+    assert [(item.status, item.message) for item in result.results] == [("written", None)]
+    [call] = vault.calls()
+    assert call["input"]["facts"] == [{"date": "2023-05-20", "text": "User fixed the app.", "exchange_id": "x0001"}]
+    assert read_fact_failures(graph_home) == []
+    for entry in _cache_entries(graph_home):
+        assert not {"anchors", "files", "commits"} & set(entry)
+        assert all(not {"anchors", "files", "commits"} & set(item) for item in entry["facts"])
+
+
+def test_a_fact_with_no_kind_and_no_anchors_sends_only_three_keys(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    vault.add_part(PART1, part_text(1, EX1))
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [fact("User inherited jewelry.", "x0001")]
+
+    run(graph_home)
+
+    [call] = vault.calls()
+    assert call["input"]["schema"] == "vault-session-facts-input/2"
+    assert call["input"]["facts"] == [{"date": "2023-05-20", "text": "User inherited jewelry.", "exchange_id": "x0001"}]
+
+
+def test_exchange_meta_files_and_part_cwd_are_read(tmp_path: Path) -> None:
+    files = [tmp_path / "a b.py", tmp_path / "c,d.py"]
+    part_path = tmp_path / "part.md"
+    part_path.write_text(_cwd_part(tmp_path, exchange_with_files("x0001", "2023-05-20T10:00:00.000Z", "u", "a", files)))
+    part = fact_worker._read_part(part_path)
+    assert part.cwd == str(tmp_path)
+    [read] = part.exchanges
+    assert read.files == (str(files[0]), str(files[1]))
