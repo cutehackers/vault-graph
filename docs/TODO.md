@@ -235,7 +235,10 @@ recommendation. None is decided yet.
   choice is free tags normalized later by the concept dictionary, or a list
   of known concepts passed into the prompt. It decides what backfill writes,
   and backfill runs once.
-- **결정필요2:** Which extractor and Vaults backfill uses. On 2026-11-25, before 3a, 70
+- **결정필요2 (answered 2026-11-26):** Backfill targets the `sgp-981-app`
+  Vault. When llama-server is down, start it and extract locally. On
+  2026-11-26 that Vault had 131 v2 parts, 92 of them without facts (2,657 user
+  turns). Earlier question: which extractor and Vaults backfill uses. On 2026-11-25, before 3a, 70
   of 79 parts in this project's Vault had no facts. 3a added more v2 parts. `auto` picks claude when llama-server is down, which spends the login
   quota. Local extraction took about 14 s per part.
 - **결정필요3:** The vault-builder hook contract for UserPromptSubmit (4d), and
@@ -243,7 +246,11 @@ recommendation. None is decided yet.
 - **결정필요4:** Query design choices (spec §4.2): how a person certifies a new
   concept through `vg review`, where certified aliases live in the Vault, and
   the answerability cut-off.
-- **결정필요5:** Whether covered v1 session files leave the Vault. Vault keeps
+- **결정필요5 (answered 2026-11-26):** Remove v1 files that nothing needs,
+  otherwise move them to a separate archive folder. On 2026-11-26, 5 v1 parts
+  were cited by wiki pages (3 in sgp-981-app, 2 in vault-graph) and 2 bake v1
+  parts have no original transcript. Earlier question: whether covered v1
+  session files leave the Vault. Vault keeps
   `raw/` unchanged after writing, so removing them needs an exception or an
   archive folder.
 
