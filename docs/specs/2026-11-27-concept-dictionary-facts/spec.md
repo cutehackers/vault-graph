@@ -439,105 +439,105 @@ qwen3 같은 llama-server 모델이 20개 중 맞는 것을 얼마나 고르는�
 ### A1. 시험 Vault에서 사전이 개념 페이지와 별칭으로 만들어진다
 - covers: D1, D2, F9
 - check: tests/test_concept_dictionary.py
-- evidence:
+- evidence: tests/test_concept_dictionary.py: test_dictionary_uses_concept_pages_and_other_page_aliases, test_concept_page_without_valid_title_or_alias_is_left_out, test_name_clash_keeps_concept_page_then_path_order
 
 임시 Vault에 개념 페이지 셋(보통, 70자 제목, `retired`), 별칭 둘인 결정 페이지, 별칭 있는 `map` 페이지를 둔다. 사전에는 개념 두 쪽(70자 제목 쪽은 첫 별칭이 이름)과 결정 별칭 둘만 있다. 쉼표 든 별칭, 결정 제목, `map` 별칭, `retired` 개념은 없다. 이름이 겹치면 개념 페이지 것만 남는다.
 
 ### A2. Graph Home을 비워도 같은 사전과 후보가 나온다
 - covers: D3, I2
 - check: tests/test_concept_dictionary.py, tests/test_concept_candidates.py
-- evidence:
+- evidence: tests/test_concept_dictionary.py: test_same_vault_gives_same_dictionary_and_graph_home_files_do_not_change_it, tests/test_concept_candidates.py: test_a2_same_candidates_after_graph_home_is_removed
 
 같은 Vault로 두 번 사전을 읽으면 이름, 별칭, 순서가 같다. `new-phrases.json`에 말을 적어 두어도 사전은 바뀌지 않는다. Graph Home 폴더를 지우고 다시 후보를 골라도 같은 후보가 나온다.
 
 ### A3. 후보는 임베딩 순위 20개이고 모델은 필요할 때 한 번만 올린다
 - covers: D4, I4
 - check: tests/test_concept_candidates.py, tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_concept_candidates.py: test_a3_twenty_nearest_by_best_of_name_and_alias, test_query_is_first_2000_characters_of_text, test_a3_i4_module_imports_no_extractor_or_llm_module, tests/test_fact_worker.py: test_a3_two_jobs_build_the_backend_once_and_each_exchange_gets_its_nearest_concepts
 
 가짜 임베딩 backend와 사전 30개로 돌린다. 교환마다 이름과 별칭 중 최고 코사인 순 20개가 나오고 query는 `extractor_text` 앞 2000자다. job 둘에 backend는 한 번 만들어지고, 모두 캐시에 있으면 만들지 않는다. `concept_candidates.py`는 추출기 모듈을 import하지 않는다.
 
 ### A4. 사전이 비거나 모델이 없어도 job은 끝나고 새 말은 나간다
 - covers: D14, I6, F1, F2
 - check: tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_fact_worker.py: test_a4_empty_dictionary_loads_no_model_and_new_phrases_still_go_out, test_a4_a_failing_model_or_dictionary_extracts_without_candidates
 
 개념 페이지와 별칭이 없는 Vault, 모델 적재가 예외를 내는 backend, 두 경우로 job을 돌린다. 둘 다 `written`으로 끝나고 실패 기록이 없다. 추출기가 받은 교환의 `candidates`는 비어 있고, 가짜 추출기가 답한 `new:세션 사실`은 `/2`에 `세션 사실`로 나간다.
 
 ### A5. 프롬프트가 교환마다 후보를 주고 schema가 호출마다 만들어진다
 - covers: D5
 - check: tests/test_fact_extractors.py
-- evidence:
+- evidence: tests/test_fact_extractors.py: test_facts_schema_offers_the_candidates_or_a_new_phrase, test_facts_schema_without_candidates_has_only_the_new_pattern, test_prompt_gives_each_exchange_its_candidates_and_the_concept_rules, test_claude_command_carries_the_schema_of_its_call, test_llama_request_carries_the_schema_of_its_call
 
 `facts_schema(["a", "b"])`의 사실 항목 필수 키에 `concepts`가 있고, 최대 8개, 항목은 `enum ["a", "b"]`와 `^new:` 패턴의 `anyOf`다. 빈 후보면 패턴만 있다. 프롬프트의 교환 JSON에 `candidates`가 있다. claude 명령 줄과 llama 요청 본문에 그 호출의 schema가 들어간다.
 
 ### A6. 규칙에 맞지 않는 개념은 그 말만 빠진다
 - covers: D6, I1, F3, F4, F5
 - check: tests/test_fact_extractors.py
-- evidence:
+- evidence: tests/test_fact_extractors.py: test_only_the_bad_concepts_are_dropped, test_concepts_keep_the_first_eight_distinct, test_fact_without_concepts_is_invalid
 
 답에 후보 이름, 다른 교환의 후보, 후보에 없는 말, 빈 `new:`, 65자 새 말, 쉼표 든 말, 대소문자만 다른 중복, 10개 목록을 넣는다. 앞의 두 종류와 규칙에 맞는 새 말만 중복 없이 최대 8개 남고, 모두 `valid_concept`를 통과한다. `concepts`가 없는 사실은 `FactOutputInvalid`다.
 
 ### A7. `/2` 입력이 모델의 말을 담고 `/1`로 다시 보낼 때는 빠진다
 - covers: D7, I1, F6, F7
 - check: tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_fact_worker.py: test_a7_concepts_go_out_in_the_models_words_and_resend_as_input_1_drops_them
 
 가짜 추출기가 후보 이름 하나와 `new:` 말 하나를 답하면 `/2` 사실의 `concepts`는 그 이름과 접두어를 뗀 말이다. 사전 이름과 대소문자만 다른 `new:` 말은 그대로 나가고 새 말 목록에 없다. Vault가 `bad_concept`로 거부하면 같은 사실이 `concepts` 없는 `/1`로 다시 나간다.
 
 ### A8. 캐시 판이 3이고 후보가 바뀌면 다시 추출한다
 - covers: D8, I5, F8
 - check: tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_fact_worker.py: test_a8_cache_is_version_3_holds_kind_and_concepts_and_a_version_2_entry_is_extracted_again, test_a8_the_same_exchange_again_reuses_the_cache_until_the_candidates_change
 
 `FACT_SCHEMA_VERSION`이 3이다. 같은 교환을 두 번 돌리면 두 번째는 추출기를 부르지 않고 같은 `concepts`를 보낸다. 사이에 개념 페이지를 하나 더해 후보가 바뀌면 다시 부른다. 판 2 항목만 있는 캐시에서도 다시 부른다.
 
 ### A9. 새 말은 Vault별로 part 수가 세어진다
 - covers: D9, F13
 - check: tests/test_concept_phrases.py
-- evidence:
+- evidence: tests/test_concept_phrases.py: test_a9_case_and_space_variants_count_as_one_phrase_per_part, test_a9_other_vault_counts_separately, test_a9_broken_file_reads_empty_with_one_warning_and_is_rewritten, test_a9_write_failure_does_not_raise
 
 한 Vault의 part 셋에서 `Session 사실`, `session 사실 `, ` SESSION 사실`이 나오면 한 말로 part 3이 된다. 다른 Vault의 같은 말은 따로 센다. 깨진 파일은 빈 목록으로 보고 다시 쓴다. 쓰기 권한이 없어도 job은 끝난다.
 
 ### A10. 제안은 기준 이상인 묶음마다 하나씩, 새 개념과 별칭 더하기로 나간다
 - covers: D9, D10, D12, F11
 - check: tests/test_concept_proposals.py
-- evidence:
+- evidence: tests/test_concept_proposals.py: test_groups_become_one_upsert_or_alias_patch_each, test_pending_rows_whose_review_item_was_accepted_are_marked_and_not_sent
 
 가짜 propose 실행기와 가짜 임베딩으로 돌린다. part 1개인 말은 제안되지 않는다. 가까운 두 말은 `upsert-page` 하나(제목은 더 많이 나온 말)가 되고, 기존 개념과 가까운 말은 기존 별칭을 모두 담은 `patch-page`가 된다. 초안마다 실행기가 한 번 불리고, `pending`, `rejected` 묶음은 다시 내지 않는다.
 
 ### A11. 시범은 첨부 없이 돌고 llama-server가 없으면 멈춘다
 - covers: D11, I3, F10
 - check: tests/test_concept_commands.py
-- evidence:
+- evidence: tests/test_concept_commands.py: test_pilot_extracts_the_20_most_recent_v2_parts_and_writes_only_a_review_item, test_pilot_with_llama_server_not_answering_stops_without_calling_claude
 
 v2 part 25개 중 최근 20개만 가짜 추출기에 간다. attach 실행기는 불리지 않고, Vault에 새 파일은 검토 항목뿐이다. 응답 없는 llama-server endpoint면 claude를 부르지 않고 1로 끝난다.
 
 ### A12. `vg review`가 개념 제안을 보이고 수락하면 개념 페이지가 생긴다
 - covers: D10, F12
 - check: 수동: vault-builder main 도구를 넣은 임시 Vault에서 `vg concepts propose`를 돌린 뒤 `vg review list`와 `vg review accept`를 실행한다
-- evidence:
+- evidence: 수동: vault-builder main 도구를 넣은 임시 Vault에서 `vg concepts propose`를 돌린 뒤 `vg review list`와 `vg review accept`를 실행하고, 별칭 제안을 낸 뒤 페이지를 고치고 수락해 `target-changed` 안내를 확인한다
 
 목록에 개념 제안이 나오고, 수락하면 `wiki/concepts/<slug>.md`가 `aliases`와 함께 생기며 색인 `## Concepts`에 줄이 붙는다. 별칭 제안을 낸 뒤 그 페이지를 손으로 고치고 수락하면 `target-changed` 안내가 나온다.
 
 ### A13. 저장소 전체 검증이 통과한다
 - covers: D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D14
 - check: 수동: 저장소의 전체 검증(lint, type check, 전체 테스트)을 실행한다
-- evidence:
+- evidence: bake-verify.log (`.git/worktrees/feat-jh-memory-followups/bake-verify.log`, 13:39, HEAD b7cbe07 뒤): `4326 passed, 22 skipped, 1 warning in 190.33s (0:03:10)`, 8d2ed99에서 직접 돌린 `uv run ruff check src tests`: `All checks passed!`, `uv run mypy src`: `Success: no issues found in 290 source files` (b7cbe07은 spec만 바꿨다)
 
 lint, type check, 전체 테스트가 모두 통과한다.
 
 ### A14. sgp-981-app 시범이 llama-server로만 돌고 검토 항목만 남긴다
 - covers: D4, D11, I3
 - check: 수동: llama-server를 켜고 `vg concepts pilot --vault sgp-981-app --extractor llama-server`를 실행한다
-- evidence:
+- evidence: 수동: llama-server를 켜고 `vg concepts pilot --vault sgp-981-app --extractor llama-server`를 실행해 Vault git status, 최대 RSS, 걸린 시간, 묶음별 말 목록을 적는다
 
 claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scratch/review/` 항목만 새로 생긴다. 프로세스 최대 RSS, 걸린 시간, 묶음별 말 목록을 적어 메모리 위험과 묶음 기준을 확인한다.
 
 ### A15. 릴리즈와 PR이 없다
 - covers: D13
 - check: 수동: 작업이 끝난 뒤 새 버전 태그, 새 branch, 이 branch의 PR이 없는지 본다
-- evidence:
+- evidence: 수동: 작업이 끝난 뒤 새 버전 태그, 새 branch, 이 branch의 PR이 없는지 본다
 
 새 태그, branch, PR이 없다.
 
