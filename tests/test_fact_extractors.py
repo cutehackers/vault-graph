@@ -18,14 +18,20 @@ from typing import Any
 import pytest
 
 from vault_graph.interface.composition.adapters.claude_fact_extractor import (
-    FACTS_SCHEMA,
     ClaudeFactExtractor,
     build_facts_prompt,
+    facts_schema,
     parse_facts_answer,
 )
-from vault_graph.interface.composition.adapters.fact_cache import FACT_SCHEMA_VERSION, CachedFact, FactCache
+from vault_graph.interface.composition.adapters.fact_cache import (
+    FACT_SCHEMA_VERSION,
+    CachedFact,
+    FactCache,
+    candidates_hash,
+)
 from vault_graph.interface.composition.adapters.fact_extractor import (
     FACT_KINDS,
+    MAX_CONCEPTS,
     ExtractedFact,
     FactExchange,
     FactExtractor,
@@ -33,6 +39,7 @@ from vault_graph.interface.composition.adapters.fact_extractor import (
     FactOutputInvalid,
 )
 from vault_graph.interface.composition.adapters.llama_fact_extractor import LlamaFactExtractor
+from vault_graph.operation.concepts.concept_dictionary import valid_concept
 
 EXCHANGES = [
     FactExchange(exchange_id="x0001", date="2023-05-20", text="사용자: 물려받은 보석 감정을 어디서 받나요?"),
@@ -72,6 +79,7 @@ def fake_run(monkeypatch: pytest.MonkeyPatch) -> FakeRun:
                 "date": "2023-05-20",
                 "exchange_id": "x0001",
                 "kind": "question",
+                "concepts": [],
             }
         )
     )
@@ -111,7 +119,13 @@ def fake_urlopen(monkeypatch: pytest.MonkeyPatch) -> FakeUrlopen:
     fake = FakeUrlopen(
         _chat_body(
             _answer(
-                {"text": "The user moved to Lisbon.", "date": "2023-05-14", "exchange_id": "x0002", "kind": "change"}
+                {
+                    "text": "The user moved to Lisbon.",
+                    "date": "2023-05-14",
+                    "exchange_id": "x0002",
+                    "kind": "change",
+                    "concepts": [],
+                }
             )
         )
     )
@@ -135,7 +149,7 @@ def test_claude_runs_the_fixed_command_without_bare(fake_run: FakeRun) -> None:
         "--model",
         "claude-sonnet-5-5",
         "--json-schema",
-        json.dumps(FACTS_SCHEMA),
+        json.dumps(facts_schema(())),
         "--no-session-persistence",
         "--tools",
         "",
@@ -225,10 +239,10 @@ def test_claude_nonzero_exit_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> 
         json.dumps({"items": []}),
         json.dumps({"facts": "x"}),
         _answer({"text": "a", "date": "2023-05-20"}),
-        _answer({"text": "a", "date": "20-05-2023", "exchange_id": "x0001", "kind": "other"}),
-        _answer({"text": "a", "date": "2023-02-30", "exchange_id": "x0001", "kind": "other"}),
-        _answer({"text": "a" * 401, "date": "2023-05-20", "exchange_id": "x0001", "kind": "other"}),
-        _answer({"text": 3, "date": "2023-05-20", "exchange_id": "x0001", "kind": "other"}),
+        _answer({"text": "a", "date": "20-05-2023", "exchange_id": "x0001", "kind": "other", "concepts": []}),
+        _answer({"text": "a", "date": "2023-02-30", "exchange_id": "x0001", "kind": "other", "concepts": []}),
+        _answer({"text": "a" * 401, "date": "2023-05-20", "exchange_id": "x0001", "kind": "other", "concepts": []}),
+        _answer({"text": 3, "date": "2023-05-20", "exchange_id": "x0001", "kind": "other", "concepts": []}),
     ],
 )
 def test_claude_answer_off_schema_is_invalid(monkeypatch: pytest.MonkeyPatch, stdout: str) -> None:
@@ -242,9 +256,15 @@ def test_facts_with_unknown_exchange_or_empty_text_are_dropped_and_text_is_one_l
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     stdout = _answer(
-        {"text": "  The user moved\nto Lisbon.  ", "date": "2023-05-14", "exchange_id": "x0002", "kind": "change"},
-        {"text": "   ", "date": "2023-05-20", "exchange_id": "x0001", "kind": "other"},
-        {"text": "Invented.", "date": "2023-05-20", "exchange_id": "x9999", "kind": "decision"},
+        {
+            "text": "  The user moved\nto Lisbon.  ",
+            "date": "2023-05-14",
+            "exchange_id": "x0002",
+            "kind": "change",
+            "concepts": [],
+        },
+        {"text": "   ", "date": "2023-05-20", "exchange_id": "x0001", "kind": "other", "concepts": []},
+        {"text": "Invented.", "date": "2023-05-20", "exchange_id": "x9999", "kind": "decision", "concepts": []},
     )
     monkeypatch.setattr(subprocess, "run", FakeRun(stdout=stdout))
 
@@ -256,8 +276,8 @@ def test_facts_with_unknown_exchange_or_empty_text_are_dropped_and_text_is_one_l
 
 
 def test_facts_schema_matches_the_contract_fields() -> None:
-    item = FACTS_SCHEMA["properties"]["facts"]["items"]
-    assert sorted(item["required"]) == ["date", "exchange_id", "kind", "text"]
+    item = facts_schema(())["properties"]["facts"]["items"]
+    assert sorted(item["required"]) == ["concepts", "date", "exchange_id", "kind", "text"]
     assert item["properties"]["kind"] == {"type": "string", "enum": list(FACT_KINDS)}
     assert set(FACT_KINDS) == {"decision", "change", "problem", "preference", "question", "other"}
     assert item["properties"]["text"]["maxLength"] == 400
@@ -269,7 +289,7 @@ def test_facts_schema_matches_the_contract_fields() -> None:
 
 
 def _fact(**extra: Any) -> dict[str, Any]:
-    return {"text": "The user chose Postgres.", "date": "2023-05-21", "exchange_id": "x0002", **extra}
+    return {"text": "The user chose Postgres.", "date": "2023-05-21", "exchange_id": "x0002", "concepts": [], **extra}
 
 
 def test_kind_decision_is_kept_and_other_becomes_none() -> None:
@@ -293,7 +313,7 @@ def test_missing_or_unknown_kind_is_invalid(answer: str) -> None:
 
 def test_extra_key_beside_kind_is_invalid() -> None:
     with pytest.raises(FactOutputInvalid):
-        parse_facts_answer(_answer(_fact(kind="decision", concepts=["db"])), EXCHANGES)
+        parse_facts_answer(_answer(_fact(kind="decision", anchors=["src/a.py"])), EXCHANGES)
 
 
 def test_extracted_fact_kind_defaults_to_none() -> None:
@@ -308,31 +328,31 @@ def test_prompt_names_the_five_kinds_and_other() -> None:
     assert '"kind"' in prompt
 
 
-def test_fact_cache_is_version_2_and_keeps_kind(tmp_path: Path) -> None:
+def test_fact_cache_is_version_3_and_keeps_kind(tmp_path: Path) -> None:
     cache = FactCache(tmp_path)
     facts = [CachedFact(text="a", date="2023-05-20", kind="decision"), CachedFact(text="b", date="2023-05-21")]
 
-    cache.put("claude", "m", "h" * 64, facts)
+    cache.put("claude", "m", "h" * 64, candidates_hash(()), facts)
 
-    assert FACT_SCHEMA_VERSION == 2
-    assert cache.get("claude", "m", "h" * 64) == facts
+    assert FACT_SCHEMA_VERSION == 3
+    assert cache.get("claude", "m", "h" * 64, candidates_hash(())) == facts
     (entry,) = tmp_path.rglob("*.json")
     stored = json.loads(entry.read_text(encoding="utf-8"))["facts"]
     assert stored == [
-        {"text": "a", "date": "2023-05-20", "kind": "decision"},
-        {"text": "b", "date": "2023-05-21", "kind": None},
+        {"text": "a", "date": "2023-05-20", "kind": "decision", "concepts": []},
+        {"text": "b", "date": "2023-05-21", "kind": None, "concepts": []},
     ]
 
 
 def test_fact_cache_entry_with_bad_kind_is_a_miss(tmp_path: Path) -> None:
     cache = FactCache(tmp_path)
-    cache.put("claude", "m", "h" * 64, [CachedFact(text="a", date="2023-05-20", kind="decision")])
+    cache.put("claude", "m", "h" * 64, candidates_hash(()), [CachedFact(text="a", date="2023-05-20", kind="decision")])
     (entry,) = tmp_path.rglob("*.json")
     payload = json.loads(entry.read_text(encoding="utf-8"))
     payload["facts"][0]["kind"] = "note"
     entry.write_text(json.dumps(payload), encoding="utf-8")
 
-    assert cache.get("claude", "m", "h" * 64) is None
+    assert cache.get("claude", "m", "h" * 64, candidates_hash(())) is None
 
 
 # llama-server adapter
@@ -357,7 +377,7 @@ def test_llama_posts_chat_completion_with_schema_to_the_configured_endpoint(fake
     assert body["model"] == "/models/qwen.gguf"
     assert body["response_format"] == {
         "type": "json_schema",
-        "json_schema": {"name": "session_facts", "strict": True, "schema": FACTS_SCHEMA},
+        "json_schema": {"name": "session_facts", "strict": True, "schema": facts_schema(())},
     }
     # Thinking models such as Qwen3.5 would spend thousands of tokens reasoning before the JSON answer.
     assert body["response_format"]["json_schema"]["schema"]["properties"]["facts"]["items"]["required"] == [
@@ -365,6 +385,7 @@ def test_llama_posts_chat_completion_with_schema_to_the_configured_endpoint(fake
         "date",
         "exchange_id",
         "kind",
+        "concepts",
     ]
     assert body["chat_template_kwargs"] == {"enable_thinking": False}
     prompt = body["messages"][-1]["content"]
@@ -417,6 +438,143 @@ def test_llama_answer_off_schema_is_invalid(monkeypatch: pytest.MonkeyPatch, bod
 
     with pytest.raises(FactOutputInvalid):
         LlamaFactExtractor(endpoint="http://127.0.0.1:8080", model="m").extract(EXCHANGES)
+
+
+# Concepts (spec 2026-11-27-concept-dictionary-facts D5, D6, I1, F3-F5, A5, A6)
+
+CANDIDATE_EXCHANGES = [
+    FactExchange(
+        exchange_id="x0001",
+        date="2023-05-20",
+        text="사용자: 사실 계약을 고치자.",
+        candidates=("사실 계약", "facts contract"),
+    ),
+    FactExchange(exchange_id="x0002", date="2023-05-21", text="User: index the wiki.", candidates=("wiki index",)),
+]
+
+
+def _concept_item(schema: dict[str, Any]) -> dict[str, Any]:
+    concepts: dict[str, Any] = schema["properties"]["facts"]["items"]["properties"]["concepts"]
+    return concepts
+
+
+def test_facts_schema_offers_the_candidates_or_a_new_phrase() -> None:
+    schema = facts_schema(["a", "b"])
+
+    item = schema["properties"]["facts"]["items"]
+    assert "concepts" in item["required"]
+    concepts = _concept_item(schema)
+    assert concepts["type"] == "array"
+    assert concepts["maxItems"] == MAX_CONCEPTS == 8
+    assert concepts["items"] == {
+        "anyOf": [{"type": "string", "enum": ["a", "b"]}, {"type": "string", "pattern": "^new:"}]
+    }
+
+
+def test_facts_schema_without_candidates_has_only_the_new_pattern() -> None:
+    assert _concept_item(facts_schema(()))["items"] == {"type": "string", "pattern": "^new:"}
+
+
+def test_prompt_gives_each_exchange_its_candidates_and_the_concept_rules() -> None:
+    prompt = build_facts_prompt(CANDIDATE_EXCHANGES)
+
+    payload = json.loads(prompt[prompt.index("[\n") :])
+    assert [item["candidates"] for item in payload] == [["사실 계약", "facts contract"], ["wiki index"]]
+    assert "new:" in prompt
+    assert "exactly" in prompt
+    assert '"concepts"' in prompt
+
+
+def test_claude_command_carries_the_schema_of_its_call(fake_run: FakeRun) -> None:
+    ClaudeFactExtractor(endpoint=None, model="claude-sonnet-5-5").extract(CANDIDATE_EXCHANGES)
+
+    args = fake_run.calls[0]["args"]
+    schema = json.loads(args[args.index("--json-schema") + 1])
+    assert schema == facts_schema(["사실 계약", "facts contract", "wiki index"])
+    assert "사실 계약" in fake_run.calls[0]["input"]
+
+
+def test_llama_request_carries_the_schema_of_its_call(fake_urlopen: FakeUrlopen) -> None:
+    LlamaFactExtractor(endpoint="http://127.0.0.1:8080", model="m").extract(CANDIDATE_EXCHANGES)
+
+    ((request, _timeout),) = fake_urlopen.requests
+    assert isinstance(request.data, bytes)
+    body = json.loads(request.data)
+    assert body["response_format"]["json_schema"]["schema"] == facts_schema(
+        ["사실 계약", "facts contract", "wiki index"]
+    )
+
+
+def _concept_fact(exchange_id: str, concepts: Any) -> dict[str, Any]:
+    return {
+        "text": "a fact",
+        "date": "2023-05-20",
+        "exchange_id": exchange_id,
+        "kind": "decision",
+        "concepts": concepts,
+    }
+
+
+def test_only_the_bad_concepts_are_dropped() -> None:
+    answer = _answer(
+        _concept_fact(
+            "x0001",
+            [
+                "사실 계약",  # this exchange's candidate
+                "wiki index",  # another exchange's candidate in the same call
+                "session-facts",  # neither a candidate nor new:
+                "new:",  # empty new phrase
+                "new:" + "x" * 65,  # 65 characters
+                "new:a, b",  # comma
+                "new:\tbad",  # control character
+                "new: 사실 첨부",  # outer space after the prefix
+                "new:사실 첨부",  # a good new phrase
+                "FACTS CONTRACT",  # case-only duplicate of no candidate, not new: either
+                "new:사실 첨부",  # exact duplicate
+                "new:WIKI INDEX",  # case-only duplicate of a kept name
+            ],
+        )
+    )
+
+    (fact,) = parse_facts_answer(answer, CANDIDATE_EXCHANGES)
+
+    assert fact.concepts == ("사실 계약", "wiki index", "new:사실 첨부")
+    assert fact.text == "a fact" and fact.kind == "decision" and fact.exchange_id == "x0001"
+    assert all(valid_concept(concept.removeprefix("new:")) for concept in fact.concepts)
+
+
+def test_concepts_keep_the_first_eight_distinct() -> None:
+    phrases = [f"new:c{index}" for index in range(10)]
+
+    (fact,) = parse_facts_answer(_answer(_concept_fact("x0002", ["new:C0", *phrases])), CANDIDATE_EXCHANGES)
+
+    assert fact.concepts == ("new:C0", *(f"new:c{index}" for index in range(1, 8)))
+    assert len(fact.concepts) == MAX_CONCEPTS
+
+
+def test_non_string_concept_is_dropped_alone() -> None:
+    (fact,) = parse_facts_answer(_answer(_concept_fact("x0002", [3, None, "wiki index"])), CANDIDATE_EXCHANGES)
+
+    assert fact.concepts == ("wiki index",)
+
+
+@pytest.mark.parametrize("concepts", ["wiki index", None, {"a": 1}])
+def test_concepts_that_are_not_a_list_are_invalid(concepts: Any) -> None:
+    with pytest.raises(FactOutputInvalid):
+        parse_facts_answer(_answer(_concept_fact("x0002", concepts)), CANDIDATE_EXCHANGES)
+
+
+def test_fact_without_concepts_is_invalid() -> None:
+    fact = _concept_fact("x0002", [])
+    del fact["concepts"]
+
+    with pytest.raises(FactOutputInvalid):
+        parse_facts_answer(_answer(fact), CANDIDATE_EXCHANGES)
+
+
+def test_exchange_candidates_and_fact_concepts_default_to_empty() -> None:
+    assert FactExchange(exchange_id="x0001", date="2023-05-20", text="t").candidates == ()
+    assert ExtractedFact(text="a", date="2023-05-20", exchange_id="x0001").concepts == ()
 
 
 # I2: search, indexing and recall do not import the adapters

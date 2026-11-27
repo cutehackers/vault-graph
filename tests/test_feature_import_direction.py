@@ -35,6 +35,7 @@ _AREAS: dict[str, str] = {
     "operation/integration/": "M17",  # integration_configuration
     "operation/memory/": "M18",  # memory_write
     "operation/sessions/": "M19",  # session_normalization (spec 2026-11-05 §4.2.2)
+    "operation/concepts/": "M20",  # concept_dictionary (spec 2026-11-27-concept-dictionary-facts)
     "storage/interfaces/": "PORT",  # read/write ports, importable by every area
     "storage/local/": "STORE",  # concrete storage, built only by composition
     "interface/": "COMPOSITION",  # transports and composition, see test_functional_module_boundaries.py
@@ -115,6 +116,8 @@ _ALLOWED: dict[str, frozenset[str]] = {
     "M18": frozenset({"M01", "M12"}),
     # 결정18: session adapters are pure code over M01. Only composition reads files and calls them.
     "M19": frozenset({"M01"}),
+    # Concept dictionary and proposals read Vault wiki pages through M01 helpers. Only composition calls them.
+    "M20": frozenset({"M01"}),
 }
 
 # Current violations, fixed per (source file, imported module). Remove an entry when its fix lands.

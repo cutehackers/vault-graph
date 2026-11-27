@@ -9,6 +9,7 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
+import math
 import os
 import socket
 import subprocess
@@ -25,7 +26,16 @@ from tests.conftest import FakeFactExtractor, FakeLlamaHealth
 from tests.test_cli_setup import _deterministic_text_embeddings
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters import fact_extractor_selection, fact_worker
-from vault_graph.interface.composition.adapters.fact_cache import FactCache, exchange_content_hash, fact_cache_dir
+from vault_graph.interface.composition.adapters.concept_candidates import ConceptEmbedderLoader
+from vault_graph.interface.composition.adapters.concept_phrases import ConceptPhrases, concept_phrases_path
+from vault_graph.interface.composition.adapters.fact_cache import (
+    FACT_SCHEMA_VERSION,
+    CachedFact,
+    FactCache,
+    candidates_hash,
+    exchange_content_hash,
+    fact_cache_dir,
+)
 from vault_graph.interface.composition.adapters.fact_extractor import (
     ExtractedFact,
     FactExtractorUnavailable,
@@ -52,6 +62,7 @@ from vault_graph.operation.scope.facts_settings import (
     facts_settings_path,
     save_facts_settings,
 )
+from vault_graph.storage.interfaces.text_embeddings import EmbeddingInput, EmbeddingModelSpec, EmbeddingVector
 
 runner = CliRunner()
 SETTINGS = default_facts_settings("claude")
@@ -181,8 +192,13 @@ def enqueue(graph_home: Path, vault: Vault, part: str) -> Path:
     return enqueue_fact_job(graph_home, vault_root=vault.root, vault="lme", part=part, now=START)
 
 
-def run(graph_home: Path, at: datetime = START, settings: FactsSettings = SETTINGS) -> fact_worker.FactWorkerRun:
-    result = run_fact_worker(graph_home, settings, now=lambda: at)
+def run(
+    graph_home: Path,
+    at: datetime = START,
+    settings: FactsSettings = SETTINGS,
+    concept_loader: ConceptEmbedderLoader | None = None,
+) -> fact_worker.FactWorkerRun:
+    result = run_fact_worker(graph_home, settings, now=lambda: at, concept_loader=concept_loader)
     assert result is not None
     return result
 
@@ -373,11 +389,13 @@ def test_an_exchange_seen_before_is_not_extracted_again_in_a_new_part(
 def test_cache_key_is_extractor_model_schema_version_and_content(tmp_path: Path) -> None:
     cache = FactCache(tmp_path / "cache")
     content = exchange_content_hash("text")
-    cache.put("claude", "m1", content, [])
-    assert cache.get("claude", "m1", content) == []
-    assert cache.get("claude", "m2", content) is None
-    assert cache.get("llama-server", "m1", content) is None
-    assert cache.get("claude", "m1", exchange_content_hash("other")) is None
+    none = candidates_hash(())
+    cache.put("claude", "m1", content, none, [])
+    assert cache.get("claude", "m1", content, none) == []
+    assert cache.get("claude", "m2", content, none) is None
+    assert cache.get("llama-server", "m1", content, none) is None
+    assert cache.get("claude", "m1", exchange_content_hash("other"), none) is None
+    assert cache.get("claude", "m1", content, candidates_hash(("facts contract",))) is None
 
 
 def test_a_shared_cache_folder_serves_another_graph_home(
@@ -510,10 +528,8 @@ def test_no_facts_left_means_no_command_call_and_a_no_facts_cache_entry(
     result = run(graph_home)
     assert [item.status for item in result.results] == ["no_facts"]
     assert vault.calls() == [] and not job.exists() and read_fact_failures(graph_home) == []
-    assert (
-        FactCache(fact_cache_dir(graph_home)).get("claude", SETTINGS.model, exchange_content_hash(_exchange_text(EX1)))
-        == []
-    )
+    content = exchange_content_hash(_exchange_text(EX1))
+    assert FactCache(fact_cache_dir(graph_home)).get("claude", SETTINGS.model, content, candidates_hash(())) == []
 
     vault.add_part(PART2, part_text(2, EX1))
     enqueue(graph_home, vault, PART2)
@@ -863,8 +879,8 @@ def test_worker_sends_less_text_and_keeps_ids_facts_and_cache_keys(
     assert len(vault.calls()[0]["input"]["facts"]) == 2
     cache = FactCache(fact_cache_dir(graph_home))
     for text in raw.values():
-        assert cache.get("claude", SETTINGS.model, exchange_content_hash(text)) is not None
-    assert cache.get("claude", SETTINGS.model, exchange_content_hash(raw[ONLY_TOOLS_ID])) == []
+        assert cache.get("claude", SETTINGS.model, exchange_content_hash(text), candidates_hash(())) is not None
+    assert cache.get("claude", SETTINGS.model, exchange_content_hash(raw[ONLY_TOOLS_ID]), candidates_hash(())) == []
 
 
 def test_a_part_of_tool_lines_only_never_calls_the_extractor(
@@ -914,6 +930,7 @@ def test_auto_uses_claude_when_llama_server_does_not_answer(
             "claude",
             SETTINGS.model,
             exchange_content_hash(fact_worker._read_part(vault.root / PART1).exchanges[0].text),
+            candidates_hash(()),
         )
         is not None
     )
@@ -1198,38 +1215,60 @@ def test_other_rejections_of_input_2_are_not_sent_again(
 
 
 def _cache_entries(graph_home: Path) -> list[dict[str, Any]]:
-    return [json.loads(path.read_text()) for path in fact_cache_dir(graph_home).rglob("*.json")]
+    entries = [json.loads(path.read_text()) for path in fact_cache_dir(graph_home).rglob("*.json")]
+    return [entry for entry in entries if entry.get("schema") == "vault-graph-facts-cache/1"]
 
 
-def test_cache_is_version_2_holds_kind_and_a_version_1_entry_is_extracted_again(
-    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
-) -> None:
-    vault.add_part(PART1, part_text(1, EX1))
-    content = exchange_content_hash(_exchange_text(EX1))
-    old = fact_cache_dir(graph_home) / "old.json"
-    old.parent.mkdir(parents=True)
-    old.write_text(
+def _version_2_entry(path: Path, content: str) -> None:
+    """A cache entry as written before the concept dictionary, at the version 2 key."""
+    key = hashlib.sha256("\0".join(("claude", SETTINGS.model, "2", content)).encode()).hexdigest()
+    entry = path / key[:2] / f"{key}.json"
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.write_text(
         json.dumps(
             {
                 "schema": "vault-graph-facts-cache/1",
                 "extractor": "claude",
                 "model": SETTINGS.model,
-                "schema_version": 1,
+                "schema_version": 2,
                 "exchange_sha256": content,
-                "facts": [{"text": "old", "date": "2023-05-20"}],
+                "facts": [{"text": "old", "date": "2023-05-20", "kind": "change"}],
             }
         )
     )
+
+
+def test_a8_cache_is_version_3_holds_kind_and_concepts_and_a_version_2_entry_is_extracted_again(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    assert FACT_SCHEMA_VERSION == 3
+    vault.add_part(PART1, part_text(1, EX1))
+    content = exchange_content_hash(_exchange_text(EX1))
+    _version_2_entry(fact_cache_dir(graph_home), content)
     enqueue(graph_home, vault, PART1)
     fake_fact_extractor.facts = [
-        ExtractedFact(text="User inherited jewelry.", date="2023-05-20", exchange_id="x0001", kind="change")
+        ExtractedFact(
+            text="User inherited jewelry.",
+            date="2023-05-20",
+            exchange_id="x0001",
+            kind="change",
+            concepts=("new:유산 감정",),
+        )
     ]
 
     run(graph_home)
     assert len(fake_fact_extractor.calls) == 1
-    entries = [entry for entry in _cache_entries(graph_home) if entry["schema_version"] == 2]
+    entries = [entry for entry in _cache_entries(graph_home) if entry["schema_version"] == 3]
+    assert [entry["candidates_sha256"] for entry in entries] == [hashlib.sha256(b"").hexdigest()]
     assert [entry["facts"] for entry in entries] == [
-        [{"text": "User inherited jewelry.", "date": "2023-05-20", "kind": "change"}]
+        [
+            {
+                "text": "User inherited jewelry.",
+                "date": "2023-05-20",
+                "kind": "change",
+                "concepts": [{"concept": "유산 감정", "new": True}],
+            }
+        ]
     ]
 
     vault.add_part(PART2, part_text(2, EX1))
@@ -1238,6 +1277,7 @@ def test_cache_is_version_2_holds_kind_and_a_version_1_entry_is_extracted_again(
     run(graph_home, START + timedelta(minutes=1))
     assert len(fake_fact_extractor.calls) == 1
     assert vault.calls()[-1]["input"]["facts"][0]["kind"] == "change"
+    assert vault.calls()[-1]["input"]["facts"][0]["concepts"] == ["유산 감정"]
 
 
 def test_without_git_the_job_is_written_without_anchors_and_nothing_is_cached_but_facts(
@@ -1297,3 +1337,287 @@ def test_exchange_meta_files_and_part_cwd_are_read(tmp_path: Path) -> None:
     assert part.cwd == str(tmp_path)
     [read] = part.exchanges
     assert read.files == (str(files[0]), str(files[1]))
+
+
+# Concept candidates and concepts in `/2` (spec 2026-11-27-concept-dictionary-facts D3, D7, D8, D14, I1, I5, I6,
+# F1, F2, F6, F7, F8, A3, A4, A7, A8).
+
+_FAKE_SPEC = EmbeddingModelSpec(model_name="fake", model_version="1", dimensions=2, spec_version="fake-v1")
+
+
+def _angle_of(text: str) -> float:
+    return float(text.split("@", 1)[1].split()[0]) if "@" in text else 0.0
+
+
+def _angle_vector(input_id: str, degrees: float) -> EmbeddingVector:
+    radians = math.radians(degrees)
+    return EmbeddingVector(input_id, (math.cos(radians), math.sin(radians)), _FAKE_SPEC)
+
+
+class FakeConceptEmbedder:
+    """Maps a term or query to a 2-D unit vector at the angle written after `@` in the text."""
+
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    def embed(self, inputs: tuple[EmbeddingInput, ...]) -> tuple[EmbeddingVector, ...]:
+        return tuple(_angle_vector(item.input_id, _angle_of(item.text)) for item in inputs)
+
+    def embed_query(self, text: str) -> EmbeddingVector:
+        self.queries.append(text)
+        return _angle_vector("query", _angle_of(text))
+
+
+class CountingBackend:
+    """Embedding backend factory that counts how often the worker builds it."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.builds = 0
+        self.error = error
+        self.embedder = FakeConceptEmbedder()
+
+    def __call__(self) -> FakeConceptEmbedder:
+        self.builds += 1
+        if self.error is not None:
+            raise self.error
+        return self.embedder
+
+    def loader(self) -> ConceptEmbedderLoader:
+        return ConceptEmbedderLoader(self)
+
+
+def concept_page(vault: Vault, slug: str, title: str, aliases: tuple[str, ...] = ()) -> None:
+    path = vault.root / "wiki" / "concepts" / f"{slug}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = ["---", f"title: {title}", "type: concept", "status: active", "owner: agent"]
+    if aliases:
+        lines += ["aliases:", *(f"  - {alias}" for alias in aliases)]
+    lines += ["---", "", "Body.", ""]
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+EXA = exchange("x0101", "2023-05-20T10:00:00.000Z", "The facts contract @85 changed.", "Noted.")
+EXB = exchange("x0102", "2023-05-21T10:00:00.000Z", "Recall ranking @5 is off.", "Checked.")
+
+
+def _concepts_vault(vault: Vault) -> None:
+    concept_page(vault, "facts-contract", "facts contract @90", ("사실 계약 @88",))
+    concept_page(vault, "ranking", "ranking @0")
+    concept_page(vault, "middle", "middle @45")
+
+
+def _phrases(graph_home: Path, vault: Vault) -> dict[str, tuple[str, ...]]:
+    listed, warning = ConceptPhrases(concept_phrases_path(graph_home)).read(vault.root)
+    assert warning is None
+    return {item.phrase: item.parts for item in listed}
+
+
+def test_a3_two_jobs_build_the_backend_once_and_each_exchange_gets_its_nearest_concepts(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    _concepts_vault(vault)
+    vault.add_part(PART1, part_text(1, EXA))
+    vault.add_part(PART2, part_text(2, EXB))
+    enqueue(graph_home, vault, PART1)
+    enqueue(graph_home, vault, PART2)
+    backend = CountingBackend()
+
+    result = run(graph_home, concept_loader=backend.loader())
+
+    assert [item.status for item in result.results] == ["no_facts", "no_facts"]
+    assert backend.builds == 1
+    assert [[item.candidates for item in call] for call in fake_fact_extractor.calls] == [
+        [("facts contract @90", "middle @45", "ranking @0")],
+        [("ranking @0", "middle @45", "facts contract @90")],
+    ]
+    assert backend.embedder.queries[0].startswith("### user") and "@85" in backend.embedder.queries[0]
+
+    # Every exchange is cached now: a later run neither builds the backend nor calls the extractor.
+    vault.add_part("raw/sessions/longmemeval/again-part1.md", part_text(1, EXA, EXB))
+    enqueue(graph_home, vault, "raw/sessions/longmemeval/again-part1.md")
+    later = CountingBackend()
+    run(graph_home, START + timedelta(minutes=1), concept_loader=later.loader())
+    assert later.builds == 0
+    assert len(fake_fact_extractor.calls) == 2
+
+
+def test_a4_empty_dictionary_loads_no_model_and_new_phrases_still_go_out(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor, capsys: pytest.CaptureFixture[str]
+) -> None:
+    vault.add_part(PART1, part_text(1, EX1))
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [
+        ExtractedFact(
+            text="User inherited jewelry.", date="2023-05-20", exchange_id="x0001", concepts=("new:세션 사실",)
+        )
+    ]
+    backend = CountingBackend(error=AssertionError("the model must not load for an empty dictionary"))
+
+    result = run(graph_home, concept_loader=backend.loader())
+
+    assert [item.status for item in result.results] == ["written"]
+    assert backend.builds == 0
+    assert read_fact_failures(graph_home) == []
+    [[sent_exchange]] = fake_fact_extractor.calls
+    assert sent_exchange.candidates == ()
+    [call] = vault.calls()
+    assert call["input"]["facts"][0]["concepts"] == ["세션 사실"]
+    assert _phrases(graph_home, vault) == {"세션 사실": (PART1,)}
+    assert capsys.readouterr().err.count("concept dictionary") == 1
+
+
+@pytest.mark.parametrize("failure", ["load", "dictionary"])
+def test_a4_a_failing_model_or_dictionary_extracts_without_candidates(
+    graph_home: Path,
+    vault: Vault,
+    fake_fact_extractor: FakeFactExtractor,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    failure: str,
+) -> None:
+    _concepts_vault(vault)
+    vault.add_part(PART1, part_text(1, EXA))
+    vault.add_part(PART2, part_text(2, EXB))
+    enqueue(graph_home, vault, PART1)
+    enqueue(graph_home, vault, PART2)
+    fake_fact_extractor.facts = [
+        ExtractedFact(
+            text="The facts contract changed.", date="2023-05-20", exchange_id="x0101", concepts=("new:세션 사실",)
+        ),
+        ExtractedFact(text="Ranking is off.", date="2023-05-21", exchange_id="x0102", concepts=("new:세션 사실",)),
+    ]
+    backend = CountingBackend(error=RuntimeError("model files missing"))
+    if failure == "dictionary":
+        backend = CountingBackend()
+
+        def broken(vault_root: Path) -> NoReturn:
+            raise OSError("wiki unreadable")
+
+        monkeypatch.setattr(fact_worker, "read_concept_dictionary", broken)
+
+    result = run(graph_home, concept_loader=backend.loader())
+
+    assert [item.status for item in result.results] == ["written", "written"]
+    assert read_fact_failures(graph_home) == []
+    assert backend.builds == (1 if failure == "load" else 0)
+    assert [item.candidates for call in fake_fact_extractor.calls for item in call] == [(), ()]
+    assert [call["input"]["facts"][0]["concepts"] for call in vault.calls()] == [["세션 사실"], ["세션 사실"]]
+    assert len([line for line in capsys.readouterr().err.splitlines() if "concept" in line]) == 1
+    # F2: the answers are cached under the empty candidate list.
+    assert {entry["candidates_sha256"] for entry in _cache_entries(graph_home)} == {hashlib.sha256(b"").hexdigest()}
+
+
+def test_a7_concepts_go_out_in_the_models_words_and_resend_as_input_1_drops_them(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    _concepts_vault(vault)
+    vault.add_part(PART1, part_text(1, EXA))
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [
+        ExtractedFact(
+            text="The facts contract changed.",
+            date="2023-05-20",
+            exchange_id="x0101",
+            kind="change",
+            concepts=("facts contract @90", "new:세션 사실", "new:MIDDLE @45", "new:사실 계약 @88"),
+        )
+    ]
+    (vault.log.parent / "reject-v2").write_text("bad_concept\n")
+
+    result = run(graph_home, concept_loader=CountingBackend().loader())
+
+    assert [(item.status, item.message) for item in result.results] == [
+        ("written", "vault rejected input/2 with bad_concept; sent input/1")
+    ]
+    sent_v2, sent_v1 = (call["input"] for call in vault.calls())
+    assert sent_v2["schema"] == "vault-session-facts-input/2"
+    [item] = sent_v2["facts"]
+    assert list(item) == ["date", "text", "exchange_id", "kind", "concepts"]
+    assert item["concepts"] == ["facts contract @90", "세션 사실", "MIDDLE @45", "사실 계약 @88"]
+    assert sent_v1["schema"] == "vault-session-facts-input/1"
+    assert sent_v1["facts"] == [{"date": "2023-05-20", "text": "The facts contract changed.", "exchange_id": "x0101"}]
+    # F6: a new phrase equal to a dictionary name or alias except for case is not a new phrase.
+    assert _phrases(graph_home, vault) == {"세션 사실": (PART1,)}
+
+
+def test_a7_a_fact_without_concepts_sends_no_concepts_key(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    vault.add_part(PART1, part_text(1, EX1))
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [fact("User inherited jewelry.", "x0001")]
+
+    run(graph_home, concept_loader=CountingBackend().loader())
+
+    assert "concepts" not in vault.calls()[0]["input"]["facts"][0]
+    assert not concept_phrases_path(graph_home).exists()
+
+
+def test_a8_the_same_exchange_again_reuses_the_cache_until_the_candidates_change(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    _concepts_vault(vault)
+    vault.add_part(PART1, part_text(1, EXA))
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [
+        ExtractedFact(
+            text="The facts contract changed.",
+            date="2023-05-20",
+            exchange_id="x0101",
+            concepts=("facts contract @90", "new:세션 사실"),
+        )
+    ]
+    run(graph_home, concept_loader=CountingBackend().loader())
+
+    # Cached answers count their new phrases again for the new part.
+    concept_phrases_path(graph_home).unlink()
+    vault.add_part(PART2, part_text(2, EXA))
+    enqueue(graph_home, vault, PART2)
+    run(graph_home, START + timedelta(minutes=1), concept_loader=CountingBackend().loader())
+    assert len(fake_fact_extractor.calls) == 1
+    first, second = (call["input"]["facts"][0]["concepts"] for call in vault.calls())
+    assert first == second == ["facts contract @90", "세션 사실"]
+    assert _phrases(graph_home, vault) == {"세션 사실": (PART2,)}
+
+    # F8: an accepted concept page changes the candidates, so the exchange is extracted again.
+    concept_page(vault, "session-facts", "session facts @80")
+    third = "raw/sessions/longmemeval/2023-05-20-45d576f0-4bf0-56dd-8201-703456b8e6f4-part3.md"
+    vault.add_part(third, part_text(3, EXA))
+    enqueue(graph_home, vault, third)
+    run(graph_home, START + timedelta(minutes=2), concept_loader=CountingBackend().loader())
+    assert len(fake_fact_extractor.calls) == 2
+    assert fake_fact_extractor.calls[1][0].candidates == (
+        "facts contract @90",
+        "session facts @80",
+        "middle @45",
+        "ranking @0",
+    )
+
+
+def test_a_phrase_list_that_cannot_be_written_does_not_stop_the_job(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor, capsys: pytest.CaptureFixture[str]
+) -> None:
+    concept_phrases_path(graph_home).parent.mkdir(parents=True)
+    concept_phrases_path(graph_home).mkdir()
+    vault.add_part(PART1, part_text(1, EX1))
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [
+        ExtractedFact(text="User inherited jewelry.", date="2023-05-20", exchange_id="x0001", concepts=("new:유산",))
+    ]
+
+    result = run(graph_home, concept_loader=CountingBackend().loader())
+
+    assert [item.status for item in result.results] == ["written"]
+    assert read_fact_failures(graph_home) == []
+    assert "new concept phrase" in capsys.readouterr().err
+
+
+def test_cached_fact_round_trips_concepts_with_their_new_mark(tmp_path: Path) -> None:
+    cache = FactCache(tmp_path / "cache")
+    content = exchange_content_hash("text")
+    assert candidates_hash(()) == hashlib.sha256(b"").hexdigest()
+    assert candidates_hash(("a", "b")) == hashlib.sha256(b"a\nb").hexdigest()
+    fact_in = CachedFact(text="t", date="2023-05-20", kind=None, concepts=("facts contract", "new:세션 사실"))
+    cache.put("claude", "m1", content, candidates_hash(("facts contract",)), [fact_in])
+    assert cache.get("claude", "m1", content, candidates_hash(("facts contract",))) == [fact_in]
+    assert cache.get("claude", "m1", content, candidates_hash(())) is None

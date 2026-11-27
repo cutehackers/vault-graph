@@ -16,7 +16,7 @@
 | D5 | 프롬프트는 교환마다 후보를 주고, schema는 호출마다 만든다 | proposed | basis X1, X2; depends D4 | A5, A13 | 사실 추출 | 4761395c | 3-extractor-concepts.md |
 | D6 | 규칙에 맞지 않는 개념은 그 개념만 버리고 답은 받는다 | decided | basis X2, I1; depends D5 | A6, A13 | 사실 추출 | 5f7a1c0c | 3-extractor-concepts.md |
 | D7 | 보내는 말은 모델이 쓴 말이고, 인증 전의 새 말도 보낸다 | decided | basis X8, X9, I1; depends D6 | A7, A13 | 사실 입력 | 6d5b3097 | 5-worker-concepts.md |
-| D8 | 캐시 키에 후보 목록 해시를 넣고 캐시 판을 3으로 올린다 | proposed | basis X3, X18; depends D5 | A8, A13 | 사실 추출 | 4fa65370 | 5-worker-concepts.md |
+| D8 | 캐시 키에 후보 목록 해시를 넣고 캐시 판을 3으로 올린다 | proposed | basis X3, X18; depends D5 | A8, A13 | 사실 추출 | c6d66293 | 5-worker-concepts.md |
 | D9 | 새 말은 Graph Home 목록에 세고, 두 part 이상에서 나온 것만 명령으로 제안한다 | decided | basis X10, X16, I2; depends D7 | A9, A10, A13 | 개념 인증 | 95aa7948 | 4-new-phrases.md, 6-concept-proposals.md, 7-concepts-commands.md |
 | D10 | 제안은 페이지 하나에 하나이고, 새 개념은 `upsert-page`, 기존 개념은 별칭 `patch-page`다 | proposed | basis X13, X14, X16, X17, I3; depends D1, D12 | A10, A12, A13 | 개념 인증 | 9f01916d | 6-concept-proposals.md, 7-concepts-commands.md |
 | D11 | `vg concepts pilot`은 첨부 없이 최근 part를 추출해 제안까지 만든다 | proposed | basis X1, X15, I3; depends D4, D9, D10 | A11, A13, A14 | 개념 인증 | 8d28cd2a | 7-concepts-commands.md |
@@ -53,7 +53,7 @@
 | A6 | 규칙에 맞지 않는 개념은 그 말만 빠진다 |  | covers D6, I1, F3, F4, F5 |  |  | ece17ef5 | 3-extractor-concepts.md |
 | A7 | `/2` 입력이 모델의 말을 담고 `/1`로 다시 보낼 때는 빠진다 |  | covers D7, I1, F6, F7 |  |  | d73ac1f7 | 5-worker-concepts.md |
 | A8 | 캐시 판이 3이고 후보가 바뀌면 다시 추출한다 |  | covers D8, I5, F8 |  |  | 1bd36313 | 5-worker-concepts.md |
-| A9 | 새 말은 Vault별로 part 수가 세어진다 |  | covers D9, F13 |  |  | 20576089 | 4-new-phrases.md |
+| A9 | 새 말은 Vault별로 part 수가 세어진다 |  | covers D9, F13 |  |  | d130b203 | 4-new-phrases.md |
 | A10 | 제안은 기준 이상인 묶음마다 하나씩, 새 개념과 별칭 더하기로 나간다 |  | covers D9, D10, D12, F11 |  |  | 39f9fda9 | 6-concept-proposals.md |
 | A11 | 시범은 첨부 없이 돌고 llama-server가 없으면 멈춘다 |  | covers D11, I3, F10 |  |  | d77739bb | 7-concepts-commands.md |
 | A12 | `vg review`가 개념 제안을 보이고 수락하면 개념 페이지가 생긴다 |  | covers D10, F12 |  |  | 99a4bc07 | 8-verify-and-pilot.md |
@@ -264,7 +264,7 @@ D1, D4, D6, D7, D9는 2026-11-27 spec gate에서 사용자가 §9의 추천을 �
 - basis: X3, X18
 - depends: D5
 
-키는 (추출기, 모델, 판 3, 교환 원문 sha256, 후보 목록 해시)다. 후보 목록 해시는 그 교환 후보를 순서대로 `\n`으로 이은 문자열의 sha256이고, 후보가 없으면 빈 문자열의 해시다. 항목의 사실은 `{"text", "date", "kind", "concepts"}`이고 `concepts`에는 접두어를 뗀 말과 새 말 표시를 함께 둔다. 캐시에서 꺼낸 답도 새 말 목록에 다시 셀 수 있게 하기 위해서다.
+키는 (추출기, 모델, 판 3, 교환 원문 sha256, 후보 목록 해시)다. 후보 목록 해시는 그 교환 후보를 순서대로 `\n`으로 이은 문자열의 sha256이고, 후보가 없으면 빈 문자열의 해시다. 항목의 사실은 `{"text", "date", "kind", "concepts"}`이고 `concepts`에는 접두어를 뗀 말과 새 말 표시를 함께 둔다. 캐시에서 꺼낸 답도 새 말 목록에 다시 셀 수 있게 하기 위해서다. 모든 교환이 캐시에 있을 때 모델을 올리지 않도록, 교환마다 고른 후보 목록도 `<cache dir>/candidates/`에 둔다. 키는 사전 말, `embedding.json` 내용, 추출기에 넘기는 문장 앞 2000자의 해시다. 지워도 같은 사전이면 같은 후보가 다시 나오므로 사전이 Vault 페이지만으로 정해진다는 조건을 지킨다.
 
 ### D9. 새 말은 Graph Home 목록에 세고, 두 part 이상에서 나온 것만 명령으로 제안한다
 - by: 사람 (2026-11-27 spec gate O3 답 "2회 이상, 명령 때")
@@ -495,7 +495,7 @@ qwen3 같은 llama-server 모델이 20개 중 맞는 것을 얼마나 고르는�
 - check: tests/test_concept_phrases.py
 - evidence:
 
-한 Vault의 part 셋에서 `세션 사실`, `세션 사실 `, `Session 사실`이 나오면 한 말로 part 3이 된다. 다른 Vault의 같은 말은 따로 센다. 깨진 파일은 빈 목록으로 보고 다시 쓴다. 쓰기 권한이 없어도 job은 끝난다.
+한 Vault의 part 셋에서 `Session 사실`, `session 사실 `, ` SESSION 사실`이 나오면 한 말로 part 3이 된다. 다른 Vault의 같은 말은 따로 센다. 깨진 파일은 빈 목록으로 보고 다시 쓴다. 쓰기 권한이 없어도 job은 끝난다.
 
 ### A10. 제안은 기준 이상인 묶음마다 하나씩, 새 개념과 별칭 더하기로 나간다
 - covers: D9, D10, D12, F11
