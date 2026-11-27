@@ -1,0 +1,751 @@
+{
+ "document": "../docs/dream-schedule-time.md",
+ "notes": "Real spec docs/specs/2026-11-24-dream-schedule-time/spec.md at f5619f7. Two independent drafts reconciled: ScheduledRun and HookRun are classes apart from the DreamRun record; the plist and LaunchAgent are the DreamSchedule; ProjectRoot, RunAt and Trigger are optional (values of other entities).",
+ "entities": [
+  {
+   "id": "Dreaming",
+   "aliases": [
+    "드리밍",
+    "작업자",
+    "드리밍 작업자",
+    "dream worker",
+    "Worker",
+    "DreamWorker",
+    "DreamingWorker"
+   ],
+   "required": true
+  },
+  {
+   "id": "ScheduledRun",
+   "aliases": [
+    "시각 실행",
+    "정해진 시각 실행",
+    "정기 실행",
+    "ScheduledDreamRun",
+    "ScheduleRun",
+    "ScheduledDream",
+    "ScheduledDreaming",
+    "TimedRun"
+   ],
+   "required": true
+  },
+  {
+   "id": "HookRun",
+   "aliases": [
+    "훅 실행",
+    "HookDreamRun",
+    "HookTriggeredRun"
+   ],
+   "required": true
+  },
+  {
+   "id": "DreamRun",
+   "aliases": [
+    "run 줄",
+    "run line",
+    "RunLine",
+    "실행 기록",
+    "드리밍 실행",
+    "DreamingRun",
+    "Run",
+    "DreamRunLog",
+    "DreamRunRecord",
+    "RunRecord",
+    "실행",
+    "실행 기록 줄"
+   ],
+   "required": true
+  },
+  {
+   "id": "DreamSettings",
+   "aliases": [
+    "설정",
+    "설정 파일",
+    "드리밍 설정",
+    "DreamConfig",
+    "DreamingConfig",
+    "DreamingConfiguration",
+    "DreamingSettings",
+    "SettingsFile",
+    "configs/dream.json"
+   ],
+   "required": true
+  },
+  {
+   "id": "DreamSchedule",
+   "aliases": [
+    "스케줄",
+    "스케줄 포트",
+    "Schedule",
+    "SchedulePort",
+    "plist",
+    "LaunchAgent",
+    "LaunchAgentPlist",
+    "LaunchdPlist",
+    "LaunchdDreamSchedule",
+    "LaunchdJob",
+    "launchd 구현",
+    "Plist",
+    "plist 파일"
+   ],
+   "required": true
+  },
+  {
+   "id": "Launchd",
+   "aliases": [
+    "launchd",
+    "macOS launchd",
+    "스케줄러",
+    "OS 스케줄러",
+    "Scheduler",
+    "OSScheduler",
+    "launchctl",
+    "launchd LaunchAgent",
+    "macOS launchd LaunchAgent"
+   ],
+   "required": true
+  },
+  {
+   "id": "Project",
+   "aliases": [
+    "프로젝트",
+    "등록 프로젝트",
+    "RegisteredProject",
+    "MappedProject",
+    "등록된 프로젝트"
+   ],
+   "required": true
+  },
+  {
+   "id": "VaultMap",
+   "aliases": [
+    "vault-map",
+    "vault-map.json",
+    "ProjectRegistry",
+    "Vault Map"
+   ],
+   "required": true
+  },
+  {
+   "id": "Judge",
+   "aliases": [
+    "판단 명령",
+    "판단",
+    "claude -p",
+    "ClaudeDreamJudge",
+    "DreamJudge",
+    "JudgeCommand",
+    "JudgeAdapter",
+    "claude"
+   ],
+   "required": true
+  },
+  {
+   "id": "Lock",
+   "aliases": [
+    "잠금",
+    "WorkerLock",
+    "DreamLock",
+    "dream-worker.lock",
+    "DreamWorkerLock"
+   ],
+   "required": true
+  },
+  {
+   "id": "IntervalCheck",
+   "aliases": [
+    "간격 검사",
+    "24시간 간격 검사",
+    "24시간 간격",
+    "간격",
+    "간격 계산",
+    "Interval",
+    "IntervalRule",
+    "DailyInterval",
+    "IntervalGate"
+   ],
+   "required": true
+  },
+  {
+   "id": "ProjectRoot",
+   "aliases": [
+    "루트",
+    "루트 폴더",
+    "프로젝트 루트",
+    "root",
+    "RootFolder",
+    "ProjectRootFolder"
+   ],
+   "required": false
+  },
+  {
+   "id": "Hook",
+   "aliases": [
+    "훅",
+    "수집 훅",
+    "CollectionHook"
+   ],
+   "required": false
+  },
+  {
+   "id": "Trigger",
+   "aliases": [
+    "trigger",
+    "실행 경로",
+    "실행 길",
+    "RunTrigger"
+   ],
+   "required": false
+  },
+  {
+   "id": "RunAt",
+   "aliases": [
+    "run_at",
+    "실행 시각",
+    "기본 실행 시각",
+    "기본 시각",
+    "RunTime",
+    "ScheduledTime",
+    "RunTimeOfDay"
+   ],
+   "required": false
+  },
+  {
+   "id": "PendingCap",
+   "aliases": [
+    "대기 한도",
+    "pending_cap"
+   ],
+   "required": false
+  },
+  {
+   "id": "RunCondition",
+   "aliases": [
+    "실행 조건",
+    "DueCheck"
+   ],
+   "required": false
+  },
+  {
+   "id": "ScheduleLog",
+   "aliases": [
+    "시각 실행 로그",
+    "dream-schedule.log",
+    "ScheduledRunLog"
+   ],
+   "required": false
+  },
+  {
+   "id": "GraphHome",
+   "aliases": [
+    "Graph Home"
+   ],
+   "required": false
+  },
+  {
+   "id": "Vault",
+   "aliases": [
+    "쓰기 Vault",
+    "저장 Vault",
+    "StorageVault",
+    "WriteVault"
+   ],
+   "required": false
+  },
+  {
+   "id": "Reviewer",
+   "aliases": [
+    "사용자",
+    "사람",
+    "User",
+    "Human"
+   ],
+   "required": false
+  },
+  {
+   "id": "Session",
+   "aliases": [
+    "세션"
+   ],
+   "required": false
+  },
+  {
+   "id": "Worktree",
+   "aliases": [
+    "worktree"
+   ],
+   "required": false
+  }
+ ],
+ "relationships": [
+  {
+   "source": "ScheduledRun",
+   "target": "Project",
+   "predicates": [
+    "runsOver",
+    "iterates"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "시각 실행은 vault-map에 루트 폴더가 등록되어 있고 그 폴더가 실제로 있는 프로젝트를 모두, 한 번에 하나씩 돈다."
+  },
+  {
+   "source": "VaultMap",
+   "target": "Project",
+   "predicates": [
+    "registers",
+    "lists"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "vault-map.json의 `projects` 가운데 `root`가 적혀 있고 그 폴더가 실제로 있는 프로젝트를 모두 돈다."
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "HookRun",
+   "predicates": [
+    "addedAlongside"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "정해진 시각 실행은 기존 훅 실행을 대신하지 않고 더해진다."
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "IntervalCheck",
+   "predicates": [
+    "skips"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "시각 실행은 24시간 간격 검사를 건너뛴다"
+  },
+  {
+   "source": "HookRun",
+   "target": "IntervalCheck",
+   "predicates": [
+    "checks"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "훅 실행은 켜짐, 24시간 간격, 대기 한도, 실행 조건을 지금처럼 모두 본다."
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "Lock",
+   "predicates": [
+    "acquires",
+    "waitsFor"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "시각 실행은 프로젝트마다 `logs/dream-worker.lock`을 잡고 한 프로젝트를 끝낸 뒤 다음으로 간다."
+  },
+  {
+   "source": "HookRun",
+   "target": "Lock",
+   "predicates": [
+    "holds",
+    "shares"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "훅 실행과 시각 실행도 같은 잠금을 쓰므로 두 실행이 동시에 돌지 않는다."
+  },
+  {
+   "source": "Launchd",
+   "target": "ScheduledRun",
+   "predicates": [
+    "invokes",
+    "triggers"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "드리밍이 꺼졌는데 launchd가 시각 실행을 부른다"
+  },
+  {
+   "source": "Launchd",
+   "target": "DreamSchedule",
+   "predicates": [
+    "loads",
+    "runs"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "스케줄러는 macOS launchd LaunchAgent다"
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "DreamRun",
+   "predicates": [
+    "writes",
+    "leaves"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "시각 실행이 `run` 줄을 남기므로"
+  },
+  {
+   "source": "HookRun",
+   "target": "DreamRun",
+   "predicates": [
+    "writes"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "훅 실행의 `run` 줄에 `trigger=\"hook\"`이 적힌다."
+  },
+  {
+   "source": "IntervalCheck",
+   "target": "DreamRun",
+   "predicates": [
+    "counts"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "24시간 간격 검사는 어느 경로가 남긴 `run` 줄이든 함께 센다"
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "Dreaming",
+   "predicates": [
+    "runs"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "드리밍을 정해진 현지 시각에 등록된 프로젝트 전체에 대해 실행하기"
+  },
+  {
+   "source": "DreamRun",
+   "target": "Project",
+   "predicates": [
+    "recordedFor"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "`trigger=\"schedule\"` `run` 줄이 등록 프로젝트마다 생기고"
+  },
+  {
+   "source": "Hook",
+   "target": "Dreaming",
+   "predicates": [
+    "starts"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "수집 훅이 dream worker를 띄우는 길은 그대로 둔다."
+  },
+  {
+   "source": "Hook",
+   "target": "HookRun",
+   "predicates": [
+    "triggers"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "지금 드리밍은 수집 훅이 세션을 쓴 직후에만 돈다"
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "Judge",
+   "predicates": [
+    "uses"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "시각 실행의 판단 명령은 프로젝트 루트에서 돈다"
+  },
+  {
+   "source": "Judge",
+   "target": "ProjectRoot",
+   "predicates": [
+    "runsIn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`claude -p`의 작업 폴더는 vault-map에 적힌 그 프로젝트의 루트다."
+  },
+  {
+   "source": "Judge",
+   "target": "Project",
+   "predicates": [
+    "runsIn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`claude -p`의 작업 폴더는 vault-map에 적힌 그 프로젝트의 루트다."
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "ProjectRoot",
+   "predicates": [
+    "usesAsCwd"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "시각 실행은 프로젝트 루트를 cwd로 쓴다"
+  },
+  {
+   "source": "Project",
+   "target": "ProjectRoot",
+   "predicates": [
+    "has"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "vault-map에 적힌 그 프로젝트의 루트다"
+  },
+  {
+   "source": "VaultMap",
+   "target": "ProjectRoot",
+   "predicates": [
+    "records"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "vault-map에 루트 폴더가 등록되어 있고"
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "VaultMap",
+   "predicates": [
+    "reads"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "vault-map의 프로젝트를 id 순서로 돌며"
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "DreamSettings",
+   "predicates": [
+    "reads"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`vg dream scheduled`는 설정이 꺼짐이나 `broken`이면 \"dream: skipped off\" 한 줄만 쓰고 0으로 끝난다."
+  },
+  {
+   "source": "DreamSettings",
+   "target": "Dreaming",
+   "predicates": [
+    "enables",
+    "configures"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "파일 전체가 `broken`이고 드리밍은 꺼짐으로 읽힌다."
+  },
+  {
+   "source": "DreamSettings",
+   "target": "RunAt",
+   "predicates": [
+    "holds"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`DreamSettings`에 `run_at: str = \"01:00\"`(현지 시각 \"HH:MM\")을 더한다."
+  },
+  {
+   "source": "DreamSchedule",
+   "target": "RunAt",
+   "predicates": [
+    "uses"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`StartCalendarInterval`의 `Hour`, `Minute`에 `run_at`을 넣는다."
+  },
+  {
+   "source": "DreamSchedule",
+   "target": "DreamSettings",
+   "predicates": [
+    "installedFrom"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`on`은 설정 저장 뒤 스케줄을 설치하고"
+  },
+  {
+   "source": "Reviewer",
+   "target": "RunAt",
+   "predicates": [
+    "changes",
+    "sets"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "사용자는 이 시각을 바꿀 수 있어야 한다."
+  },
+  {
+   "source": "DreamRun",
+   "target": "Trigger",
+   "predicates": [
+    "records"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`run` 줄에 `trigger`를 적는다."
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "PendingCap",
+   "predicates": [
+    "respects"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`trigger=\"schedule\"`인 실행은 켜짐, 대기 한도, 실행 조건을 지킨다."
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "RunCondition",
+   "predicates": [
+    "respects"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`trigger=\"schedule\"`인 실행은 켜짐, 대기 한도, 실행 조건을 지킨다."
+  },
+  {
+   "source": "HookRun",
+   "target": "PendingCap",
+   "predicates": [
+    "checks"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "훅 실행은 켜짐, 24시간 간격, 대기 한도, 실행 조건을 지금처럼 모두 본다."
+  },
+  {
+   "source": "HookRun",
+   "target": "RunCondition",
+   "predicates": [
+    "checks"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "훅 실행은 켜짐, 24시간 간격, 대기 한도, 실행 조건을 지금처럼 모두 본다."
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "ScheduleLog",
+   "predicates": [
+    "writesTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "시각 실행 하나의 출력은 `logs/dream-schedule.log`에 남고"
+  },
+  {
+   "source": "DreamSchedule",
+   "target": "GraphHome",
+   "predicates": [
+    "onePer"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "Graph Home마다 plist가 하나다."
+  },
+  {
+   "source": "DreamSchedule",
+   "target": "ScheduledRun",
+   "predicates": [
+    "triggers"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`vg dream scheduled --graph-home PATH`가 launchd가 부르는 입구다."
+  },
+  {
+   "source": "Project",
+   "target": "Vault",
+   "predicates": [
+    "writesTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "루트가 git 저장소가 아니거나 쓰기 Vault가 없으면 `run_dream`이 지금처럼 건너뛴다."
+  },
+  {
+   "source": "HookRun",
+   "target": "Worktree",
+   "predicates": [
+    "usesAsCwd"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "훅 실행이 지워진 worktree를 cwd로 쓰는 문제(X8)는 이 spec에서 고치지 않는다."
+  },
+  {
+   "source": "HookRun",
+   "target": "Session",
+   "predicates": [
+    "follows"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "01:00에 잠금을 잡고 있는 것은 대개 늦게 끝난 세션의 훅 실행이다."
+  },
+  {
+   "source": "Hook",
+   "target": "Session",
+   "predicates": [
+    "writes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "수집 훅이 세션을 쓴 직후에만 돈다"
+  },
+  {
+   "source": "HookRun",
+   "target": "Dreaming",
+   "predicates": [
+    "runs"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "훅 실행을 남기고 시각 실행을 더한다"
+  },
+  {
+   "source": "Lock",
+   "target": "Project",
+   "predicates": [
+    "perProject"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "시각 실행은 프로젝트마다 `logs/dream-worker.lock`을 잡고"
+  },
+  {
+   "source": "DreamSchedule",
+   "target": "ScheduleLog",
+   "predicates": [
+    "redirectsOutputTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "출력은 Graph Home `logs/dream-schedule.log`로 보낸다."
+  },
+  {
+   "source": "ScheduledRun",
+   "target": "Trigger",
+   "predicates": [
+    "hasTrigger"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "`trigger=\"schedule\"`인 실행은"
+  },
+  {
+   "source": "DreamSettings",
+   "target": "GraphHome",
+   "predicates": [
+    "onePer"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "시각은 Graph Home 하나에 하나다."
+  }
+ ]
+}
