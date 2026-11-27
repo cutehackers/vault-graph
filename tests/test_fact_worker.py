@@ -1718,3 +1718,32 @@ def test_a16_a_failed_later_call_keeps_the_earlier_calls_cached(
     ]
     sent = vault.calls()[0]["input"]["facts"]
     assert [item["exchange_id"] for item in sent] == ["x0001", "x0002", "x0003", "x0004", "x0005", "x0006"]
+
+
+def test_d16_id_like_new_phrases_of_a_cached_answer_are_not_sent_or_counted(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    # Spec 2026-11-27 D16: a cache entry written before the filter still holds an id-like new phrase.
+    vault.add_part(PART1, part_text(1, EX1))
+    FactCache(fact_cache_dir(graph_home)).put(
+        "claude",
+        SETTINGS.model,
+        exchange_content_hash(_exchange_text(EX1)),
+        candidates_hash(()),
+        [
+            CachedFact(
+                text="User inherited jewelry.",
+                date="2023-05-20",
+                kind="change",
+                concepts=("new:PR #121", "new:공용 컴포넌트"),
+            )
+        ],
+    )
+    enqueue(graph_home, vault, PART1)
+
+    result = run(graph_home, concept_loader=CountingBackend().loader())
+
+    assert [item.status for item in result.results] == ["written"]
+    assert fake_fact_extractor.calls == []
+    assert vault.calls()[0]["input"]["facts"][0]["concepts"] == ["공용 컴포넌트"]
+    assert _phrases(graph_home, vault) == {"공용 컴포넌트": (PART1,)}

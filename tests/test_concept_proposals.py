@@ -200,3 +200,16 @@ def test_refused_draft_leaves_phrases_new(vault: Path) -> None:
 @pytest.mark.parametrize("title", ["Session 사실", "facts contract v2", "a_b  c", "!!!", "x" * 120, "Ａｂｃ"])
 def test_concept_slug_matches_page_slug(title: str) -> None:
     assert concept_slug(title) == page_slug(title)
+
+
+def test_id_like_rows_are_not_proposed(vault: Path) -> None:
+    # Spec 2026-11-27 D16: Graph Home may hold id-like phrases counted before the filter existed.
+    fake = FakeVault()
+    embeddings = FakeEmbeddings()
+    rows = [_row("PR #121", 3), _row("APPS-2536", 2), _row("verify.sh", 2), _row("unrelated idea", 2)]
+
+    run = _run(vault, rows, fake, embeddings)
+
+    assert [proposal.phrases for proposal in run.proposals] == [("unrelated idea",)]
+    assert {"PR #121", "APPS-2536", "verify.sh"}.isdisjoint(text for call in embeddings.calls for text in call)
+    assert [marks[0] for marks in fake.marks] == [("unrelated idea",)]

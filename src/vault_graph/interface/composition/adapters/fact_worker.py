@@ -124,7 +124,12 @@ from vault_graph.interface.composition.adapters.vault_attach_facts_cli import (
     AttachFactsOutcome,
     run_attach_facts,
 )
-from vault_graph.operation.concepts.concept_dictionary import ConceptEntry, read_concept_dictionary, valid_concept
+from vault_graph.operation.concepts.concept_dictionary import (
+    ConceptEntry,
+    id_like_phrase,
+    read_concept_dictionary,
+    valid_concept,
+)
 from vault_graph.operation.scope.facts_settings import (
     FactsSettings,
     facts_failures_path,
@@ -638,8 +643,11 @@ def _facts_for_part(
             found = extracted.get(key, [])
             cache.put(settings.extractor, settings.model, hashes[key], candidates_hash(candidates[key]), found)
             known[key] = found
+    # Cached answers pass the concept rules again: an entry written before a rule existed may break it (D16).
     return [
-        ExtractedFact(text=fact.text, date=fact.date, exchange_id=key, kind=fact.kind, concepts=fact.concepts)
+        ExtractedFact(
+            text=fact.text, date=fact.date, exchange_id=key, kind=fact.kind, concepts=_kept_concepts(fact.concepts)
+        )
         for key in unique
         for fact in known.get(key, [])
     ]
@@ -747,7 +755,10 @@ def _extract(
 
 
 def _kept_concepts(concepts: tuple[str, ...]) -> tuple[str, ...]:
-    """The concepts that keep contract §2 once the `new:` prefix is removed, first of case-only repeats (I1)."""
+    """The concepts that keep contract §2 once the `new:` prefix is removed, first of case-only repeats (I1).
+
+    A `new:` phrase that looks like an id is dropped too (spec 2026-11-27 D16). Candidate names are never checked.
+    """
     kept: list[str] = []
     seen: set[str] = set()
     for concept in concepts:
@@ -755,6 +766,8 @@ def _kept_concepts(concepts: tuple[str, ...]) -> tuple[str, ...]:
             continue
         name = concept.removeprefix(NEW_CONCEPT_PREFIX)
         if not valid_concept(name) or name.casefold() in seen:
+            continue
+        if concept.startswith(NEW_CONCEPT_PREFIX) and id_like_phrase(name):
             continue
         seen.add(name.casefold())
         kept.append(concept)

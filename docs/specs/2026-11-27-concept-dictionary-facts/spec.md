@@ -23,8 +23,8 @@
 | D12 | 새 말은 임베딩 코사인 0.85 이상이면 한 묶음으로 본다 | proposed | basis X20; depends D4 | A10, A13 | 개념 인증 | cc94d79c | 6-concept-proposals.md |
 | D13 | 릴리즈와 PR 없이 현재 branch에 commit만 한다 | decided |  | A15 | global | 5db991fd | 8-verify-and-pilot.md |
 | D14 | 사전이 비거나 모델을 못 쓰면 후보 없이 추출하고 새 말은 받는다 | proposed | basis X5, X19; depends D4, D5 | A4, A13 | 사실 추출 | c2af2f16 | 5-worker-concepts.md |
-| D15 | 캐시에 없는 교환은 글자 예산에 맞춰 여러 번 나눠 추출한다 | decided | basis X1, D5 | A16 | 사실 추출 | b0ac9894 | 9-large-parts-and-id-phrases.md |
-| D16 | 번호 모양의 새 개념 말은 받지 않는다 | decided | basis D6, D7 | A17 | 사실 추출 | 58c6b0fa | 9-large-parts-and-id-phrases.md |
+| D15 | 캐시에 없는 교환은 글자 예산에 맞춰 여러 번 나눠 추출한다 | decided | basis X1, D5 | A16 | 사실 추출 | 800a2e32 | 9-large-parts-and-id-phrases.md |
+| D16 | 번호 모양의 새 개념 말은 받지 않는다 | decided | basis D6, D7 | A17 | 사실 추출 | 89a657d3 | 9-large-parts-and-id-phrases.md |
 | F1 | Vault에 개념 페이지도 별칭도 없다 |  | basis D14, D2 | A4 |  | 9d3c1da7 | 5-worker-concepts.md |
 | F2 | 임베딩 모델 파일이 없거나 적재, 임베딩이 실패한다 |  | basis D14, D4, I6 | A4 |  | 14d4bc97 | 5-worker-concepts.md |
 | F3 | 모델이 후보에도 없고 `new:`로 시작하지도 않는 말을 답한다 |  | basis D6 | A6 |  | 65a8d0a7 | 3-extractor-concepts.md |
@@ -65,11 +65,11 @@
 | A15 | 릴리즈와 PR이 없다 |  | covers D13 |  |  | 22ab9ece | 8-verify-and-pilot.md |
 | A16 | 큰 part는 예산에 맞춰 나눠 추출하고 묶음마다 캐시에 남는다 |  | covers D15, F14 |  |  | bbdad893 | 9-large-parts-and-id-phrases.md |
 | A17 | 번호 모양 새 말은 빠지고 프롬프트가 번호를 개념이 아니라고 말한다 |  | covers D16 |  |  | 23d01193 | 9-large-parts-and-id-phrases.md |
-| O1 | 인증한 개념을 wiki 개념 페이지에 둘까? |  | decides D1 |  |  | a8081fba |  |
-| O2 | 후보를 고를 때 어떤 모델을 쓸까? |  | decides D4 |  |  | 35020be9 |  |
-| O3 | 새 개념 말을 언제 검토로 보낼까? |  | decides D9 |  |  | 0467f543 |  |
-| O4 | 답에 틀린 개념이 섞이면 어떻게 할까? |  | decides D6 |  |  | c1442c45 |  |
-| O5 | 인증 전의 새 말도 사실에 붙여 보낼까? |  | decides D7 |  |  | 16debe03 |  |
+| O1 | 인증한 개념을 wiki 개념 페이지에 둘까? |  | decides D1 |  |  | 5a7d674f |  |
+| O2 | 후보를 고를 때 어떤 모델을 쓸까? |  | decides D4 |  |  | 922cf30c |  |
+| O3 | 새 개념 말을 언제 검토로 보낼까? |  | decides D9 |  |  | 45fa69a0 |  |
+| O4 | 답에 틀린 개념이 섞이면 어떻게 할까? |  | decides D6 |  |  | 5798248c |  |
+| O5 | 인증 전의 새 말도 사실에 붙여 보낼까? |  | decides D7 |  |  | 3e3b7503 |  |
 | X1 | 추출기는 part마다 한 번 불리고, 캐시에 없는 교환을 한 프롬프트에 모두 넣는다 |  |  |  |  | ec969b1a |  |
 | X2 | 답 schema는 모듈 상수이고 두 추출기가 같이 쓴다 |  |  |  |  | a41aa3e9 |  |
 | X3 | 캐시 키는 추출기, 모델, schema 판(2), 교환 원문 sha256이고 항목은 문장·날짜·종류만 담는다 |  |  |  |  | 607a04d4 |  |
@@ -106,7 +106,7 @@
 
 시간 문제도 있다. 첨부는 한 번 쓰면 바뀌지 않고, backfill(후속3)은 한 번만 돈다. 사전 없이 backfill을 돌리면 그때 쓴 part는 개념 태그를 영영 받지 못한다. 지금 사실 추출은 꺼져 있고 모든 사실 파일이 v1이다(research X15).
 
-확인 방법: 72ca3b1의 작업기, 추출기, 캐시, 임베딩, `vg review` 코드와 vault-builder main 73ed3a7, 두 Vault의 wiki를 읽었다. 근거 줄은 `research/`에 있다. 부모는 TODO 결정필요1, 결정필요4와 spec `2026-11-25-memory-intent-layers` §4.2 질의1이다.
+근거 줄은 `research/`에 있다.
 
 ## 2. Intent
 
@@ -140,17 +140,7 @@
 3. 추출: 프롬프트가 교환마다 후보를 주고, 모델은 사실마다 후보 이름이나 `new:<말>`을 답한다(D5). 작업기는 규칙에 맞는 말만 `/2`의 `concepts`로 보내고(D6, D7), 새 말은 Graph Home 목록에 센다(D9).
 4. 인증: `vg concepts propose`가 두 part 이상에서 나온 새 말을 묶어 개념 페이지 제안으로 Vault 검토 대기열에 넣는다(D9, D10, D12). `vg concepts pilot`은 첨부 없이 시범 추출을 돌려 같은 제안을 만든다(D11). 사람은 `vg review`로 수락한다.
 
-바꾸는 파일과 심볼(경로는 `src/vault_graph/` 아래):
-
-- 새 모듈 `operation/concepts/concept_dictionary.py`: `ConceptEntry(name: str, aliases: tuple[str, ...], page: str, certified: bool)`, `read_concept_dictionary(vault_root: Path) -> tuple[ConceptEntry, ...]`, `valid_concept(text: str) -> bool`(계약 §2 개념 규칙).
-- 새 모듈 `interface/composition/adapters/concept_candidates.py`: `ConceptCandidates.nearest(texts: Sequence[str], limit: int = 20) -> list[tuple[str, ...]]`. 이름 벡터는 실행마다 만든다.
-- `adapters/fact_extractor.py`: `FactExchange.candidates: tuple[str, ...] = ()`, `ExtractedFact.concepts: tuple[str, ...] = ()`, `MAX_CONCEPTS = 8`.
-- `adapters/claude_fact_extractor.py`: 상수 `FACTS_SCHEMA` 대신 `facts_schema(candidates: Sequence[str]) -> dict[str, Any]`. `build_facts_prompt`가 교환마다 `candidates`를 넣고, `parse_facts_answer`가 `concepts`를 거른다. `ClaudeFactExtractor.command`와 llama 요청이 호출마다 schema를 만든다.
-- `adapters/fact_cache.py`: `FACT_SCHEMA_VERSION = 3`, `CachedFact.concepts`, `get`과 `put`에 `candidates_hash` 인자.
-- `adapters/fact_worker.py`: `_Extraction`이 Vault root별 사전과 `ConceptCandidates`를 한 실행 동안 들고 있다. `_input_v2`가 `concepts`를 넣는다. 새 말은 `concept_phrases.record`로 센다.
-- 새 모듈 `adapters/concept_phrases.py`: `<graph-home>/concepts/new-phrases.json`을 읽고 쓴다.
-- 새 모듈 `operation/concepts/concept_drafts.py`: 새 개념 `upsert-page`, 별칭 더하기 `patch-page` 초안.
-- 새 CLI `interface/cli/concept_commands.py`: `vg concepts pilot --vault <이름> [--parts 20] [--extractor ...]`, `vg concepts propose --vault <이름> [--min-parts 2]`. 제안은 기존 `VaultPublishCli.propose`로 낸다.
+바꾸는 파일과 심볼은 `tasks/`의 작업 파일마다 적었다. 새 모듈은 `operation/concepts/`(사전, 제안 초안)와 어댑터 `concept_candidates.py`, `concept_phrases.py`, 명령 `interface/cli/concept_commands.py`다.
 
 `/2` 사실 하나는 `kind` 다음에 값이 있을 때만 `concepts`를 둔다. `/1`로 다시 보낼 때는 지금처럼 세 키만 남는다.
 
@@ -331,7 +321,7 @@ D1, D4, D6, D7, D9는 2026-11-27 spec gate에서 사용자가 §9의 추천을 �
 - area: 사실 추출
 - basis: X1, D5
 
-part 하나의 캐시 없는 교환을 한 호출에 모두 넣지 않는다. 교환 순서대로 묶되, 한 호출에 들어가는 교환의 추출기 문장 글자 수 합이 `MAX_CALL_CHARS`(24,000자)를 넘지 않게 한다. 한국어는 글자 하나가 토큰 하나에 가깝기 때문에, 이 예산이면 후보와 규칙을 더해도 32k 토큰 문맥에 들어간다. 교환 하나가 혼자 예산을 넘으면 그 교환의 추출기 문장은 앞 24,000자만 보낸다. 캐시 키는 지금처럼 교환 원문 해시이므로 바뀌지 않는다. 묶음마다 답을 받는 즉시 그 묶음의 교환을 캐시에 넣는다. 그래서 뒤 묶음이 실패해도 앞 묶음은 다시 추출하지 않는다. 묶음 하나가 실패하면 지금처럼 job 전체가 그 이유로 실패한다. 2026-11-27 시범에서 sgp-981-app part 166개 중 42개가 400KB를 넘었고, 33만 토큰짜리 part가 128k 문맥을 넘어 llama-server가 HTTP 400으로 거절했다.
+part 하나의 캐시 없는 교환을 한 호출에 모두 넣지 않는다. 교환 순서대로 묶되, 한 호출에 들어가는 교환의 추출기 문장 글자 수 합이 `MAX_CALL_CHARS`(24,000자)를 넘지 않게 한다. 교환 하나가 혼자 예산을 넘으면 그 교환의 추출기 문장은 앞 24,000자만 보낸다. 캐시 키는 지금처럼 교환 원문 해시이므로 바뀌지 않는다. 묶음마다 답을 받는 즉시 그 묶음의 교환을 캐시에 넣는다. 그래서 뒤 묶음이 실패해도 앞 묶음은 다시 추출하지 않는다. 묶음 하나가 실패하면 지금처럼 job 전체가 그 이유로 실패한다. 2026-11-27 시범에서 sgp-981-app part 166개 중 42개가 400KB를 넘었고, 33만 토큰짜리 part가 128k 문맥을 넘어 llama-server가 HTTP 400으로 거절했다.
 
 ### D16. 번호 모양의 새 개념 말은 받지 않는다
 - by: 사람 (2026-11-27 시범 뒤 답 "번호는 뺌")
@@ -339,7 +329,7 @@ part 하나의 캐시 없는 교환을 한 호출에 모두 넣지 않는다. �
 - area: 사실 추출
 - basis: D6, D7
 
-프롬프트 규칙에 "티켓·PR·이슈·노드 번호, spec 항목 코드(T1, VS-03 같은 것), 파일 이름, commit 해시는 개념이 아니다"를 더한다. `new:` 말 중 번호 모양인 것은 그 말만 버린다. 번호 모양이란 `#` 뒤 숫자(`PR #121`), 대문자 접두어와 하이픈 뒤 숫자(`APPS-2536`, `VS-03`), 영문자 하나나 둘 뒤 숫자만 있는 말(`T1`), 숫자 덩어리와 `:`로 된 말(`3343:7024`), 파일 확장자로 끝나는 말(`verify.sh`, `x.md`), 7자 이상 16진수 덩어리를 담은 말이다. 후보 이름은 Vault 페이지에서 온 이름이므로 이 규칙을 적용하지 않는다. 시범 part 7개의 새 말 42개 중 절반가량이 이런 번호였다.
+프롬프트 규칙에 "티켓·PR·이슈·노드 번호, spec 항목 코드(T1, VS-03 같은 것), 파일 이름, commit 해시는 개념이 아니다"를 더한다. `new:` 말 중 번호 모양인 것은 그 말만 버린다. 번호 모양이란 `#` 뒤 숫자(`PR #121`), 대문자 접두어와 하이픈 뒤 숫자(`APPS-2536`, `VS-03`), 영문자 하나나 둘 뒤 숫자만 있는 말(`T1`), 숫자 덩어리와 `:`로 된 말(`3343:7024`), 파일 확장자로 끝나는 말(`verify.sh`, `x.md`), 7자 이상 16진수 덩어리를 담은 말이다. 후보 이름은 Vault 페이지에서 온 이름이므로 이 규칙을 적용하지 않는다. 이 규칙은 새로 받은 답, 캐시에서 꺼낸 답, 새 말 제안에 모두 적용한다.
 
 ## 6. Failure and boundary behavior
 
@@ -592,7 +582,6 @@ claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scra
 
 추천: `wiki/concepts/*.md` 페이지 하나가 개념 하나다. Vault가 이미 이 페이지를 검사하고, `vg review`가 고치지 않고도 이 페이지 제안을 받는다. 사람이 직접 고칠 사전은 페이지 frontmatter다.
 
-이 답으로 바뀌는 것: 개념마다 페이지가 하나씩 생겨 wiki 색인 `## Concepts`가 길어진다. 다른 답은 Vault에 사전 파일 하나(예: `wiki/concepts.yaml`)를 두는 것이다. 한눈에 고치기 쉽지만 Vault 검사와 검토 대기열이 그 파일을 모르므로 vault-builder를 바꿔야 한다.
 
 ### O2. 후보를 고를 때 어떤 모델을 쓸까?
 - decides: D4
@@ -603,7 +592,6 @@ claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scra
 
 추천: 설정된 임베딩 모델(arctic-m)을 쓴다. 한국어 질문과 영어 이름 사이 순위가 가장 낫다고 잰 모델이고, 모델을 더 받지 않는다. part 하나의 추출(약 14초)에 비하면 몇 초는 작다.
 
-이 답으로 바뀌는 것: 작업기가 추출 중 약 1GB를 더 쓴다. 다른 답: 제목과 별칭 글자 겹침만 보기(결정필요3의 hook 방식, 모델은 없지만 한국어 교환에 영어 이름이 거의 걸리지 않는다), e5-small 고정(메모리는 줄지만 135MB를 더 받고 순위 품질을 재지 않았다).
 
 ### O3. 새 개념 말을 언제 검토로 보낼까?
 - decides: D9
@@ -614,7 +602,6 @@ claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scra
 
 추천: 두 part 이상에서 나온 말만, 사람이 `vg concepts propose`를 돌릴 때 묶어서 낸다. 한 번 나온 우연한 말이 대기열을 채우지 않는다.
 
-이 답으로 바뀌는 것: 사람이 명령을 돌려야 제안이 생기고, 한 번만 나온 개념은 시범 외에는 제안되지 않는다. 다른 답: 나올 때마다 바로 제안(놓치는 말은 없지만 대기열이 넘친다), 시범 때만 제안(가장 조용하지만 시범 뒤 새 개념은 쌓이기만 한다).
 
 ### O4. 답에 틀린 개념이 섞이면 어떻게 할까?
 - decides: D6
@@ -625,7 +612,6 @@ claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scra
 
 추천: 틀린 개념만 버리고 나머지 사실과 개념은 받는다. 개념은 덤이고, 같은 입력으로 다시 물어도 같은 실수가 나올 가능성이 크다.
 
-이 답으로 바뀌는 것: 틀린 말은 조용히 빠지고 job은 끝난다. 다른 답은 답 전체를 버리는 것이다. 개념이 늘 규칙대로 나오지만 한 말 때문에 part 전체가 계속 다시 추출되고, claude면 사용량도 든다.
 
 ### O5. 인증 전의 새 말도 사실에 붙여 보낼까?
 - decides: D7
@@ -636,4 +622,3 @@ claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scra
 
 추천: 후보에서 고른 이름과 `new:` 말(접두어를 뗀 것)을 모두 보낸다. 나중에 그 말을 개념 페이지 별칭으로 인증하면 이미 쓴 첨부도 개념에 이어진다.
 
-이 답으로 바뀌는 것: 첨부에 인증 안 된 말이 섞여 키워드 검색에 걸린다. 첨부만 보고는 고른 이름과 새 말을 구별할 수 없다. 다른 답은 후보 이름만 보내는 것이다. 첨부가 깔끔하지만 backfill 때 사전에 없던 개념은 그 part에 영영 붙지 않는다.
