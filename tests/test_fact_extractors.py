@@ -544,11 +544,12 @@ def test_only_the_bad_concepts_are_dropped() -> None:
 
 
 def test_concepts_keep_the_first_eight_distinct() -> None:
-    phrases = [f"new:c{index}" for index in range(10)]
+    # Not `c0`: one letter and digits is an id shape (D16).
+    phrases = [f"new:topic {index}" for index in range(10)]
 
-    (fact,) = parse_facts_answer(_answer(_concept_fact("x0002", ["new:C0", *phrases])), CANDIDATE_EXCHANGES)
+    (fact,) = parse_facts_answer(_answer(_concept_fact("x0002", ["new:Topic 0", *phrases])), CANDIDATE_EXCHANGES)
 
-    assert fact.concepts == ("new:C0", *(f"new:c{index}" for index in range(1, 8)))
+    assert fact.concepts == ("new:Topic 0", *(f"new:topic {index}" for index in range(1, 8)))
     assert len(fact.concepts) == MAX_CONCEPTS
 
 
@@ -605,3 +606,64 @@ def test_no_module_imports_the_adapters_except_the_llama_adapter() -> None:
     assert offenders == []
     selection = (SRC / "interface/composition/adapters/fact_extractor_selection.py").read_text(encoding="utf-8")
     assert "importlib.import_module" in selection
+
+
+# ID-like new phrases (spec 2026-11-27-concept-dictionary-facts D16, A17)
+
+ID_EXCHANGES = [
+    FactExchange(
+        exchange_id="x0001",
+        date="2023-05-20",
+        text="사용자: PR #121과 APPS-2536을 보자.",
+        candidates=("PR #121", "APPS-2536", "T1", "verify.sh", "a1b2c3d4e5"),
+    )
+]
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "PR #121",
+        "APPS-2536",
+        "T1",
+        "VS-03",
+        "Figma 노드 3343:7024",
+        "verify.sh",
+        "x.md",
+        "fact_worker.py",
+        "a1b2c3d4e5",
+        "commit 3f9e2a7",
+    ],
+)
+def test_a17_an_id_like_new_phrase_is_dropped_alone(phrase: str) -> None:
+    answer = _answer(_concept_fact("x0001", ["new:" + phrase, "new:공용 컴포넌트"]))
+
+    (fact,) = parse_facts_answer(answer, ID_EXCHANGES)
+
+    assert fact.concepts == ("new:공용 컴포넌트",)
+
+
+def test_a17_ordinary_new_phrases_with_digits_are_kept() -> None:
+    kept = ["new:공용 컴포넌트", "new:CI 가속", "new:Qwen3.5", "new:v2 계약", "new:Node.js", "new:32k 문맥"]
+    answer = _answer(_concept_fact("x0001", kept))
+
+    (fact,) = parse_facts_answer(answer, ID_EXCHANGES)
+
+    assert fact.concepts == tuple(kept)
+
+
+def test_a17_candidate_names_of_the_same_shapes_are_kept() -> None:
+    candidates = ["PR #121", "APPS-2536", "T1", "verify.sh", "a1b2c3d4e5"]
+
+    (fact,) = parse_facts_answer(_answer(_concept_fact("x0001", candidates)), ID_EXCHANGES)
+
+    assert fact.concepts == tuple(candidates)
+
+
+def test_a17_prompt_says_numbers_file_names_and_hashes_are_not_concepts() -> None:
+    prompt = build_facts_prompt(ID_EXCHANGES)
+
+    assert (
+        "Ticket, PR, issue and node numbers, spec item codes (such as T1 or VS-03), file names and commit hashes "
+        "are not concepts." in prompt
+    )

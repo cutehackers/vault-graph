@@ -1621,3 +1621,100 @@ def test_cached_fact_round_trips_concepts_with_their_new_mark(tmp_path: Path) ->
     cache.put("claude", "m1", content, candidates_hash(("facts contract",)), [fact_in])
     assert cache.get("claude", "m1", content, candidates_hash(("facts contract",))) == [fact_in]
     assert cache.get("claude", "m1", content, candidates_hash(())) is None
+
+
+# Large parts (spec 2026-11-27-concept-dictionary-facts D15, F14, A16).
+
+
+def _large_part() -> str:
+    """Six exchanges, about three times `MAX_CALL_CHARS` in all. x0005 alone is longer than the budget."""
+    sizes = {"x0001": 11_000, "x0002": 11_000, "x0003": 11_000, "x0004": 11_000, "x0005": 30_000, "x0006": 11_000}
+    blocks = [
+        exchange(key, f"2023-05-2{index}T10:00:00.000Z", "가" * size, f"answer {key}")
+        for index, (key, size) in enumerate(sizes.items())
+    ]
+    return part_text(1, *blocks)
+
+
+def _large_part_facts() -> list[ExtractedFact]:
+    facts = [fact(f"Fact of x000{number}.", f"x000{number}", f"2023-05-2{number - 1}") for number in range(1, 7)]
+    facts[0] = ExtractedFact(text="Fact of x0001.", date="2023-05-20", exchange_id="x0001", concepts=("new:큰 묶음",))
+    facts[5] = ExtractedFact(text="Fact of x0006.", date="2023-05-25", exchange_id="x0006", concepts=("new:뒤 묶음",))
+    return facts
+
+
+def test_a16_a_large_part_is_extracted_in_calls_within_the_budget(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor
+) -> None:
+    text = _large_part()
+    vault.add_part(PART1, text)
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = _large_part_facts()
+
+    result = run(graph_home)
+
+    assert [item.status for item in result.results] == ["written"]
+    calls = fake_fact_extractor.calls
+    assert [[item.exchange_id for item in call] for call in calls] == [
+        ["x0001", "x0002"],
+        ["x0003", "x0004"],
+        ["x0005"],
+        ["x0006"],
+    ]
+    assert all(sum(len(item.text) for item in call) <= fact_worker.MAX_CALL_CHARS for call in calls)
+    # F14: the long exchange goes alone with the first 24,000 characters of its extractor text.
+    [long_one] = calls[2]
+    part = fact_worker._read_part(vault.root / PART1)
+    full = next(
+        fact_worker.extractor_text(item.text, item.tools) for item in part.exchanges if item.exchange_id == "x0005"
+    )
+    assert len(full) > fact_worker.MAX_CALL_CHARS
+    assert long_one.text == full[: fact_worker.MAX_CALL_CHARS]
+    # Every exchange's fact is sent once, and the new phrases of every call are counted.
+    sent = vault.calls()[0]["input"]["facts"]
+    assert [item["exchange_id"] for item in sent] == ["x0001", "x0002", "x0003", "x0004", "x0005", "x0006"]
+    assert _phrases(graph_home, vault) == {"큰 묶음": (PART1,), "뒤 묶음": (PART1,)}
+    # The cache key stays the hash of the full exchange text.
+    cache = FactCache(fact_cache_dir(graph_home))
+    stored = cache.get(
+        SETTINGS.extractor,
+        SETTINGS.model,
+        exchange_content_hash(next(item.text for item in part.exchanges if item.exchange_id == "x0005")),
+        candidates_hash(()),
+    )
+    assert stored is not None and [item.text for item in stored] == ["Fact of x0005."]
+
+
+def test_a16_a_failed_later_call_keeps_the_earlier_calls_cached(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vault.add_part(PART1, _large_part())
+    job = enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = _large_part_facts()
+    original = FakeFactExtractor.extract
+
+    def fail_second_call(exchanges: Any) -> list[ExtractedFact]:
+        answer = original(fake_fact_extractor, exchanges)
+        if len(fake_fact_extractor.calls) == 2:
+            raise FactOutputInvalid("fact extractor answer is not JSON")
+        return answer
+
+    monkeypatch.setattr(fake_fact_extractor, "extract", fail_second_call)
+
+    first = run(graph_home)
+
+    assert [(item.status, item.reason) for item in first.results] == [("waiting", "extractor_output_invalid")]
+    assert job.exists() and vault.calls() == []
+    assert len(fake_fact_extractor.calls) == 2
+
+    monkeypatch.setattr(fake_fact_extractor, "extract", lambda exchanges: original(fake_fact_extractor, exchanges))
+    retried = run(graph_home, START + timedelta(minutes=30))
+
+    assert [item.status for item in retried.results] == ["written"]
+    assert [[item.exchange_id for item in call] for call in fake_fact_extractor.calls[2:]] == [
+        ["x0003", "x0004"],
+        ["x0005"],
+        ["x0006"],
+    ]
+    sent = vault.calls()[0]["input"]["facts"]
+    assert [item["exchange_id"] for item in sent] == ["x0001", "x0002", "x0003", "x0004", "x0005", "x0006"]

@@ -43,6 +43,11 @@ What the extractor reads (spec 2026-11-25-facts-extractor-auto D1, D2, D3). Tool
 a non-user turn that has nothing else. The cache key stays the hash of the exchange text as written in the part. An
 exchange with nothing left goes to the cache as no facts and never to the extractor.
 
+Calls (spec 2026-11-27-concept-dictionary-facts D15, F14). The exchanges that miss the cache go to the extractor in
+order, in calls whose extractor text adds up to at most `MAX_CALL_CHARS` (24,000) characters. An exchange longer than
+that goes alone with its first 24,000 characters. Each call's exchanges are cached as soon as it answers, so a later
+call that fails fails the job but keeps the earlier ones for the next run.
+
 Last job record `logs/facts-last-job.json`, written after each job that picked an extractor:
 
     {"job": "<job file name>", "status": "<result status>", "extractor": "claude|llama-server",
@@ -133,6 +138,8 @@ EMBEDDING_CONFIG = Path("configs") / "embedding.json"
 """The embedding settings file the concept candidates use, as `CatalogService.embedding_config_path`."""
 RETRY_INTERVAL = timedelta(minutes=30)
 MAX_FACT_CHARS = 400
+MAX_CALL_CHARS = 24_000
+"""Most extractor text characters in one extractor call (spec 2026-11-27 D15). A longer exchange is cut to this."""
 _LOG_MAX_BYTES = 1_000_000
 _WORKER_SCRIPT = "from vault_graph.interface.cli.main import app; app()"
 
@@ -603,6 +610,7 @@ def _facts_for_part(
     """Facts of every exchange of the part, from the cache, extracting only the misses (D20, F8).
 
     The cache key holds the exchange's candidates, so a changed dictionary misses the cache (spec 2026-11-27 I5).
+    The misses go to the extractor in calls of at most `MAX_CALL_CHARS` extractor text each (spec 2026-11-27 D15).
     """
     unique: dict[str, _Exchange] = {}
     for exchange in part.exchanges:
@@ -618,9 +626,14 @@ def _facts_for_part(
             misses.append(exchange)
         else:
             known[key] = cached
-    if misses:
-        extracted = _extract(misses, settings, extraction, texts, candidates)
-        for exchange in misses:
+    for key in [item.exchange_id for item in misses if not texts[item.exchange_id]]:
+        # An exchange with no extractor text goes to the cache as no facts and never to the extractor.
+        cache.put(settings.extractor, settings.model, hashes[key], candidates_hash(candidates[key]), [])
+        known[key] = []
+    for batch in _batches([item for item in misses if texts[item.exchange_id]], texts):
+        extracted = _extract(batch, settings, extraction, texts, candidates)
+        # Each call's exchanges are cached before the next call, so a later failure keeps them (D15).
+        for exchange in batch:
             key = exchange.exchange_id
             found = extracted.get(key, [])
             cache.put(settings.extractor, settings.model, hashes[key], candidates_hash(candidates[key]), found)
@@ -667,6 +680,24 @@ def _candidates_key(fingerprint: str, text: str) -> str:
     return hashlib.sha256(f"{fingerprint}\0{text[:MAX_QUERY_CHARS]}".encode()).hexdigest()
 
 
+def _batches(misses: list[_Exchange], texts: dict[str, str]) -> list[list[_Exchange]]:
+    """`misses` in order, in groups whose extractor text adds up to at most `MAX_CALL_CHARS` (D15, F14).
+
+    An exchange longer than the budget is a group of its own. `_extract` sends only its first `MAX_CALL_CHARS`.
+    """
+    batches: list[list[_Exchange]] = []
+    size = 0
+    for exchange in misses:
+        length = min(len(texts[exchange.exchange_id]), MAX_CALL_CHARS)
+        if batches and size + length <= MAX_CALL_CHARS:
+            batches[-1].append(exchange)
+            size += length
+        else:
+            batches.append([exchange])
+            size = length
+    return batches
+
+
 def _extract(
     misses: list[_Exchange],
     chosen: FactsSettings,
@@ -675,7 +706,12 @@ def _extract(
     candidates: dict[str, tuple[str, ...]],
 ) -> dict[str, list[CachedFact]]:
     inputs = [
-        FactExchange(exchange_id=item.exchange_id, date=item.date, text=text, candidates=candidates[item.exchange_id])
+        FactExchange(
+            exchange_id=item.exchange_id,
+            date=item.date,
+            text=text[:MAX_CALL_CHARS],
+            candidates=candidates[item.exchange_id],
+        )
         for item in misses
         if (text := texts[item.exchange_id])
     ]
