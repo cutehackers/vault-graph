@@ -23,6 +23,8 @@
 | D12 | 새 말은 임베딩 코사인 0.85 이상이면 한 묶음으로 본다 | proposed | basis X20; depends D4 | A10, A13 | 개념 인증 | cc94d79c | 6-concept-proposals.md |
 | D13 | 릴리즈와 PR 없이 현재 branch에 commit만 한다 | decided |  | A15 | global | 5db991fd | 8-verify-and-pilot.md |
 | D14 | 사전이 비거나 모델을 못 쓰면 후보 없이 추출하고 새 말은 받는다 | proposed | basis X5, X19; depends D4, D5 | A4, A13 | 사실 추출 | c2af2f16 | 5-worker-concepts.md |
+| D15 | 캐시에 없는 교환은 글자 예산에 맞춰 여러 번 나눠 추출한다 | decided | basis X1, D5 | A16 | 사실 추출 | b0ac9894 | 9-large-parts-and-id-phrases.md |
+| D16 | 번호 모양의 새 개념 말은 받지 않는다 | decided | basis D6, D7 | A17 | 사실 추출 | 58c6b0fa | 9-large-parts-and-id-phrases.md |
 | F1 | Vault에 개념 페이지도 별칭도 없다 |  | basis D14, D2 | A4 |  | 9d3c1da7 | 5-worker-concepts.md |
 | F2 | 임베딩 모델 파일이 없거나 적재, 임베딩이 실패한다 |  | basis D14, D4, I6 | A4 |  | 14d4bc97 | 5-worker-concepts.md |
 | F3 | 모델이 후보에도 없고 `new:`로 시작하지도 않는 말을 답한다 |  | basis D6 | A6 |  | 65a8d0a7 | 3-extractor-concepts.md |
@@ -36,6 +38,7 @@
 | F11 | 같은 묶음의 제안이 이미 대기 중이거나 거절됐다 |  | basis D9, D10 | A10 |  | da1d4b7f | 6-concept-proposals.md |
 | F12 | 별칭 `patch-page`를 수락하기 전에 개념 페이지가 바뀌었다 |  | basis D10 | A12 |  | 5d9fbfe5 | 8-verify-and-pilot.md |
 | F13 | 새 말 목록 파일이 깨졌거나 쓸 수 없다 |  | basis D9, I6 | A9 |  | 1bdcf8d8 | 4-new-phrases.md |
+| F14 | 교환 하나가 글자 예산보다 길다 |  | basis D15 | A16 |  | 7d8ca2cc | 9-large-parts-and-id-phrases.md |
 | R1 | llama-server가 큰 `enum`과 `anyOf` schema를 느리게 처리하거나 거절할 수 있다 |  | basis D5, D6, X2 |  |  | f057ce8d |  |
 | R2 | claude `--json-schema`가 `anyOf`나 `pattern`을 지키지 않을 수 있다 |  | basis D5, D6 |  |  | 18c41714 |  |
 | R3 | 작업기 메모리가 1GB 넘게 늘어난다 |  | basis D4, X19, X20 |  |  | 26f17ff0 |  |
@@ -60,6 +63,8 @@
 | A13 | 저장소 전체 검증이 통과한다 |  | covers D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D14 |  |  | 6d0be02e | 8-verify-and-pilot.md |
 | A14 | sgp-981-app 시범이 llama-server로만 돌고 검토 항목만 남긴다 |  | covers D4, D11, I3 |  |  | ab6858d7 | 8-verify-and-pilot.md |
 | A15 | 릴리즈와 PR이 없다 |  | covers D13 |  |  | 22ab9ece | 8-verify-and-pilot.md |
+| A16 | 큰 part는 예산에 맞춰 나눠 추출하고 묶음마다 캐시에 남는다 |  | covers D15, F14 |  |  | bbdad893 | 9-large-parts-and-id-phrases.md |
+| A17 | 번호 모양 새 말은 빠지고 프롬프트가 번호를 개념이 아니라고 말한다 |  | covers D16 |  |  | 23d01193 | 9-large-parts-and-id-phrases.md |
 | O1 | 인증한 개념을 wiki 개념 페이지에 둘까? |  | decides D1 |  |  | a8081fba |  |
 | O2 | 후보를 고를 때 어떤 모델을 쓸까? |  | decides D4 |  |  | 35020be9 |  |
 | O3 | 새 개념 말을 언제 검토로 보낼까? |  | decides D9 |  |  | 0467f543 |  |
@@ -320,6 +325,22 @@ D1, D4, D6, D7, D9는 2026-11-27 spec gate에서 사용자가 §9의 추천을 �
 
 후보가 없는 교환도 schema의 `concepts`는 `new:` 패턴만으로 받는다. 모델 파일이 없거나 적재, 임베딩이 실패하면 그 Vault는 그 실행 동안 후보 없이 간다. 로그에 한 줄을 남기고 job은 계속한다. 모델은 내려받지 않는다.
 
+### D15. 캐시에 없는 교환은 글자 예산에 맞춰 여러 번 나눠 추출한다
+- by: 사람 (2026-11-27 시범 뒤 답 "나눠 보냄")
+- status: decided
+- area: 사실 추출
+- basis: X1, D5
+
+part 하나의 캐시 없는 교환을 한 호출에 모두 넣지 않는다. 교환 순서대로 묶되, 한 호출에 들어가는 교환의 추출기 문장 글자 수 합이 `MAX_CALL_CHARS`(24,000자)를 넘지 않게 한다. 한국어는 글자 하나가 토큰 하나에 가깝기 때문에, 이 예산이면 후보와 규칙을 더해도 32k 토큰 문맥에 들어간다. 교환 하나가 혼자 예산을 넘으면 그 교환의 추출기 문장은 앞 24,000자만 보낸다. 캐시 키는 지금처럼 교환 원문 해시이므로 바뀌지 않는다. 묶음마다 답을 받는 즉시 그 묶음의 교환을 캐시에 넣는다. 그래서 뒤 묶음이 실패해도 앞 묶음은 다시 추출하지 않는다. 묶음 하나가 실패하면 지금처럼 job 전체가 그 이유로 실패한다. 2026-11-27 시범에서 sgp-981-app part 166개 중 42개가 400KB를 넘었고, 33만 토큰짜리 part가 128k 문맥을 넘어 llama-server가 HTTP 400으로 거절했다.
+
+### D16. 번호 모양의 새 개념 말은 받지 않는다
+- by: 사람 (2026-11-27 시범 뒤 답 "번호는 뺌")
+- status: decided
+- area: 사실 추출
+- basis: D6, D7
+
+프롬프트 규칙에 "티켓·PR·이슈·노드 번호, spec 항목 코드(T1, VS-03 같은 것), 파일 이름, commit 해시는 개념이 아니다"를 더한다. `new:` 말 중 번호 모양인 것은 그 말만 버린다. 번호 모양이란 `#` 뒤 숫자(`PR #121`), 대문자 접두어와 하이픈 뒤 숫자(`APPS-2536`, `VS-03`), 영문자 하나나 둘 뒤 숫자만 있는 말(`T1`), 숫자 덩어리와 `:`로 된 말(`3343:7024`), 파일 확장자로 끝나는 말(`verify.sh`, `x.md`), 7자 이상 16진수 덩어리를 담은 말이다. 후보 이름은 Vault 페이지에서 온 이름이므로 이 규칙을 적용하지 않는다. 시범 part 7개의 새 말 42개 중 절반가량이 이런 번호였다.
+
 ## 6. Failure and boundary behavior
 
 ### F1. Vault에 개념 페이지도 별칭도 없다
@@ -386,6 +407,11 @@ Vault가 `target-changed`로 거절하고 `vg review`가 지금처럼 "거절하
 - basis: D9, I6
 
 작업기는 빈 목록으로 보고 경고 한 줄을 남긴 뒤 새로 쓴다. 쓰기가 실패해도 job은 끝난다.
+
+### F14. 교환 하나가 글자 예산보다 길다
+- basis: D15
+
+그 교환만 따로 한 호출로 보내고 추출기 문장은 앞 24,000자만 넣는다. 뒷부분의 사실은 얻지 못한다.
 
 ## 7. What could be wrong
 
@@ -540,6 +566,20 @@ claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scra
 - evidence: 수동: 작업이 끝난 뒤 새 버전 태그, 새 branch, 이 branch의 PR이 없는지 본다
 
 새 태그, branch, PR이 없다.
+
+### A16. 큰 part는 예산에 맞춰 나눠 추출하고 묶음마다 캐시에 남는다
+- covers: D15, F14
+- check: tests/test_fact_worker.py
+- evidence:
+
+글자 수가 예산의 2.5배인 교환들로 된 part를 돌리면 추출기가 여러 번 불리고, 호출마다 문장 글자 수 합이 24,000자 이하다. 예산보다 긴 교환 하나는 혼자 불리고 문장이 24,000자로 잘린다. 둘째 묶음에서 추출기가 실패하면 job은 실패하지만 첫 묶음 교환은 캐시에 있어, 다음 실행에서 둘째 묶음부터 부른다.
+
+### A17. 번호 모양 새 말은 빠지고 프롬프트가 번호를 개념이 아니라고 말한다
+- covers: D16
+- check: tests/test_fact_extractors.py
+- evidence:
+
+답의 `new:PR #121`, `new:APPS-2536`, `new:T1`, `new:VS-03`, `new:Figma 노드 3343:7024`, `new:verify.sh`, `new:a1b2c3d4e5`는 빠지고 `new:공용 컴포넌트`, `new:CI 가속`은 남는다. 같은 모양의 후보 이름은 남는다. 프롬프트에 번호 규칙 문장이 있다.
 
 ## 9. Open decisions
 
