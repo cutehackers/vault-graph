@@ -15,8 +15,8 @@
 | D4 | 후보는 설정된 임베딩 모델로 교환과 가장 가까운 사전 개념 20개다 | decided | basis X4, X19, X20, I4; depends D3 | A3, A13, A14 | 개념 후보 | bf5941f5 | 2-concept-candidates.md |
 | D5 | 프롬프트는 교환마다 후보를 주고, schema는 호출마다 만든다 | proposed | basis X1, X2; depends D4 | A5, A13 | 사실 추출 | 4761395c | 3-extractor-concepts.md |
 | D6 | 규칙에 맞지 않는 개념은 그 개념만 버리고 답은 받는다 | decided | basis X2, I1; depends D5 | A6, A13 | 사실 추출 | 5f7a1c0c | 3-extractor-concepts.md |
-| D7 | 보내는 말은 모델이 쓴 말이고, 인증 전의 새 말도 보낸다 | decided | basis X8, X9, I1; depends D6 | A7, A13 | 사실 입력 | 6d5b3097 | 5-worker-concepts.md |
-| D8 | 캐시 키에 후보 목록 해시를 넣고 캐시 판을 3으로 올린다 | proposed | basis X3, X18; depends D5 | A8, A13 | 사실 추출 | c6d66293 | 5-worker-concepts.md |
+| D7 | 보내는 말은 모델이 쓴 말이고, 인증 전의 새 말도 보낸다 | decided | basis X8, X9, I1; depends D6; replaces 2026-11-26-session-facts-v2-input-2:D1 | A7, A13 | 사실 입력 | c137e04b | 5-worker-concepts.md |
+| D8 | 캐시 키에 후보 목록 해시를 넣고 캐시 판을 3으로 올린다 | proposed | basis X3, X18; depends D5; replaces 2026-11-26-session-facts-v2-input-2:D8 | A8, A13 | 사실 추출 | 3f36e89c | 5-worker-concepts.md |
 | D9 | 새 말은 Graph Home 목록에 세고, 두 part 이상에서 나온 것만 명령으로 제안한다 | decided | basis X10, X16, I2; depends D7 | A9, A10, A13 | 개념 인증 | 95aa7948 | 4-new-phrases.md, 6-concept-proposals.md, 7-concepts-commands.md |
 | D10 | 제안은 페이지 하나에 하나이고, 새 개념은 `upsert-page`, 기존 개념은 별칭 `patch-page`다 | proposed | basis X13, X14, X16, X17, I3; depends D1, D12 | A10, A12, A13 | 개념 인증 | 9f01916d | 6-concept-proposals.md, 7-concepts-commands.md |
 | D11 | `vg concepts pilot`은 첨부 없이 최근 part를 추출해 제안까지 만든다 | proposed | basis X1, X15, I3; depends D4, D9, D10 | A11, A13, A14 | 개념 인증 | 8d28cd2a | 7-concepts-commands.md |
@@ -254,8 +254,9 @@ D1, D4, D6, D7, D9는 2026-11-27 spec gate에서 사용자가 §9의 추천을 �
 - area: 사실 입력
 - basis: X8, X9, I1
 - depends: D6
+- replaces: 2026-11-26-session-facts-v2-input-2:D1
 
-후보 이름은 그대로, `new:` 말은 접두어를 떼고 `/2`의 `concepts`에 넣는다. 첨부는 바뀌지 않으므로(X8) 새 말을 빼면 backfill 뒤에 인증한 개념은 그 part에 영영 붙지 않는다. 말을 남겨 두면 나중에 사전이 별칭으로 이어 줄 수 있다. 첨부에서 고른 말과 새 말은 구별되지 않는다.
+앞 spec의 "개념 태그는 아직 보내지 않는다"를 바꾼다. 후보 이름은 그대로, `new:` 말은 접두어를 떼고 `/2`의 `concepts`에 넣는다. 첨부는 바뀌지 않으므로(X8) 새 말을 빼면 backfill 뒤에 인증한 개념은 그 part에 영영 붙지 않는다. 말을 남겨 두면 나중에 사전이 별칭으로 이어 줄 수 있다. 첨부에서 고른 말과 새 말은 구별되지 않는다.
 
 ### D8. 캐시 키에 후보 목록 해시를 넣고 캐시 판을 3으로 올린다
 - by: 가정 (brief 가정8)
@@ -263,8 +264,9 @@ D1, D4, D6, D7, D9는 2026-11-27 spec gate에서 사용자가 §9의 추천을 �
 - area: 사실 추출
 - basis: X3, X18
 - depends: D5
+- replaces: 2026-11-26-session-facts-v2-input-2:D8
 
-키는 (추출기, 모델, 판 3, 교환 원문 sha256, 후보 목록 해시)다. 후보 목록 해시는 그 교환 후보를 순서대로 `\n`으로 이은 문자열의 sha256이고, 후보가 없으면 빈 문자열의 해시다. 항목의 사실은 `{"text", "date", "kind", "concepts"}`이고 `concepts`에는 접두어를 뗀 말과 새 말 표시를 함께 둔다. 캐시에서 꺼낸 답도 새 말 목록에 다시 셀 수 있게 하기 위해서다. 모든 교환이 캐시에 있을 때 모델을 올리지 않도록, 교환마다 고른 후보 목록도 `<cache dir>/candidates/`에 둔다. 키는 사전 말, `embedding.json` 내용, 추출기에 넘기는 문장 앞 2000자의 해시다. 지워도 같은 사전이면 같은 후보가 다시 나오므로 사전이 Vault 페이지만으로 정해진다는 조건을 지킨다.
+앞 spec의 캐시 판 2를 3으로 바꾼다. 종류를 여섯 값 중 하나로 꼭 답하고 `other`는 보내지 않는다는 앞 spec 규칙은 그대로 둔다. 키는 (추출기, 모델, 판 3, 교환 원문 sha256, 후보 목록 해시)다. 후보 목록 해시는 그 교환 후보를 순서대로 `\n`으로 이은 문자열의 sha256이고, 후보가 없으면 빈 문자열의 해시다. 항목의 사실은 `{"text", "date", "kind", "concepts"}`이고 `concepts`에는 접두어를 뗀 말과 새 말 표시를 함께 둔다. 캐시에서 꺼낸 답도 새 말 목록에 다시 셀 수 있게 하기 위해서다. 모든 교환이 캐시에 있을 때 모델을 올리지 않도록, 교환마다 고른 후보 목록도 `<cache dir>/candidates/`에 둔다. 키는 사전 말, `embedding.json` 내용, 추출기에 넘기는 문장 앞 2000자의 해시다. 지워도 같은 사전이면 같은 후보가 다시 나오므로 사전이 Vault 페이지만으로 정해진다는 조건을 지킨다.
 
 ### D9. 새 말은 Graph Home 목록에 세고, 두 part 이상에서 나온 것만 명령으로 제안한다
 - by: 사람 (2026-11-27 spec gate O3 답 "2회 이상, 명령 때")
