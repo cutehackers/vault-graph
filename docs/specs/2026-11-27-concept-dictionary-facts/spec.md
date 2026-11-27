@@ -539,7 +539,7 @@ v2 part 25개 중 최근 20개만 가짜 추출기에 간다. attach 실행기�
 ### A13. 저장소 전체 검증이 통과한다
 - covers: D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D14
 - check: 수동: 저장소의 전체 검증(lint, type check, 전체 테스트)을 실행한다
-- evidence: bake-verify.log (`.git/worktrees/feat-jh-memory-followups/bake-verify.log`, 13:39, HEAD b7cbe07 뒤): `4326 passed, 22 skipped, 1 warning in 190.33s (0:03:10)`, 8d2ed99에서 직접 돌린 `uv run ruff check src tests`: `All checks passed!`, `uv run mypy src`: `Success: no issues found in 290 source files` (b7cbe07은 spec만 바꿨다)
+- evidence: bake-verify.log (`.git/worktrees/feat-jh-memory-followups/bake-verify.log`, 14:16, HEAD 9d1ddd6 뒤): `4362 passed, 22 skipped, 1 warning in 154.77s (0:02:34)`, 직접 돌린 `uv run ruff check src tests`: `All checks passed!`, `uv run mypy src`: `Success: no issues found in 290 source files
 
 lint, type check, 전체 테스트가 모두 통과한다.
 
@@ -560,14 +560,14 @@ claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scra
 ### A16. 큰 part는 예산에 맞춰 나눠 추출하고 묶음마다 캐시에 남는다
 - covers: D15, F14
 - check: tests/test_fact_worker.py
-- evidence:
+- evidence: tests/test_fact_worker.py: test_a16_a_large_part_is_extracted_in_calls_within_the_budget, test_a16_a_failed_later_call_keeps_the_earlier_calls_cached
 
 글자 수가 예산의 2.5배인 교환들로 된 part를 돌리면 추출기가 여러 번 불리고, 호출마다 문장 글자 수 합이 24,000자 이하다. 예산보다 긴 교환 하나는 혼자 불리고 문장이 24,000자로 잘린다. 둘째 묶음에서 추출기가 실패하면 job은 실패하지만 첫 묶음 교환은 캐시에 있어, 다음 실행에서 둘째 묶음부터 부른다.
 
 ### A17. 번호 모양 새 말은 빠지고 프롬프트가 번호를 개념이 아니라고 말한다
 - covers: D16
 - check: tests/test_fact_extractors.py
-- evidence:
+- evidence: tests/test_fact_extractors.py: test_a17_an_id_like_new_phrase_is_dropped_alone, test_a17_ordinary_new_phrases_with_digits_are_kept, test_a17_candidate_names_of_the_same_shapes_are_kept, test_a17_prompt_says_numbers_file_names_and_hashes_are_not_concepts
 
 답의 `new:PR #121`, `new:APPS-2536`, `new:T1`, `new:VS-03`, `new:Figma 노드 3343:7024`, `new:verify.sh`, `new:a1b2c3d4e5`는 빠지고 `new:공용 컴포넌트`, `new:CI 가속`은 남는다. 같은 모양의 후보 이름은 남는다. 프롬프트에 번호 규칙 문장이 있다.
 
