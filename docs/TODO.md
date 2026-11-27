@@ -238,7 +238,10 @@ code, except the manual check and the release steps.
 Each of these goes into its spec's `Open Decisions` with options and a
 recommendation. None is decided yet.
 
-- **결정필요1 (answered 2026-11-26, option 1B):** Seeded dictionary with
+- **결정필요1 (answered 2026-11-26, option 1B):** Built in spec
+  `docs/specs/2026-11-27-concept-dictionary-facts/` (`vg concepts pilot`,
+  `vg concepts propose`). Before the backfill (후속3), run the pilot on
+  `sgp-981-app` and accept its concept proposals with `vg review`. Seeded dictionary with
   candidates. Seed concepts from the Vault's wiki titles and `aliases`, run a
   pilot extraction on 15 to 20 sessions, cluster the tags, and let a person
   certify them through `vg review`. In the backfill, each exchange gets the

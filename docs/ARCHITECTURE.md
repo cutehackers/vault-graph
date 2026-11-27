@@ -74,6 +74,7 @@ src/vault_graph/
 | M17 연동 설정 | `operation/integration/` | MCP 등록·저장소 연결 catalog·지침의 명시적 변경 |
 | M18 기억 쓰기 | `operation/memory/` | 저장 Vault 고르기·draft 만들기·Vault 쓰기 포트·Vault별 잠금. Vault 명령 실행과 draft 파일 쓰기(`DraftFiles` 포트)는 `interface/composition/adapters/`가 한다(§4). M18 자체는 파일을 쓰지 않는다 |
 | M19 세션 정규화 | `operation/sessions/` | 에이전트 원본 세션 레코드를 `vg-session-jsonl/1` 줄로 바꾸는 순수 코드(`claude_code_adapter.py`, `normalized_jsonl.py`, 가림 규칙 `redact.py`, 레코드 모델 `models.py`, v1 덮음 판단 `v1_coverage.py`). 파일 읽기·쓰기와 실행기 호출은 `interface/composition/adapters/`가 한다. 형식은 [vg-session-jsonl/1 계약](contracts/vg-session-jsonl-v1.md) |
+| M20 개념 사전 | `operation/concepts/` | Vault wiki 페이지 frontmatter에서 개념 사전 읽기(`concept_dictionary.py`, 개념 말 규칙 `valid_concept`), 새 개념 말을 묶어 개념 페이지 `upsert-page`·별칭 `patch-page` 초안 만들기(`concept_drafts.py`, `concept_proposals.py`). M01만 가져오고, 임베딩·제안 실행·목록 쓰기는 `interface/`가 넘긴다 |
 
 2026-11-05 [세션·색인·기억 관리 spec](specs/2026-11-05-session-memory-indexing/spec.md)이 더한 파일의 위치는 다음과 같다.
 
@@ -106,7 +107,9 @@ src/vault_graph/
 | M05 | `retrieval/search/date_expression.py` | 날짜 범위 인자와 고정 `--when` 규칙. 모델을 부르지 않는다 |
 | interface | `interface/cli/facts_commands.py` | `vg facts on`·`off`·`status`·`worker` |
 | interface | `interface/composition/adapters/fact_extractor.py`, `fact_extractor_selection.py`, `claude_fact_extractor.py`, `llama_fact_extractor.py`, `llama_health.py` | 사실 추출기 포트, 설정으로 추출기 고르기, 로그인된 Claude Code(`claude -p`)와 로컬 `llama-server` 추출기, `auto`가 쓰는 llama-server 응답 확인 |
-| interface | `interface/composition/adapters/fact_queue.py`, `fact_worker.py`, `fact_cache.py`, `fact_anchors.py`, `vault_attach_facts_cli.py` | 작업 파일 대기열, `logs/facts-worker.lock`으로 하나만 도는 분리 작업자, 교환 내용별 사실 캐시(종류 포함), 교환의 `files=`·문장·part `cwd`와 디스크의 git 저장소로 만드는 파일·commit 앵커, Vault `sessions attach-facts` 실행(`/2` 입력, 옛 Vault에는 `/1`로 다시 보냄) |
+| interface | `interface/cli/concept_commands.py` | `vg concepts pilot`·`propose`: 첨부 없이 최근 part를 시범 추출하고, 새 개념 말을 Vault 검토 대기열에 개념 제안으로 낸다 |
+| interface | `interface/composition/adapters/concept_candidates.py`, `concept_phrases.py` | 임베딩으로 교환마다 가까운 사전 개념 20개 고르기, Graph Home `concepts/new-phrases.json`에 Vault별 새 개념 말 세기 |
+| interface | `interface/composition/adapters/fact_queue.py`, `fact_worker.py`, `fact_cache.py`, `fact_anchors.py`, `vault_attach_facts_cli.py` | 작업 파일 대기열, `logs/facts-worker.lock`으로 하나만 도는 분리 작업자, 교환 내용과 후보 목록별 사실 캐시(종류·개념 포함), 교환의 `files=`·문장·part `cwd`와 디스크의 git 저장소로 만드는 파일·commit 앵커, Vault `sessions attach-facts` 실행(`/2` 입력, 옛 Vault에는 `/1`로 다시 보냄) |
 
 `interface`는 입력 검증·전송·직렬화와 구성을 담당한다. `storage`는 포트의 구체 저장 방식과 저장 모델을 담당한다. `errors.py` 등 지원 파일과 하위 모듈은 생략했으므로 위 트리는 전체 파일 목록이 아니다.
 
@@ -252,6 +255,7 @@ Vault 전용 벡터 색인 정책은 `indexing/vector_index_adapter.py`, 임베�
 | M17 | `operation/integration/` | M01, M12 | M12의 binding 읽기 Protocol을 구현(보완5) |
 | M18 | `operation/memory/` | M01, M12 | M12의 `VaultMapReader`·`MappedVault`로 저장 Vault를 고른다. 어떤 영역도 M18을 가져오지 않는다 |
 | M19 | `operation/sessions/` | M01 | 결정18(2026-11-05 spec). 레코드를 받아 정규화 줄을 돌려주는 순수 코드다. 어떤 영역도 M19를 가져오지 않고, `interface/` 계층만 부른다 |
+| M20 | `operation/concepts/` | M01 | spec 2026-11-27-concept-dictionary-facts. Vault 페이지를 M01 도구로 읽고 초안을 돌려준다. `interface/` 계층만 부른다 |
 
 표 외에 모든 기능 영역이 가져올 수 있는 대상은 다음과 같다.
 

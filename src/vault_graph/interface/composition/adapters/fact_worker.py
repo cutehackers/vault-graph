@@ -20,11 +20,23 @@ What the worker sends (spec 2026-11-26-session-facts-v2-input-2 D1, D2, D7, D9, 
 `vault-session-facts-input/2`: every fact carries the `kind` the extractor answered (none for `other`) and the file
 and commit anchors of its exchange (`fact_anchors.py`), built from the exchange meta `files=`, the exchange text, the
 part `cwd` and the git repositories on disk right before sending. Anchors are never cached and never come from the
-extractor. No concept tags are sent yet. A fact with no kind and no anchors holds only `date`, `text` and
-`exchange_id`. When the Vault rejects `/2` with `bad_input` (a Vault older than contract v2), the same facts go once
-more as `/1`, and the later jobs of that run send `/1` to that Vault first. A `/2` rejected with `bad_kind`,
+extractor. A fact with no kind, no concepts and no anchors holds only `date`, `text` and `exchange_id`. When the
+Vault rejects `/2` with `bad_input` (a Vault older than contract v2), the same facts go once more as `/1`, and the
+later jobs of that run send `/1` to that Vault first. A `/2` rejected with `bad_kind`,
 `bad_concept`, `bad_anchor` or `secret` also goes once more as `/1`, but the Vault is not remembered. The result
 message says the input was sent again.
+
+Concepts (spec 2026-11-27-concept-dictionary-facts D3, D4, D7, D8, D14, I1, I5, I6). Once per run and Vault root the
+worker reads the concept dictionary from the Vault pages (`read_concept_dictionary`). Each exchange gets the 20
+dictionary concepts nearest to its extractor text as `FactExchange.candidates` (`concept_candidates.py`). One
+embedding loader serves the whole run, and it loads the model only when an exchange needs candidates that are not
+cached and the dictionary is not empty. An empty dictionary, a dictionary that cannot be read, or a model that
+cannot load or embed logs one line and that Vault goes on without candidates for the run: no failure record, no
+retry. The cache key holds the hash of the exchange's candidate list. `/2` sends a fact's concepts after `kind`, in
+the model's words: a candidate name as it is, a `new:` phrase without the prefix. The new phrases of each job,
+cached answers included, are counted in `<graph-home>/concepts/new-phrases.json` (`concept_phrases.py`), except
+those equal to a dictionary name or alias ignoring case. A failed count logs one line and the job goes on. `/1`
+carries no concepts.
 
 What the extractor reads (spec 2026-11-25-facts-extractor-auto D1, D2, D3). Tool call lines (`- <tool>` or
 `- <tool> <arguments>`, the tool named in the exchange meta `tools=`) outside `### user` turns are left out, and so is
@@ -69,14 +81,24 @@ from typing import Any
 from urllib.parse import unquote
 
 from vault_graph.interface.composition.adapters import llama_health
+from vault_graph.interface.composition.adapters.concept_candidates import (
+    DEFAULT_CANDIDATE_LIMIT,
+    MAX_QUERY_CHARS,
+    ConceptCandidates,
+    ConceptEmbedderLoader,
+)
+from vault_graph.interface.composition.adapters.concept_phrases import ConceptPhrases, concept_phrases_path
 from vault_graph.interface.composition.adapters.fact_anchors import FactAnchors, GitProbe, exchange_anchors
 from vault_graph.interface.composition.adapters.fact_cache import (
     CachedFact,
     FactCache,
+    candidates_hash,
     exchange_content_hash,
     fact_cache_dir,
 )
 from vault_graph.interface.composition.adapters.fact_extractor import (
+    MAX_CONCEPTS,
+    NEW_CONCEPT_PREFIX,
     ExtractedFact,
     FactExchange,
     FactExtractor,
@@ -97,6 +119,7 @@ from vault_graph.interface.composition.adapters.vault_attach_facts_cli import (
     AttachFactsOutcome,
     run_attach_facts,
 )
+from vault_graph.operation.concepts.concept_dictionary import ConceptEntry, read_concept_dictionary, valid_concept
 from vault_graph.operation.scope.facts_settings import (
     FactsSettings,
     facts_failures_path,
@@ -106,6 +129,8 @@ from vault_graph.operation.scope.facts_settings import (
 
 FACTS_WORKER_LOCK = Path("logs") / "facts-worker.lock"
 FACTS_WORKER_LOG = Path("logs") / "facts-worker.log"
+EMBEDDING_CONFIG = Path("configs") / "embedding.json"
+"""The embedding settings file the concept candidates use, as `CatalogService.embedding_config_path`."""
 RETRY_INTERVAL = timedelta(minutes=30)
 MAX_FACT_CHARS = 400
 _LOG_MAX_BYTES = 1_000_000
@@ -196,6 +221,7 @@ class _Extraction:
     """Why an extractor could not run earlier in this run, by name. Later jobs do not call it again."""
     v1_vaults: set[Path] = field(default_factory=set)
     """Vault roots that rejected `/2` with `bad_input` in this run. Later jobs send them `/1` first (D2)."""
+    concepts: _Concepts | None = None
 
     def choose(self) -> FactsSettings:
         """The settings of the extractor this job uses (D6). Checks llama-server only for `auto`."""
@@ -217,8 +243,68 @@ class _Extraction:
             raise
 
 
+@dataclass
+class _VaultConcepts:
+    """The concept dictionary of one Vault root for this run, and how to find candidates in it."""
+
+    entries: tuple[ConceptEntry, ...]
+    candidates: ConceptCandidates
+    fingerprint: str
+    """sha256 of what decides the candidates besides the query: the embedded terms and the embedding settings."""
+    terms: frozenset[str]
+    """Every name and alias, casefolded. A `new:` phrase equal to one of them is not a new phrase (F6)."""
+    unavailable: bool = False
+    """True once the model failed to load or embed for this Vault in this run (D14)."""
+
+
+@dataclass
+class _Concepts:
+    """Dictionaries per Vault root and the one embedding loader of a run (D3, D4, D14)."""
+
+    loader: ConceptEmbedderLoader
+    embedding_config_path: Path
+    phrases: ConceptPhrases
+    vaults: dict[Path, _VaultConcepts] = field(default_factory=dict)
+
+    def for_vault(self, vault_root: Path) -> _VaultConcepts:
+        known = self.vaults.get(vault_root)
+        if known is not None:
+            return known
+        try:
+            entries = read_concept_dictionary(vault_root)
+        except Exception as exc:
+            _log(f"concept dictionary of {vault_root} cannot be read ({exc}); extracting without candidates")
+            entries = ()
+        else:
+            if not entries:
+                _log(f"concept dictionary of {vault_root} is empty; extracting without candidates")
+        known = self.vaults[vault_root] = _VaultConcepts(
+            entries=entries,
+            candidates=ConceptCandidates(entries, self.loader),
+            fingerprint=self._fingerprint(entries),
+            terms=frozenset(term.casefold() for entry in entries for term in (entry.name, *entry.aliases)),
+        )
+        return known
+
+    def _fingerprint(self, entries: tuple[ConceptEntry, ...]) -> str:
+        try:
+            settings = self.embedding_config_path.read_bytes()
+        except OSError:
+            settings = b""
+        terms = json.dumps([[entry.name, *entry.aliases] for entry in entries], ensure_ascii=False)
+        digest = hashlib.sha256()
+        for piece in (settings, terms.encode("utf-8"), str(DEFAULT_CANDIDATE_LIMIT).encode()):
+            digest.update(hashlib.sha256(piece).digest())
+        return digest.hexdigest()
+
+
 def _local_answers(endpoint: str) -> bool:
     return llama_health.llama_server_answers(endpoint, timeout_seconds=llama_health.WORKER_HEALTH_TIMEOUT_SECONDS)
+
+
+def _log(message: str) -> None:
+    """One line in the worker output, which `start_fact_worker` sends to `logs/facts-worker.log`."""
+    print(f"facts worker: {message}", file=sys.stderr, flush=True)
 
 
 def start_fact_worker(graph_home: Path, *, cache_dir: Path | None = None) -> bool:
@@ -274,11 +360,13 @@ def run_fact_worker(
     lock_fd: int | None = None,
     now: Callable[[], datetime] | None = None,
     attach: AttachRunner = run_attach_facts,
+    concept_loader: ConceptEmbedderLoader | None = None,
 ) -> FactWorkerRun | None:
     """Drain the queue under the worker lock. None when another worker holds the lock.
 
     `lock_fd` is a descriptor of `logs/facts-worker.lock` that is already locked, passed by `start_fact_worker`.
-    Each job runs at most once per call. Jobs added while the worker runs are taken too.
+    Each job runs at most once per call. Jobs added while the worker runs are taken too. `concept_loader` builds
+    the embedding model for concept candidates. The default reads `configs/embedding.json` and loads at most once.
     """
     clock = now or (lambda: datetime.now(UTC))
     descriptor = lock_fd
@@ -290,8 +378,14 @@ def run_fact_worker(
         except BlockingIOError:
             os.close(descriptor)
             return None
+    embedding_config_path = graph_home / EMBEDDING_CONFIG
+    concepts = _Concepts(
+        loader=concept_loader or ConceptEmbedderLoader.from_config_path(embedding_config_path),
+        embedding_config_path=embedding_config_path,
+        phrases=ConceptPhrases(concept_phrases_path(graph_home)),
+    )
     try:
-        return _drain(graph_home, settings, FactCache(cache_dir or fact_cache_dir(graph_home)), clock, attach)
+        return _drain(graph_home, settings, FactCache(cache_dir or fact_cache_dir(graph_home)), clock, attach, concepts)
     finally:
         os.close(descriptor)
 
@@ -324,9 +418,14 @@ def read_fact_failures(graph_home: Path) -> list[FactFailure]:
 
 
 def _drain(
-    graph_home: Path, settings: FactsSettings, cache: FactCache, clock: Callable[[], datetime], attach: AttachRunner
+    graph_home: Path,
+    settings: FactsSettings,
+    cache: FactCache,
+    clock: Callable[[], datetime],
+    attach: AttachRunner,
+    concepts: _Concepts,
 ) -> FactWorkerRun:
-    extraction = _Extraction(settings)
+    extraction = _Extraction(settings, concepts=concepts)
     failures = {failure.job: failure for failure in read_fact_failures(graph_home)}
     seen: set[str] = set()
     held_back: list[str] = []
@@ -371,7 +470,10 @@ def _run_job(
             raise _JobFailed("job_invalid", str(exc), closed=True, retry=False) from exc
         part = _read_part(job.part_path)
         chosen = extraction.choose()
-        facts = _facts_for_part(part, chosen, cache, extraction)
+        vault_concepts = extraction.concepts.for_vault(job.vault_root) if extraction.concepts is not None else None
+        facts = _facts_for_part(part, chosen, cache, extraction, vault_concepts)
+        if extraction.concepts is not None:
+            _count_new_phrases(extraction.concepts.phrases, job, facts, vault_concepts)
         if not facts:
             remove_fact_job(path)
             return FactJobResult(job=path.name, status="no_facts"), None, chosen
@@ -492,44 +594,90 @@ def _tool_call_line(line: str, tools: frozenset[str]) -> bool:
 
 
 def _facts_for_part(
-    part: _Part, settings: FactsSettings, cache: FactCache, extraction: _Extraction
+    part: _Part,
+    settings: FactsSettings,
+    cache: FactCache,
+    extraction: _Extraction,
+    concepts: _VaultConcepts | None = None,
 ) -> list[ExtractedFact]:
-    """Facts of every exchange of the part, from the cache, extracting only the misses (D20, F8)."""
-    hashes = {exchange.exchange_id: exchange_content_hash(exchange.text) for exchange in part.exchanges}
+    """Facts of every exchange of the part, from the cache, extracting only the misses (D20, F8).
+
+    The cache key holds the exchange's candidates, so a changed dictionary misses the cache (spec 2026-11-27 I5).
+    """
+    unique: dict[str, _Exchange] = {}
+    for exchange in part.exchanges:
+        unique.setdefault(exchange.exchange_id, exchange)
+    texts = {key: extractor_text(item.text, item.tools) for key, item in unique.items()}
+    hashes = {key: exchange_content_hash(item.text) for key, item in unique.items()}
+    candidates = _candidates(texts, cache, concepts)
     known: dict[str, list[CachedFact]] = {}
     misses: list[_Exchange] = []
-    for exchange in part.exchanges:
-        if exchange.exchange_id in known:
-            continue
-        cached = cache.get(settings.extractor, settings.model, hashes[exchange.exchange_id])
+    for key, exchange in unique.items():
+        cached = cache.get(settings.extractor, settings.model, hashes[key], candidates_hash(candidates[key]))
         if cached is None:
             misses.append(exchange)
         else:
-            known[exchange.exchange_id] = cached
+            known[key] = cached
     if misses:
-        extracted = _extract(misses, settings, extraction)
+        extracted = _extract(misses, settings, extraction, texts, candidates)
         for exchange in misses:
-            found = extracted.get(exchange.exchange_id, [])
-            cache.put(settings.extractor, settings.model, hashes[exchange.exchange_id], found)
-            known[exchange.exchange_id] = found
-    facts: list[ExtractedFact] = []
-    emitted: set[str] = set()
-    for exchange in part.exchanges:
-        if exchange.exchange_id in emitted:
-            continue
-        emitted.add(exchange.exchange_id)
-        facts.extend(
-            ExtractedFact(text=fact.text, date=fact.date, exchange_id=exchange.exchange_id, kind=fact.kind)
-            for fact in known.get(exchange.exchange_id, [])
-        )
-    return facts
+            key = exchange.exchange_id
+            found = extracted.get(key, [])
+            cache.put(settings.extractor, settings.model, hashes[key], candidates_hash(candidates[key]), found)
+            known[key] = found
+    return [
+        ExtractedFact(text=fact.text, date=fact.date, exchange_id=key, kind=fact.kind, concepts=fact.concepts)
+        for key in unique
+        for fact in known.get(key, [])
+    ]
 
 
-def _extract(misses: list[_Exchange], chosen: FactsSettings, extraction: _Extraction) -> dict[str, list[CachedFact]]:
+def _candidates(texts: dict[str, str], cache: FactCache, concepts: _VaultConcepts | None) -> dict[str, tuple[str, ...]]:
+    """Candidate names of each exchange (D4, D14). Empty for an exchange with no text or a Vault without them.
+
+    Cached candidate lists are used first, so a part whose exchanges are all cached loads no model.
+    """
+    found: dict[str, tuple[str, ...]] = {key: () for key in texts}
+    if concepts is None or not concepts.entries:
+        return found
+    keys = {key: _candidates_key(concepts.fingerprint, text) for key, text in texts.items() if text}
+    needed: list[str] = []
+    for key, memo in keys.items():
+        cached = cache.get_candidates(memo)
+        if cached is None:
+            needed.append(key)
+        else:
+            found[key] = cached
+    if not needed or concepts.unavailable:
+        return found
+    try:
+        nearest = concepts.candidates.nearest([texts[key] for key in needed])
+    except Exception as exc:
+        concepts.unavailable = True
+        _log(f"concept candidates unavailable ({exc}); extracting without candidates for the rest of this run")
+        return found
+    for key, entries in zip(needed, nearest, strict=True):
+        names = tuple(entry.name for entry in entries)
+        found[key] = names
+        cache.put_candidates(keys[key], names)
+    return found
+
+
+def _candidates_key(fingerprint: str, text: str) -> str:
+    return hashlib.sha256(f"{fingerprint}\0{text[:MAX_QUERY_CHARS]}".encode()).hexdigest()
+
+
+def _extract(
+    misses: list[_Exchange],
+    chosen: FactsSettings,
+    extraction: _Extraction,
+    texts: dict[str, str],
+    candidates: dict[str, tuple[str, ...]],
+) -> dict[str, list[CachedFact]]:
     inputs = [
-        FactExchange(exchange_id=item.exchange_id, date=item.date, text=text)
+        FactExchange(exchange_id=item.exchange_id, date=item.date, text=text, candidates=candidates[item.exchange_id])
         for item in misses
-        if (text := extractor_text(item.text, item.tools))
+        if (text := texts[item.exchange_id])
     ]
     if not inputs:
         return {}
@@ -556,8 +704,45 @@ def _extract(misses: list[_Exchange], chosen: FactsSettings, extraction: _Extrac
         # F8: only facts naming an exchange that is not in the part, or with no text, are dropped.
         if not text or fact.exchange_id not in wanted:
             continue
-        found.setdefault(fact.exchange_id, []).append(CachedFact(text=text, date=fact.date, kind=fact.kind))
+        found.setdefault(fact.exchange_id, []).append(
+            CachedFact(text=text, date=fact.date, kind=fact.kind, concepts=_kept_concepts(fact.concepts))
+        )
     return found
+
+
+def _kept_concepts(concepts: tuple[str, ...]) -> tuple[str, ...]:
+    """The concepts that keep contract §2 once the `new:` prefix is removed, first of case-only repeats (I1)."""
+    kept: list[str] = []
+    seen: set[str] = set()
+    for concept in concepts:
+        if not isinstance(concept, str):
+            continue
+        name = concept.removeprefix(NEW_CONCEPT_PREFIX)
+        if not valid_concept(name) or name.casefold() in seen:
+            continue
+        seen.add(name.casefold())
+        kept.append(concept)
+        if len(kept) == MAX_CONCEPTS:
+            break
+    return tuple(kept)
+
+
+def _count_new_phrases(
+    phrases: ConceptPhrases, job: FactJob, facts: list[ExtractedFact], concepts: _VaultConcepts | None
+) -> None:
+    """Count the job's `new:` phrases, cached answers too, but not dictionary terms (D7, D9, F6, I6)."""
+    terms = concepts.terms if concepts is not None else frozenset()
+    pairs = [
+        (concept.removeprefix(NEW_CONCEPT_PREFIX), fact.text)
+        for fact in facts
+        for concept in fact.concepts
+        if concept.startswith(NEW_CONCEPT_PREFIX) and concept.removeprefix(NEW_CONCEPT_PREFIX).casefold() not in terms
+    ]
+    if not pairs:
+        return
+    warning = phrases.record(job.vault_root, job.part, pairs)
+    if warning is not None:
+        _log(warning)
 
 
 def _attach(
@@ -602,7 +787,10 @@ def _input_v1(part: _Part, settings: FactsSettings, facts: list[ExtractedFact]) 
 
 
 def _input_v2(part: _Part, settings: FactsSettings, facts: list[ExtractedFact]) -> dict[str, Any]:
-    """The `/2` input: each fact with its kind and the anchors of its exchange (D1, D7, D9, F14)."""
+    """The `/2` input: each fact with its kind, its concepts and the anchors of its exchange (D1, D7, D9, F14).
+
+    Concepts are the model's words: a candidate name as it is, a new phrase without `new:` (spec 2026-11-27 D7).
+    """
     probe = GitProbe()
     by_exchange = {exchange.exchange_id: exchange for exchange in part.exchanges}
     anchors: dict[str, FactAnchors] = {}
@@ -611,6 +799,8 @@ def _input_v2(part: _Part, settings: FactsSettings, facts: list[ExtractedFact]) 
         item: dict[str, Any] = {"date": fact.date, "text": fact.text, "exchange_id": fact.exchange_id}
         if fact.kind is not None:
             item["kind"] = fact.kind
+        if fact.concepts:
+            item["concepts"] = [concept.removeprefix(NEW_CONCEPT_PREFIX) for concept in fact.concepts]
         if fact.exchange_id not in anchors:
             exchange = by_exchange.get(fact.exchange_id)
             anchors[fact.exchange_id] = (

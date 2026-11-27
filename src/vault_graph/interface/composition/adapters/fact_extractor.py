@@ -23,7 +23,15 @@ class FactExchange:
     date: str
     """`YYYY-MM-DD` of the exchange start."""
     text: str
+    candidates: tuple[str, ...] = ()
+    """Dictionary concept names near this exchange, which the extractor may answer as they are (spec 2026-11-27 D5)."""
 
+
+MAX_CONCEPTS = 8
+"""Most concepts one fact keeps (contract §2, spec 2026-11-27 I1)."""
+
+NEW_CONCEPT_PREFIX = "new:"
+"""Marks a concept the extractor proposes because no candidate fits (spec 2026-11-27 D5)."""
 
 FACT_KINDS: tuple[str, ...] = ("decision", "change", "problem", "preference", "question", "other")
 """Kinds the extractor must answer for each fact. `other` means no kind and is never sent (spec 2026-11-26 D8)."""
@@ -34,13 +42,17 @@ NAMED_FACT_KINDS: frozenset[str] = frozenset(FACT_KINDS) - {"other"}
 
 @dataclass(frozen=True)
 class ExtractedFact:
-    """One fact: a sentence in the session's language, its date, the exchange it came from, and its kind."""
+    """One fact: a sentence in the session's language, its date, its exchange, its kind and its concepts."""
 
     text: str
     date: str
     exchange_id: str
     kind: str | None = None
     """One of `NAMED_FACT_KINDS`, or None when the extractor answered `other`."""
+    concepts: tuple[str, ...] = ()
+    """The model's concepts, at most `MAX_CONCEPTS`, no two equal ignoring case. A candidate name is kept as it is.
+    A new phrase keeps its `new:` prefix, so the worker can tell the two apart and strip it. Every entry, prefix
+    removed, passes `valid_concept` (spec 2026-11-27 D6, I1)."""
 
 
 class FactExtractorUnavailable(VaultGraphError):

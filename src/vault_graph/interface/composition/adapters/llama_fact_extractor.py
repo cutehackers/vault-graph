@@ -14,8 +14,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from vault_graph.interface.composition.adapters.claude_fact_extractor import (
-    FACTS_SCHEMA,
     build_facts_prompt,
+    call_candidates,
+    facts_schema,
     parse_facts_answer,
 )
 from vault_graph.interface.composition.adapters.fact_extractor import (
@@ -53,7 +54,11 @@ class LlamaFactExtractor:
             "messages": [{"role": "user", "content": build_facts_prompt(exchanges)}],
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "session_facts", "strict": True, "schema": FACTS_SCHEMA},
+                "json_schema": {
+                    "name": "session_facts",
+                    "strict": True,
+                    "schema": facts_schema(call_candidates(exchanges)),
+                },
             },
             "temperature": 0,
             "stream": False,

@@ -80,6 +80,7 @@ def assert_policy_imports(root: Path, *, forbidden: tuple[str, ...] = ()) -> Non
         "operation/runtime",
         "operation/integration",
         "operation/memory",
+        "operation/concepts",
         "retrieval/evidence",
     ],
 )
