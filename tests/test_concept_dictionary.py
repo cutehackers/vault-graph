@@ -4,7 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from vault_graph.operation.concepts.concept_dictionary import ConceptEntry, read_concept_dictionary, valid_concept
+from vault_graph.operation.concepts.concept_dictionary import (
+    ConceptEntry,
+    id_like_phrase,
+    read_concept_dictionary,
+    valid_concept,
+)
 
 LONG_TITLE = "A" * 70
 
@@ -117,3 +122,30 @@ def test_valid_concept_accepts_contract_terms(text: str) -> None:
 )
 def test_valid_concept_rejects_terms_outside_contract(text: str) -> None:
     assert not valid_concept(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "PR #121",
+        "APPS-2536",
+        "VS-03",
+        "T1",
+        "Figma 노드 3343:7024",
+        "verify.sh",
+        "x.md",
+        "fact_worker.py",
+        "a1b2c3d4e5",
+        "commit 3f9e2a7",
+    ],
+)
+def test_id_like_phrase_finds_numbers_file_names_and_hashes(text: str) -> None:
+    assert id_like_phrase(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["공용 컴포넌트", "CI 가속", "Qwen3.5", "v2 계약", "Node.js", "32k 문맥", "PR 110", "deadbeef", "session-facts"],
+)
+def test_id_like_phrase_keeps_ordinary_phrases(text: str) -> None:
+    assert not id_like_phrase(text)

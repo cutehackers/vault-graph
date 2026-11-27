@@ -8,6 +8,7 @@ Home and writes nothing.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,18 @@ _CONCEPT_TYPE = "concept"
 _SKIPPED_TYPES = frozenset({"index", "log", "map", "overview"})
 _NOT_CURRENT_STATUSES = frozenset({"deprecated", "retired"})
 _FORBIDDEN_CATEGORIES = frozenset({"Cc", "Zl", "Zp"})
+_ID_SHAPES = (
+    re.compile(r"#\d"),  # PR #121
+    re.compile(r"(?<![0-9A-Za-z])[A-Z][A-Z0-9]*-\d+(?![0-9A-Za-z])"),  # APPS-2536, VS-03
+    re.compile(r"\A[A-Za-z]{1,2}\d+\Z"),  # T1
+    re.compile(r"\d+(?::\d+)+"),  # 3343:7024
+    re.compile(
+        r"\S\.(?:sh|bash|zsh|md|py|pyi|txt|json|jsonl|yaml|yml|toml|ini|cfg|lock|ts|tsx|jsx|dart|kt|kts|swift|java"
+        r"|go|rs|rb|c|h|cc|cpp|hpp|m|mm|gradle|xml|html|css|scss|sql|csv|log|plist|env)\Z",
+        re.IGNORECASE,
+    ),  # verify.sh, x.md
+    re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{7,}(?![0-9A-Za-z])"),  # a1b2c3d4e5
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +53,15 @@ def valid_concept(text: str) -> bool:
     if not 1 <= len(text) <= MAX_CONCEPT_LENGTH or text != text.strip() or "," in text:
         return False
     return not any(unicodedata.category(character) in _FORBIDDEN_CATEGORIES for character in text)
+
+
+def id_like_phrase(text: str) -> bool:
+    """True when ``text`` looks like an id, not a concept (spec 2026-11-27 D16).
+
+    Ids are ticket, PR, issue and node numbers, spec item codes, file names and commit hashes. Only ``new:`` phrases
+    are checked: dictionary names come from Vault pages and are never filtered.
+    """
+    return any(shape.search(text) for shape in _ID_SHAPES)
 
 
 def read_concept_dictionary(vault_root: Path) -> tuple[ConceptEntry, ...]:
@@ -117,4 +139,4 @@ def _valid_terms(values: list[Any]) -> list[str]:
     return terms
 
 
-__all__ = ["MAX_CONCEPT_LENGTH", "ConceptEntry", "read_concept_dictionary", "valid_concept"]
+__all__ = ["MAX_CONCEPT_LENGTH", "ConceptEntry", "id_like_phrase", "read_concept_dictionary", "valid_concept"]

@@ -18,7 +18,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Protocol
 
-from vault_graph.operation.concepts.concept_dictionary import ConceptEntry, valid_concept
+from vault_graph.operation.concepts.concept_dictionary import ConceptEntry, id_like_phrase, valid_concept
 from vault_graph.operation.concepts.concept_drafts import build_alias_patch_draft, build_new_concept_draft
 from vault_graph.operation.scope.vault_frontmatter import parse_vault_frontmatter, split_frontmatter
 
@@ -105,7 +105,7 @@ def propose_concepts(
 
     A phrase with a review item is checked first: a pending item keeps it out, a rejected one marks it rejected, an
     accepted one marks it accepted. Phrases already rejected or accepted are never sent again. A phrase equal to a
-    dictionary name or alias, ignoring case, is not proposed.
+    dictionary name or alias, ignoring case, is not proposed, nor is one that looks like an id (spec 2026-11-27 D16).
     """
     waiting: list[str] = []
     rejected: list[str] = []
@@ -120,7 +120,9 @@ def propose_concepts(
             rejected.append(row.phrase)
         if state != "new":
             continue
-        if row.part_count < min_parts or row.phrase.casefold() in known or not valid_concept(row.phrase):
+        if row.part_count < min_parts or row.phrase.casefold() in known:
+            continue
+        if not valid_concept(row.phrase) or id_like_phrase(row.phrase):
             continue
         eligible.append(row)
 

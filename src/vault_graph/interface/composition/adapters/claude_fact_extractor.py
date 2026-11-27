@@ -30,7 +30,7 @@ from vault_graph.interface.composition.adapters.fact_extractor import (
     FactExtractorUnavailable,
     FactOutputInvalid,
 )
-from vault_graph.operation.concepts.concept_dictionary import valid_concept
+from vault_graph.operation.concepts.concept_dictionary import id_like_phrase, valid_concept
 
 CLAUDE_COMMAND = "claude"
 DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"
@@ -123,19 +123,6 @@ Exchanges (JSON):
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _SPACE = re.compile(r"\s+")
 _FENCE = re.compile(r"\A```(?:json)?\s*\n(.*)\n```\Z", re.DOTALL)
-_ID_SHAPES = (
-    re.compile(r"#\d"),  # PR #121
-    re.compile(r"(?<![0-9A-Za-z])[A-Z][A-Z0-9]*-\d+(?![0-9A-Za-z])"),  # APPS-2536, VS-03
-    re.compile(r"\A[A-Za-z]{1,2}\d+\Z"),  # T1
-    re.compile(r"\d+(?::\d+)+"),  # 3343:7024
-    re.compile(
-        r"\S\.(?:sh|bash|zsh|md|py|pyi|txt|json|jsonl|yaml|yml|toml|ini|cfg|lock|ts|tsx|jsx|dart|kt|kts|swift|java"
-        r"|go|rs|rb|c|h|cc|cpp|hpp|m|mm|gradle|xml|html|css|scss|sql|csv|log|plist|env)\Z",
-        re.IGNORECASE,
-    ),  # verify.sh, x.md
-    re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{7,}(?![0-9A-Za-z])"),  # a1b2c3d4e5
-)
-"""Shapes of a new phrase that is an id, not a concept (spec 2026-11-27 D16)."""
 
 
 def build_facts_prompt(exchanges: Sequence[FactExchange]) -> str:
@@ -236,7 +223,7 @@ def _check_concepts(values: list[Any], candidates: frozenset[str]) -> tuple[str,
 
 def _new_phrase_kept(name: str) -> bool:
     """True when the text of a `new:` phrase is a valid concept and has none of the id shapes (D6, D16)."""
-    return valid_concept(name) and not any(shape.search(name) for shape in _ID_SHAPES)
+    return valid_concept(name) and not id_like_phrase(name)
 
 
 def _excerpt(text: str, limit: int = 200) -> str:
