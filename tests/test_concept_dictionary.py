@@ -137,6 +137,12 @@ def test_valid_concept_rejects_terms_outside_contract(text: str) -> None:
         "fact_worker.py",
         "a1b2c3d4e5",
         "commit 3f9e2a7",
+        "PR 117",
+        "pr117",
+        "이슈 42",
+        "feat-jh-ci-speedup",
+        "fix/jh/pub-cache",
+        "REGISTER_FAILED",
     ],
 )
 def test_id_like_phrase_finds_numbers_file_names_and_hashes(text: str) -> None:
@@ -145,7 +151,21 @@ def test_id_like_phrase_finds_numbers_file_names_and_hashes(text: str) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["공용 컴포넌트", "CI 가속", "Qwen3.5", "v2 계약", "Node.js", "32k 문맥", "PR 110", "deadbeef", "session-facts"],
+    [
+        "공용 컴포넌트",
+        "CI 가속",
+        "Qwen3.5",
+        "v2 계약",
+        "Node.js",
+        "32k 문맥",
+        "deadbeef",
+        "session-facts",
+        "UX",
+        "feature flag",
+        "fix 방식",
+        "test-driven-development",
+        "bake retro",
+    ],
 )
 def test_id_like_phrase_keeps_ordinary_phrases(text: str) -> None:
     assert not id_like_phrase(text)

@@ -24,7 +24,7 @@
 | D13 | 릴리즈와 PR 없이 현재 branch에 commit만 한다 | decided |  | A15 | global | 5db991fd | 8-verify-and-pilot.md |
 | D14 | 사전이 비거나 모델을 못 쓰면 후보 없이 추출하고 새 말은 받는다 | proposed | basis X5, X19; depends D4, D5 | A4, A13 | 사실 추출 | c2af2f16 | 5-worker-concepts.md |
 | D15 | 캐시에 없는 교환은 글자 예산에 맞춰 여러 번 나눠 추출한다 | decided | basis X1, D5 | A16 | 사실 추출 | 800a2e32 | 9-large-parts-and-id-phrases.md |
-| D16 | 번호 모양의 새 개념 말은 받지 않는다 | decided | basis D6, D7 | A17 | 사실 추출 | 89a657d3 | 9-large-parts-and-id-phrases.md |
+| D16 | 번호 모양의 새 개념 말은 받지 않는다 | decided | basis D6, D7 | A17 | 사실 추출 | 8b89f256 | 9-large-parts-and-id-phrases.md |
 | F1 | Vault에 개념 페이지도 별칭도 없다 |  | basis D14, D2 | A4 |  | 9d3c1da7 | 5-worker-concepts.md |
 | F2 | 임베딩 모델 파일이 없거나 적재, 임베딩이 실패한다 |  | basis D14, D4, I6 | A4 |  | 14d4bc97 | 5-worker-concepts.md |
 | F3 | 모델이 후보에도 없고 `new:`로 시작하지도 않는 말을 답한다 |  | basis D6 | A6 |  | 65a8d0a7 | 3-extractor-concepts.md |
@@ -329,7 +329,7 @@ part 하나의 캐시 없는 교환을 한 호출에 모두 넣지 않는다. �
 - area: 사실 추출
 - basis: D6, D7
 
-프롬프트 규칙에 "티켓·PR·이슈·노드 번호, spec 항목 코드(T1, VS-03 같은 것), 파일 이름, commit 해시는 개념이 아니다"를 더한다. `new:` 말 중 번호 모양인 것은 그 말만 버린다. 번호 모양이란 `#` 뒤 숫자(`PR #121`), 대문자 접두어와 하이픈 뒤 숫자(`APPS-2536`, `VS-03`), 영문자 하나나 둘 뒤 숫자만 있는 말(`T1`), 숫자 덩어리와 `:`로 된 말(`3343:7024`), 파일 확장자로 끝나는 말(`verify.sh`, `x.md`), 7자 이상 16진수 덩어리를 담은 말이다. 후보 이름은 Vault 페이지에서 온 이름이므로 이 규칙을 적용하지 않는다. 이 규칙은 새로 받은 답, 캐시에서 꺼낸 답, 새 말 제안에 모두 적용한다.
+프롬프트 규칙에 "티켓·PR·이슈·노드 번호, spec 항목 코드(T1, VS-03 같은 것), 파일 이름, commit 해시, branch 이름, 오류 코드(REGISTER_FAILED 같은 것)는 개념이 아니다"를 더한다. `new:` 말 중 번호 모양인 것은 그 말만 버린다. 번호 모양이란 `#` 뒤 숫자(`PR #121`), 대문자 접두어와 하이픈 뒤 숫자(`APPS-2536`, `VS-03`), 영문자 하나나 둘 뒤 숫자만 있는 말(`T1`), 숫자 덩어리와 `:`로 된 말(`3343:7024`), 파일 확장자로 끝나는 말(`verify.sh`, `x.md`), 7자 이상 16진수 덩어리를 담은 말, PR·이슈 같은 말 뒤 숫자(`PR 117`), `feat`·`fix`로 시작하는 branch 이름(`feat-jh-ci-speedup`), 밑줄로 이은 대문자 코드(`REGISTER_FAILED`)다. 후보 이름은 Vault 페이지에서 온 이름이므로 이 규칙을 적용하지 않는다. 이 규칙은 새로 받은 답, 캐시에서 꺼낸 답, 새 말 제안에 모두 적용한다.
 
 ## 6. Failure and boundary behavior
 

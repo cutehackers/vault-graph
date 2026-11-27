@@ -664,6 +664,6 @@ def test_a17_prompt_says_numbers_file_names_and_hashes_are_not_concepts() -> Non
     prompt = build_facts_prompt(ID_EXCHANGES)
 
     assert (
-        "Ticket, PR, issue and node numbers, spec item codes (such as T1 or VS-03), file names and commit hashes "
-        "are not concepts." in prompt
+        "Ticket, PR, issue and node numbers, spec item codes (such as T1 or VS-03), file names, commit hashes, "
+        "branch names and error codes (such as REGISTER_FAILED) are not concepts." in prompt
     )
