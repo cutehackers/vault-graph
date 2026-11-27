@@ -1,0 +1,252 @@
+"""Command line entry point: `ontology-extract {health,extract,eval,export}`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+from .chunking import SourceDocument, load_documents
+from .evaluation import DocScore, load_gold, score, summarize
+from .extract import PROMPT_VERSION, ChunkCache, ExtractionConfig, run_pipeline
+from .llm import LlamaServerClient, LlmError
+from .models import MergedOntology
+from .turtle import to_turtle
+
+DEFAULT_BASE_URL = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
+DEFAULT_NAMESPACE = "https://example.org/onto#"
+
+
+def _client(args: argparse.Namespace) -> LlamaServerClient:
+    return LlamaServerClient(
+        base_url=args.base_url,
+        model=getattr(args, "model", "local"),
+        api_key=os.environ.get(getattr(args, "api_key_env", "LLAMA_API_KEY")) or None,
+        timeout=getattr(args, "timeout", 600.0),
+        thinking=getattr(args, "thinking", False),
+    )
+
+
+def _config(args: argparse.Namespace, concurrency: int = 1) -> ExtractionConfig:
+    return ExtractionConfig(
+        max_chars=args.max_chars,
+        context_chars=args.context_chars,
+        glean_passes=args.glean,
+        temperature=args.temperature,
+        max_tokens=args.max_tokens,
+        max_retries=args.retries,
+        concurrency=concurrency,
+        dangling=args.dangling,
+        endpoint_check=args.endpoint_check,
+    )
+
+
+def cmd_health(args: argparse.Namespace) -> int:
+    try:
+        models = _client(args).list_models()
+    except LlmError as e:
+        print(f"llama-server unreachable: {e}", file=sys.stderr)
+        return 2
+    print("ok: " + (", ".join(models) or "(no models listed)"))
+    return 0
+
+
+def cmd_extract(args: argparse.Namespace) -> int:
+    try:
+        docs = load_documents(args.paths, args.glob)
+    except FileNotFoundError as e:
+        print(f"input not found: {e}", file=sys.stderr)
+        return 2
+    if not docs:
+        print("no documents matched", file=sys.stderr)
+        return 2
+
+    client = _client(args)
+    try:
+        client.list_models()
+    except LlmError as e:
+        print(f"llama-server unreachable: {e}", file=sys.stderr)
+        return 2
+
+    out: Path = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    config = _config(args, concurrency=args.concurrency)
+    cache = None if args.no_cache else ChunkCache(out / "cache", client.model, config)
+    report = run_pipeline(docs, client, config, cache)
+
+    onto = report.ontology
+    (out / "ontology.json").write_text(onto.model_dump_json(indent=2), encoding="utf-8")
+    (out / "report.json").write_text(
+        report.model_dump_json(indent=2, exclude={"ontology"}), encoding="utf-8"
+    )
+    if "ttl" in args.format:
+        (out / "ontology.ttl").write_text(to_turtle(onto, args.namespace), encoding="utf-8")
+
+    print(
+        f"{report.documents} documents, {report.chunks_total} chunks "
+        f"({report.chunks_cached} cached, {len(report.failures)} failed) -> "
+        f"{len(onto.entities)} entities, {len(onto.relationships)} relationships, "
+        f"{len(onto.warnings)} warnings. Output: {out}"
+    )
+    return 1 if report.failures else 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    onto = MergedOntology.model_validate_json(Path(args.ontology).read_text(encoding="utf-8"))
+    ttl = to_turtle(onto, args.namespace)
+    if args.out:
+        Path(args.out).write_text(ttl, encoding="utf-8")
+    else:
+        sys.stdout.write(ttl)
+    return 0
+
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    gold_files: list[Path] = []
+    for raw in args.gold:
+        p = Path(raw)
+        gold_files += sorted(p.glob("*.json")) if p.is_dir() else [p]
+    if not gold_files:
+        print("no gold files found", file=sys.stderr)
+        return 2
+    golds = [load_gold(p) for p in gold_files]
+
+    client = _client(args)
+    try:
+        client.list_models()
+    except LlmError as e:
+        print(f"llama-server unreachable: {e}", file=sys.stderr)
+        return 2
+    config = _config(args)
+
+    def quiet(_: str) -> None:
+        pass
+
+    scores: dict[str, list[DocScore]] = {g.path.stem: [] for g in golds}
+    outputs: dict[str, list[object]] = {g.path.stem: [] for g in golds}
+    failed = 0
+    for run in range(args.runs):
+        for g in golds:
+            start = time.monotonic()
+            docs = [
+                SourceDocument(p.name, text)
+                for p, text in zip(g.document_paths, g.texts, strict=True)
+            ]
+            report = run_pipeline(docs, client, config, cache=None, progress=quiet)
+            failed += len(report.failures)
+            s = score(report.ontology, g)
+            s.seconds = time.monotonic() - start
+            scores[g.path.stem].append(s)
+            outputs[g.path.stem].append(report.ontology.model_dump())
+            print(
+                f"run {run + 1} {s.document}: entity P={s.entity_precision:.2f} "
+                f"R={s.entity_recall:.2f}, relationship P={s.relationship_precision:.2f} "
+                f"R={s.relationship_recall:.2f}, evidence={s.evidence_rate:.2f}, "
+                f"{s.seconds:.0f}s, failed chunks={len(report.failures)}",
+                flush=True,
+            )
+            for f in report.failures:
+                print(f"  chunk {f.chunk} failed: {f.error}", flush=True)
+
+    print(f"\n{args.label}: mean (min-max) over {args.runs} runs")
+    header = ["document", "ent P", "ent R", "rel P", "rel R", "evidence", "seconds"]
+    print(" | ".join(header))
+    keys = ["entity_precision", "entity_recall", "relationship_precision",
+            "relationship_recall", "evidence_rate", "seconds"]
+    for name, runs in scores.items():
+        summary = summarize(runs)
+        cells = [
+            f"{summary[k]['mean']:.2f} ({summary[k]['min']:.2f}-{summary[k]['max']:.2f})"
+            if k != "seconds" else f"{summary[k]['mean']:.0f}"
+            for k in keys
+        ]
+        print(" | ".join([name, *cells]))
+
+    if args.out:
+        payload = {
+            "label": args.label,
+            "model": client.model,
+            "prompt_version": PROMPT_VERSION,
+            "config": vars(config),
+            "runs": args.runs,
+            "documents": {
+                name: {
+                    "summary": summarize(runs),
+                    "runs": [asdict(r) for r in runs],
+                    "ontologies": outputs[name],
+                }
+                for name, runs in scores.items()
+            },
+        }
+        Path(args.out).write_text(json.dumps(payload, ensure_ascii=False, indent=2), "utf-8")
+    return 1 if failed else 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="ontology-extract", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def server_opts(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--base-url", default=DEFAULT_BASE_URL)
+        p.add_argument("--api-key-env", default="LLAMA_API_KEY")
+        p.add_argument("--timeout", type=float, default=600.0)
+
+    def extraction_opts(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--model", default="local")
+        p.add_argument("--max-chars", type=int, default=30000,
+                       help="documents up to this length are read whole")
+        p.add_argument("--context-chars", type=int, default=80000,
+                       help="longer documents up to this length are sent whole with each section")
+        p.add_argument("--glean", type=int, default=1, help="missed-entity passes per chunk")
+        p.add_argument("--max-tokens", type=int, default=4096)
+        p.add_argument("--temperature", type=float, default=0.0)
+        p.add_argument("--retries", type=int, default=2)
+        p.add_argument("--thinking", action="store_true")
+        p.add_argument("--dangling", choices=["create", "drop"], default="create")
+        p.add_argument("--endpoint-check", choices=["warn", "drop"], default="warn",
+                       help="for relationships whose quote does not name both ends")
+
+    p_health = sub.add_parser("health", help="check that llama-server answers")
+    server_opts(p_health)
+    p_health.set_defaults(func=cmd_health)
+
+    p_ext = sub.add_parser("extract", help="extract an ontology from documents")
+    server_opts(p_ext)
+    p_ext.add_argument("paths", nargs="+", help="files or directories")
+    p_ext.add_argument("--glob", default="**/*.md", help="file pattern inside directories")
+    p_ext.add_argument("--out", type=Path, default=Path("out"))
+    extraction_opts(p_ext)
+    p_ext.add_argument("--concurrency", type=int, default=1)
+    p_ext.add_argument("--format", nargs="+", choices=["json", "ttl"], default=["json", "ttl"])
+    p_ext.add_argument("--namespace", default=DEFAULT_NAMESPACE)
+    p_ext.add_argument("--no-cache", action="store_true")
+    p_ext.set_defaults(func=cmd_extract)
+
+    p_eval = sub.add_parser("eval", help="score extraction against gold sets")
+    server_opts(p_eval)
+    p_eval.add_argument("gold", nargs="+", help="gold JSON files or directories")
+    p_eval.add_argument("--runs", type=int, default=1)
+    p_eval.add_argument("--label", default="run")
+    p_eval.add_argument("--out", help="write per-run scores as JSON")
+    extraction_opts(p_eval)
+    p_eval.set_defaults(func=cmd_eval)
+
+    p_exp = sub.add_parser("export", help="convert ontology.json to Turtle")
+    p_exp.add_argument("ontology")
+    p_exp.add_argument("--out")
+    p_exp.add_argument("--namespace", default=DEFAULT_NAMESPACE)
+    p_exp.set_defaults(func=cmd_export)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
