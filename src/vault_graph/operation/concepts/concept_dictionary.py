@@ -31,6 +31,9 @@ _ID_SHAPES = (
         r"|go|rs|rb|c|h|cc|cpp|hpp|m|mm|gradle|xml|html|css|scss|sql|csv|log|plist|env)\Z",
         re.IGNORECASE,
     ),  # verify.sh, x.md
+    re.compile(r"(?<![0-9A-Za-z])(?:PR|MR|issue|ticket)\s*\d+|(?:이슈|티켓)\s*\d+", re.IGNORECASE),  # PR 117, 이슈 42
+    re.compile(r"\A(?:feat|fix|chore|refactor|hotfix|bugfix|release|bake)[-/]\S*[-/]\S+\Z"),  # feat-jh-x
+    re.compile(r"\A[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\Z"),  # REGISTER_FAILED
     re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{7,}(?![0-9A-Za-z])"),  # a1b2c3d4e5
 )
 
