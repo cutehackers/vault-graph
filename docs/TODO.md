@@ -213,7 +213,11 @@ code, except the manual check and the release steps.
   repository of that exchange. Files outside git are left out. Kind and
   concept tags come from the extractor and depend on 결정필요1.
 - [ ] **후속3:** 3b `vg facts backfill`, run once after 후속1, 후속2, 결정필요1,
-  and the vault-builder release (후속5).
+  and the vault-builder release (후속5). On 2026-11-27 the user turned fact
+  extraction off (`vg facts off`) so the installed v0.8.1 stops writing v1
+  facts files that can never gain kind, anchors, or concepts. After the
+  releases are installed, run `vg facts on`, then the backfill fills every
+  part captured while extraction was off.
 - [ ] **후속4:** Manual check A13 of spec
   `2026-11-25-facts-extractor-auto` after the next install: capture one
   session with llama-server stopped and one with it running, and compare

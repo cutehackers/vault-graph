@@ -25,8 +25,10 @@ validation. There are six such paths:
 5. Fact attachment (the Vault command writes it next to the session): after a
    session is captured, Vault Graph extracts dated facts from it and runs the
    Vault's `sessions attach-facts`, which writes them as an attachment file
-   next to the session part file (contract
-   `docs/contracts/vault-session-facts-v1.md`).
+   next to the session part file (contracts
+   `docs/contracts/vault-session-facts-v2.md` and
+   `docs/contracts/vault-session-facts-v1.md`). Vault Graph sends input `/2`
+   first and resends the same facts as `/1` when the Vault rejects `/2`.
 6. `review resolve`: `vg review` runs the Vault's `review resolve` to accept
    or reject a waiting memory proposal. An accept makes the Vault publish it.
    It runs only from a `vg review` command a person typed. MCP tools, hooks,
