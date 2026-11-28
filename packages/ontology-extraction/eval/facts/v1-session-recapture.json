@@ -1,0 +1,460 @@
+{
+ "document": "../docs/v1-session-recapture.md",
+ "notes": "추출 결과 전체를 정답 파일과 승인 여부를 보지 않은 검토자(에이전트)가 원문과 대조한 판정. 2026-11-28, Qwen3.5-27B, 프롬프트 버전 3. 승인 기준을 정한 뒤에 처음 추출한 문서다.",
+ "entities": [
+  {
+   "name": "CaptureOutcome",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "CaptureRunner",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "CodexSession",
+   "verdict": "correct",
+   "note": "definition only says it is out of scope"
+  },
+  {
+   "name": "Exchange",
+   "verdict": "wrong_definition",
+   "note": "doc has exchanges with no turns (턴 없는 교환)"
+  },
+  {
+   "name": "ExchangeMeta",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ExportRecaptureCommand",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "FactQueue",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "FactWorker",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "GitRepository",
+   "verdict": "correct",
+   "note": "appears only in a quoted Vault tool message"
+  },
+  {
+   "name": "GraphHome",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "HookJson",
+   "verdict": "wrong_definition",
+   "note": "hook JSON is the hook input payload, not a settings file"
+  },
+  {
+   "name": "Index",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "MigrateCommand",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "MixedSession",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "NormalizedSession",
+   "verdict": "correct",
+   "note": "counts are derived from it, not stored in it"
+  },
+  {
+   "name": "OutputFolder",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ParentFolder",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "PartHeader",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ProjectFolder",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "Session",
+   "verdict": "correct",
+   "note": "quote is about session folder and Vault tool"
+  },
+  {
+   "name": "SessionFolder",
+   "verdict": "correct",
+   "note": "doc also uses 세션 폴더 for raw/sessions/claude-code/"
+  },
+  {
+   "name": "SessionPart",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "SessionSource",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "SourceCopy",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "Subcommand",
+   "verdict": "not_a_concept",
+   "note": "generic CLI word, not a concept of this document"
+  },
+  {
+   "name": "V1SessionPart",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "V2SessionPart",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "Vault",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "VaultBuilder",
+   "verdict": "correct",
+   "note": "\"can add a Vault argument\" is only a rejected option"
+  },
+  {
+   "name": "VaultMap",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "VaultSummary",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "VaultTool",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "Worktree",
+   "verdict": "correct",
+   "note": ""
+  }
+ ],
+ "relationships": [
+  {
+   "source": "CaptureOutcome",
+   "predicate": "references",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": "result has vault name"
+  },
+  {
+   "source": "CaptureRunner",
+   "predicate": "reads",
+   "target": "NormalizedSession",
+   "verdict": "true_stated",
+   "note": "--normalized <file>"
+  },
+  {
+   "source": "CaptureRunner",
+   "predicate": "selects",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": "I4"
+  },
+  {
+   "source": "Exchange",
+   "predicate": "isExcludedBy",
+   "target": "Index",
+   "verdict": "true_stated",
+   "note": "X5; only overlapped v1 and duplicate v2 exchanges"
+  },
+  {
+   "source": "ExportRecaptureCommand",
+   "predicate": "leavesSourceCopyIn",
+   "target": "OutputFolder",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "FactWorker",
+   "predicate": "processes",
+   "target": "ExchangeMeta",
+   "verdict": "wrong_entity",
+   "note": "worker processes exchanges that have a meta line, not the meta lines"
+  },
+  {
+   "source": "GraphHome",
+   "predicate": "contains",
+   "target": "FactQueue",
+   "verdict": "true_stated",
+   "note": "Graph Home facts/queue/"
+  },
+  {
+   "source": "HookJson",
+   "predicate": "determines",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": "X10"
+  },
+  {
+   "source": "Index",
+   "predicate": "excludes",
+   "target": "Exchange",
+   "verdict": "true_stated",
+   "note": "X5"
+  },
+  {
+   "source": "MigrateCommand",
+   "predicate": "doesNotAddTo",
+   "target": "FactQueue",
+   "verdict": "true_stated",
+   "note": "D10"
+  },
+  {
+   "source": "MigrateCommand",
+   "predicate": "doesNotRequire",
+   "target": "OutputFolder",
+   "verdict": "true_stated",
+   "note": "D3/O3"
+  },
+  {
+   "source": "MigrateCommand",
+   "predicate": "excludes",
+   "target": "CodexSession",
+   "verdict": "true_implied",
+   "note": "non-goal; agent is claude-code only"
+  },
+  {
+   "source": "MigrateCommand",
+   "predicate": "uses",
+   "target": "CaptureRunner",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "MixedSession",
+   "predicate": "contains",
+   "target": "V1SessionPart",
+   "verdict": "true_stated",
+   "note": "X13"
+  },
+  {
+   "source": "MixedSession",
+   "predicate": "contains",
+   "target": "V2SessionPart",
+   "verdict": "true_stated",
+   "note": "X13"
+  },
+  {
+   "source": "NormalizedSession",
+   "predicate": "provides",
+   "target": "HookJson",
+   "verdict": "true_implied",
+   "note": "recapture_session builds hook JSON from the normalized file first line"
+  },
+  {
+   "source": "ParentFolder",
+   "predicate": "isUsually",
+   "target": "GitRepository",
+   "verdict": "true_implied",
+   "note": "\"usually repo root or .worktrees\""
+  },
+  {
+   "source": "ParentFolder",
+   "predicate": "passedTo",
+   "target": "VaultTool",
+   "verdict": "true_implied",
+   "note": "passed as hook cwd to the runner; the Vault tool then selects"
+  },
+  {
+   "source": "Session",
+   "predicate": "isSelectedBy",
+   "target": "ExportRecaptureCommand",
+   "verdict": "true_stated",
+   "note": "X1"
+  },
+  {
+   "source": "SessionFolder",
+   "predicate": "isInside",
+   "target": "GitRepository",
+   "verdict": "false",
+   "note": "doc only reports the tool message when the folder is missing; not stated as a fact"
+  },
+  {
+   "source": "SessionFolder",
+   "predicate": "isUsedToSelect",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": "O2"
+  },
+  {
+   "source": "SessionPart",
+   "predicate": "has",
+   "target": "PartHeader",
+   "verdict": "true_implied",
+   "note": "header built from frontmatter"
+  },
+  {
+   "source": "SessionSource",
+   "predicate": "generates",
+   "target": "NormalizedSession",
+   "verdict": "true_implied",
+   "note": "normalized file is produced from the source jsonl"
+  },
+  {
+   "source": "SourceCopy",
+   "predicate": "isLeftBy",
+   "target": "ExportRecaptureCommand",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "SourceCopy",
+   "predicate": "isStoredIn",
+   "target": "OutputFolder",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "V1SessionPart",
+   "predicate": "has",
+   "target": "PartHeader",
+   "verdict": "true_implied",
+   "note": ""
+  },
+  {
+   "source": "V2SessionPart",
+   "predicate": "contains",
+   "target": "ExchangeMeta",
+   "verdict": "true_stated",
+   "note": "D10"
+  },
+  {
+   "source": "V2SessionPart",
+   "predicate": "covers",
+   "target": "V1SessionPart",
+   "verdict": "true_stated",
+   "note": "D2"
+  },
+  {
+   "source": "Vault",
+   "predicate": "contains",
+   "target": "SessionPart",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "Vault",
+   "predicate": "has",
+   "target": "V1SessionPart",
+   "verdict": "true_stated",
+   "note": "X12"
+  },
+  {
+   "source": "Vault",
+   "predicate": "has",
+   "target": "V2SessionPart",
+   "verdict": "true_implied",
+   "note": ""
+  },
+  {
+   "source": "Vault",
+   "predicate": "isChosenBy",
+   "target": "VaultTool",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "Vault",
+   "predicate": "managedBy",
+   "target": "VaultTool",
+   "verdict": "true_implied",
+   "note": "only the Vault tool writes Vault files"
+  },
+  {
+   "source": "Vault",
+   "predicate": "summarizedIn",
+   "target": "VaultSummary",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "VaultMap",
+   "predicate": "provides",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "VaultSummary",
+   "predicate": "reports",
+   "target": "V1SessionPart",
+   "verdict": "true_stated",
+   "note": "v1_parts counts"
+  },
+  {
+   "source": "VaultTool",
+   "predicate": "doesNotModify",
+   "target": "SessionPart",
+   "verdict": "true_stated",
+   "note": "X8"
+  },
+  {
+   "source": "VaultTool",
+   "predicate": "rejectsIfNotIn",
+   "target": "GitRepository",
+   "verdict": "true_stated",
+   "note": "O2"
+  },
+  {
+   "source": "VaultTool",
+   "predicate": "selects",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "VaultTool",
+   "predicate": "selectsVaultBasedOn",
+   "target": "SessionFolder",
+   "verdict": "true_stated",
+   "note": "O2"
+  },
+  {
+   "source": "Worktree",
+   "predicate": "contains",
+   "target": "Session",
+   "verdict": "true_implied",
+   "note": "sessions ran in worktree folders"
+  }
+ ]
+}
