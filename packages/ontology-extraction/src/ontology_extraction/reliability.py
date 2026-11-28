@@ -93,13 +93,19 @@ def decide(onto: MergedOntology, texts: Mapping[str, str], min_mentions: int = 3
         rel.decision = "accepted" if all(rel.checks.values()) else "review"
 
 
-def accepted_only(onto: MergedOntology) -> MergedOntology:
+def accepted_only(onto: MergedOntology, keep_descriptions: bool = False) -> MergedOntology:
     """The accepted relationships and every entity that is accepted or is an end of one.
 
     An entity under review that an accepted relationship needs is kept and stays marked
-    "review".
+    "review". Descriptions are left out unless `keep_descriptions` is set: they are the
+    model's own sentences and no check covers them, so they do not belong in output that is
+    meant to be used without review. Each entity keeps its quotes from the document.
     """
     relationships = [r for r in onto.relationships if r.decision == "accepted"]
     needed = {n for r in relationships for n in (r.source, r.target)}
-    entities = [e for e in onto.entities if e.decision == "accepted" or e.name in needed]
+    entities = [
+        e if keep_descriptions else e.model_copy(update={"description": ""})
+        for e in onto.entities
+        if e.decision == "accepted" or e.name in needed
+    ]
     return MergedOntology(entities=entities, relationships=relationships, warnings=onto.warnings)

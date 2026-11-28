@@ -124,7 +124,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
 def cmd_export(args: argparse.Namespace) -> int:
     onto = MergedOntology.model_validate_json(Path(args.ontology).read_text(encoding="utf-8"))
     if args.accepted_only:
-        onto = accepted_only(onto)
+        onto = accepted_only(onto, keep_descriptions=args.keep_descriptions)
     if args.format == "json":
         text = onto.model_dump_json(indent=2)
         if args.out:
@@ -368,6 +368,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--format", choices=["ttl", "json"], default="ttl")
     p_exp.add_argument("--accepted-only", action="store_true",
                        help="keep accepted relationships and the entities they need")
+    p_exp.add_argument("--keep-descriptions", action="store_true",
+                       help="with --accepted-only, keep the model-written descriptions")
     p_exp.set_defaults(func=cmd_export)
     return parser
 

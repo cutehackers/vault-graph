@@ -345,8 +345,8 @@ def test_items_are_accepted_only_when_every_check_passes() -> None:
 def test_export_accepted_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     onto = MergedOntology.model_validate({
         "entities": [
-            {"name": "A", "decision": "accepted"}, {"name": "B", "decision": "accepted"},
-            {"name": "C", "decision": "review"},
+            {"name": "A", "decision": "accepted", "description": "모델이 쓴 정의"},
+            {"name": "B", "decision": "accepted"}, {"name": "C", "decision": "review"},
         ],
         "relationships": [
             {"source": "A", "predicate": "uses", "target": "B", "decision": "accepted"},
@@ -359,6 +359,11 @@ def test_export_accepted_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     out = json.loads(capsys.readouterr().out)
     assert [e["name"] for e in out["entities"]] == ["A", "B"]
     assert len(out["relationships"]) == 1
+    # The unchecked description is left out of output meant to be used without review.
+    assert out["entities"][0]["description"] == ""
+    args = ["export", str(path), "--format", "json", "--accepted-only", "--keep-descriptions"]
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["entities"][0]["description"] == "모델이 쓴 정의"
 
 
 def test_dangling_policy() -> None:

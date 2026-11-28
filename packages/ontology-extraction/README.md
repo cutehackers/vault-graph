@@ -67,7 +67,7 @@ PRD, 위키, 회의록처럼 텍스트로만 있는 도메인 지식을 로컬 `
 | 관계 | `names_both_ends` | 찾은 인용 하나가 양 끝의 이름이나 표기를 모두, 줄이지 않은 형태로 담고 있다. |
 | 관계 | `stated` | 관계 확인 단계가 `stated`로 판정했다. |
 
-`accepted`만 쓰려면 `ontology-extract export out/ontology.json --accepted-only`를 쓴다. 승인된 관계와, 승인된 엔티티 또는 그 관계의 양 끝인 엔티티만 남는다. `review` 항목은 인용과 함께 `ontology.json`에 그대로 있으므로 사람이 원문과 대조해 확정할 수 있다.
+`accepted`만 쓰려면 `ontology-extract export out/ontology.json --accepted-only`를 쓴다. 승인된 관계와, 승인된 엔티티 또는 그 관계의 양 끝인 엔티티만 남는다. 이 출력에서는 모델이 쓴 `description`을 뺀다. 검증되지 않은 글이기 때문이다. 엔티티의 원문 인용은 남는다. `--keep-descriptions`를 주면 그대로 둔다. `review` 항목은 인용과 함께 `ontology.json`에 그대로 있으므로 사람이 원문과 대조해 확정할 수 있다.
 
 엔티티의 `accepted`는 "문서에 이 개념이 이 표기로 있다"는 뜻이다. `description`은 모델이 쓴 문장이고 어떤 검증도 받지 않는다.
 
