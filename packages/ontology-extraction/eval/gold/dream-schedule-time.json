@@ -1,6 +1,6 @@
 {
  "document": "../docs/dream-schedule-time.md",
- "notes": "Real spec docs/specs/2026-11-24-dream-schedule-time/spec.md at f5619f7. Two independent drafts reconciled: ScheduledRun and HookRun are classes apart from the DreamRun record; the plist and LaunchAgent are the DreamSchedule; ProjectRoot, RunAt and Trigger are optional (values of other entities).",
+ "notes": "Real spec docs/specs/2026-11-24-dream-schedule-time/spec.md at f5619f7. Two independent drafts reconciled: ScheduledRun and HookRun are classes apart from the DreamRun record; the plist and LaunchAgent are the DreamSchedule; ProjectRoot, RunAt and Trigger are optional (values of other entities). 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 2개, 별칭 2개, 관계 3개.",
  "entities": [
   {
    "id": "Dreaming",
@@ -112,7 +112,9 @@
     "등록 프로젝트",
     "RegisteredProject",
     "MappedProject",
-    "등록된 프로젝트"
+    "등록된 프로젝트",
+    "ProjectQueue",
+    "등록 프로젝트 전체"
    ],
    "required": true
   },
@@ -273,6 +275,22 @@
    "id": "Worktree",
    "aliases": [
     "worktree"
+   ],
+   "required": false
+  },
+  {
+   "id": "GitRepository",
+   "aliases": [
+    "git 저장소",
+    "GitRepo"
+   ],
+   "required": false
+  },
+  {
+   "id": "ManualRun",
+   "aliases": [
+    "수동 실행",
+    "ManualDreamRun"
    ],
    "required": false
   }
@@ -746,6 +764,39 @@
    "required": false,
    "either_direction": true,
    "evidence": "시각은 Graph Home 하나에 하나다."
+  },
+  {
+   "source": "Dreaming",
+   "target": "Project",
+   "predicates": [
+    "runsPer",
+    "runsOver"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "드리밍은 프로젝트마다 24시간에 한 번만 돈다."
+  },
+  {
+   "source": "DreamRun",
+   "target": "Lock",
+   "predicates": [
+    "holds",
+    "acquires"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "01:00에 다른 드리밍 실행이 잠금을 잡고 있으면 어떻게 할까?"
+  },
+  {
+   "source": "DreamRun",
+   "target": "ProjectRoot",
+   "predicates": [
+    "recordsCwd",
+    "records"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`logs/dream-runs.jsonl`에 `trigger=\"schedule\"` `run` 줄이 등록 프로젝트마다 생기고, 각 줄의 `cwd`가 vault-map의 루트다."
   }
  ]
 }
