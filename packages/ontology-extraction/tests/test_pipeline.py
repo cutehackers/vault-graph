@@ -16,6 +16,7 @@ from ontology_extraction import (
     LlmTruncated,
     MergedOntology,
     SourceDocument,
+    accepted_only,
     merge,
     run_pipeline,
     split_document,
@@ -101,6 +102,8 @@ class StageClient(FakeClient):
             return json.dumps(
                 {"verdicts": [{"id": i, "reason": "x", "relation": "different"} for i in ids]}
             )
+        if title == "PassageChoice":
+            return json.dumps({"sentence": 0})
         if title == "PairRelationshipList":
             ids = defs["PairRelationship"]["properties"]["id"]["enum"]
             return json.dumps({"relationships": [
@@ -279,25 +282,83 @@ def test_quote_is_replaced_by_the_passage_in_the_text() -> None:
     assert evidence.verified and evidence.quote in text
 
 
-def test_grounded_marks_quotes_that_name_both_ends() -> None:
-    text = "기억 페이지는 Vault에 있다. 검토자가 페이지를 고친다. 색인은 나중에 돈다."
-    onto = DomainOntology.model_validate({
+MEMO = (
+    "기억 페이지는 Vault에 있다. 검토자가 페이지를 고친다. 검토자는 기억 페이지를 지울 수 있다. "
+    "색인은 나중에 돈다. 색인이 Vault를 읽는다. 검토자와 색인은 다르다."
+)
+MEMO_ENTITIES = _ents(
+    _ent("MemoryPage", "기억 페이지", "기억 페이지는 Vault에 있다"),
+    _ent("Reviewer", "검토자", "검토자가 페이지를 고친다"),
+    _ent("Index", "색인", "나중에 돈다"),
+    _ent("Vault", "Vault", "기억 페이지는 Vault에 있다"),
+)
+
+
+def test_items_are_accepted_only_when_every_check_passes() -> None:
+    rels = _rels(
+        # The quote names the reviewer but only the last word of the page's term.
+        _rel("Reviewer", "edits", "MemoryPage", "검토자가 페이지를 고친다"),
+        _rel("Index", "reads", "Vault", "색인이 Vault를 읽는다"),
+        _rel("MemoryPage", "storedIn", "Vault", "기억 페이지는 Vault에 있다"),
+    )
+    verdicts = json.dumps({"verdicts": [
+        {"id": 1, "verdict": "stated"}, {"id": 2, "verdict": "stated"},
+        {"id": 3, "verdict": "implied"},
+    ]})
+    client = StageClient(
+        EntityList=[MEMO_ENTITIES], RelationshipList=[rels], VerdictList=[verdicts],
+        # Evidence search: the second listed passage states the first relationship.
+        PassageChoice=[json.dumps({"sentence": 1})],
+    )
+    report = run_pipeline(
+        [SourceDocument("memo.md", MEMO)], client, replace(FULL, glean_passes=0), progress=print
+    )
+    onto = report.ontology
+    entities = {e.name: e for e in onto.entities}
+    # Index: its quote was found but does not contain its term.
+    assert entities["Index"].checks == {
+        "quote_found": True, "quote_names_entity": False, "mentioned_enough": True
+    }
+    assert {n: e.decision for n, e in entities.items()} == {
+        "MemoryPage": "accepted", "Reviewer": "accepted", "Vault": "accepted", "Index": "review",
+    }
+    rels_by_pair = {(r.source, r.target): r for r in onto.relationships}
+    edited = rels_by_pair[("Reviewer", "MemoryPage")]
+    # The quote was replaced by the passage that names both ends in full.
+    assert edited.evidence[0].quote == "검토자는 기억 페이지를 지울 수 있다"
+    assert edited.decision == "accepted"
+    anchor = next(m[-1]["content"] for m, sc in client.calls if sc["title"] == "PassageChoice")
+    assert "Claim: Reviewer edits MemoryPage" in anchor and "1. 검토자는 기억 페이지를 지울 수 있다." in anchor
+    assert client.count("PassageChoice") == 1  # the other quotes already name both ends
+    assert rels_by_pair[("Index", "Vault")].decision == "accepted"
+    stored = rels_by_pair[("MemoryPage", "Vault")]
+    assert stored.checks == {"quote_found": True, "names_both_ends": True, "stated": False}
+    assert stored.decision == "review"
+    assert (report.entities_accepted, report.relationships_accepted) == (3, 2)
+
+    kept = accepted_only(onto)
+    assert len(kept.relationships) == 2
+    # Index is under review but an accepted relationship needs it, so it stays, still marked.
+    assert {e.name: e.decision for e in kept.entities}["Index"] == "review"
+
+
+def test_export_accepted_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    onto = MergedOntology.model_validate({
         "entities": [
-            _ent("MemoryPage", "기억 페이지", "기억 페이지는 Vault에 있다"),
-            _ent("Reviewer", "검토자", "검토자가 페이지를 고친다"),
-            _ent("Index", "색인", "색인은 나중에 돈다"),
+            {"name": "A", "decision": "accepted"}, {"name": "B", "decision": "accepted"},
+            {"name": "C", "decision": "review"},
         ],
         "relationships": [
-            _rel("Reviewer", "edits", "MemoryPage", "검토자가 페이지를 고친다"),  # last word of the term
-            _rel("Index", "covers", "MemoryPage", "색인은 나중에 돈다"),
-            _rel("Reviewer", "runs", "Index", "검토자가 색인을 돌린다"),  # quote not in the text
+            {"source": "A", "predicate": "uses", "target": "B", "decision": "accepted"},
+            {"source": "A", "predicate": "uses", "target": "C", "decision": "review"},
         ],
     })
-    grounded = {(r.source, r.target): r.grounded for r in _merge_one(text, onto).relationships}
-    assert grounded == {
-        ("Reviewer", "MemoryPage"): True, ("Index", "MemoryPage"): False,
-        ("Reviewer", "Index"): False,
-    }
+    path = tmp_path / "ontology.json"
+    path.write_text(onto.model_dump_json(), encoding="utf-8")
+    assert main(["export", str(path), "--format", "json", "--accepted-only"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [e["name"] for e in out["entities"]] == ["A", "B"]
+    assert len(out["relationships"]) == 1
 
 
 def test_dangling_policy() -> None:
@@ -536,7 +597,7 @@ def test_relationships_come_from_passages_that_mention_both_entities() -> None:
         ("Campaign", "issues", "Coupon"), ("Coupon", "usedIn", "Order"),
     ]
     # The evidence is the passage itself, so it is always found and names both ends.
-    assert all(r.grounded and r.evidence[0].verified for r in rels)
+    assert all(r.checks["names_both_ends"] and r.evidence[0].verified for r in rels)
     assert rels[0].evidence[0].quote == "쿠폰은 캠페인 안에서 발급돼요"
     assert client.count("RelationshipList") == 0
 
@@ -742,6 +803,7 @@ def test_verbose_reports_each_stage() -> None:
     run_pipeline([DOC], client, replace(FULL, verbose=True), progress=lines.append)
     assert [line.split("   ")[1] for line in lines if "   " in line] == [
         "entities: 2", "mention count: kept 2", "entity review: kept 2", "relationships: 1", "relationship check: kept 1",
+        "evidence search: 0 quotes replaced",
     ]
     assert lines[-2:] == [
         "[1/1] a.md#0 2 entities, 1 relationships", "name merge: 2 -> 2 entities",

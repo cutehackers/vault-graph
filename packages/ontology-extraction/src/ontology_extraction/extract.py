@@ -15,7 +15,12 @@ and document) so llama-server reuses its prompt cache:
    `relation_glean_passes` further requests ask for relationships the batches missed (off by
    default: measured, it traded 14 points of precision for 5 of recall);
 5. relationship check: the model says whether the text states each relationship. Unsupported
-   ones are dropped; the verdict of the others is saved as `support`.
+   ones are dropped; the verdict of the others is saved as `support`;
+6. evidence search: for a relationship whose quote does not name both ends, passages that do
+   are found in code and the model picks the one that states it, if any.
+
+After merging, `reliability.decide` marks every item "accepted" or "review" from checks that
+run in code.
 
 A response cut off by `max_tokens` is not thrown away: its complete items are used and the
 cut is reported as a warning. A failure after stage 1 keeps what was extracted so far and is
@@ -55,9 +60,11 @@ from .models import (
     EntityReviewList,
     ExtractionReport,
     PairRelationshipList,
+    PassageChoice,
     RelationshipList,
     VerdictList,
 )
+from .reliability import decide
 
 PROMPT_VERSION = "3"
 
@@ -181,6 +188,25 @@ the list with a similar name or term. Read the definitions before you decide.
 
 Return exactly one verdict per number."""
 
+ANCHOR_SYSTEM = """\
+You check one claim at a time against numbered sentences copied from a document. You are \
+strict.
+"""
+
+ANCHOR_TASK = """\
+Entities:
+- {source}: {source_definition}
+- {target}: {target_definition}
+
+Claim: {source} {predicate} {target}
+
+Sentences that mention both:
+{items}
+
+Which sentence, read by itself, states the claim (the first entity does that to the second)? \
+Answer its number, or 0 when none does: when they only mention both, say it the other way \
+round, or say it about something else."""
+
 ProgressFn = Callable[[str], None]
 RelationMode = Literal["sentence", "document"]
 
@@ -219,6 +245,10 @@ class ExtractionConfig:
     relation_glean_passes: int = 0
     verify_relationships: bool = True
     verify_batch: int = 20
+    # For a relationship whose quote does not name both ends in full, look for a passage that
+    # does and ask whether it states the relationship; if so that passage becomes the quote.
+    reanchor: bool = True
+    anchor_passages: int = 4
     drop_implied: bool = False
     canonicalize: bool = True
     temperature: float = 0.0
@@ -680,6 +710,73 @@ def _verify_relationships(
     return kept
 
 
+def _full_forms(entity: Entity) -> set[str]:
+    return {t for t in (loose(entity.name), loose(entity.label)) if len(t) >= 2}
+
+
+def _reanchor(
+    run: _Run, relationships: list[ChunkRelationship], entities: Sequence[Entity], text: str
+) -> list[ChunkRelationship]:
+    """Give a relationship a quote that names both of its ends, when the text has one.
+
+    Passages containing the name or term of both ends are found in code. The model only picks
+    the one that states the relationship, or none. The request carries no document, so the
+    answer rests on the passages alone.
+    """
+    config = run.config
+    by_name = {e.name: e for e in entities}
+    forms = {e.name: _full_forms(e) for e in entities}
+    passages = split_passages(text)
+    loose_passages = [loose(p) for p in passages]
+    result: list[ChunkRelationship] = []
+    for index, rel in enumerate(relationships):
+        ends = (forms.get(rel.source, set()), forms.get(rel.target, set()))
+        quote = loose(rel.evidence)
+        if all(any(f in quote for f in end) for end in ends) or not all(ends):
+            result.append(rel)
+            continue
+        found = {
+            passages[i] for i, p in enumerate(loose_passages)
+            if all(any(f in p for f in end) for end in ends)
+        }
+        candidates = sorted(found, key=lambda c: (len(c), c))[: config.anchor_passages]
+        if not candidates:
+            result.append(rel)
+            continue
+        task = ANCHOR_TASK.format(
+            source=rel.source, source_definition=by_name[rel.source].description or "-",
+            target=rel.target, target_definition=by_name[rel.target].description or "-",
+            predicate=rel.predicate,
+            items="\n".join(
+                f"{k}. {c[:MAX_EVIDENCE_CHARS]}" for k, c in enumerate(candidates, 1)
+            ),
+        )
+        schema = PassageChoice.model_json_schema()
+        schema["properties"]["sentence"]["enum"] = list(range(len(candidates) + 1))
+        messages = [
+            {"role": "system", "content": ANCHOR_SYSTEM},
+            {"role": "user", "content": task},
+        ]
+        try:
+            answer, _ = ask_model(
+                run.client, messages, PassageChoice, schema, temperature=config.temperature,
+                max_tokens=min(config.max_tokens, 200), max_retries=config.max_retries,
+            )
+        except LlmError as e:
+            run.fail("evidence search", e)
+            result += relationships[index:]
+            break
+        if 1 <= answer.sentence <= len(candidates):
+            rel = rel.model_copy(
+                update={
+                    "evidence": candidates[answer.sentence - 1][:MAX_EVIDENCE_CHARS],
+                    "reanchored": True,
+                }
+            )
+        result.append(rel)
+    return result
+
+
 def extract_chunk(
     client: JsonCompleter,
     chunk: Chunk,
@@ -720,6 +817,10 @@ def extract_chunk(
         if config.verify_relationships and relationships:
             relationships = _verify_relationships(run, relationships, entities)
             note(f"relationship check: kept {len(relationships)}")
+        if config.reanchor and relationships:
+            relationships = _reanchor(run, relationships, entities, chunk.text)
+            moved = sum(r.reanchored for r in relationships)
+            note(f"evidence search: {moved} quotes replaced")
     onto = DomainOntology(entities=entities, relationships=relationships, warnings=run.warnings)
     if run.failed is not None:
         raise PartialExtraction(run.failed[0], onto, run.failed[1])
@@ -739,7 +840,7 @@ class ChunkCache:
                 cfg.review_entities,
                 cfg.review_batch, cfg.relation_batch, cfg.relation_limit,
                 cfg.relation_glean_passes, cfg.relation_mode, cfg.pair_batch,
-                cfg.pair_passages, cfg.pair_limit,
+                cfg.pair_passages, cfg.pair_limit, cfg.reanchor, cfg.anchor_passages,
                 cfg.verify_relationships, cfg.verify_batch, cfg.drop_implied,
                 cfg.temperature, cfg.max_tokens,
             ]
@@ -893,6 +994,7 @@ def run_pipeline(
             )
             onto.warnings.append(f"name merge failed: {e}")
             progress(f"name merge failed: {e}")
+    decide(onto, texts, config.min_mentions)
     after = (usage.calls, usage.prompt_tokens, usage.completion_tokens) if usage else before
     return ExtractionReport(
         model=client.model,
@@ -905,5 +1007,7 @@ def run_pipeline(
         llm_calls=after[0] - before[0],
         prompt_tokens=after[1] - before[1],
         completion_tokens=after[2] - before[2],
+        entities_accepted=sum(e.decision == "accepted" for e in onto.entities),
+        relationships_accepted=sum(r.decision == "accepted" for r in onto.relationships),
         ontology=onto,
     )

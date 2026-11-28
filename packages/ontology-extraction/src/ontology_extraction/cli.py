@@ -15,6 +15,7 @@ from .evaluation import DocScore, load_gold, score, summarize
 from .extract import PROMPT_VERSION, ChunkCache, ExtractionConfig, run_pipeline
 from .llm import LlamaServerClient, LlmError
 from .models import MergedOntology
+from .reliability import accepted_only
 from .turtle import to_turtle
 
 DEFAULT_BASE_URL = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
@@ -44,6 +45,7 @@ def _config(
         relation_batch=args.relation_batch,
         relation_glean_passes=args.relation_glean,
         verify_relationships=not args.no_verify,
+        reanchor=not args.no_evidence_search,
         drop_implied=args.strict,
         canonicalize=not args.no_name_merge,
         unverified=args.unverified,
@@ -108,7 +110,8 @@ def cmd_extract(args: argparse.Namespace) -> int:
     print(
         f"{report.documents} documents, {report.chunks_total} chunks "
         f"({report.chunks_cached} cached, {len(report.failures)} failed) -> "
-        f"{len(onto.entities)} entities, {len(onto.relationships)} relationships, "
+        f"{len(onto.entities)} entities ({report.entities_accepted} accepted), "
+        f"{len(onto.relationships)} relationships ({report.relationships_accepted} accepted), "
         f"{len(onto.warnings)} warnings, {report.llm_calls} model calls, "
         f"{report.seconds:.0f}s. Output: {out}"
     )
@@ -120,6 +123,15 @@ def cmd_extract(args: argparse.Namespace) -> int:
 
 def cmd_export(args: argparse.Namespace) -> int:
     onto = MergedOntology.model_validate_json(Path(args.ontology).read_text(encoding="utf-8"))
+    if args.accepted_only:
+        onto = accepted_only(onto)
+    if args.format == "json":
+        text = onto.model_dump_json(indent=2)
+        if args.out:
+            Path(args.out).write_text(text, encoding="utf-8")
+        else:
+            sys.stdout.write(text + "\n")
+        return 0
     ttl = to_turtle(onto, args.namespace)
     if args.out:
         Path(args.out).write_text(ttl, encoding="utf-8")
@@ -174,6 +186,15 @@ def cmd_eval(args: argparse.Namespace) -> int:
                 f"R={s.entity_recall:.2f}, relationship P={s.relationship_precision:.2f} "
                 f"R={s.relationship_recall:.2f}, evidence={s.evidence_rate:.2f}, "
                 f"{s.seconds:.0f}s, failed chunks={len(report.failures)}",
+                flush=True,
+            )
+            a = score(accepted_only(report.ontology), g)
+            a_ents = [e for e in report.ontology.entities if e.decision == "accepted"]
+            print(
+                f"  accepted: {len(a_ents)}/{len(report.ontology.entities)} entities, "
+                f"{report.relationships_accepted}/{len(report.ontology.relationships)} "
+                f"relationships, relationship P={a.relationship_precision:.2f} "
+                f"R={a.relationship_recall:.2f}",
                 flush=True,
             )
             for f in report.failures:
@@ -241,6 +262,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="missed-relationship passes per chunk")
         p.add_argument("--no-verify", action="store_true",
                        help="skip the check that the text states each relationship")
+        p.add_argument("--no-evidence-search", action="store_true",
+                       help="do not look for a passage naming both ends of a relationship")
         p.add_argument("--strict", action="store_true",
                        help="also drop relationships the check finds only implied")
         p.add_argument("--no-name-merge", action="store_true",
@@ -286,6 +309,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("ontology")
     p_exp.add_argument("--out")
     p_exp.add_argument("--namespace", default=DEFAULT_NAMESPACE)
+    p_exp.add_argument("--format", choices=["ttl", "json"], default="ttl")
+    p_exp.add_argument("--accepted-only", action="store_true",
+                       help="keep accepted relationships and the entities they need")
     p_exp.set_defaults(func=cmd_export)
     return parser
 
