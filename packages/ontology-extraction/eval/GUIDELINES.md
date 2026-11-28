@@ -47,4 +47,5 @@
 - 관계 판정: `true_stated`(문장 하나가 그 방향으로 말함), `true_implied`(문장 하나는 아니지만 원문을 읽으면 분명함), `wrong_direction`, `wrong_entity`(비슷한 다른 엔티티 이야기), `false`.
 - 맞음으로 세는 것은 `correct`, `true_stated`, `true_implied`다.
 - 승인 기준을 바꾸려면 기준을 고를 때 쓰지 않은 문서로 다시 확인한다. 2026-11-28에 다섯 문서(git-tag-release, cross-encoder-rerank, install-without-index, facts-extractor-auto, v1-session-recapture)가 그 역할을 했고, 이제 이들도 본 문서다. 다음에는 새 문서가 필요하다.
+- 2026-11-29에 세 문서(graph-modules-performance, graph-search-integration, search-evidence-linking)로 "양 끝 다시 고르기" 검증을 확인했다. 이들도 이제 본 문서다.
 - 문서 두 개로 본 결과를 믿지 않는다. 먼저 본 두 문서에서는 승인된 관계 22개 중 틀린 것이 0개였는데, 이어서 본 세 문서에서는 41개 중 4개였다.
