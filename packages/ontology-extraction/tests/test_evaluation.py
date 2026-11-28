@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from ontology_extraction.evaluation import load_gold, score, summarize
+from ontology_extraction.evaluation import FactSet, audit, load_facts, load_gold, score, summarize
 from ontology_extraction.models import (
     Evidence,
     MergedEntity,
@@ -99,3 +99,45 @@ def test_corpus_gold_reads_every_document(tmp_path: Path) -> None:
     loaded = load_gold(tmp_path / "g.json")
     assert [p.name for p in loaded.document_paths] == ["a.md", "b.md"]
     assert loaded.texts == ["고객", "주문"]
+
+
+FACT_FILES = sorted((GOLD_DIR.parent / "facts").glob("*.json"))
+
+
+@pytest.mark.parametrize("path", FACT_FILES, ids=lambda p: p.stem)
+def test_fact_files_load(path: Path) -> None:
+    facts, doc_path, text = load_facts(path)
+    assert doc_path.exists() and text
+    assert facts.entities and facts.relationships
+    names = {e.name for e in facts.entities}
+    assert all(r.source in names and r.target in names for r in facts.relationships)
+
+
+def test_audit_counts_wrong_accepted_items() -> None:
+    facts = FactSet.model_validate({
+        "document": "x.md",
+        "entities": [{"name": "A", "verdict": "correct"}, {"name": "B", "verdict": "wrong_definition"},
+                     {"name": "C", "verdict": "correct"}],
+        "relationships": [
+            {"source": "A", "predicate": "uses", "target": "B", "verdict": "true_stated"},
+            {"source": "B", "predicate": "owns", "target": "C", "verdict": "wrong_entity"},
+            {"source": "A", "predicate": "reads", "target": "C", "verdict": "false"},
+        ],
+    })
+    onto = MergedOntology.model_validate({
+        "entities": [{"name": "A", "decision": "accepted"}, {"name": "B", "decision": "accepted"},
+                     {"name": "C"}, {"name": "New", "decision": "accepted"}],
+        "relationships": [
+            {"source": "A", "predicate": "uses", "target": "B", "decision": "accepted"},
+            {"source": "B", "predicate": "owns", "target": "C", "decision": "accepted"},
+            {"source": "A", "predicate": "reads", "target": "C"},
+            {"source": "A", "predicate": "makes", "target": "New", "decision": "accepted"},
+        ],
+    })
+    result = audit(onto, facts, "x")
+    a = result.accepted_relationships
+    assert (a.total, a.wrong, a.unjudged, a.error_rate) == (3, 1, 1, 0.5)
+    assert (result.review_relationships.total, result.review_relationships.wrong) == (1, 1)
+    e = result.accepted_entities
+    assert (e.total, e.wrong, e.unjudged) == (3, 1, 1)
+    assert result.wrong_accepted == ["B (wrong_definition)", "B -owns-> C (wrong_entity)"]
