@@ -1,6 +1,6 @@
 {
  "document": "../docs/vg-review-accept.md",
- "notes": "Real spec docs/specs/2026-11-20-vg-review-accept/spec.md at f5619f7. Two independent drafts reconciled: required relationships are ones a decision, invariant or acceptance title states directly. Commands are optional entities. UnpublishedAcceptance and ReviewItem are classes because the spec defines them as terms.",
+ "notes": "Real spec docs/specs/2026-11-20-vg-review-accept/spec.md at f5619f7. Two independent drafts reconciled: required relationships are ones a decision, invariant or acceptance title states directly. Commands are optional entities. UnpublishedAcceptance and ReviewItem are classes because the spec defines them as terms. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 2개, 별칭 12개, 관계 15개.",
  "entities": [
   {
    "id": "MemoryProposal",
@@ -24,7 +24,9 @@
     "검토 대기열",
     "Vault 검토 대기열",
     "대기열",
-    "PendingQueue"
+    "PendingQueue",
+    "ReviewFolder",
+    "scratch/review/"
    ],
    "required": true
   },
@@ -69,7 +71,8 @@
     "ProposalDraft",
     "DraftJson",
     ".draft.json",
-    "DraftCopy"
+    "DraftCopy",
+    "DraftFile"
    ],
    "required": true
   },
@@ -84,7 +87,8 @@
     "TargetPage",
     "WikiPage",
     "새 페이지",
-    "현재 페이지"
+    "현재 페이지",
+    "PublishedMemory"
    ],
    "required": true
   },
@@ -170,7 +174,8 @@
     "VaultReviewResult",
     "vault-review-result/v1",
     "Vault의 답",
-    "ContractJson"
+    "ContractJson",
+    "VaultResponse"
    ],
    "required": true
   },
@@ -181,7 +186,11 @@
     "배경 색인",
     "Indexing",
     "SearchIndex",
-    "IndexRun"
+    "IndexRun",
+    "CatchUpIndexProcess",
+    "분리된 프로세스",
+    "IndexingService",
+    "IndexProcess"
    ],
    "required": true
   },
@@ -224,7 +233,8 @@
     "자식 세션",
     "드리밍·facts 자식 세션",
     "FactsChildSession",
-    "ChildSession"
+    "ChildSession",
+    "ChildSessionEnvironment"
    ],
    "required": false
   },
@@ -325,7 +335,9 @@
    "id": "AcceptanceRate",
    "aliases": [
     "수락률",
-    "acceptance_rate"
+    "acceptance_rate",
+    "AcceptanceMetric",
+    "수락 수와 수락률"
    ],
    "required": false
   },
@@ -334,6 +346,23 @@
    "aliases": [
     "facts 작업자",
     "facts"
+   ],
+   "required": false
+  },
+  {
+   "id": "IndexLock",
+   "aliases": [
+    "배경 색인 잠금",
+    "색인 잠금",
+    "잠금"
+   ],
+   "required": false
+  },
+  {
+   "id": "VaultGraph",
+   "aliases": [
+    "VaultGraphProcess",
+    "vault-graph 프로세스"
    ],
    "required": false
   }
@@ -829,6 +858,161 @@
    "required": false,
    "either_direction": true,
    "evidence": "자식 세션 환경 변수는 드리밍과 facts가 띄운 세션만 막는다."
+  },
+  {
+   "source": "DreamStatus",
+   "target": "AcceptanceRate",
+   "predicates": [
+    "reports",
+    "computes"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg dream status`의 수락 수와 수락률은 실제로 발행된 것만 센다"
+  },
+  {
+   "source": "DreamStatus",
+   "target": "ReviewItem",
+   "predicates": [
+    "reads",
+    "counts"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg dream status`가 파일의 `status`만 읽어, 발행되지 않은 항목을 수락으로 세고 수락률 1.00을 보였다"
+  },
+  {
+   "source": "Reviewer",
+   "target": "ReviewCommand",
+   "predicates": [
+    "runs"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "사람이 프로젝트 폴더에서 `vg review`를 실행한다"
+  },
+  {
+   "source": "IndexLock",
+   "target": "Index",
+   "predicates": [
+    "blocks",
+    "prevents start of"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "배경 색인 잠금을 함께 쓰면 색인이 시작되지 않는 때가 있다"
+  },
+  {
+   "source": "ReviewCommand",
+   "target": "ProposalChange",
+   "predicates": [
+    "shows"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg review show ID` | 제안 하나의 대상 페이지, 요약, 바뀌는 글, 근거"
+  },
+  {
+   "source": "ReviewCommand",
+   "target": "EvidenceLine",
+   "predicates": [
+    "shows"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg review show ID` | 제안 하나의 대상 페이지, 요약, 바뀌는 글, 근거"
+  },
+  {
+   "source": "ReviewCommand",
+   "target": "MemoryProposal",
+   "predicates": [
+    "shows"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg review` | 터미널에서 제안을 하나씩 보여주고 수락, 거절, 건너뛰기, 종료를 고르게 한다"
+  },
+  {
+   "source": "ReviewItem",
+   "target": "Draft",
+   "predicates": [
+    "sits beside",
+    "is accompanied by"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "항목 파일에는 요약만 있고 페이지에 들어갈 글은 옆의 `.draft.json`에 있다."
+  },
+  {
+   "source": "ReviewResult",
+   "target": "ReviewCommand",
+   "predicates": [
+    "determines output of"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg review`는 Vault 결과의 `status`가 `resolved`일 때만 \"수락됨\" 또는 \"거절됨\"을 출력한다."
+  },
+  {
+   "source": "DreamStatus",
+   "target": "MemoryProposal",
+   "predicates": [
+    "counts"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg dream status`의 `accepted`와 `acceptance_rate`는 상태가 `accepted`인 제안만 센다."
+  },
+  {
+   "source": "ReviewCommand",
+   "target": "Vault",
+   "predicates": [
+    "reads"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg review`와 `vg dream status`는 Vault 파일을 읽기만 한다."
+  },
+  {
+   "source": "UnpublishedAcceptance",
+   "target": "DreamStatus",
+   "predicates": [
+    "is reported by",
+    "is excluded from"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "미발행 수락마다 Vault 이름, 항목 경로, 고치는 방법을 한 줄씩 낸다"
+  },
+  {
+   "source": "AcceptanceRate",
+   "target": "MemoryProposal",
+   "predicates": [
+    "counts"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg dream status`의 `accepted`와 `acceptance_rate`는 상태가 `accepted`인 제안만 센다."
+  },
+  {
+   "source": "RuleDocument",
+   "target": "ReviewCommand",
+   "predicates": [
+    "describes"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "규칙 문서와 안내가 여섯째 길과 `vg review`를 적는다"
+  },
+  {
+   "source": "RuleDocument",
+   "target": "VaultWritePath",
+   "predicates": [
+    "describes"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "규칙 문서와 안내가 여섯째 길과 `vg review`를 적는다"
   }
  ]
 }
