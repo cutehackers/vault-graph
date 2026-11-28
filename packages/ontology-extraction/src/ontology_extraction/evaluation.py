@@ -230,3 +230,100 @@ def summarize(runs: list[DocScore]) -> dict[str, dict[str, float]]:
         values = [r.metrics()[key] for r in runs]
         out[key] = {"mean": sum(values) / len(values), "min": min(values), "max": max(values)}
     return out
+
+
+# --- Fact audit: how often an accepted item is wrong -------------------------------------
+
+ENTITY_OK = {"correct"}
+RELATIONSHIP_OK = {"true_stated", "true_implied"}
+
+
+class FactEntity(BaseModel):
+    name: str
+    verdict: str
+    note: str = ""
+
+
+class FactRelationship(BaseModel):
+    source: str
+    predicate: str
+    target: str
+    verdict: str
+    note: str = ""
+
+
+class FactSet(BaseModel):
+    """A reviewer's verdict on every item once extracted from one document.
+
+    Unlike a gold set it does not say what should be found, only whether what was found is
+    true. An item extracted later that has no verdict here is counted as unjudged.
+    """
+
+    document: str
+    notes: str = ""
+    entities: list[FactEntity]
+    relationships: list[FactRelationship]
+
+
+@dataclass
+class Tally:
+    """Counts for the accepted items or the review items of one kind."""
+
+    total: int = 0
+    wrong: int = 0
+    unjudged: int = 0
+
+    @property
+    def error_rate(self) -> float:
+        return _ratio(self.wrong, self.total - self.unjudged)
+
+
+@dataclass
+class FactAudit:
+    document: str
+    accepted_entities: Tally = field(default_factory=Tally)
+    review_entities: Tally = field(default_factory=Tally)
+    accepted_relationships: Tally = field(default_factory=Tally)
+    review_relationships: Tally = field(default_factory=Tally)
+    wrong_accepted: list[str] = field(default_factory=list)
+
+
+def load_facts(path: Path) -> tuple[FactSet, Path, str]:
+    facts = FactSet.model_validate_json(path.read_text(encoding="utf-8"))
+    doc_path = (path.parent / facts.document).resolve()
+    return facts, doc_path, doc_path.read_text(encoding="utf-8")
+
+
+def audit(onto: MergedOntology, facts: FactSet, name: str = "") -> FactAudit:
+    """Compare each extracted item's decision with the reviewer's verdict on it.
+
+    The headline number is `accepted_*.error_rate`: of the items the pipeline accepted and a
+    reviewer judged, the share that is wrong.
+    """
+    result = FactAudit(document=name)
+    entity_verdicts = {name_key(e.name): e.verdict for e in facts.entities}
+    relationship_verdicts = {
+        (name_key(r.source), name_key(r.predicate), name_key(r.target)): r.verdict
+        for r in facts.relationships
+    }
+
+    def count(tally: Tally, verdict: str | None, ok: set[str], label: str, accepted: bool) -> None:
+        tally.total += 1
+        if verdict is None:
+            tally.unjudged += 1
+        elif verdict not in ok:
+            tally.wrong += 1
+            if accepted:
+                result.wrong_accepted.append(f"{label} ({verdict})")
+
+    for ent in onto.entities:
+        accepted = ent.decision == "accepted"
+        tally = result.accepted_entities if accepted else result.review_entities
+        count(tally, entity_verdicts.get(name_key(ent.name)), ENTITY_OK, ent.name, accepted)
+    for rel in onto.relationships:
+        accepted = rel.decision == "accepted"
+        tally = result.accepted_relationships if accepted else result.review_relationships
+        key = (name_key(rel.source), name_key(rel.predicate), name_key(rel.target))
+        label = f"{rel.source} -{rel.predicate}-> {rel.target}"
+        count(tally, relationship_verdicts.get(key), RELATIONSHIP_OK, label, accepted)
+    return result

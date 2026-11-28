@@ -1,4 +1,4 @@
-"""Command line entry point: `ontology-extract {health,extract,eval,export}`."""
+"""Command line entry point: `ontology-extract {health,extract,eval,audit,export}`."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .chunking import SourceDocument, load_documents
-from .evaluation import DocScore, load_gold, score, summarize
+from .evaluation import DocScore, Tally, audit, load_facts, load_gold, score, summarize
 from .extract import PROMPT_VERSION, ChunkCache, ExtractionConfig, run_pipeline
 from .llm import LlamaServerClient, LlmError
 from .models import MergedOntology
@@ -234,6 +234,54 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def cmd_audit(args: argparse.Namespace) -> int:
+    files: list[Path] = []
+    for raw in args.facts:
+        p = Path(raw)
+        files += sorted(p.glob("*.json")) if p.is_dir() else [p]
+    if not files:
+        print("no fact files found", file=sys.stderr)
+        return 2
+    client = _client(args)
+    try:
+        client.list_models()
+        config = _config(args, client)
+    except LlmError as e:
+        print(f"llama-server unreachable: {e}", file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+
+    def quiet(_: str) -> None:
+        pass
+
+    def cell(t: Tally) -> str:
+        judged = t.total - t.unjudged
+        return f"{t.wrong}/{judged} wrong ({t.error_rate:.1%}), {t.unjudged} unjudged"
+
+    totals = [Tally(), Tally(), Tally(), Tally()]
+    failed = 0
+    for path in files:
+        facts, doc_path, text = load_facts(path)
+        report = run_pipeline([SourceDocument(doc_path.name, text)], client, config, None, quiet)
+        failed += len(report.failures)
+        result = audit(report.ontology, facts, path.stem)
+        parts = [result.accepted_entities, result.review_entities,
+                 result.accepted_relationships, result.review_relationships]
+        for total, part in zip(totals, parts, strict=True):
+            total.total += part.total
+            total.wrong += part.wrong
+            total.unjudged += part.unjudged
+        print(f"{path.stem}: accepted relationships {cell(parts[2])}; review {cell(parts[3])}; "
+              f"accepted entities {cell(parts[0])}; review {cell(parts[1])}", flush=True)
+        for line in result.wrong_accepted:
+            print(f"  accepted but wrong: {line}", flush=True)
+    print(f"all: accepted relationships {cell(totals[2])}; review {cell(totals[3])}; "
+          f"accepted entities {cell(totals[0])}; review {cell(totals[1])}")
+    return 1 if failed else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="ontology-extract", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -304,6 +352,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--out", help="write per-run scores as JSON")
     extraction_opts(p_eval)
     p_eval.set_defaults(func=cmd_eval)
+
+    p_audit = sub.add_parser(
+        "audit", help="extract fact-checked documents and count accepted items that are wrong"
+    )
+    server_opts(p_audit)
+    p_audit.add_argument("facts", nargs="+", help="fact JSON files or directories")
+    extraction_opts(p_audit)
+    p_audit.set_defaults(func=cmd_audit)
 
     p_exp = sub.add_parser("export", help="convert ontology.json to Turtle")
     p_exp.add_argument("ontology")
