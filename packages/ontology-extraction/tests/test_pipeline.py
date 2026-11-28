@@ -847,9 +847,7 @@ def test_relationship_is_accepted_only_when_its_ends_are_named_again() -> None:
     assert read.rederived is True and read.checks["rederived"] and read.decision == "accepted"
     stored = by_pair[("MemoryPage", "Vault")]
     assert stored.rederived is False and stored.decision == "review"
-    assert stored.checks == {
-        "quote_found": True, "names_both_ends": True, "stated": True, "rederived": False
-    }
+    assert stored.checks == {"quote_found": True, "stated": True, "rederived": False}
     # A request that fails counts as not passed and is reported.
     assert by_pair[("Reviewer", "MemoryPage")].decision == "review"
     assert [f.stage for f in report.failures] == ["recheck"]
@@ -888,3 +886,21 @@ def test_recheck_passage_and_candidates() -> None:
     assert candidates(rel, "색인이 Vault를 읽는다. 검토자는 쉰다.", entities) == [
         "Index", "Page", "Reviewer", "Vault"
     ]
+
+
+def test_recheck_asks_nothing_when_the_passage_lacks_an_end() -> None:
+    from ontology_extraction.models import Evidence, MergedEntity, MergedRelationship
+    from ontology_extraction.recheck import rederive
+
+    def ent(name: str, term: str) -> MergedEntity:
+        return MergedEntity(name=name, aliases=[term], description="", evidence=[])
+
+    entities = {e.name: e for e in [ent("Index", "색인"), ent("Page", "페이지")]}
+    rel = MergedRelationship(
+        source="Index", predicate="reads", target="Page",
+        evidence=[Evidence(document="a", chunk=0, quote="색인이 Vault를 읽는다", verified=True)],
+    )
+    client = StageClient()
+    # "페이지" is nowhere in the passage, so picking Page off the list would prove nothing.
+    assert rederive(rel, entities, {"a": "색인이 Vault를 읽는다."}, client, FULL) is False
+    assert client.calls == []
