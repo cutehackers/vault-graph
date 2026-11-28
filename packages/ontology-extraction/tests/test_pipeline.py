@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,14 +13,20 @@ from ontology_extraction import (
     DomainOntology,
     ExtractionConfig,
     LlmError,
+    LlmTruncated,
+    MergedOntology,
     SourceDocument,
     merge,
     run_pipeline,
     split_document,
     to_turtle,
 )
+from ontology_extraction.canonicalize import apply_merges, lexical_candidates
 from ontology_extraction.cli import main
-from ontology_extraction.merge import name_key, normalize_predicate
+from ontology_extraction.extract import plan_chunks
+from ontology_extraction.llm import LlamaServerClient, salvage
+from ontology_extraction.merge import locate, name_key, normalize_predicate
+from ontology_extraction.models import EntityList
 
 PRD = """# 주문
 
@@ -58,8 +65,58 @@ class FakeClient:
         return [schema["title"] for _, schema in self.calls]
 
 
+class StageClient(FakeClient):
+    """Answers by stage (the schema title). A stage without queued answers gets a neutral one:
+    no entities, every entity a concept, no relationships, every relationship stated, no merge.
+    """
+
+    def __init__(self, **queues: list[Any]) -> None:
+        super().__init__([])
+        self.queues = queues
+
+    def complete_json(
+        self, messages: list[dict[str, str]], schema: dict[str, Any], *, temperature: float,
+        max_tokens: int,
+    ) -> str:
+        self.calls.append((messages, schema))
+        title = schema["title"]
+        queue = self.queues.get(title)
+        if queue:
+            item = queue.pop(0)
+            if isinstance(item, Exception):
+                raise item
+            return str(item)
+        defs = schema.get("$defs", {})
+        if title == "EntityReviewList":
+            names = defs["EntityReview"]["properties"]["name"]["enum"]
+            return json.dumps(
+                {"reviews": [{"name": n, "role": "x", "kind": "concept"} for n in names]}
+            )
+        if title == "VerdictList":
+            ids = defs["RelationshipVerdict"]["properties"]["id"]["enum"]
+            return json.dumps({"verdicts": [{"id": i, "verdict": "stated"} for i in ids]})
+        if title == "PairVerdictList":
+            ids = defs["PairVerdict"]["properties"]["id"]["enum"]
+            return json.dumps(
+                {"verdicts": [{"id": i, "reason": "x", "relation": "different"} for i in ids]}
+            )
+        key = {"EntityList": "entities", "RelationshipList": "relationships"}[title]
+        return json.dumps({key: []})
+
+    def count(self, title: str) -> int:
+        return self.titles().count(title)
+
+
+# The three extraction stages only: no entity review, relationship check or name merge.
+PLAIN = ExtractionConfig(
+    glean_passes=1, min_mentions=0, review_entities=False, verify_relationships=False,
+    canonicalize=False,
+)
+
+
 def _ent(name: str, label: str, evidence: str, props: list[dict[str, str]] | None = None) -> dict[str, Any]:
-    return {"evidence": evidence, "name": name, "label": label, "properties": props or []}
+    return {"evidence": evidence, "name": name, "label": label, "description": f"{label} 정의",
+            "properties": props or []}
 
 
 def _rel(source: str, predicate: str, target: str, evidence: str) -> dict[str, str]:
@@ -118,7 +175,7 @@ def test_name_normalization() -> None:
 
 def test_whole_document_runs_three_stages() -> None:
     client = FakeClient(ORDER_CHUNK)
-    report = run_pipeline([SourceDocument("prd.md", PRD)], client, progress=print)
+    report = run_pipeline([SourceDocument("prd.md", PRD)], client, PLAIN, progress=print)
     assert report.chunks_total == 1 and not report.failures
     assert client.titles() == ["EntityList", "EntityList", "RelationshipList"]
     assert "Focus excerpt" not in client.prompt(0)
@@ -130,6 +187,7 @@ def test_whole_document_runs_three_stages() -> None:
     assert "maxItems" not in client.calls[0][1]["properties"]["entities"]
     ends = client.calls[2][1]["$defs"]["Relationship"]["properties"]
     assert ends["source"]["enum"] == ends["target"]["enum"] == ["Order", "Customer"]
+    assert client.calls[2][1]["properties"]["relationships"]["maxItems"] == 20
     order = next(e for e in report.ontology.entities if e.name == "Order")
     assert order.aliases == ["주문"]
 
@@ -137,13 +195,14 @@ def test_whole_document_runs_three_stages() -> None:
 def test_sections_carry_whole_document_and_merge() -> None:
     client = FakeClient(ORDER_CHUNK + REFUND_CHUNK)
     report = run_pipeline(
-        [SourceDocument("prd.md", PRD)], client, ExtractionConfig(max_chars=200), progress=print
+        [SourceDocument("prd.md", PRD)], client,
+        replace(PLAIN, max_chars=200, endpoint_check="warn"), progress=print,
     )
     assert report.chunks_total == 2
     assert "Focus excerpt (section: Refund)" in client.prompt(3)
     assert PRD.strip() in client.prompt(3)
     # The second chunk's first stage carries names found in the first chunk.
-    assert "Order, Customer" in client.prompt(3)
+    assert "- Order (주문): 주문 정의\n- Customer (고객): 고객 정의" in client.prompt(3)
     # Gleaned entities join the relationship enum; repeats are not added twice.
     enum = client.calls[5][1]["$defs"]["Relationship"]["properties"]["source"]["enum"]
     assert enum == ["Refund", "order", "SupportTeam"]
@@ -183,7 +242,7 @@ def test_merge_drops_self_relationships_and_checks_quotes() -> None:
             _rel("Order", "has", "RefundRequest", "환불요청은 사유를 가진다"),
         ],
     })
-    warned = _merge_one(text, onto)
+    warned = _merge_one(text, onto, endpoint_check="warn")
     # Markdown symbols and spacing do not fail the quote check.
     assert all(ev.verified for e in warned.entities for ev in e.evidence)
     assert any("dropped self-relationship" in w for w in warned.warnings)
@@ -193,6 +252,25 @@ def test_merge_drops_self_relationships_and_checks_quotes() -> None:
     assert any("kept relationship 'Order' -has->" in w for w in warned.warnings)
     dropped = _merge_one(text, onto, endpoint_check="drop")
     assert [r.predicate for r in dropped.relationships] == ["belongsTo"]
+
+
+def test_quote_is_replaced_by_the_passage_in_the_text() -> None:
+    text = "`run_scheduled_dreams`가 vault-map의 **프로젝트**를 id 순서로 돌며, 잠금을 잡는다."
+    # Same words with other spacing and no markdown: the passage of the text is returned.
+    assert locate(text, "vault-map 의 프로젝트를 id 순서로 돌며") == "vault-map의 **프로젝트**를 id 순서로 돌며"
+    # The model replaced the subject; the unbroken rest is most of the quote.
+    assert locate(text, "시각 실행은 vault-map의 프로젝트를 id 순서로 돌며, 잠금을 잡는다") == (
+        "vault-map의 **프로젝트**를 id 순서로 돌며, 잠금을 잡는다"
+    )
+    assert locate(text, "시각 실행은 프로젝트마다 잠금을 잡고 다음으로 간다") is None
+    assert locate(text, "잠금") == "잠금"
+    assert locate(text, "") is None and locate("", "잠금") is None
+    onto = DomainOntology.model_validate({
+        "entities": [_ent("Lock", "잠금", "시각 실행은 vault-map의 프로젝트를 id 순서로 돌며, 잠금을 잡는다")],
+        "relationships": [],
+    })
+    evidence = _merge_one(text, onto).entities[0].evidence[0]
+    assert evidence.verified and evidence.quote in text
 
 
 def test_dangling_policy() -> None:
@@ -209,7 +287,8 @@ def test_dangling_policy() -> None:
 def test_invalid_json_is_retried_with_error() -> None:
     client = FakeClient(['{"entities": "nope"}', *ORDER_CHUNK])
     report = run_pipeline(
-        [SourceDocument("a.md", "# 주문\n\n고객은 주문을 생성한다.")], client, progress=print
+        [SourceDocument("a.md", "# 주문\n\n고객은 주문을 생성한다.")], client, PLAIN,
+        progress=print,
     )
     assert not report.failures
     assert len(client.calls) == 4
@@ -231,14 +310,14 @@ def test_failures_are_reported_not_raised() -> None:
 
 def test_cache_skips_model(tmp_path: Path) -> None:
     doc = SourceDocument("a.md", "# 주문\n\n고객은 주문을 생성한다.")
-    cache = ChunkCache(tmp_path, "fake")
-    run_pipeline([doc], FakeClient(ORDER_CHUNK), cache=cache, progress=print)
+    cache = ChunkCache(tmp_path, "fake", PLAIN)
+    run_pipeline([doc], FakeClient(ORDER_CHUNK), PLAIN, cache=cache, progress=print)
     second = FakeClient([])
-    report = run_pipeline([doc], second, cache=cache, progress=print)
+    report = run_pipeline([doc], second, PLAIN, cache=cache, progress=print)
     assert report.chunks_cached == 1 and not second.calls
     assert len(report.ontology.entities) == 2
     # A different gleaning setting is a different cache entry.
-    other = ChunkCache(tmp_path, "fake", ExtractionConfig(glean_passes=0))
+    other = ChunkCache(tmp_path, "fake", replace(PLAIN, glean_passes=0))
     assert other.get(split_document(doc)[0]) is None
 
 
@@ -246,12 +325,272 @@ def test_turtle_export() -> None:
     pytest.importorskip("rdflib")
     report = run_pipeline(
         [SourceDocument("prd.md", PRD)], FakeClient(ORDER_CHUNK + REFUND_CHUNK),
-        ExtractionConfig(max_chars=200), progress=print,
+        replace(PLAIN, max_chars=200), progress=print,
     )
     ttl = to_turtle(report.ontology, "https://example.org/onto#")
     assert "onto:Order a owl:Class" in ttl
     assert "onto:Order_totalAmount a owl:DatatypeProperty" in ttl
     assert "schema:domainIncludes onto:Order" in ttl
+
+
+DOC = SourceDocument("a.md", "# 주문\n\n고객은 주문을 생성한다. 주문은 주문번호와 총액을 가진다.")
+FULL = ExtractionConfig()  # DOC is short, so one mention of an entity's term is enough
+
+
+def test_entity_review_keeps_only_concepts() -> None:
+    entities = _ents(
+        _ent("Order", "주문", "고객은 주문을 생성한다"),
+        _ent("Customer", "고객", "고객은 주문을 생성한다"),
+        _ent("OrderNumber", "주문번호", "주문은 주문번호와 총액을 가진다"),
+    )
+    reviews = json.dumps({"reviews": [
+        {"name": "Order", "role": "구매 기록", "kind": "concept"},
+        {"name": "OrderNumber", "role": "주문의 번호", "kind": "attribute"},
+    ]})
+    client = StageClient(EntityList=[entities], EntityReviewList=[reviews])
+    report = run_pipeline([DOC], client, FULL, progress=print)
+    # Customer got no review and stays; OrderNumber is dropped and reported.
+    assert [e.name for e in report.ontology.entities] == ["Customer", "Order"]
+    assert any("dropped entity 'OrderNumber'" in w and "attribute" in w
+               for w in report.ontology.warnings)
+    review_schema = next(sc for _, sc in client.calls if sc["title"] == "EntityReviewList")
+    assert review_schema["properties"]["reviews"]["minItems"] == 3
+    # Dropped entities are not offered as relationship ends.
+    rel_schema = next(sc for _, sc in client.calls if sc["title"] == "RelationshipList")
+    assert rel_schema["$defs"]["Relationship"]["properties"]["target"]["enum"] == [
+        "Order", "Customer"
+    ]
+
+
+def test_rarely_mentioned_entities_are_dropped() -> None:
+    body = "주문은 고객이 만든다. 주문에는 총액이 있다. 주문은 취소할 수 있다. 배송 기사가 한 번 나온다. "
+    doc = SourceDocument("long.md", body + "가나다라 " * 2500)  # long enough to need 3 mentions
+    entities = _ents(
+        _ent("Order", "주문", "주문은 고객이 만든다"),
+        _ent("Customer", "고객", "주문은 고객이 만든다"),
+        _ent("Courier", "배송 기사", "배송 기사가 한 번 나온다"),
+        _ent("OrderService", "주문 서비스", "주문은 취소할 수 있다"),
+    )
+    client = StageClient(EntityList=[entities])
+    report = run_pipeline([doc], client, replace(FULL, glean_passes=0), progress=print)
+    assert [e.name for e in report.ontology.entities] == ["Order"]
+    assert any("dropped entity 'Courier' (배송 기사): mentioned 1 time(s) in the document, "
+               "fewer than 3" in w for w in report.ontology.warnings)
+    assert any("'OrderService' (주문 서비스): mentioned 0 time(s)" in w
+               for w in report.ontology.warnings)
+
+    # An entity known from an earlier document needs one mention only.
+    first = SourceDocument("first.md", "고객은 고객 등급을 가진다. 고객은 주문한다.")
+    client = StageClient(EntityList=[
+        _ents(_ent("Customer", "고객", "고객은 주문한다")), entities,
+    ])
+    report = run_pipeline([first, doc], client, replace(FULL, glean_passes=0), progress=print)
+    assert [e.name for e in report.ontology.entities] == ["Customer", "Order"]
+    # With the filter off everything stays.
+    client = StageClient(EntityList=[entities])
+    config = replace(FULL, glean_passes=0, min_mentions=0)
+    assert len(run_pipeline([doc], client, config, progress=print).ontology.entities) == 4
+
+
+def test_relationships_are_asked_in_source_batches() -> None:
+    names = ["Order", "Customer", "Refund", "Payment", "Coupon"]
+    entities = _ents(*[_ent(n, n, "고객은 주문을 생성한다") for n in names])
+    first = _rels(
+        _rel("Customer", "creates", "Order", "고객은 주문을 생성한다"),
+        _rel("Customer", "places", "Order", "고객은 주문을 생성한다"),
+        _rel("Order", "is", "Order", "고객은 주문을 생성한다"),
+    )
+    second = _rels(_rel("Refund", "refunds", "Payment", "고객은 주문을 생성한다"))
+    client = StageClient(EntityList=[entities], RelationshipList=[first, second])
+    config = replace(FULL, min_mentions=0, relation_batch=2, relation_limit=5)
+    report = run_pipeline([DOC], client, config, progress=print)
+    schemas = [sc for _, sc in client.calls if sc["title"] == "RelationshipList"]
+    sources = [sc["$defs"]["Relationship"]["properties"]["source"]["enum"] for sc in schemas]
+    assert sources == [["Order", "Customer"], ["Refund", "Payment"], ["Coupon"]]
+    assert all(sc["$defs"]["Relationship"]["properties"]["target"]["enum"] == names
+               for sc in schemas)
+    assert all(sc["properties"]["relationships"]["maxItems"] == 5 for sc in schemas)
+    # A second relationship for the same pair and a self-relationship are not kept.
+    assert [(r.source, r.predicate, r.target) for r in report.ontology.relationships] == [
+        ("Customer", "creates", "Order"), ("Refund", "refunds", "Payment")
+    ]
+
+
+def test_relationship_check_drops_unsupported_and_records_support() -> None:
+    entities = _ents(*[_ent(n, n, "고객은 주문을 생성한다") for n in ("Order", "Customer", "Refund")])
+    rels = _rels(
+        _rel("Customer", "creates", "Order", "고객은 주문을 생성한다"),
+        _rel("Order", "has", "Refund", "고객은 주문을 생성한다"),
+        _rel("Refund", "paidTo", "Customer", "고객은 주문을 생성한다"),
+        _rel("Refund", "cancels", "Order", "고객은 주문을 생성한다"),
+    )
+    verdicts = json.dumps({"verdicts": [
+        {"id": 1, "verdict": "stated"}, {"id": 2, "verdict": "unsupported"},
+        {"id": 3, "verdict": "implied"},
+    ]})
+
+    def run(config: ExtractionConfig) -> MergedOntology:
+        client = StageClient(EntityList=[entities], RelationshipList=[rels],
+                             VerdictList=[verdicts])
+        report = run_pipeline([DOC], client, config, progress=print)
+        prompt = next(m[-1]["content"] for m, sc in client.calls if sc["title"] == "VerdictList")
+        assert '2. Order -has-> Refund | quote: "고객은 주문을 생성한다"' in prompt
+        return report.ontology
+
+    onto = run(replace(FULL, min_mentions=0))
+    support = {(r.source, r.target): r.support for r in onto.relationships}
+    assert support == {
+        ("Customer", "Order"): "stated", ("Refund", "Customer"): "implied",
+        ("Refund", "Order"): "unchecked",
+    }
+    assert any("dropped relationship 'Order' -has-> 'Refund': checked as unsupported" in w
+               for w in onto.warnings)
+    strict = run(replace(FULL, min_mentions=0, drop_implied=True))
+    assert ("Refund", "Customer") not in {(r.source, r.target) for r in strict.relationships}
+
+
+def test_cut_off_response_keeps_complete_items() -> None:
+    whole = _ents(_ent("Order", "주문", "고객은 주문을 생성한다"),
+                  _ent("Customer", "고객", "고객은 주문을 생성한다"))
+    cut = whole[: whole.rindex('"name"')]
+    saved = salvage(cut, EntityList)
+    assert saved is not None and [e.name for e in saved.entities] == ["Order"]
+    assert salvage('{"entities": [{"evidence": "고', EntityList) is None
+
+    client = StageClient(EntityList=[LlmTruncated("response hit max_tokens=4096", cut)])
+    report = run_pipeline([DOC], client, replace(FULL, glean_passes=0), progress=print)
+    assert not report.failures
+    assert [e.name for e in report.ontology.entities] == ["Order"]
+    assert any("cut off at max_tokens" in w for w in report.ontology.warnings)
+
+    # Nothing complete in the cut-off answer: the chunk fails.
+    client = StageClient(EntityList=[LlmTruncated("response hit max_tokens=4096", '{"enti')])
+    report = run_pipeline([DOC], client, FULL, progress=print)
+    assert [f.stage for f in report.failures] == ["entities"] and not report.failures[0].partial
+
+
+def test_later_stage_failure_keeps_entities_and_is_not_cached(tmp_path: Path) -> None:
+    entities = _ents(_ent("Order", "주문", "고객은 주문을 생성한다"),
+                     _ent("Customer", "고객", "고객은 주문을 생성한다"))
+    cache = ChunkCache(tmp_path, "fake", FULL)
+    client = StageClient(EntityList=[entities], RelationshipList=[LlmError("server went away")])
+    report = run_pipeline([DOC], client, FULL, cache=cache, progress=print)
+    assert [(f.stage, f.partial) for f in report.failures] == [("relationships", True)]
+    assert [e.name for e in report.ontology.entities] == ["Customer", "Order"]
+    assert any("relationships failed: server went away" in w for w in report.ontology.warnings)
+    assert cache.get(split_document(DOC)[0]) is None
+
+
+def test_same_concept_under_two_names_is_merged() -> None:
+    docs = [
+        SourceDocument("a.md", "제안은 검토 대기열에 쌓인다."),
+        SourceDocument("b.md", "기억 제안은 대상 페이지를 바꾼다. 사람이 기억 제안을 수락한다."),
+    ]
+    client = StageClient(
+        EntityList=[
+            _ents(_ent("Proposal", "제안", "제안은 검토 대기열에 쌓인다"),
+                  _ent("ReviewQueue", "검토 대기열", "제안은 검토 대기열에 쌓인다")),
+            _ents(_ent("MemoryProposal", "기억 제안", "기억 제안은 대상 페이지를 바꾼다"),
+                  _ent("TargetPage", "대상 페이지", "기억 제안은 대상 페이지를 바꾼다"),
+                  _ent("Reviewer", "사람", "사람이 기억 제안을 수락한다")),
+        ],
+        RelationshipList=[
+            _rels(_rel("Proposal", "queuedIn", "ReviewQueue", "제안은 검토 대기열에 쌓인다")),
+            _rels(_rel("MemoryProposal", "changes", "TargetPage", "기억 제안은 대상 페이지를 바꾼다"),
+                  _rel("MemoryProposal", "sameAs", "Proposal", "기억 제안은 대상 페이지를 바꾼다")),
+        ],
+        PairVerdictList=[json.dumps({"verdicts": [
+            {"id": 1, "reason": "같은 항목", "relation": "same"},
+        ]})],
+    )
+    report = run_pipeline(docs, client, replace(FULL, glean_passes=0), progress=print)
+    check = next(m[-1]["content"] for m, sc in client.calls if sc["title"] == "PairVerdictList")
+    # The only pair whose terms contain one another.
+    assert "1. A: MemoryProposal | 기억 제안 |" in check and "B: Proposal | 제안 |" in check
+    assert "2. A:" not in check
+    onto = report.ontology
+    names = {e.name: e for e in onto.entities}
+    assert set(names) == {"MemoryProposal", "ReviewQueue", "Reviewer", "TargetPage"}
+    assert names["MemoryProposal"].aliases == ["기억 제안", "Proposal", "제안"]
+    assert len(names["MemoryProposal"].evidence) == 2
+    assert {(r.source, r.predicate, r.target) for r in onto.relationships} == {
+        ("MemoryProposal", "queuedIn", "ReviewQueue"), ("MemoryProposal", "changes", "TargetPage"),
+    }
+    assert any("merged entity 'Proposal' into 'MemoryProposal'" in w for w in onto.warnings)
+    assert any("both ends are the same entity" in w for w in onto.warnings)
+
+
+def test_name_merge_helpers() -> None:
+    onto = MergedOntology.model_validate({
+        "entities": [
+            {"name": "Vault", "aliases": ["저장소"]}, {"name": "VaultTool", "aliases": ["도구"]},
+            {"name": "Repo", "aliases": ["저장소"]}, {"name": "Map"},
+        ],
+        "relationships": [
+            {"source": "Repo", "predicate": "holds", "target": "Map", "support": "stated"},
+            {"source": "Vault", "predicate": "holds", "target": "Map"},
+        ],
+    })
+    # A shared term comes before a name that starts with another name.
+    assert lexical_candidates(onto.entities) == [("Vault", "Repo"), ("Vault", "VaultTool")]
+    merged = apply_merges(onto, [("Repo", "Vault"), ("Vault", "Nobody")])
+    assert [e.name for e in merged.entities] == ["Map", "Repo", "VaultTool"]
+    assert [(r.source, r.support) for r in merged.relationships] == [("Repo", "stated")]
+
+
+def test_name_merge_failure_is_reported() -> None:
+    entities = _ents(_ent("Proposal", "제안", "제안"), _ent("MemoryProposal", "기억 제안", "제안"))
+    client = StageClient(EntityList=[entities], PairVerdictList=[LlmError("server went away")])
+    report = run_pipeline([SourceDocument("a.md", "기억 제안")], client, FULL, progress=print)
+    assert [(f.stage, f.chunk) for f in report.failures] == [("name merge", -1)]
+    assert len(report.ontology.entities) == 2
+
+
+def test_unverified_quotes_can_be_dropped() -> None:
+    onto = DomainOntology.model_validate({
+        "entities": [_ent("Order", "주문", "주문"), _ent("Customer", "고객", "없는 문장")],
+        "relationships": [_rel("Order", "paidBy", "Order2", "없는 문장")],
+    })
+    kept = _merge_one("주문과 고객", onto)
+    assert len(kept.entities) == 3
+    dropped = _merge_one("주문과 고객", onto, unverified="drop")
+    assert [e.name for e in dropped.entities] == ["Order"] and not dropped.relationships
+    assert sum("quote not found in the text" in w for w in dropped.warnings) == 2
+
+
+def test_chunks_fit_the_context_window() -> None:
+    doc = SourceDocument("long.md", "\n\n".join(f"# S{i}\n\n" + "가나다라 " * 300 for i in range(8)))
+    assert len(plan_chunks([doc], ExtractionConfig())) == 1
+    # 8192 tokens leave (8192 - 4096 - 4000) * 1.5 = 144 characters: below the 200 minimum.
+    with pytest.raises(ValueError, match="too small"):
+        ExtractionConfig(context_tokens=4200).char_budget()
+    small = ExtractionConfig(context_tokens=10000)  # 2856 characters per request
+    chunks = plan_chunks([doc], small)
+    assert len(chunks) > 1 and all(len(c.text) <= 2856 and whole is None for c, whole in chunks)
+    roomy = ExtractionConfig(max_chars=4000, context_tokens=20000)  # 17856 characters
+    assert all(whole == doc.text for _, whole in plan_chunks([doc], roomy))
+
+
+def test_report_counts_model_calls() -> None:
+    client = StageClient(EntityList=[ORDER_ENTITIES], RelationshipList=[ORDER_RELATIONS])
+    client.usage = LlamaServerClient().usage  # type: ignore[attr-defined]
+    report = run_pipeline([DOC], client, FULL, progress=print)
+    assert report.llm_calls == 0 and report.seconds >= 0
+    assert client.titles() == [
+        "EntityList", "EntityList", "EntityReviewList", "RelationshipList", "VerdictList",
+    ]
+
+
+def test_verbose_reports_each_stage() -> None:
+    lines: list[str] = []
+    client = StageClient(EntityList=[ORDER_ENTITIES], RelationshipList=[ORDER_RELATIONS])
+    run_pipeline([DOC], client, replace(FULL, verbose=True), progress=lines.append)
+    assert [line.split("   ")[1] for line in lines if "   " in line] == [
+        "entities: 2", "mention count: kept 2", "entity review: kept 2", "relationships: 1", "relationship check: kept 1",
+    ]
+    assert lines[-2:] == [
+        "[1/1] a.md#0 2 entities, 1 relationships", "name merge: 2 -> 2 entities",
+    ]
 
 
 def test_cli_extract_reports_unreachable_server(tmp_path: Path) -> None:
