@@ -1,8 +1,16 @@
 """Extract a domain ontology from unstructured documents with a local llama-server."""
 
+from .canonicalize import merge_same_concepts
 from .chunking import Chunk, SourceDocument, load_documents, split_document
-from .extract import PROMPT_VERSION, ChunkCache, ExtractionConfig, extract_chunk, run_pipeline
-from .llm import LlamaServerClient, LlmError, LlmTruncated
+from .extract import (
+    PROMPT_VERSION,
+    ChunkCache,
+    ExtractionConfig,
+    PartialExtraction,
+    extract_chunk,
+    run_pipeline,
+)
+from .llm import LlamaServerClient, LlmContextOverflow, LlmError, LlmTruncated
 from .merge import merge
 from .models import DomainOntology, Entity, ExtractionReport, MergedOntology, Relationship
 from .turtle import to_turtle
@@ -16,14 +24,17 @@ __all__ = [
     "ExtractionConfig",
     "ExtractionReport",
     "LlamaServerClient",
+    "LlmContextOverflow",
     "LlmError",
     "LlmTruncated",
     "MergedOntology",
+    "PartialExtraction",
     "Relationship",
     "SourceDocument",
     "extract_chunk",
     "load_documents",
     "merge",
+    "merge_same_concepts",
     "run_pipeline",
     "split_document",
     "to_turtle",

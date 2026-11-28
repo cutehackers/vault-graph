@@ -1,9 +1,9 @@
 """Ontology models.
 
-`EntityList` and `RelationshipList` are what the model returns at each extraction stage; the
-JSON Schema sent to llama-server is generated from them. Field order is the order the model
-writes, so `evidence` comes first and the name is chosen after the quote. `DomainOntology` is
-one chunk's combined result. `Merged*` models are the saved result.
+`EntityList`, `RelationshipList`, `EntityReviewList`, `VerdictList` and `PairVerdictList` are what the model returns at each stage; the JSON Schema sent to
+llama-server is generated from them. Field order is the order the model writes, so `evidence`
+comes first and the name is chosen after the quote. `DomainOntology` is one chunk's combined
+result. `Merged*` models are the saved result.
 """
 
 from __future__ import annotations
@@ -29,7 +29,9 @@ class Entity(BaseModel):
     )
     name: str = Field(..., description="Domain concept name, e.g. Order, Customer, 환불요청")
     label: str = Field(..., description="The term exactly as the text writes it, e.g. 환불 요청")
-    description: str = Field("", max_length=300, description="One sentence definition")
+    description: str = Field(
+        ..., max_length=300, description="One sentence definition in the document's language"
+    )
     properties: list[Property] = Field(..., description="Attributes of the concept")
 
 
@@ -51,9 +53,59 @@ class RelationshipList(BaseModel):
     relationships: list[Relationship]
 
 
+EntityKind = Literal["concept", "instance", "artifact", "attribute", "meta"]
+
+
+class EntityReview(BaseModel):
+    name: str = Field(..., description="Entity name exactly as listed")
+    role: str = Field(
+        ..., max_length=120, description="What it is and does in the domain, in a few words"
+    )
+    kind: EntityKind
+
+
+class EntityReviewList(BaseModel):
+    reviews: list[EntityReview]
+
+
+Verdict = Literal["stated", "implied", "unsupported"]
+
+
+class RelationshipVerdict(BaseModel):
+    id: int = Field(..., description="Number of the relationship in the list")
+    verdict: Verdict
+
+
+class VerdictList(BaseModel):
+    verdicts: list[RelationshipVerdict]
+
+
+PairRelation = Literal["same", "broader", "narrower", "different"]
+
+
+class PairVerdict(BaseModel):
+    id: int = Field(..., description="Number of the pair in the list")
+    reason: str = Field(..., max_length=160, description="What A and B each cover")
+    relation: PairRelation
+
+
+class PairVerdictList(BaseModel):
+    verdicts: list[PairVerdict]
+
+
+# --- One chunk's combined result (cached) ------------------------------------------------
+
+Support = Literal["stated", "implied", "unchecked"]
+
+
+class ChunkRelationship(Relationship):
+    support: Support = "unchecked"
+
+
 class DomainOntology(BaseModel):
     entities: list[Entity]
-    relationships: list[Relationship]
+    relationships: list[ChunkRelationship]
+    warnings: list[str] = []
 
 
 # --- Saved result ------------------------------------------------------------------------
@@ -62,10 +114,12 @@ class DomainOntology(BaseModel):
 class Evidence(BaseModel):
     document: str
     chunk: int
-    quote: str
+    quote: str = Field(
+        ..., description="When verified, the passage exactly as it stands in the document"
+    )
     verified: bool = Field(
-        ..., description="True when the quote appears in the chunk text, ignoring spacing and "
-        "punctuation such as markdown symbols"
+        ..., description="True when the model's quote, or most of it as one unbroken passage, "
+        "appears in the chunk text, ignoring spacing and punctuation such as markdown symbols"
     )
 
 
@@ -87,6 +141,9 @@ class MergedRelationship(BaseModel):
     source: str
     predicate: str
     target: str
+    # "stated": the model confirmed a sentence says it; "implied": it follows from the text;
+    # "unchecked": the check did not run or returned no verdict.
+    support: Support = "unchecked"
     evidence: list[Evidence] = []
 
 
@@ -100,6 +157,9 @@ class ChunkFailure(BaseModel):
     document: str
     chunk: int
     error: str
+    # Stage that failed. A failure after the entity stage keeps what was extracted before it.
+    stage: str = "entities"
+    partial: bool = False
 
 
 class ExtractionReport(BaseModel):
@@ -109,4 +169,8 @@ class ExtractionReport(BaseModel):
     chunks_total: int
     chunks_cached: int
     failures: list[ChunkFailure] = []
+    seconds: float = 0.0
+    llm_calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
     ontology: MergedOntology

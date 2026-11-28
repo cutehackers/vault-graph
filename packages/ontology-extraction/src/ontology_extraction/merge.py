@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from difflib import SequenceMatcher
 from typing import Literal
 
 from .chunking import Chunk
 from .models import (
+    ChunkRelationship,
     DomainOntology,
     Evidence,
     MergedEntity,
@@ -17,10 +19,18 @@ from .models import (
 )
 
 DanglingPolicy = Literal["create", "drop"]
-EndpointCheck = Literal["warn", "drop"]
+EndpointCheck = Literal["off", "warn", "drop"]
+UnverifiedPolicy = Literal["keep", "drop"]
+
+SUPPORT_RANK = {"unchecked": 0, "implied": 1, "stated": 2}
 
 _SEPARATORS = re.compile(r"[\s_\-·./]+")
 _NON_WORD = re.compile(r"[\W_]+")
+
+# A quote counts as found when this share of it, and at least this many letters, is one
+# unbroken passage of the text.
+MIN_QUOTE_SHARE = 0.6
+MIN_QUOTE_CHARS = 12
 
 
 def name_key(name: str) -> str:
@@ -44,10 +54,48 @@ def loose(text: str) -> str:
     return _NON_WORD.sub("", text).casefold()
 
 
+def _loose_index(text: str) -> tuple[str, list[int]]:
+    """`loose(text)` and, for each of its characters, the position it came from in `text`."""
+    chars: list[str] = []
+    origin: list[int] = []
+    for i, ch in enumerate(text):
+        if _NON_WORD.fullmatch(ch):
+            continue
+        for folded in ch.casefold():
+            chars.append(folded)
+            origin.append(i)
+    return "".join(chars), origin
+
+
+def locate(text: str, quote: str) -> str | None:
+    """The passage of `text` that `quote` copies, ignoring spacing and punctuation.
+
+    A model sometimes alters the start or end of a quote, for example by replacing the subject.
+    When at least `MIN_QUOTE_SHARE` of the quote (and `MIN_QUOTE_CHARS` letters) is one
+    unbroken passage of the text, that passage is returned. Otherwise None.
+    """
+    loose_text, origin = _loose_index(text)
+    loose_quote = loose(quote)
+    if not loose_quote or not loose_text:
+        return None
+    start = loose_text.find(loose_quote)
+    size = len(loose_quote)
+    if start < 0:
+        matcher = SequenceMatcher(None, loose_text, loose_quote, autojunk=False)
+        match = matcher.find_longest_match(0, len(loose_text), 0, len(loose_quote))
+        if match.size < max(MIN_QUOTE_CHARS, MIN_QUOTE_SHARE * len(loose_quote)):
+            return None
+        start, size = match.a, match.size
+    return text[origin[start] : origin[start + size - 1] + 1]
+
+
 def _evidence(chunk: Chunk, quote: str) -> Evidence:
-    quote = quote.strip()
-    verified = bool(loose(quote)) and loose(quote) in loose(chunk.text)
-    return Evidence(document=chunk.doc_id, chunk=chunk.index, quote=quote, verified=verified)
+    """Evidence whose quote is the passage found in the chunk, or the model's unverified one."""
+    found = locate(chunk.text, quote)
+    return Evidence(
+        document=chunk.doc_id, chunk=chunk.index,
+        quote=found if found is not None else quote.strip(), verified=found is not None,
+    )
 
 
 def _mentions(quote: str, entity: MergedEntity) -> bool:
@@ -58,23 +106,33 @@ def _mentions(quote: str, entity: MergedEntity) -> bool:
 def merge(
     results: Iterable[tuple[Chunk, DomainOntology]],
     dangling: DanglingPolicy = "create",
-    endpoint_check: EndpointCheck = "warn",
+    endpoint_check: EndpointCheck = "off",
+    unverified: UnverifiedPolicy = "keep",
 ) -> MergedOntology:
     """Merge chunk results by name.
 
     Each entity's `label` (its wording in the text) is kept as an alias. A relationship from an
-    entity to itself is dropped. A relationship whose quote names neither form of one of its
-    ends is reported, or dropped when `endpoint_check` is "drop".
+    entity to itself is dropped. With `endpoint_check` "warn" or "drop", a relationship whose
+    quote names neither form of one of its ends is reported or dropped. With `unverified`
+    "drop", an entity or relationship whose quote is not in the chunk text is dropped.
     """
     entities: dict[str, MergedEntity] = {}
     relationships: dict[tuple[str, str, str], MergedRelationship] = {}
     warnings: list[str] = []
-    pending: list[tuple[Chunk, str, str, str, str]] = []
+    pending: list[tuple[Chunk, ChunkRelationship]] = []
 
     for chunk, onto in results:
+        warnings += [f"{chunk.doc_id}#{chunk.index}: {w}" for w in onto.warnings]
         for ent in onto.entities:
             name = ent.name.strip()
             if not name:
+                continue
+            evidence = _evidence(chunk, ent.evidence)
+            if unverified == "drop" and not evidence.verified:
+                warnings.append(
+                    f"dropped entity {name!r} from {chunk.doc_id}#{chunk.index}: "
+                    "quote not found in the text"
+                )
                 continue
             key = name_key(name)
             merged = entities.get(key)
@@ -101,12 +159,12 @@ def merge(
                         f"{merged.name}.{existing.name}: datatype {existing.datatype} kept, "
                         f"{prop.datatype} seen in {chunk.doc_id}#{chunk.index}"
                     )
-            merged.evidence.append(_evidence(chunk, ent.evidence))
-        for rel in onto.relationships:
-            pending.append((chunk, rel.source, rel.predicate, rel.target, rel.evidence))
+            merged.evidence.append(evidence)
+        pending += [(chunk, rel) for rel in onto.relationships]
 
     # Relationships are resolved after all entities are known, so order of chunks does not matter.
-    for chunk, source, predicate, target, quote in pending:
+    for chunk, rel in pending:
+        source, predicate, target, quote = rel.source, rel.predicate, rel.target, rel.evidence
         raw_ends = (source.strip(), target.strip())
         keys = [name_key(end) for end in raw_ends]
         pred = normalize_predicate(predicate)
@@ -118,11 +176,15 @@ def merge(
         if keys[0] == keys[1]:
             warnings.append(f"dropped self-relationship {where}")
             continue
+        evidence = _evidence(chunk, quote)
+        if unverified == "drop" and not evidence.verified:
+            warnings.append(f"dropped relationship {where}: quote not found in the text")
+            continue
         for key, end in zip(keys, raw_ends, strict=True):
             if key not in entities:
                 entities[key] = MergedEntity(name=end, inferred=True)
         unnamed = [entities[k].name for k in keys if not _mentions(quote, entities[k])]
-        if unnamed:
+        if unnamed and endpoint_check != "off":
             action = "dropped" if endpoint_check == "drop" else "kept"
             warnings.append(f"{action} relationship {where}: quote does not name {unnamed}")
             if endpoint_check == "drop":
@@ -133,13 +195,15 @@ def merge(
         if merged_rel is None:
             merged_rel = MergedRelationship(source=ends[0], predicate=pred, target=ends[1])
             relationships[rkey] = merged_rel
-        merged_rel.evidence.append(_evidence(chunk, quote))
+        if SUPPORT_RANK[rel.support] > SUPPORT_RANK[merged_rel.support]:
+            merged_rel.support = rel.support
+        merged_rel.evidence.append(evidence)
 
     all_evidence = [ev for e in entities.values() for ev in e.evidence]
     all_evidence += [ev for r in relationships.values() for ev in r.evidence]
-    unverified = sum(1 for ev in all_evidence if not ev.verified)
-    if unverified:
-        warnings.append(f"{unverified} evidence quotes were not found in their chunk text")
+    missing = sum(1 for ev in all_evidence if not ev.verified)
+    if missing:
+        warnings.append(f"{missing} evidence quotes were not found in their chunk text")
 
     return MergedOntology(
         entities=sorted(entities.values(), key=lambda e: name_key(e.name)),

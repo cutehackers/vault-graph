@@ -1,13 +1,23 @@
-"""Three-stage extraction per chunk, with schema-constrained output, retries, and a cache.
+"""Staged extraction per chunk, with schema-constrained output, retries, and a cache.
 
-For each chunk the model is asked three times, always after the same prefix (system prompt and
-document) so llama-server reuses its prompt cache:
+For each chunk the model is asked several times, always after the same prefix (system prompt
+and document) so llama-server reuses its prompt cache:
 
 1. entities: concepts with their wording in the text, definition, properties and a quote;
 2. gleaning: concepts the first answer missed, given that answer (`glean_passes` times, at
-   most `glean_limit` new entities each, enforced by the schema's `maxItems`);
-3. relationships: `source` and `target` are constrained by a JSON Schema `enum` of the names
-   from stages 1 and 2, so the model cannot invent or misspell an end.
+   most `glean_limit` new entities each, enforced by the schema's `maxItems`). Entities whose
+   term the document mentions fewer than `min_mentions` times are then dropped without a
+   model call;
+3. entity review: each entity is classified; only domain concepts are kept;
+4. relationships: asked for `relation_batch` source entities at a time. `source` and `target`
+   are constrained by a JSON Schema `enum`, so the model cannot invent or misspell an end, and
+   `maxItems` bounds each answer so one entity cannot fill the response;
+5. relationship check: the model says whether the text states each relationship. Unsupported
+   ones are dropped; the verdict of the others is saved as `support`.
+
+A response cut off by `max_tokens` is not thrown away: its complete items are used and the
+cut is reported as a warning. A failure after stage 1 keeps what was extracted so far and is
+reported as a partial failure.
 
 A document no longer than `max_chars` is one chunk. A longer one is split by headings; when it
 still fits in `context_chars`, every request carries the whole document and asks the model to
@@ -21,27 +31,32 @@ import hashlib
 import json
 import sys
 import threading
+import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from .canonicalize import merge_same_concepts
 from .chunking import Chunk, SourceDocument, split_document
-from .llm import JsonCompleter, LlmError, LlmTruncated
-from .merge import DanglingPolicy, EndpointCheck, merge, name_key
+from .llm import JsonCompleter, LlmError, LlmTruncated, ask_model
+from .merge import DanglingPolicy, EndpointCheck, UnverifiedPolicy, loose, merge, name_key
 from .models import (
     ChunkFailure,
+    ChunkRelationship,
     DomainOntology,
     Entity,
     EntityList,
+    EntityReviewList,
     ExtractionReport,
     RelationshipList,
+    VerdictList,
 )
 
-PROMPT_VERSION = "2"
+PROMPT_VERSION = "3"
 
 SYSTEM_PROMPT = """\
 You are a domain ontology engineer. You read company documentation (PRD, wiki, meeting notes, \
@@ -55,17 +70,22 @@ queue the domain talks about, such as Order, Customer, RefundRequest, ReviewQueu
 commands, ticket keys or metric names.
 - name: keep the language of the document; do not translate. Use PascalCase for English names.
 - label: the term exactly as the text writes it.
+- description: one sentence that defines the concept, in the language of the document.
 - properties: attributes the text names or clearly implies, with lowerCamelCase English names.
+- One concept is one entity. Do not list the same concept under two names.
 
 Relationships:
 - Extract only relationships the text states directly.
 - source and target are two different entities. Never relate an entity to itself.
 - An attribute such as a date, status, amount, count or flag is a property, not a relationship.
-- Do not use generic predicates such as has, contains or relatedTo unless the text itself \
-states ownership or containment. Prefer the verb the text uses, in lowerCamelCase.
+- Do not use generic predicates such as has, contains, displays or relatedTo unless the text \
+itself states that. Prefer the verb the text uses, in lowerCamelCase.
 
 Evidence:
-- evidence is a short quote copied exactly from the text, without markdown symbols.
+- evidence is a short quote copied exactly from the text, without markdown symbols. Do not \
+reword it and do not replace its subject.
+- An entity's evidence is the sentence or clause that best shows what the concept is, never \
+the bare term on its own.
 - A relationship's evidence must be a sentence that mentions both of its entities.
 - If the text contains no domain knowledge, return an empty list.
 """
@@ -84,42 +104,171 @@ right and that take part in what the domain does. The rules for entities still a
 paths, commands, flags, configuration keys, function or tool names, metrics, or values. Do not \
 repeat or rename an entity above. Return an empty list if none are missing."""
 
-RELATIONSHIP_TASK = """\
-Step 3 - relationships. The entities are:
+REVIEW_TASK = """\
+Step 3 - review entities. Classify each entity below by what it is in the {scope}:
+- concept: a domain concept at class level that the domain works with: a thing, role, record, \
+process, component, queue or stored state. A lock, log, schedule, adapter, tool, record or \
+settings object is a concept even when the text names the file, command or class that \
+implements it.
+- instance: one specific individual, a person's name, or a single named example of a concept.
+- artifact: nothing more than a file name, path, command line, flag, configuration key or code \
+identifier, mentioned in passing and playing no part of its own in the domain.
+- attribute: a single value that belongs to another entity: a status, reason, date, amount, \
+count or metric. A check, rule or step the domain performs is a concept, not an attribute.
+- meta: about the document or how it was written, not about the domain: an author, a reviewer \
+or discussion participant, a section, a decision or requirement number.
+
 {known}
 
-List the relationships between these entities that the {scope} states. Use the entity names \
-exactly as listed."""
+Return exactly one review per entity, using the names exactly as listed. Say what the entity \
+is and does in the domain (role) before you classify it."""
+
+RELATIONSHIP_TASK = """\
+Step 4 - relationships. The entities are:
+{known}
+
+List the relationships that the {scope} states whose source is one of: {sources}.
+The target can be any entity in the list. Use the entity names exactly as listed. List a pair \
+of entities at most once and at most {limit} relationships in total. Return an empty list if \
+the text states none."""
+
+VERIFY_TASK = """\
+Step 5 - check relationships. For each numbered relationship, decide what the {scope} says:
+- stated: a sentence says this relationship between these two entities, in this direction.
+- implied: no single sentence says it, but it clearly follows from what the text says.
+- unsupported: the text does not say it, says it in the other direction, says it about a \
+different entity, or the two entities only appear near each other.
+
+{items}
+
+Return exactly one verdict per number."""
 
 ProgressFn = Callable[[str], None]
+
+# Tokens kept free in the context window for the system prompt, the task text and the lists of
+# entities and relationships that later stages add after the document.
+PROMPT_OVERHEAD_TOKENS = 4000
+# Lower bound of characters per token. Korean text measured about 2.2, English about 4.
+MIN_CHARS_PER_TOKEN = 1.5
 
 
 @dataclass(frozen=True)
 class ExtractionConfig:
     max_chars: int = 30000
     context_chars: int = 80000
-    glean_passes: int = 1
+    glean_passes: int = 2
     glean_limit: int = 10
+    # An entity is kept when its name or its term occurs this often in the document. Short
+    # documents need fewer: see `mention_threshold`. 0 turns the filter off.
+    min_mentions: int = 3
+    review_entities: bool = True
+    review_batch: int = 30
+    relation_batch: int = 8
+    relation_limit: int = 20
+    verify_relationships: bool = True
+    verify_batch: int = 20
+    drop_implied: bool = False
+    canonicalize: bool = True
     temperature: float = 0.0
     max_tokens: int = 4096
     max_retries: int = 2
     concurrency: int = 1
     known_entities_limit: int = 80
     dangling: DanglingPolicy = "create"
-    endpoint_check: EndpointCheck = "warn"
+    endpoint_check: EndpointCheck = "off"
+    unverified: UnverifiedPolicy = "keep"
+    # Report every finished stage of a chunk, not only the chunk.
+    verbose: bool = False
+    # Context window of the server in tokens. When set, chunk sizes are lowered to fit it.
+    context_tokens: int | None = None
+
+    def char_budget(self) -> int | None:
+        """Most document characters one request can carry, or None when the window is unknown."""
+        if self.context_tokens is None:
+            return None
+        room = self.context_tokens - self.max_tokens - PROMPT_OVERHEAD_TOKENS
+        if room < 500:
+            raise ValueError(
+                f"context window of {self.context_tokens} tokens is too small for "
+                f"max_tokens={self.max_tokens}; start llama-server with a larger -c"
+            )
+        return int(room * MIN_CHARS_PER_TOKEN)
 
 
-def relationship_schema(names: Sequence[str]) -> dict[str, Any]:
-    """RelationshipList schema whose `source` and `target` must be one of `names`."""
+@dataclass(frozen=True)
+class KnownEntity:
+    """An entity found in an earlier chunk or document, offered so its name is reused."""
+
+    name: str
+    label: str = ""
+    description: str = ""
+
+    def line(self) -> str:
+        term = f" ({self.label})" if self.label and self.label != self.name else ""
+        return f"{self.name}{term}: {self.description}".rstrip(": ")
+
+
+# A document needs this many characters per required mention above the first.
+MENTION_STEP_CHARS = 4000
+
+
+def mention_threshold(text: str, min_mentions: int) -> int:
+    """Mentions an entity needs in `text`: 1 in a short text, rising to `min_mentions`."""
+    return min(min_mentions, 1 + len(text) // MENTION_STEP_CHARS)
+
+
+def count_mentions(loose_text: str, entity: Entity) -> int:
+    """How often the entity's name or term occurs in the text, ignoring spacing and case."""
+    terms = {loose(entity.name), loose(entity.label)} - {""}
+    return max((loose_text.count(t) for t in terms), default=0)
+
+
+class PartialExtraction(LlmError):
+    """A stage after the entity stage failed; `partial` holds what was extracted before it."""
+
+    def __init__(self, stage: str, partial: DomainOntology, message: str) -> None:
+        super().__init__(message)
+        self.stage = stage
+        self.partial = partial
+
+
+def relationship_schema(
+    targets: Sequence[str], sources: Sequence[str] | None = None, limit: int | None = None
+) -> dict[str, Any]:
+    """RelationshipList schema whose ends must be listed names.
+
+    `source` must be one of `sources` (default: `targets`), `target` one of `targets`.
+    """
     schema = RelationshipList.model_json_schema()
     props = schema["$defs"]["Relationship"]["properties"]
-    for end in ("source", "target"):
-        props[end] = {**props[end], "enum": list(names)}
+    props["source"] = {**props["source"], "enum": list(sources or targets)}
+    props["target"] = {**props["target"], "enum": list(targets)}
+    if limit is not None:
+        schema["properties"]["relationships"]["maxItems"] = limit
+    return schema
+
+
+def _review_schema(names: Sequence[str]) -> dict[str, Any]:
+    schema = EntityReviewList.model_json_schema()
+    props = schema["$defs"]["EntityReview"]["properties"]
+    props["name"] = {**props["name"], "enum": list(names)}
+    schema["properties"]["reviews"].update(minItems=len(names), maxItems=len(names))
+    return schema
+
+
+def _verdict_schema(count: int) -> dict[str, Any]:
+    schema = VerdictList.model_json_schema()
+    props = schema["$defs"]["RelationshipVerdict"]["properties"]
+    props["id"] = {**props["id"], "enum": list(range(1, count + 1))}
+    schema["properties"]["verdicts"].update(minItems=count, maxItems=count)
     return schema
 
 
 def _schemas_hash() -> str:
-    schemas = [EntityList.model_json_schema(), RelationshipList.model_json_schema()]
+    schemas = [
+        m.model_json_schema()
+        for m in (EntityList, RelationshipList, EntityReviewList, VerdictList)
+    ]
     return hashlib.sha256(json.dumps(schemas, sort_keys=True).encode()).hexdigest()[:12]
 
 
@@ -135,40 +284,6 @@ def _context(chunk: Chunk, document: str | None) -> tuple[str, str]:
     return prefix, "focus excerpt (use the rest of the document only to understand it)"
 
 
-def _ask[M: BaseModel](
-    client: JsonCompleter,
-    prefix: str,
-    task: str,
-    model: type[M],
-    schema: dict[str, Any],
-    config: ExtractionConfig,
-) -> M:
-    """One stage request; on invalid JSON, show the model the error and retry."""
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"{prefix}\n\n{task}"},
-    ]
-    last_error = ""
-    for _ in range(config.max_retries + 1):
-        raw = client.complete_json(
-            messages, schema, temperature=config.temperature, max_tokens=config.max_tokens
-        )
-        try:
-            return model.model_validate_json(raw)
-        except ValidationError as e:
-            last_error = str(e)[:800]
-            messages = [
-                *messages[:2],
-                {"role": "assistant", "content": raw},
-                {
-                    "role": "user",
-                    "content": f"That output failed validation:\n{last_error}\n"
-                    "Return the corrected JSON only.",
-                },
-            ]
-    raise LlmError(f"invalid output after {config.max_retries + 1} attempts: {last_error}")
-
-
 def _entity_lines(entities: Sequence[Entity]) -> str:
     return "\n".join(
         f"- {e.name}" + (f" ({e.label})" if e.label and e.label != e.name else "")
@@ -176,50 +291,246 @@ def _entity_lines(entities: Sequence[Entity]) -> str:
     )
 
 
+def _batches[T](items: Sequence[T], size: int) -> list[Sequence[T]]:
+    size = max(1, size)
+    return [items[i : i + size] for i in range(0, len(items), size)]
+
+
+@dataclass
+class _Run:
+    """State shared by the stages of one chunk."""
+
+    client: JsonCompleter
+    prefix: str
+    scope: str
+    config: ExtractionConfig
+    warnings: list[str] = field(default_factory=list)
+    # First later-stage failure as (stage, message).
+    failed: tuple[str, str] | None = None
+    note: ProgressFn = field(default=lambda _: None)
+
+    def ask[M: BaseModel](
+        self, stage: str, task: str, model: type[M], schema: dict[str, Any]
+    ) -> M:
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": f"{self.prefix}\n\n{task}"},
+        ]
+        answer, cut = ask_model(
+            self.client, messages, model, schema, temperature=self.config.temperature,
+            max_tokens=self.config.max_tokens, max_retries=self.config.max_retries,
+        )
+        if cut:
+            self.warnings.append(
+                f"{stage}: response was cut off at max_tokens={self.config.max_tokens}; "
+                "kept its complete items"
+            )
+        return answer
+
+    def fail(self, stage: str, error: LlmError) -> None:
+        self.warnings.append(f"{stage} failed: {error}")
+        if self.failed is None:
+            self.failed = (stage, str(error))
+
+
+def _add_new(entities: list[Entity], found: Sequence[Entity]) -> int:
+    """Append entities whose name and label are both new. Returns how many were added."""
+    seen = {name_key(t) for e in entities for t in (e.name, e.label) if t.strip()}
+    added = 0
+    for ent in found:
+        keys = {name_key(t) for t in (ent.name, ent.label) if t.strip()}
+        if not name_key(ent.name) or keys & seen:
+            continue
+        entities.append(ent)
+        seen |= keys
+        added += 1
+    return added
+
+
+def _extract_entities(run: _Run, known_entities: Sequence[KnownEntity]) -> list[Entity]:
+    config = run.config
+    task = ENTITY_TASK.format(scope=run.scope)
+    if known_entities:
+        task += (
+            "\n\nThese entities were already extracted from other documents or sections. When "
+            "the text talks about one of these concepts, even under another term, use that "
+            "exact name; label is still the term this text uses. Do not list them unless this "
+            "text mentions them.\n" + "\n".join(f"- {k.line()}" for k in known_entities)
+        )
+    schema = EntityList.model_json_schema()
+    entities: list[Entity] = []
+    _add_new(entities, run.ask("entities", task, EntityList, schema).entities)
+    if not entities:
+        return entities
+
+    glean_schema = copy.deepcopy(schema)
+    glean_schema["properties"]["entities"]["maxItems"] = config.glean_limit
+    for _ in range(config.glean_passes):
+        task = GLEAN_TASK.format(
+            scope=run.scope, known=_entity_lines(entities), limit=config.glean_limit
+        )
+        try:
+            found = run.ask("gleaning", task, EntityList, glean_schema).entities
+        except LlmError as e:
+            run.fail("gleaning", e)
+            break
+        if not _add_new(entities, found):
+            break
+    return entities
+
+
+def _drop_rare(
+    run: _Run, entities: list[Entity], text: str, known_names: set[str]
+) -> list[Entity]:
+    """Drop entities the document mentions too rarely to be a concept it deals with.
+
+    An entity whose term does not occur in the text at all is the model's own wording, not the
+    document's. An entity known from an earlier chunk or document needs one mention only.
+    """
+    needed = mention_threshold(text, run.config.min_mentions)
+    if needed <= 0:
+        return entities
+    loose_text = loose(text)
+    kept = []
+    for ent in entities:
+        count = count_mentions(loose_text, ent)
+        if count >= (1 if name_key(ent.name) in known_names else needed):
+            kept.append(ent)
+        else:
+            run.warnings.append(
+                f"dropped entity {ent.name!r} ({ent.label}): mentioned {count} time(s) in the "
+                f"document, fewer than {needed}"
+            )
+    return kept
+
+
+def _review_entities(run: _Run, entities: list[Entity]) -> list[Entity]:
+    """Keep the entities the model classifies as domain concepts. Unreviewed ones stay."""
+    kinds: dict[str, str] = {}
+    for batch in _batches(entities, run.config.review_batch):
+        names = [e.name for e in batch]
+        task = REVIEW_TASK.format(scope=run.scope, known=_entity_lines(batch))
+        try:
+            reviews = run.ask("entity review", task, EntityReviewList, _review_schema(names))
+        except LlmError as e:
+            run.fail("entity review", e)
+            continue
+        for review in reviews.reviews:
+            kinds.setdefault(review.name, review.kind)
+    kept = []
+    for ent in entities:
+        kind = kinds.get(ent.name, "concept")
+        if kind == "concept":
+            kept.append(ent)
+        else:
+            run.warnings.append(f"dropped entity {ent.name!r} ({ent.label}): classified as {kind}")
+    return kept
+
+
+def _extract_relationships(run: _Run, entities: Sequence[Entity]) -> list[ChunkRelationship]:
+    config = run.config
+    names = [e.name for e in entities]
+    if len(names) < 2:
+        return []
+    known = _entity_lines(entities)
+    found: dict[tuple[str, str], ChunkRelationship] = {}
+    for sources in _batches(names, config.relation_batch):
+        task = RELATIONSHIP_TASK.format(
+            scope=run.scope, known=known, sources=", ".join(sources),
+            limit=config.relation_limit,
+        )
+        schema = relationship_schema(names, sources, config.relation_limit)
+        try:
+            answer = run.ask("relationships", task, RelationshipList, schema)
+        except LlmError as e:
+            run.fail("relationships", e)
+            continue
+        for rel in answer.relationships:
+            pair = (rel.source, rel.target)
+            if rel.source != rel.target and pair not in found:
+                found[pair] = ChunkRelationship(**rel.model_dump())
+    return list(found.values())
+
+
+def _verify_relationships(
+    run: _Run, relationships: list[ChunkRelationship]
+) -> list[ChunkRelationship]:
+    """Drop relationships the model finds unsupported and record the verdict of the rest."""
+    kept: list[ChunkRelationship] = []
+    for batch in _batches(relationships, run.config.verify_batch):
+        items = "\n".join(
+            f'{i}. {r.source} -{r.predicate}-> {r.target} | quote: "{r.evidence}"'
+            for i, r in enumerate(batch, 1)
+        )
+        task = VERIFY_TASK.format(scope=run.scope, items=items)
+        try:
+            answer = run.ask(
+                "relationship check", task, VerdictList, _verdict_schema(len(batch))
+            )
+        except LlmError as e:
+            run.fail("relationship check", e)
+            kept += batch
+            continue
+        verdicts: dict[int, str] = {}
+        for v in answer.verdicts:
+            verdicts.setdefault(v.id, v.verdict)
+        for i, rel in enumerate(batch, 1):
+            verdict = verdicts.get(i)
+            if verdict == "unsupported" or (verdict == "implied" and run.config.drop_implied):
+                run.warnings.append(
+                    f"dropped relationship {rel.source!r} -{rel.predicate}-> {rel.target!r}: "
+                    f"checked as {verdict}"
+                )
+            elif verdict == "stated":
+                kept.append(rel.model_copy(update={"support": "stated"}))
+            elif verdict == "implied":
+                kept.append(rel.model_copy(update={"support": "implied"}))
+            else:
+                kept.append(rel)
+    return kept
+
+
 def extract_chunk(
     client: JsonCompleter,
     chunk: Chunk,
     config: ExtractionConfig,
-    known_entities: Sequence[str] = (),
+    known_entities: Sequence[KnownEntity] = (),
     document: str | None = None,
+    note: ProgressFn = lambda _: None,
+    mention_text: str | None = None,
 ) -> DomainOntology:
-    """Run the entity, gleaning and relationship stages for one chunk.
+    """Run the extraction stages for one chunk. `note` receives one line per finished stage.
 
-    `known_entities` are names found in earlier chunks, offered so the same concept keeps its
-    name. `document` is the whole document text when the chunk is one section of it.
+    `known_entities` were found in earlier chunks or documents; they are offered with their
+    term and definition so the same concept keeps its name. `document` is the whole document text when the chunk is one section of it.
+
+    Raises `LlmError` when the entity stage fails and `PartialExtraction` when a later stage
+    fails; the latter carries the result of the stages that worked.
     """
     prefix, scope = _context(chunk, document)
-    task = ENTITY_TASK.format(scope=scope)
-    if known_entities:
-        task += (
-            "\nEntities already found in other parts of the document (reuse these exact names "
-            "when they refer to the same concept): " + ", ".join(known_entities)
+    run = _Run(client, prefix, scope, config, note=note)
+    entities = _extract_entities(run, known_entities)
+    note(f"entities: {len(entities)}")
+    relationships: list[ChunkRelationship] = []
+    if entities and config.min_mentions > 0:
+        known_names = {name_key(k.name) for k in known_entities}
+        entities = _drop_rare(
+            run, entities, mention_text or document or chunk.text, known_names
         )
-    entity_schema = EntityList.model_json_schema()
-    entities = list(_ask(client, prefix, task, EntityList, entity_schema, config).entities)
-    if not entities:
-        return DomainOntology(entities=[], relationships=[])
-
-    glean_schema = copy.deepcopy(entity_schema)
-    glean_schema["properties"]["entities"]["maxItems"] = config.glean_limit
-    for _ in range(config.glean_passes):
-        task = GLEAN_TASK.format(
-            scope=scope, known=_entity_lines(entities), limit=config.glean_limit
-        )
-        found = _ask(client, prefix, task, EntityList, glean_schema, config).entities
-        seen = {name_key(t) for e in entities for t in (e.name, e.label) if t}
-        new = [e for e in found if name_key(e.name) not in seen and name_key(e.label) not in seen]
-        if not new:
-            break
-        entities += new
-
-    names = list(dict.fromkeys(e.name for e in entities if e.name.strip()))
-    task = RELATIONSHIP_TASK.format(scope=scope, known=_entity_lines(entities))
-    relationships = []
-    if len(names) > 1:
-        schema = relationship_schema(names)
-        relationships = _ask(client, prefix, task, RelationshipList, schema, config).relationships
-    return DomainOntology(entities=entities, relationships=relationships)
+        note(f"mention count: kept {len(entities)}")
+    if entities:
+        if config.review_entities:
+            entities = _review_entities(run, entities)
+            note(f"entity review: kept {len(entities)}")
+        relationships = _extract_relationships(run, entities)
+        note(f"relationships: {len(relationships)}")
+        if config.verify_relationships and relationships:
+            relationships = _verify_relationships(run, relationships)
+            note(f"relationship check: kept {len(relationships)}")
+    onto = DomainOntology(entities=entities, relationships=relationships, warnings=run.warnings)
+    if run.failed is not None:
+        raise PartialExtraction(run.failed[0], onto, run.failed[1])
+    return onto
 
 
 class ChunkCache:
@@ -230,7 +541,13 @@ class ChunkCache:
         self.model = model
         cfg = config or ExtractionConfig()
         self._settings = json.dumps(
-            [_schemas_hash(), cfg.glean_passes, cfg.glean_limit], sort_keys=True
+            [
+                _schemas_hash(), cfg.glean_passes, cfg.glean_limit, cfg.min_mentions,
+                cfg.review_entities,
+                cfg.review_batch, cfg.relation_batch, cfg.relation_limit,
+                cfg.verify_relationships, cfg.verify_batch, cfg.drop_implied,
+                cfg.temperature, cfg.max_tokens,
+            ]
         )
         directory.mkdir(parents=True, exist_ok=True)
 
@@ -251,8 +568,33 @@ class ChunkCache:
         self._path(chunk, document).write_text(onto.model_dump_json(indent=2), encoding="utf-8")
 
 
+def _quiet(_: str) -> None:
+    pass
+
+
 def _stderr(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
+
+
+def plan_chunks(
+    documents: Sequence[SourceDocument], config: ExtractionConfig
+) -> list[tuple[Chunk, str | None]]:
+    """Split documents into chunks, each paired with the whole document when it is sent along.
+
+    When the server's context window is known, sizes are lowered so every request fits.
+    """
+    budget = config.char_budget()
+    max_chars = config.max_chars if budget is None else max(200, min(config.max_chars, budget))
+    chunks: list[tuple[Chunk, str | None]] = []
+    for doc in documents:
+        parts = split_document(doc, max_chars)
+        whole = None
+        if len(parts) > 1 and len(doc.text) <= config.context_chars:
+            longest = max(len(c.text) for c in parts)
+            if budget is None or len(doc.text) + longest <= budget:
+                whole = doc.text
+        chunks += [(c, whole) for c in parts]
+    return chunks
 
 
 def run_pipeline(
@@ -262,14 +604,16 @@ def run_pipeline(
     cache: ChunkCache | None = None,
     progress: ProgressFn = _stderr,
 ) -> ExtractionReport:
-    chunks: list[tuple[Chunk, str | None]] = []
-    for doc in documents:
-        parts = split_document(doc, config.max_chars)
-        whole = doc.text if len(parts) > 1 and len(doc.text) <= config.context_chars else None
-        chunks += [(c, whole) for c in parts]
+    started = time.monotonic()
+    usage = getattr(client, "usage", None)
+    before = (
+        (usage.calls, usage.prompt_tokens, usage.completion_tokens) if usage else (0, 0, 0)
+    )
+    chunks = plan_chunks(documents, config)
+    texts = {doc.doc_id: doc.text for doc in documents}
     results: dict[int, DomainOntology] = {}
     failures: list[ChunkFailure] = []
-    known: dict[str, None] = {}  # insertion-ordered set of entity names seen so far
+    known: dict[str, KnownEntity] = {}  # by entity name, in the order first seen
     lock = threading.Lock()
     cached = 0
     total = len(chunks)
@@ -278,19 +622,40 @@ def run_pipeline(
         with lock:
             results[i] = onto
             for ent in onto.entities:
-                known.setdefault(ent.name, None)
+                known.setdefault(ent.name, KnownEntity(ent.name, ent.label, ent.description))
 
-    def work(i: int, chunk: Chunk, document: str | None, hint: list[str]) -> None:
+    def work(i: int, chunk: Chunk, document: str | None, hint: list[KnownEntity]) -> None:
         label = f"[{i + 1}/{total}] {chunk.doc_id}#{chunk.index}"
         try:
-            onto = extract_chunk(client, chunk, config, hint, document)
-        except LlmTruncated as e:
-            failures.append(ChunkFailure(document=chunk.doc_id, chunk=chunk.index, error=str(e)))
-            progress(f"{label} truncated; lower --max-chars or raise --max-tokens")
+            onto = extract_chunk(
+                client, chunk, config, hint, document,
+                note=(lambda msg: progress(f"{label}   {msg}")) if config.verbose else _quiet,
+                mention_text=texts.get(chunk.doc_id),
+            )
+        except PartialExtraction as e:
+            onto = e.partial
+            with lock:
+                failures.append(
+                    ChunkFailure(
+                        document=chunk.doc_id, chunk=chunk.index, error=str(e), stage=e.stage,
+                        partial=True,
+                    )
+                )
+            record(i, onto)
+            progress(
+                f"{label} {e.stage} failed, kept {len(onto.entities)} entities and "
+                f"{len(onto.relationships)} relationships: {e}"
+            )
             return
         except LlmError as e:
-            failures.append(ChunkFailure(document=chunk.doc_id, chunk=chunk.index, error=str(e)))
-            progress(f"{label} failed: {e}")
+            with lock:
+                failures.append(
+                    ChunkFailure(document=chunk.doc_id, chunk=chunk.index, error=str(e))
+                )
+            hint_text = "; lower --max-chars or raise --max-tokens" if isinstance(
+                e, LlmTruncated
+            ) else ""
+            progress(f"{label} failed: {e}{hint_text}")
             return
         if cache is not None:
             cache.put(chunk, onto, document)
@@ -309,7 +674,7 @@ def run_pipeline(
             # Hints only include chunks finished before submission, so with concurrency they
             # vary run to run.
             with lock:
-                hint = list(known)[: config.known_entities_limit]
+                hint = list(known.values())[: config.known_entities_limit]
             if config.concurrency <= 1:
                 work(i, chunk, document, hint)
             else:
@@ -318,6 +683,22 @@ def run_pipeline(
             f.result()
 
     ordered = [(chunks[i][0], results[i]) for i in sorted(results)]
+    onto = merge(ordered, config.dangling, config.endpoint_check, config.unverified)
+    if config.canonicalize and len(onto.entities) > 1:
+        try:
+            before_merge = len(onto.entities)
+            onto = merge_same_concepts(onto, client, config)
+            progress(f"name merge: {before_merge} -> {len(onto.entities)} entities")
+        except LlmError as e:
+            failures.append(
+                ChunkFailure(
+                    document="(all documents)", chunk=-1, error=str(e), stage="name merge",
+                    partial=True,
+                )
+            )
+            onto.warnings.append(f"name merge failed: {e}")
+            progress(f"name merge failed: {e}")
+    after = (usage.calls, usage.prompt_tokens, usage.completion_tokens) if usage else before
     return ExtractionReport(
         model=client.model,
         prompt_version=PROMPT_VERSION,
@@ -325,6 +706,9 @@ def run_pipeline(
         chunks_total=total,
         chunks_cached=cached,
         failures=sorted(failures, key=lambda f: (f.document, f.chunk)),
-        ontology=merge(ordered, config.dangling, config.endpoint_check),
+        seconds=round(time.monotonic() - started, 1),
+        llm_calls=after[0] - before[0],
+        prompt_tokens=after[1] - before[1],
+        completion_tokens=after[2] - before[2],
+        ontology=onto,
     )
-

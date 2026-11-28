@@ -31,11 +31,22 @@ def _client(args: argparse.Namespace) -> LlamaServerClient:
     )
 
 
-def _config(args: argparse.Namespace, concurrency: int = 1) -> ExtractionConfig:
-    return ExtractionConfig(
+def _config(
+    args: argparse.Namespace, client: LlamaServerClient, concurrency: int = 1
+) -> ExtractionConfig:
+    config = ExtractionConfig(
         max_chars=args.max_chars,
         context_chars=args.context_chars,
         glean_passes=args.glean,
+        min_mentions=args.min_mentions,
+        review_entities=not args.no_review,
+        relation_batch=args.relation_batch,
+        verify_relationships=not args.no_verify,
+        drop_implied=args.strict,
+        canonicalize=not args.no_name_merge,
+        unverified=args.unverified,
+        context_tokens=client.context_size(),
+        verbose=getattr(args, "verbose", False),
         temperature=args.temperature,
         max_tokens=args.max_tokens,
         max_retries=args.retries,
@@ -43,6 +54,8 @@ def _config(args: argparse.Namespace, concurrency: int = 1) -> ExtractionConfig:
         dangling=args.dangling,
         endpoint_check=args.endpoint_check,
     )
+    config.char_budget()  # raises ValueError when the server's context window is too small
+    return config
 
 
 def cmd_health(args: argparse.Namespace) -> int:
@@ -72,9 +85,13 @@ def cmd_extract(args: argparse.Namespace) -> int:
         print(f"llama-server unreachable: {e}", file=sys.stderr)
         return 2
 
+    try:
+        config = _config(args, client, concurrency=args.concurrency)
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
-    config = _config(args, concurrency=args.concurrency)
     cache = None if args.no_cache else ChunkCache(out / "cache", client.model, config)
     report = run_pipeline(docs, client, config, cache)
 
@@ -90,8 +107,12 @@ def cmd_extract(args: argparse.Namespace) -> int:
         f"{report.documents} documents, {report.chunks_total} chunks "
         f"({report.chunks_cached} cached, {len(report.failures)} failed) -> "
         f"{len(onto.entities)} entities, {len(onto.relationships)} relationships, "
-        f"{len(onto.warnings)} warnings. Output: {out}"
+        f"{len(onto.warnings)} warnings, {report.llm_calls} model calls, "
+        f"{report.seconds:.0f}s. Output: {out}"
     )
+    for f in report.failures:
+        kept = " (earlier stages kept)" if f.partial else ""
+        print(f"  {f.document}#{f.chunk} {f.stage} failed{kept}: {f.error}", file=sys.stderr)
     return 1 if report.failures else 0
 
 
@@ -121,7 +142,11 @@ def cmd_eval(args: argparse.Namespace) -> int:
     except LlmError as e:
         print(f"llama-server unreachable: {e}", file=sys.stderr)
         return 2
-    config = _config(args)
+    try:
+        config = _config(args, client)
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
 
     def quiet(_: str) -> None:
         pass
@@ -150,7 +175,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
                 flush=True,
             )
             for f in report.failures:
-                print(f"  chunk {f.chunk} failed: {f.error}", flush=True)
+                print(f"  {f.document}#{f.chunk} {f.stage} failed: {f.error}", flush=True)
 
     print(f"\n{args.label}: mean (min-max) over {args.runs} runs")
     header = ["document", "ent P", "ent R", "rel P", "rel R", "evidence", "seconds"]
@@ -201,13 +226,27 @@ def build_parser() -> argparse.ArgumentParser:
                        help="documents up to this length are read whole")
         p.add_argument("--context-chars", type=int, default=80000,
                        help="longer documents up to this length are sent whole with each section")
-        p.add_argument("--glean", type=int, default=1, help="missed-entity passes per chunk")
+        p.add_argument("--glean", type=int, default=2, help="missed-entity passes per chunk")
+        p.add_argument("--min-mentions", type=int, default=3,
+                       help="drop entities the document mentions fewer times (0: keep all)")
+        p.add_argument("--no-review", action="store_true",
+                       help="keep every extracted entity without classifying it")
+        p.add_argument("--relation-batch", type=int, default=8,
+                       help="source entities per relationship request")
+        p.add_argument("--no-verify", action="store_true",
+                       help="skip the check that the text states each relationship")
+        p.add_argument("--strict", action="store_true",
+                       help="also drop relationships the check finds only implied")
+        p.add_argument("--no-name-merge", action="store_true",
+                       help="do not merge entities that name the same concept")
+        p.add_argument("--unverified", choices=["keep", "drop"], default="keep",
+                       help="for items whose quote is not found in the text")
         p.add_argument("--max-tokens", type=int, default=4096)
         p.add_argument("--temperature", type=float, default=0.0)
         p.add_argument("--retries", type=int, default=2)
         p.add_argument("--thinking", action="store_true")
         p.add_argument("--dangling", choices=["create", "drop"], default="create")
-        p.add_argument("--endpoint-check", choices=["warn", "drop"], default="warn",
+        p.add_argument("--endpoint-check", choices=["off", "warn", "drop"], default="off",
                        help="for relationships whose quote does not name both ends")
 
     p_health = sub.add_parser("health", help="check that llama-server answers")
@@ -224,6 +263,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--format", nargs="+", choices=["json", "ttl"], default=["json", "ttl"])
     p_ext.add_argument("--namespace", default=DEFAULT_NAMESPACE)
     p_ext.add_argument("--no-cache", action="store_true")
+    p_ext.add_argument("--verbose", action="store_true",
+                       help="report every finished stage of a chunk")
     p_ext.set_defaults(func=cmd_extract)
 
     p_eval = sub.add_parser("eval", help="score extraction against gold sets")
