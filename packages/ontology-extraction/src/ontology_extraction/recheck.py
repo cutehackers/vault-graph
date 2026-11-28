@@ -11,6 +11,10 @@ relationships that passed were wrong, 18.2% of those that did not. Among relatio
 passed every other check, 0 of 42 that passed this one were wrong and 5 of 38 that did not.
 A second model family as the one that answers (Gemma 4 31B) gave 3.8% and 19.3%.
 
+On eight further documents the gap was smaller, and it came from one condition: the passage
+has to mention both ends. Relationships that are stated, pass this check and have both ends in
+the passage: 94 of 472 over sixteen documents, 3 of them wrong.
+
 One request per relationship. A request that fails counts as not passed.
 """
 
@@ -113,6 +117,9 @@ def rederive(
 ) -> bool:
     """True when the model, given only the passage and the predicate, names the same two ends.
 
+    False without a request when the passage does not mention both ends: 15 of 88 such
+    relationships were wrong even though the model picked the same ends.
+
     Raises `LlmError` when the request fails.
     """
     found = [ev for ev in rel.evidence if ev.verified]
@@ -120,6 +127,11 @@ def rederive(
         return False
     evidence = found[0]
     passage = passage_window(texts.get(evidence.document, ""), evidence.quote, config.recheck_window)
+    shown = loose(passage)
+    for end in (rel.source, rel.target):
+        if not any(term in shown for term in _terms(entities[end])):
+            # The model could only pick this end off the list, which says nothing about the text.
+            return False
     names = candidates(rel, passage, entities)
     task = RECHECK_TASK.format(
         entities="\n".join(_entity_line(entities[n]) for n in names),

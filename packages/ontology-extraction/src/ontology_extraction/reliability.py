@@ -16,18 +16,19 @@ Entity checks
 
 Relationship checks
 - quote_found: a quote was found in the document text.
-- names_both_ends: one found quote contains a name or term of the source and of the target, in
-  full (the last word of a longer term does not count).
 - stated: the model's check said a sentence states the relationship.
-- rederived: shown only the passage and the predicate, the model picked the same two ends in the
-  same direction (`recheck.py`). Left out when that pass is turned off.
+- rederived: the quoted passage with its neighbours mentions both ends, and the model, shown only
+  that passage and the predicate, picked the same two ends in the same direction (`recheck.py`).
+- names_both_ends: used in place of `rederived` when that pass is turned off. One found quote
+  contains a name or term of the source and of the target, in full (the last word of a longer
+  term does not count).
 
 An accepted entity means: the document has this concept under this term. Its `description` is
 the model's own sentence and is not covered by any check.
 
 The policy was chosen on the evaluation set by the share of accepted items a fact-checker
-found wrong, not by any score the model gives itself, and then tried on two documents that
-played no part in choosing it. See the README for the numbers.
+found wrong, not by any score the model gives itself, and then tried on documents that played
+no part in choosing it. See the README and eval/REPORT.md for the numbers.
 """
 
 from __future__ import annotations
@@ -74,12 +75,10 @@ def check_relationship(
 ) -> dict[str, bool]:
     found = [ev for ev in rel.evidence if ev.verified]
     ends = [entities[rel.source], entities[rel.target]]
-    checks = {
-        "quote_found": bool(found),
-        "names_both_ends": any(all(_names(ev.quote, end) for end in ends) for ev in found),
-        "stated": rel.support == "stated",
-    }
-    if rel.rederived is not None:
+    checks = {"quote_found": bool(found), "stated": rel.support == "stated"}
+    if rel.rederived is None:
+        checks["names_both_ends"] = any(all(_names(ev.quote, end) for end in ends) for ev in found)
+    else:
         checks["rederived"] = rel.rederived
     return checks
 
