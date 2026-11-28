@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 from .llm import JsonCompleter, ask_model
-from .merge import SUPPORT_RANK, name_key
+from .merge import SUPPORT_RANK, is_grounded, name_key
 from .models import (
     MergedEntity,
     MergedOntology,
@@ -179,6 +179,9 @@ def apply_merges(onto: MergedOntology, same: Sequence[tuple[str, str]]) -> Merge
         merged.evidence += rel.evidence
         if SUPPORT_RANK[rel.support] > SUPPORT_RANK[merged.support]:
             merged.support = rel.support
+
+    for merged in relationships.values():
+        merged.grounded = is_grounded(merged, entities)
 
     return MergedOntology(
         entities=sorted(entities.values(), key=lambda e: name_key(e.name)),

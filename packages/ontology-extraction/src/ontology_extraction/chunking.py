@@ -104,3 +104,29 @@ def split_document(doc: SourceDocument, max_chars: int = 6000) -> list[Chunk]:
         buf_len += len(body) + 2
     flush()
     return chunks
+
+
+_SENTENCE_END = re.compile(r"(?<=[.!?。])\s+")
+_TABLE_RULE = re.compile(r"^[\s|:\-]+$")
+
+
+def split_passages(text: str) -> list[str]:
+    """Split text into the units one relationship can be read from.
+
+    A passage is one sentence of a paragraph or list item, or one whole table row. Blank lines
+    and table rule lines are skipped. Each passage is an exact substring of one line of `text`.
+    """
+    passages: list[str] = []
+    fenced = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("```"):
+            fenced = not fenced
+            continue
+        if not line or _TABLE_RULE.match(line):
+            continue
+        if fenced or line.startswith("|"):
+            passages.append(line)
+        else:
+            passages += [part for part in _SENTENCE_END.split(line) if part.strip()]
+    return passages

@@ -1,6 +1,6 @@
 {
  "document": "../docs/vg-review-accept.md",
- "notes": "Real spec docs/specs/2026-11-20-vg-review-accept/spec.md at f5619f7. Two independent drafts reconciled: required relationships are ones a decision, invariant or acceptance title states directly. Commands are optional entities. UnpublishedAcceptance and ReviewItem are classes because the spec defines them as terms. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 2개, 별칭 12개, 관계 15개.",
+ "notes": "Real spec docs/specs/2026-11-20-vg-review-accept/spec.md at f5619f7. Two independent drafts reconciled: required relationships are ones a decision, invariant or acceptance title states directly. Commands are optional entities. UnpublishedAcceptance and ReviewItem are classes because the spec defines them as terms. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 2개, 별칭 12개, 관계 15개. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 1개, 별칭 0개, 관계 6개. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 0개, 별칭 0개, 관계 1개. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 0개, 별칭 0개, 관계 0개.",
  "entities": [
   {
    "id": "MemoryProposal",
@@ -363,6 +363,14 @@
    "aliases": [
     "VaultGraphProcess",
     "vault-graph 프로세스"
+   ],
+   "required": false
+  },
+  {
+   "id": "DraftShape",
+   "aliases": [
+    "DraftType",
+    "초안 모양"
    ],
    "required": false
   }
@@ -1013,6 +1021,79 @@
    "required": false,
    "either_direction": false,
    "evidence": "규칙 문서와 안내가 여섯째 길과 `vg review`를 적는다"
+  },
+  {
+   "source": "ProposalChange",
+   "target": "DraftShape",
+   "predicates": [
+    "determinedBy",
+    "dependsOn"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "바뀌는 글은 초안 모양에 따라 정한다."
+  },
+  {
+   "source": "Draft",
+   "target": "DraftShape",
+   "predicates": [
+    "has"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "vault-graph가 만드는 초안은 세 가지 모양이다"
+  },
+  {
+   "source": "ReviewItemState",
+   "target": "MemoryProposal",
+   "predicates": [
+    "classifies"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg dream status`의 `accepted`와 `acceptance_rate`는 상태가 `accepted`인 제안만 센다."
+  },
+  {
+   "source": "VaultGraph",
+   "target": "VaultTool",
+   "predicates": [
+    "executes",
+    "runs"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "항목의 `status`, `resolution`, 위키 페이지, `wiki/log.md`를 바꾸는 것은 vault-graph가 하위 프로세스로 실행한 Vault 도구뿐이다."
+  },
+  {
+   "source": "ReviewCommand",
+   "target": "UnpublishedAcceptance",
+   "predicates": [
+    "lists",
+    "showsSeparately"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg review list`도 미발행 수락을 따로 묶어 같은 안내와 함께 보여준다."
+  },
+  {
+   "source": "VaultGraph",
+   "target": "UnpublishedAcceptance",
+   "predicates": [
+    "doesNotRevert"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "미발행 수락을 pending으로 되돌리는 일도 vault-graph가 하지 않는다."
+  },
+  {
+   "source": "DreamStatus",
+   "target": "ReviewCommand",
+   "predicates": [
+    "points to"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg dream status`의 대기 한도 안내와 README가 `vg review`를 가리킨다."
   }
  ]
 }

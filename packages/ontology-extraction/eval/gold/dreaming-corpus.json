@@ -372,7 +372,9 @@
     "ScheduleRun",
     "ScheduledDream",
     "ScheduledDreaming",
-    "TimedRun"
+    "TimedRun",
+    "DailyRun",
+    "그날의 정기 실행"
    ],
    "required": true
   },
@@ -750,6 +752,14 @@
    "aliases": [
     "VaultGraphProcess",
     "vault-graph 프로세스"
+   ],
+   "required": false
+  },
+  {
+   "id": "DraftShape",
+   "aliases": [
+    "DraftType",
+    "초안 모양"
    ],
    "required": false
   }
@@ -1501,6 +1511,16 @@
    "evidence": "판단 기록은 묶음마다 적는다."
   },
   {
+   "source": "DreamRun",
+   "target": "MemoryPage",
+   "predicates": [
+    "sends one change proposal for"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "한 실행에서 한 페이지에는 변경 제안을 하나만 보낸다."
+  },
+  {
    "source": "ScheduledRun",
    "target": "Project",
    "predicates": [
@@ -1950,6 +1970,36 @@
    "required": false,
    "either_direction": false,
    "evidence": "`logs/dream-runs.jsonl`에 `trigger=\"schedule\"` `run` 줄이 등록 프로젝트마다 생기고, 각 줄의 `cwd`가 vault-map의 루트다."
+  },
+  {
+   "source": "GraphHome",
+   "target": "ScheduleLog",
+   "predicates": [
+    "contains"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "출력은 Graph Home `logs/dream-schedule.log`로 보낸다."
+  },
+  {
+   "source": "PendingCap",
+   "target": "Project",
+   "predicates": [
+    "skips"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "실행 조건과 대기 한도가 대부분의 프로젝트를 건너뛰게 하겠지만"
+  },
+  {
+   "source": "RunCondition",
+   "target": "Project",
+   "predicates": [
+    "skips"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "실행 조건과 대기 한도가 대부분의 프로젝트를 건너뛰게 하겠지만"
   },
   {
    "source": "MemoryProposal",
@@ -2505,6 +2555,79 @@
    "required": false,
    "either_direction": false,
    "evidence": "규칙 문서와 안내가 여섯째 길과 `vg review`를 적는다"
+  },
+  {
+   "source": "ProposalChange",
+   "target": "DraftShape",
+   "predicates": [
+    "determinedBy",
+    "dependsOn"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "바뀌는 글은 초안 모양에 따라 정한다."
+  },
+  {
+   "source": "Draft",
+   "target": "DraftShape",
+   "predicates": [
+    "has"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "vault-graph가 만드는 초안은 세 가지 모양이다"
+  },
+  {
+   "source": "ReviewItemState",
+   "target": "MemoryProposal",
+   "predicates": [
+    "classifies"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg dream status`의 `accepted`와 `acceptance_rate`는 상태가 `accepted`인 제안만 센다."
+  },
+  {
+   "source": "VaultGraph",
+   "target": "VaultTool",
+   "predicates": [
+    "executes",
+    "runs"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "항목의 `status`, `resolution`, 위키 페이지, `wiki/log.md`를 바꾸는 것은 vault-graph가 하위 프로세스로 실행한 Vault 도구뿐이다."
+  },
+  {
+   "source": "ReviewCommand",
+   "target": "UnpublishedAcceptance",
+   "predicates": [
+    "lists",
+    "showsSeparately"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg review list`도 미발행 수락을 따로 묶어 같은 안내와 함께 보여준다."
+  },
+  {
+   "source": "VaultGraph",
+   "target": "UnpublishedAcceptance",
+   "predicates": [
+    "doesNotRevert"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "미발행 수락을 pending으로 되돌리는 일도 vault-graph가 하지 않는다."
+  },
+  {
+   "source": "DreamStatus",
+   "target": "ReviewCommand",
+   "predicates": [
+    "points to"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`vg dream status`의 대기 한도 안내와 README가 `vg review`를 가리킨다."
   }
  ]
 }

@@ -98,9 +98,28 @@ def _evidence(chunk: Chunk, quote: str) -> Evidence:
     )
 
 
-def _mentions(quote: str, entity: MergedEntity) -> bool:
+def names_entity(quote: str, entity: MergedEntity) -> bool:
+    """True when the quote contains the entity's name, one of its terms, or the last word of a
+    term of several words (`기억 페이지` is often written `페이지` afterwards)."""
     text = loose(quote)
-    return any(loose(term) and loose(term) in text for term in [entity.name, *entity.aliases])
+    terms = {loose(entity.name)}
+    for alias in entity.aliases:
+        terms.add(loose(alias))
+        words = alias.split()
+        if len(words) > 1:
+            terms.add(loose(words[-1]))
+    return any(term in text for term in terms - {""})
+
+
+def is_grounded(rel: MergedRelationship, entities: dict[str, MergedEntity]) -> bool:
+    """True when one verified quote of the relationship names both of its ends.
+
+    `entities` maps entity names to entities.
+    """
+    ends = [entities[rel.source], entities[rel.target]]
+    return any(
+        ev.verified and all(names_entity(ev.quote, end) for end in ends) for ev in rel.evidence
+    )
 
 
 def merge(
@@ -183,7 +202,7 @@ def merge(
         for key, end in zip(keys, raw_ends, strict=True):
             if key not in entities:
                 entities[key] = MergedEntity(name=end, inferred=True)
-        unnamed = [entities[k].name for k in keys if not _mentions(quote, entities[k])]
+        unnamed = [entities[k].name for k in keys if not names_entity(quote, entities[k])]
         if unnamed and endpoint_check != "off":
             action = "dropped" if endpoint_check == "drop" else "kept"
             warnings.append(f"{action} relationship {where}: quote does not name {unnamed}")
@@ -198,6 +217,10 @@ def merge(
         if SUPPORT_RANK[rel.support] > SUPPORT_RANK[merged_rel.support]:
             merged_rel.support = rel.support
         merged_rel.evidence.append(evidence)
+
+    by_name = {e.name: e for e in entities.values()}
+    for merged_rel in relationships.values():
+        merged_rel.grounded = is_grounded(merged_rel, by_name)
 
     all_evidence = [ev for e in entities.values() for ev in e.evidence]
     all_evidence += [ev for r in relationships.values() for ev in r.evidence]

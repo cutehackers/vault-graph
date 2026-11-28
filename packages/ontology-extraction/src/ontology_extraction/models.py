@@ -53,6 +53,20 @@ class RelationshipList(BaseModel):
     relationships: list[Relationship]
 
 
+class PairRelationship(BaseModel):
+    id: int = Field(..., description="Number of the pair in the list")
+    passage: int = Field(
+        ..., description="Number of the passage that states a relationship, 0 if none does"
+    )
+    source: str = Field(..., description="The entity of the pair that is the subject")
+    predicate: str = Field(..., description="Verb the passage uses, lowerCamelCase")
+    target: str = Field(..., description="The other entity of the pair")
+
+
+class PairRelationshipList(BaseModel):
+    relationships: list[PairRelationship]
+
+
 EntityKind = Literal["concept", "instance", "artifact", "attribute", "meta"]
 
 
@@ -144,6 +158,9 @@ class MergedRelationship(BaseModel):
     # "stated": the model confirmed a sentence says it; "implied": it follows from the text;
     # "unchecked": the check did not run or returned no verdict.
     support: Support = "unchecked"
+    # True when one verified quote contains a name or term of both ends. Checked without the
+    # model. Relationships that are both "stated" and grounded were right most often.
+    grounded: bool = False
     evidence: list[Evidence] = []
 
 

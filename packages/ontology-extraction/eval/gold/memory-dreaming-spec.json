@@ -1,6 +1,6 @@
 {
  "document": "../docs/memory-dreaming-spec.md",
- "notes": "Snapshot of docs/specs/2026-11-19-memory-dreaming/spec.md at 99ddf5b. A Korean technical spec. File paths, CLI commands, test files, decision codes (OD1, C1) and metric names are not domain entities. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 3개, 별칭 10개, 관계 6개.",
+ "notes": "Snapshot of docs/specs/2026-11-19-memory-dreaming/spec.md at 99ddf5b. A Korean technical spec. File paths, CLI commands, test files, decision codes (OD1, C1) and metric names are not domain entities. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 3개, 별칭 10개, 관계 6개. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 0개, 별칭 0개, 관계 0개. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 0개, 별칭 0개, 관계 1개. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 0개, 별칭 0개, 관계 0개.",
  "entities": [
   {
    "id": "SessionExchange",
@@ -1063,6 +1063,16 @@
    "required": false,
    "either_direction": false,
    "evidence": "판단 기록은 묶음마다 적는다."
+  },
+  {
+   "source": "DreamRun",
+   "target": "MemoryPage",
+   "predicates": [
+    "sends one change proposal for"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "한 실행에서 한 페이지에는 변경 제안을 하나만 보낸다."
   }
  ]
 }
