@@ -19,6 +19,8 @@ Relationship checks
 - names_both_ends: one found quote contains a name or term of the source and of the target, in
   full (the last word of a longer term does not count).
 - stated: the model's check said a sentence states the relationship.
+- rederived: shown only the passage and the predicate, the model picked the same two ends in the
+  same direction (`recheck.py`). Left out when that pass is turned off.
 
 An accepted entity means: the document has this concept under this term. Its `description` is
 the model's own sentence and is not covered by any check.
@@ -72,11 +74,14 @@ def check_relationship(
 ) -> dict[str, bool]:
     found = [ev for ev in rel.evidence if ev.verified]
     ends = [entities[rel.source], entities[rel.target]]
-    return {
+    checks = {
         "quote_found": bool(found),
         "names_both_ends": any(all(_names(ev.quote, end) for end in ends) for ev in found),
         "stated": rel.support == "stated",
     }
+    if rel.rederived is not None:
+        checks["rederived"] = rel.rederived
+    return checks
 
 
 def decide(onto: MergedOntology, texts: Mapping[str, str], min_mentions: int = 3) -> None:

@@ -173,6 +173,9 @@ class MergedRelationship(BaseModel):
     # "stated": the model confirmed a sentence says it; "implied": it follows from the text;
     # "unchecked": the check did not run or returned no verdict.
     support: Support = "unchecked"
+    # True when the model, shown only the passage and the predicate, picked the same two ends.
+    # None when that check did not run.
+    rederived: bool | None = None
     checks: dict[str, bool] = {}
     decision: Decision = "review"
     evidence: list[Evidence] = []
