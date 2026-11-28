@@ -22,8 +22,9 @@ from ontology_extraction import (
     to_turtle,
 )
 from ontology_extraction.canonicalize import apply_merges, lexical_candidates
+from ontology_extraction.chunking import split_passages
 from ontology_extraction.cli import main
-from ontology_extraction.extract import plan_chunks
+from ontology_extraction.extract import co_occurring_pairs, plan_chunks
 from ontology_extraction.llm import LlamaServerClient, salvage
 from ontology_extraction.merge import locate, name_key, normalize_predicate
 from ontology_extraction.models import EntityList
@@ -100,6 +101,11 @@ class StageClient(FakeClient):
             return json.dumps(
                 {"verdicts": [{"id": i, "reason": "x", "relation": "different"} for i in ids]}
             )
+        if title == "PairRelationshipList":
+            ids = defs["PairRelationship"]["properties"]["id"]["enum"]
+            return json.dumps({"relationships": [
+                {"id": i, "passage": 0, "source": "", "predicate": "", "target": ""} for i in ids
+            ]})
         key = {"EntityList": "entities", "RelationshipList": "relationships"}[title]
         return json.dumps({key: []})
 
@@ -109,8 +115,8 @@ class StageClient(FakeClient):
 
 # The three extraction stages only: no entity review, relationship check or name merge.
 PLAIN = ExtractionConfig(
-    glean_passes=1, min_mentions=0, review_entities=False, verify_relationships=False,
-    canonicalize=False,
+    glean_passes=1, min_mentions=0, review_entities=False, relation_mode="document",
+    relation_glean_passes=0, verify_relationships=False, canonicalize=False,
 )
 
 
@@ -273,6 +279,27 @@ def test_quote_is_replaced_by_the_passage_in_the_text() -> None:
     assert evidence.verified and evidence.quote in text
 
 
+def test_grounded_marks_quotes_that_name_both_ends() -> None:
+    text = "기억 페이지는 Vault에 있다. 검토자가 페이지를 고친다. 색인은 나중에 돈다."
+    onto = DomainOntology.model_validate({
+        "entities": [
+            _ent("MemoryPage", "기억 페이지", "기억 페이지는 Vault에 있다"),
+            _ent("Reviewer", "검토자", "검토자가 페이지를 고친다"),
+            _ent("Index", "색인", "색인은 나중에 돈다"),
+        ],
+        "relationships": [
+            _rel("Reviewer", "edits", "MemoryPage", "검토자가 페이지를 고친다"),  # last word of the term
+            _rel("Index", "covers", "MemoryPage", "색인은 나중에 돈다"),
+            _rel("Reviewer", "runs", "Index", "검토자가 색인을 돌린다"),  # quote not in the text
+        ],
+    })
+    grounded = {(r.source, r.target): r.grounded for r in _merge_one(text, onto).relationships}
+    assert grounded == {
+        ("Reviewer", "MemoryPage"): True, ("Index", "MemoryPage"): False,
+        ("Reviewer", "Index"): False,
+    }
+
+
 def test_dangling_policy() -> None:
     onto = DomainOntology.model_validate({
         "entities": [_ent("Order", "주문", "주문")],
@@ -334,7 +361,10 @@ def test_turtle_export() -> None:
 
 
 DOC = SourceDocument("a.md", "# 주문\n\n고객은 주문을 생성한다. 주문은 주문번호와 총액을 가진다.")
-FULL = ExtractionConfig()  # DOC is short, so one mention of an entity's term is enough
+# Every stage on, relationships listed from the whole text. DOC is short, so one mention of an
+# entity's term is enough.
+FULL = ExtractionConfig()
+SENTENCE = ExtractionConfig(relation_mode="sentence")
 
 
 def test_entity_review_keeps_only_concepts() -> None:
@@ -369,6 +399,7 @@ def test_rarely_mentioned_entities_are_dropped() -> None:
         _ent("Order", "주문", "주문은 고객이 만든다"),
         _ent("Customer", "고객", "주문은 고객이 만든다"),
         _ent("Courier", "배송 기사", "배송 기사가 한 번 나온다"),
+        _ent("OrderTotal", "주문 총액", "주문에는 총액이 있다"),
         _ent("OrderService", "주문 서비스", "주문은 취소할 수 있다"),
     )
     client = StageClient(EntityList=[entities])
@@ -389,7 +420,7 @@ def test_rarely_mentioned_entities_are_dropped() -> None:
     # With the filter off everything stays.
     client = StageClient(EntityList=[entities])
     config = replace(FULL, glean_passes=0, min_mentions=0)
-    assert len(run_pipeline([doc], client, config, progress=print).ontology.entities) == 4
+    assert len(run_pipeline([doc], client, config, progress=print).ontology.entities) == 5
 
 
 def test_relationships_are_asked_in_source_batches() -> None:
@@ -402,7 +433,9 @@ def test_relationships_are_asked_in_source_batches() -> None:
     )
     second = _rels(_rel("Refund", "refunds", "Payment", "고객은 주문을 생성한다"))
     client = StageClient(EntityList=[entities], RelationshipList=[first, second])
-    config = replace(FULL, min_mentions=0, relation_batch=2, relation_limit=5)
+    config = replace(
+        FULL, min_mentions=0, relation_batch=2, relation_limit=5, relation_glean_passes=0
+    )
     report = run_pipeline([DOC], client, config, progress=print)
     schemas = [sc for _, sc in client.calls if sc["title"] == "RelationshipList"]
     sources = [sc["$defs"]["Relationship"]["properties"]["source"]["enum"] for sc in schemas]
@@ -414,6 +447,127 @@ def test_relationships_are_asked_in_source_batches() -> None:
     assert [(r.source, r.predicate, r.target) for r in report.ontology.relationships] == [
         ("Customer", "creates", "Order"), ("Refund", "refunds", "Payment")
     ]
+
+
+def test_last_word_of_a_term_counts_once_the_term_occurs() -> None:
+    from ontology_extraction.extract import count_mentions
+    from ontology_extraction.merge import loose
+    from ontology_extraction.models import Entity
+
+    text = loose("기억 페이지는 Vault에 있다. 페이지를 고친다. 페이지를 지운다. 검토한다.")
+
+    def count(label: str) -> int:
+        return count_mentions(text, Entity.model_validate(_ent("X", label, "q")))
+
+    assert count("기억 페이지") == 3  # written in full once, then by its last word
+    assert count("검토 페이지") == 0  # the term itself never occurs
+    assert count("페이지") == 3 and count("검토") == 1
+
+
+NOTES = """# 쿠폰
+
+쿠폰은 캠페인 안에서 발급돼요. 주문 하나에는 쿠폰을 하나만 쓸 수 있어요.
+
+| 항목 | 내용 |
+| --- | --- |
+| 정산 | 판매자가 만든 캠페인은 할인액을 판매자 정산에서 빼요. |
+
+- 기억 페이지는 Vault에 있다. 사람이 페이지를 고친다!
+"""
+
+
+def test_passages_are_sentences_and_table_rows() -> None:
+    assert split_passages(NOTES) == [
+        "# 쿠폰",
+        "쿠폰은 캠페인 안에서 발급돼요.",
+        "주문 하나에는 쿠폰을 하나만 쓸 수 있어요.",
+        "| 항목 | 내용 |",
+        "| 정산 | 판매자가 만든 캠페인은 할인액을 판매자 정산에서 빼요. |",
+        "- 기억 페이지는 Vault에 있다.",
+        "사람이 페이지를 고친다!",
+    ]
+    assert split_passages("```\na. b\n```\n끝.") == ["a. b", "끝."]
+
+
+def test_relationships_come_from_passages_that_mention_both_entities() -> None:
+    entities = [
+        _ent("Coupon", "쿠폰", "쿠폰은 캠페인 안에서 발급돼요"),
+        _ent("Campaign", "캠페인", "쿠폰은 캠페인 안에서 발급돼요"),
+        _ent("Order", "주문", "주문 하나에는 쿠폰을 하나만 쓸 수 있어요"),
+        _ent("Seller", "판매자", "판매자가 만든 캠페인은"),
+        _ent("MemoryPage", "기억 페이지", "기억 페이지는 Vault에 있다"),
+        _ent("Person", "사람", "사람이 페이지를 고친다"),
+    ]
+    from ontology_extraction.models import Entity
+
+    pairs = co_occurring_pairs(
+        [Entity.model_validate(e) for e in entities], split_passages(NOTES)
+    )
+    # The last word of a term of several words counts as a mention of it.
+    assert list(pairs) == [
+        ("Coupon", "Campaign"), ("Coupon", "Order"), ("Campaign", "Seller"),
+        ("MemoryPage", "Person"),
+    ]
+    answers = json.dumps({"relationships": [
+        {"id": 1, "passage": 1, "source": "Campaign", "predicate": "issues", "target": "Coupon"},
+        {"id": 2, "passage": 1, "source": "Coupon", "predicate": "usedIn", "target": "Order"},
+        {"id": 3, "passage": 0, "source": "Seller", "predicate": "x", "target": "Campaign"},
+        # No passage 3 was shown for pair 4.
+        {"id": 4, "passage": 3, "source": "Person", "predicate": "x", "target": "MemoryPage"},
+        {"id": 2, "passage": 1, "source": "Order", "predicate": "repeat", "target": "Coupon"},
+    ]})
+    other_pair = json.dumps({"relationships": [
+        {"id": 1, "passage": 1, "source": "Seller", "predicate": "x", "target": "Coupon"},
+    ]})
+    client = StageClient(EntityList=[_ents(*entities)], PairRelationshipList=[answers])
+    doc = SourceDocument("notes.md", NOTES)
+    report = run_pipeline([doc], client, replace(SENTENCE, glean_passes=0), progress=print)
+    prompt = next(
+        m[-1]["content"] for m, sc in client.calls if sc["title"] == "PairRelationshipList"
+    )
+    assert "1. Coupon (쿠폰) and Campaign (캠페인)\n   passage 1: 쿠폰은 캠페인 안에서 발급돼요." in prompt
+    assert "4. MemoryPage (기억 페이지) and Person (사람)\n   passage 1: 사람이 페이지를 고친다!" in prompt
+    schema = next(sc for _, sc in client.calls if sc["title"] == "PairRelationshipList")
+    assert schema["$defs"]["PairRelationship"]["properties"]["source"]["enum"] == [
+        "Coupon", "Campaign", "Order", "Seller", "MemoryPage", "Person"
+    ]
+    rels = report.ontology.relationships
+    assert [(r.source, r.predicate, r.target) for r in rels] == [
+        ("Campaign", "issues", "Coupon"), ("Coupon", "usedIn", "Order"),
+    ]
+    # The evidence is the passage itself, so it is always found and names both ends.
+    assert all(r.grounded and r.evidence[0].verified for r in rels)
+    assert rels[0].evidence[0].quote == "쿠폰은 캠페인 안에서 발급돼요"
+    assert client.count("RelationshipList") == 0
+
+    # More pairs than the limit: the ones sharing the most passages are asked, with a warning.
+    # An answer naming an entity outside the pair is not used.
+    client = StageClient(EntityList=[_ents(*entities)], PairRelationshipList=[other_pair])
+    config = replace(SENTENCE, glean_passes=0, pair_limit=2, pair_batch=1)
+    report = run_pipeline([doc], client, config, progress=print)
+    assert client.count("PairRelationshipList") == 2 and not report.ontology.relationships
+    assert any("asked about 2 of 4 entity pairs" in w for w in report.ontology.warnings)
+
+
+def test_missed_relationships_are_asked_once_more() -> None:
+    entities = _ents(*[_ent(n, n, "고객은 주문을 생성한다") for n in ("Order", "Customer", "Refund")])
+    first = _rels(_rel("Customer", "creates", "Order", "고객은 주문을 생성한다"))
+    more = _rels(
+        _rel("Order", "createdBy", "Customer", "고객은 주문을 생성한다"),  # same pair, reversed
+        _rel("Refund", "cancels", "Order", "고객은 주문을 생성한다"),
+    )
+    client = StageClient(EntityList=[entities], RelationshipList=[first, more])
+    config = replace(FULL, min_mentions=0, relation_glean_passes=1)
+    report = run_pipeline([DOC], client, config, progress=print)
+    asked = [m[-1]["content"] for m, sc in client.calls if sc["title"] == "RelationshipList"]
+    assert len(asked) == 2 and "- Customer -creates-> Order" in asked[1]
+    assert [(r.source, r.target) for r in report.ontology.relationships] == [
+        ("Customer", "Order"), ("Refund", "Order")
+    ]
+    # Nothing found by the batches: no second request.
+    client = StageClient(EntityList=[entities])
+    run_pipeline([DOC], client, config, progress=print)
+    assert client.count("RelationshipList") == 1
 
 
 def test_relationship_check_drops_unsupported_and_records_support() -> None:
@@ -435,6 +589,7 @@ def test_relationship_check_drops_unsupported_and_records_support() -> None:
         report = run_pipeline([DOC], client, config, progress=print)
         prompt = next(m[-1]["content"] for m, sc in client.calls if sc["title"] == "VerdictList")
         assert '2. Order -has-> Refund | quote: "고객은 주문을 생성한다"' in prompt
+        assert "- Order: Order 정의" in prompt  # definitions help tell similar entities apart
         return report.ontology
 
     onto = run(replace(FULL, min_mentions=0))

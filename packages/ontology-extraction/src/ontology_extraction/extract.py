@@ -11,7 +11,9 @@ and document) so llama-server reuses its prompt cache:
 3. entity review: each entity is classified; only domain concepts are kept;
 4. relationships: asked for `relation_batch` source entities at a time. `source` and `target`
    are constrained by a JSON Schema `enum`, so the model cannot invent or misspell an end, and
-   `maxItems` bounds each answer so one entity cannot fill the response;
+   `maxItems` bounds each answer so one entity cannot fill the response. With
+   `relation_glean_passes` further requests ask for relationships the batches missed (off by
+   default: measured, it traded 14 points of precision for 5 of recall);
 5. relationship check: the model says whether the text states each relationship. Unsupported
    ones are dropped; the verdict of the others is saved as `support`.
 
@@ -36,12 +38,12 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
 from .canonicalize import merge_same_concepts
-from .chunking import Chunk, SourceDocument, split_document
+from .chunking import Chunk, SourceDocument, split_document, split_passages
 from .llm import JsonCompleter, LlmError, LlmTruncated, ask_model
 from .merge import DanglingPolicy, EndpointCheck, UnverifiedPolicy, loose, merge, name_key
 from .models import (
@@ -52,6 +54,7 @@ from .models import (
     EntityList,
     EntityReviewList,
     ExtractionReport,
+    PairRelationshipList,
     RelationshipList,
     VerdictList,
 )
@@ -132,18 +135,57 @@ The target can be any entity in the list. Use the entity names exactly as listed
 of entities at most once and at most {limit} relationships in total. Return an empty list if \
 the text states none."""
 
+RELATION_GLEAN_TASK = """\
+Step 4b - missed relationships. The entities are:
+{known}
+
+These relationships were already extracted from the {scope}:
+{found}
+
+Read the {scope} again. List at most {limit} relationships between the entities that the text \
+states and that are missing from that list: who creates, reads, writes, starts, blocks, \
+contains or decides what. Do not repeat a pair of entities already listed, in either \
+direction. Return an empty list if none are missing."""
+
+PAIR_TASK = """\
+Step 4 - relationships. Each numbered item below is a pair of entities with the passages of \
+the {scope} that mention both. Decide for each pair whether one of its passages states a \
+relationship between the two.
+
+- If one does, give the number of that passage and write the relationship as source, \
+predicate, target: source is the entity that acts, owns, contains, creates or decides; target \
+is the entity it does that to. predicate is the verb the passage uses, in lowerCamelCase, read \
+from source to target.
+- If none does, give passage 0. That is the answer when the passages only mention both, when \
+the relationship is really between other entities, or when one of the two is only an \
+attribute or a location in that sentence.
+- Use the rest of the document only to understand who or what a passage is talking about.
+
+{items}
+
+Return exactly one answer per pair number. source and target are the two entities of that \
+pair, written exactly as listed."""
+
 VERIFY_TASK = """\
-Step 5 - check relationships. For each numbered relationship, decide what the {scope} says:
+Step 5 - check relationships. The entities are:
+{known}
+
+For each numbered relationship, decide what the {scope} says:
 - stated: a sentence says this relationship between these two entities, in this direction.
 - implied: no single sentence says it, but it clearly follows from what the text says.
-- unsupported: the text does not say it, says it in the other direction, says it about a \
-different entity, or the two entities only appear near each other.
+- unsupported: the text does not say it, says it in the other direction, or the two entities \
+only appear near each other. Also unsupported: the sentence is really about another entity of \
+the list with a similar name or term. Read the definitions before you decide.
 
 {items}
 
 Return exactly one verdict per number."""
 
 ProgressFn = Callable[[str], None]
+RelationMode = Literal["sentence", "document"]
+
+# Longest evidence passage kept; a table row can be far longer than a sentence.
+MAX_EVIDENCE_CHARS = 300
 
 # Tokens kept free in the context window for the system prompt, the task text and the lists of
 # entities and relationships that later stages add after the document.
@@ -163,8 +205,18 @@ class ExtractionConfig:
     min_mentions: int = 3
     review_entities: bool = True
     review_batch: int = 30
+    # "document": the model lists relationships from the whole text, `relation_batch` source
+    # entities at a time. "sentence": relationships are asked only for entity pairs that occur
+    # together in one passage, and that passage is the evidence. Measured on the evaluation
+    # set, "sentence" removed direction errors but was not more precise and found fewer.
+    relation_mode: RelationMode = "document"
+    pair_batch: int = 10
+    pair_passages: int = 3
+    pair_limit: int = 200
     relation_batch: int = 8
     relation_limit: int = 20
+    # Extra requests asking for relationships the batches missed.
+    relation_glean_passes: int = 0
     verify_relationships: bool = True
     verify_batch: int = 20
     drop_implied: bool = False
@@ -218,9 +270,18 @@ def mention_threshold(text: str, min_mentions: int) -> int:
 
 
 def count_mentions(loose_text: str, entity: Entity) -> int:
-    """How often the entity's name or term occurs in the text, ignoring spacing and case."""
+    """How often the document refers to the entity, ignoring spacing and case.
+
+    Counts the name or the term, whichever occurs more. A document often writes a term of
+    several words in full once and by its last word afterwards (`기억 페이지`, then `페이지`), so
+    when such a term occurs at all, the occurrences of its last word count as well.
+    """
     terms = {loose(entity.name), loose(entity.label)} - {""}
-    return max((loose_text.count(t) for t in terms), default=0)
+    count = max((loose_text.count(t) for t in terms), default=0)
+    words = entity.label.split()
+    if count and len(words) > 1 and loose(words[-1]):
+        count = max(count, loose_text.count(loose(words[-1])))
+    return count
 
 
 class PartialExtraction(LlmError):
@@ -267,7 +328,9 @@ def _verdict_schema(count: int) -> dict[str, Any]:
 def _schemas_hash() -> str:
     schemas = [
         m.model_json_schema()
-        for m in (EntityList, RelationshipList, EntityReviewList, VerdictList)
+        for m in (
+            EntityList, RelationshipList, EntityReviewList, VerdictList, PairRelationshipList
+        )
     ]
     return hashlib.sha256(json.dumps(schemas, sort_keys=True).encode()).hexdigest()[:12]
 
@@ -449,20 +512,147 @@ def _extract_relationships(run: _Run, entities: Sequence[Entity]) -> list[ChunkR
             pair = (rel.source, rel.target)
             if rel.source != rel.target and pair not in found:
                 found[pair] = ChunkRelationship(**rel.model_dump())
+
+    schema = relationship_schema(names, limit=config.relation_limit)
+    for _ in range(config.relation_glean_passes):
+        if not found:
+            break
+        listed = "\n".join(f"- {r.source} -{r.predicate}-> {r.target}" for r in found.values())
+        task = RELATION_GLEAN_TASK.format(
+            scope=run.scope, known=known, found=listed, limit=config.relation_limit
+        )
+        try:
+            answer = run.ask("relationship gleaning", task, RelationshipList, schema)
+        except LlmError as e:
+            run.fail("relationship gleaning", e)
+            break
+        new = [
+            rel for rel in answer.relationships
+            if rel.source != rel.target
+            and (rel.source, rel.target) not in found
+            and (rel.target, rel.source) not in found
+        ]
+        if not new:
+            break
+        for rel in new:
+            found.setdefault((rel.source, rel.target), ChunkRelationship(**rel.model_dump()))
     return list(found.values())
 
 
+def entity_terms(entity: Entity) -> set[str]:
+    """Forms under which a passage may mention the entity, as `loose` strings.
+
+    The name, the term, and the last word of a term of several words. Forms shorter than two
+    letters are left out.
+    """
+    terms = {loose(entity.name), loose(entity.label)}
+    words = entity.label.split()
+    if len(words) > 1:
+        terms.add(loose(words[-1]))
+    return {t for t in terms if len(t) >= 2}
+
+
+def co_occurring_pairs(
+    entities: Sequence[Entity], passages: Sequence[str]
+) -> dict[tuple[str, str], list[int]]:
+    """Entity pairs mentioned together in a passage, with the indexes of those passages.
+
+    Pairs are ordered by how many passages mention both, most first.
+    """
+    terms = {e.name: entity_terms(e) for e in entities}
+    found: dict[tuple[str, str], list[int]] = {}
+    for index, passage in enumerate(passages):
+        text = loose(passage)
+        present = [name for name, forms in terms.items() if any(f in text for f in forms)]
+        for i, a in enumerate(present):
+            for b in present[i + 1 :]:
+                found.setdefault((a, b), []).append(index)
+    return dict(sorted(found.items(), key=lambda item: -len(item[1])))
+
+
+def _pair_schema(count: int, passages: int, names: Sequence[str]) -> dict[str, Any]:
+    schema = PairRelationshipList.model_json_schema()
+    props = schema["$defs"]["PairRelationship"]["properties"]
+    for end in ("source", "target"):
+        props[end] = {**props[end], "enum": list(names)}
+    props["id"] = {**props["id"], "enum": list(range(1, count + 1))}
+    props["passage"] = {**props["passage"], "enum": list(range(passages + 1))}
+    schema["properties"]["relationships"].update(minItems=count, maxItems=count)
+    return schema
+
+
+def _extract_pair_relationships(
+    run: _Run, entities: Sequence[Entity], text: str
+) -> list[ChunkRelationship]:
+    """Ask for a relationship only where a passage mentions both entities.
+
+    The chosen passage is the evidence, so every relationship is tied to one place in the text.
+    """
+    config = run.config
+    passages = split_passages(text)
+    pairs = co_occurring_pairs(entities, passages)
+    if len(pairs) > config.pair_limit:
+        run.warnings.append(
+            f"relationships: asked about {config.pair_limit} of {len(pairs)} entity pairs that "
+            "share a passage, those sharing the most"
+        )
+    labels = {e.name: e.label for e in entities}
+    relationships: list[ChunkRelationship] = []
+    todo = list(pairs.items())[: config.pair_limit]
+    for batch in _batches(todo, config.pair_batch):
+        shown: list[list[str]] = []
+        lines: list[str] = []
+        for number, ((a, b), indexes) in enumerate(batch, 1):
+            # Shorter passages first: they are more often about just these two.
+            chosen = sorted({passages[i] for i in indexes}, key=len)[: config.pair_passages]
+            shown.append(chosen)
+            lines.append(f"{number}. {a} ({labels[a]}) and {b} ({labels[b]})")
+            lines += [f"   passage {k}: {p}" for k, p in enumerate(chosen, 1)]
+        task = PAIR_TASK.format(scope=run.scope, items="\n".join(lines))
+        names = list(dict.fromkeys(n for pair, _ in batch for n in pair))
+        schema = _pair_schema(len(batch), config.pair_passages, names)
+        try:
+            answer = run.ask("relationships", task, PairRelationshipList, schema)
+        except LlmError as e:
+            run.fail("relationships", e)
+            continue
+        seen: set[int] = set()
+        for item in answer.relationships:
+            if item.id in seen or not 1 <= item.id <= len(batch):
+                continue
+            seen.add(item.id)
+            chosen = shown[item.id - 1]
+            predicate = item.predicate.strip()
+            if not predicate or not 1 <= item.passage <= len(chosen):
+                continue
+            # An answer about other entities than the pair asked is not used.
+            if {item.source, item.target} != set(batch[item.id - 1][0]):
+                continue
+            relationships.append(
+                ChunkRelationship(
+                    evidence=chosen[item.passage - 1][:MAX_EVIDENCE_CHARS], source=item.source,
+                    predicate=predicate, target=item.target,
+                )
+            )
+    return relationships
+
+
+def _definition_lines(entities: Sequence[Entity]) -> str:
+    return "\n".join(KnownEntity(e.name, e.label, e.description).line() for e in entities)
+
+
 def _verify_relationships(
-    run: _Run, relationships: list[ChunkRelationship]
+    run: _Run, relationships: list[ChunkRelationship], entities: Sequence[Entity]
 ) -> list[ChunkRelationship]:
     """Drop relationships the model finds unsupported and record the verdict of the rest."""
     kept: list[ChunkRelationship] = []
+    known = "\n".join(f"- {line}" for line in _definition_lines(entities).splitlines())
     for batch in _batches(relationships, run.config.verify_batch):
         items = "\n".join(
             f'{i}. {r.source} -{r.predicate}-> {r.target} | quote: "{r.evidence}"'
             for i, r in enumerate(batch, 1)
         )
-        task = VERIFY_TASK.format(scope=run.scope, items=items)
+        task = VERIFY_TASK.format(scope=run.scope, known=known, items=items)
         try:
             answer = run.ask(
                 "relationship check", task, VerdictList, _verdict_schema(len(batch))
@@ -522,10 +712,13 @@ def extract_chunk(
         if config.review_entities:
             entities = _review_entities(run, entities)
             note(f"entity review: kept {len(entities)}")
-        relationships = _extract_relationships(run, entities)
+        if config.relation_mode == "sentence":
+            relationships = _extract_pair_relationships(run, entities, chunk.text)
+        else:
+            relationships = _extract_relationships(run, entities)
         note(f"relationships: {len(relationships)}")
         if config.verify_relationships and relationships:
-            relationships = _verify_relationships(run, relationships)
+            relationships = _verify_relationships(run, relationships, entities)
             note(f"relationship check: kept {len(relationships)}")
     onto = DomainOntology(entities=entities, relationships=relationships, warnings=run.warnings)
     if run.failed is not None:
@@ -545,6 +738,8 @@ class ChunkCache:
                 _schemas_hash(), cfg.glean_passes, cfg.glean_limit, cfg.min_mentions,
                 cfg.review_entities,
                 cfg.review_batch, cfg.relation_batch, cfg.relation_limit,
+                cfg.relation_glean_passes, cfg.relation_mode, cfg.pair_batch,
+                cfg.pair_passages, cfg.pair_limit,
                 cfg.verify_relationships, cfg.verify_batch, cfg.drop_implied,
                 cfg.temperature, cfg.max_tokens,
             ]

@@ -40,7 +40,9 @@ def _config(
         glean_passes=args.glean,
         min_mentions=args.min_mentions,
         review_entities=not args.no_review,
+        relation_mode=args.relations,
         relation_batch=args.relation_batch,
+        relation_glean_passes=args.relation_glean,
         verify_relationships=not args.no_verify,
         drop_implied=args.strict,
         canonicalize=not args.no_name_merge,
@@ -231,8 +233,12 @@ def build_parser() -> argparse.ArgumentParser:
                        help="drop entities the document mentions fewer times (0: keep all)")
         p.add_argument("--no-review", action="store_true",
                        help="keep every extracted entity without classifying it")
+        p.add_argument("--relations", choices=["document", "sentence"], default="document",
+                       help="list from the whole text, or ask per entity pair sharing a passage")
         p.add_argument("--relation-batch", type=int, default=8,
                        help="source entities per relationship request")
+        p.add_argument("--relation-glean", type=int, default=0,
+                       help="missed-relationship passes per chunk")
         p.add_argument("--no-verify", action="store_true",
                        help="skip the check that the text states each relationship")
         p.add_argument("--strict", action="store_true",
