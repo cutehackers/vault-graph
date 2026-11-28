@@ -111,17 +111,6 @@ def names_entity(quote: str, entity: MergedEntity) -> bool:
     return any(term in text for term in terms - {""})
 
 
-def is_grounded(rel: MergedRelationship, entities: dict[str, MergedEntity]) -> bool:
-    """True when one verified quote of the relationship names both of its ends.
-
-    `entities` maps entity names to entities.
-    """
-    ends = [entities[rel.source], entities[rel.target]]
-    return any(
-        ev.verified and all(names_entity(ev.quote, end) for end in ends) for ev in rel.evidence
-    )
-
-
 def merge(
     results: Iterable[tuple[Chunk, DomainOntology]],
     dangling: DanglingPolicy = "create",
@@ -217,10 +206,6 @@ def merge(
         if SUPPORT_RANK[rel.support] > SUPPORT_RANK[merged_rel.support]:
             merged_rel.support = rel.support
         merged_rel.evidence.append(evidence)
-
-    by_name = {e.name: e for e in entities.values()}
-    for merged_rel in relationships.values():
-        merged_rel.grounded = is_grounded(merged_rel, by_name)
 
     all_evidence = [ev for e in entities.values() for ev in e.evidence]
     all_evidence += [ev for r in relationships.values() for ev in r.evidence]

@@ -15,7 +15,8 @@ PRD, 위키, 회의록처럼 텍스트로만 있는 도메인 지식을 로컬 `
 | 관계 | `Relationship` | `source -predicate-> target` 한 줄. predicate는 동사구다(`hasRefund`, `issuedTo`). |
 | 엔티티 분류 | `EntityKind` | 엔티티 검토 단계의 판정. `concept`만 남기고 `instance`, `artifact`, `attribute`, `meta`는 버린다. |
 | 관계 판정 | `support` | 관계 확인 단계의 판정. `stated`는 원문 문장이 직접 말한 관계, `implied`는 원문에서 따라 나오는 관계, `unchecked`는 판정을 받지 못한 관계다. `unsupported` 판정을 받은 관계는 버린다. |
-| 인용 접지 | `grounded` | 검증된 인용 하나가 관계 양 끝의 이름이나 표기를 모두 담고 있으면 참이다. 모델 없이 판정한다. |
+| 검증 | `checks` | 엔티티와 관계마다 코드로 돌린 검증의 이름과 결과. |
+| 판정 | `decision` | `accepted`는 모든 검증을 통과한 항목이고 `review`는 남겨 두었지만 검증 하나 이상이 실패한 항목이다. |
 | 근거 | `Evidence` | 추출 항목이 나온 문서, 청크 번호, 원문 인용. `verified`가 참이면 `quote`는 원문에 있는 구절 그대로다. |
 | 병합 | `merge()` | 청크별 결과를 이름 기준으로 합친다. 다른 표기는 `aliases`로 남긴다. 자기 자신을 가리키는 관계는 버린다. |
 | 이름 통합 | `merge_same_concepts()` | 병합 뒤에 이름이 다른 같은 개념을 찾아 하나로 합친다(`Proposal`과 `MemoryProposal`). |
@@ -40,6 +41,10 @@ PRD, 위키, 회의록처럼 텍스트로만 있는 도메인 지식을 로컬 `
    - `--relations sentence`는 다른 방식이다. 두 엔티티가 한 문장(또는 표의 한 줄)에 함께 나오는 쌍만 코드로 찾고, 그 문장들을 보여 주며 관계를 묻는다. 고른 문장이 그대로 인용이 된다. 평가 세트에서 방향을 뒤집는 오류는 없어졌지만 정밀도는 오르지 않았고 찾는 관계는 줄어서 기본으로 두지 않았다.
 5. 관계 확인: 엔티티 정의와 함께 관계와 인용을 번호로 보여 주고 `stated`, `implied`, `unsupported` 중 하나를 받는다. `unsupported`는 버리고 나머지는 판정을 `support`에 저장한다. `--strict`면 `implied`도 버린다.
 
+6. 근거 재확인: 인용이 관계 양 끝의 표기를 모두 담지 못한 관계마다, 두 표기를 모두 담은 문장을 코드로 찾는다. 모델에게는 문서 없이 그 문장들만 보여 주고 이 관계를 말하는 문장을 고르게 한다. 고르면 그 문장이 새 인용이 된다.
+
+마지막으로 모든 항목에 검증 결과(`checks`)와 판정(`decision`)을 붙인다. 아래 "판정" 절에 기준이 있다.
+
 같은 개념이 문서마다 다른 이름으로 나오지 않게 두 가지를 한다.
 
 - 추출할 때: 앞 청크와 앞 문서에서 뽑은 엔티티의 이름, 원문 표기, 정의를 1단계 요청에 함께 준다. 모델은 같은 개념이면 그 이름을 다시 쓴다.
@@ -49,10 +54,28 @@ PRD, 위키, 회의록처럼 텍스트로만 있는 도메인 지식을 로컬 `
 
 `llama-server`는 OpenAI 호환 `/v1/chat/completions`의 `response_format: {"type": "json_schema"}`를 받아 문법(GBNF)으로 바꾸고, 모델이 그 스키마 밖의 토큰을 내지 못하게 한다. 그래서 OpenAI SDK의 `beta.chat.completions.parse` 없이 표준 라이브러리 HTTP로 호출한다.
 
-## 결과를 믿을 수 있게 하는 장치
+## 판정
+
+추출한 모델이 자기 결과를 다시 읽어도 틀린 것을 잘 가려내지 못한다(평가 세트에서 같은 모델, 다른 계열 모델, 세 모델 다수결 모두 통과시킨 관계의 정확도가 거르기 전과 같았다). 그래서 승인 여부는 모델 점수가 아니라 코드로 돌리는 검증으로 정한다. 검증을 모두 통과한 항목만 `accepted`이고 나머지는 `review`다.
+
+| 대상 | 검증 | 통과 조건 |
+| --- | --- | --- |
+| 엔티티 | `quote_found` | 인용을 원문에서 찾았다. |
+| 엔티티 | `quote_names_entity` | 찾은 인용이 엔티티의 이름이나 표기를 담고 있다. |
+| 엔티티 | `mentioned_enough` | 문서가 이름이나 표기를 `--min-mentions`번 이상 쓴다(짧은 문서는 기준이 낮다). |
+| 관계 | `quote_found` | 인용을 원문에서 찾았다. |
+| 관계 | `names_both_ends` | 찾은 인용 하나가 양 끝의 이름이나 표기를 모두, 줄이지 않은 형태로 담고 있다. |
+| 관계 | `stated` | 관계 확인 단계가 `stated`로 판정했다. |
+
+`accepted`만 쓰려면 `ontology-extract export out/ontology.json --accepted-only`를 쓴다. 승인된 관계와, 승인된 엔티티 또는 그 관계의 양 끝인 엔티티만 남는다. `review` 항목은 인용과 함께 `ontology.json`에 그대로 있으므로 사람이 원문과 대조해 확정할 수 있다.
+
+엔티티의 `accepted`는 "문서에 이 개념이 이 표기로 있다"는 뜻이다. `description`은 모델이 쓴 문장이고 어떤 검증도 받지 않는다.
+
+이 기준은 평가 세트에서 정답 파일을 보지 않은 검토자가 "원문에 비춰 사실인가"를 판정한 결과로 골랐고, 기준을 고를 때 쓰지 않은 문서 둘로 다시 확인했다. 수치는 "측정 결과"에 있다.
+
+그 밖의 장치.
 
 - 인용: 모델이 낸 인용을 청크 원문에서 찾는다. 공백, 문장 부호, 마크다운 기호는 무시한다. 찾으면 원문 구절 그대로 `quote`에 저장하고 `verified: true`로 표시한다. 모델이 인용의 앞이나 뒤를 바꿔 쓴 경우에는, 인용의 60% 이상이 원문에 끊김 없이 있을 때 그 구절만 저장한다. 못 찾으면 `verified: false`다. `--unverified drop`이면 그런 항목을 버린다.
-- 관계 등급: 관계마다 `support`(모델 판정)와 `grounded`(인용이 양 끝을 모두 담는지)를 저장한다. 평가 세트에서 둘 다 만족하는 관계의 정밀도가 가장 높았다(아래 측정 결과). 확실한 관계만 쓰려면 `support == "stated" and grounded`로 거른다.
 - 버린 항목: 언급 횟수나 검토로 버린 엔티티, 확인에서 버린 관계, 합친 이름은 모두 `ontology.json`의 `warnings`에 이유와 함께 남는다.
 - 잘린 응답: 응답이 `--max-tokens`에서 잘리면 완성된 항목까지만 쓰고 경고를 남긴다. 완성된 항목이 하나도 없을 때만 실패로 기록한다.
 - 일부 실패: 엔티티 단계가 실패하면 그 청크는 실패다. 그 뒤 단계가 실패하면 앞 단계 결과는 남기고 `report.json`의 `failures`에 실패한 단계와 `partial: true`를 적는다.
@@ -69,6 +92,9 @@ ontology-extract extract docs/prd docs/meetings --glob "**/*.md" --out out/ --fo
 
 # 이미 만든 ontology.json을 Turtle로만 다시 내보내기
 ontology-extract export out/ontology.json --out out/ontology.ttl --namespace https://example.org/onto#
+
+# 승인된 항목만 JSON으로 내보내기
+ontology-extract export out/ontology.json --accepted-only --format json --out out/accepted.json
 ```
 
 `extract` 주요 옵션
@@ -87,6 +113,7 @@ ontology-extract export out/ontology.json --out out/ontology.ttl --namespace htt
 | `--relation-batch` | `8` | 관계 요청 하나에서 묻는 source 엔티티 수 |
 | `--relation-glean` | `0` | 놓친 관계를 한 번 더 묻는 횟수. 재현율이 조금 오르고 정밀도가 더 많이 내린다. |
 | `--no-verify` | 꺼짐 | 관계 확인 단계를 건너뛴다. 관계의 `support`는 모두 `unchecked`가 된다. |
+| `--no-evidence-search` | 꺼짐 | 근거 재확인 단계를 건너뛴다. |
 | `--strict` | 꺼짐 | 관계 확인에서 `implied` 판정을 받은 관계도 버린다. |
 | `--no-name-merge` | 꺼짐 | 이름 통합을 건너뛴다. |
 | `--unverified` | `keep` | 인용을 원문에서 찾지 못한 항목을 남길지(`keep`) 버릴지(`drop`) |
@@ -104,9 +131,9 @@ ontology-extract export out/ontology.json --out out/ontology.ttl --namespace htt
 
 ## 출력
 
-- `out/ontology.json`: `MergedOntology` (엔티티, 관계와 `support`·`grounded`, 근거, 경고)
+- `out/ontology.json`: `MergedOntology` (엔티티, 관계와 `support`, 항목별 `checks`와 `decision`, 근거, 경고)
 - `out/ontology.ttl`: 엔티티는 `owl:Class`, 속성은 `owl:DatatypeProperty`(`rdfs:domain`은 해당 클래스), 관계 predicate는 `owl:ObjectProperty`와 `schema:domainIncludes`/`schema:rangeIncludes`
-- `out/report.json`: 청크 수, 실패 목록(단계 포함), 캐시 적중 수, 모델, 프롬프트 버전, 걸린 시간, 모델 호출 수, 토큰 수
+- `out/report.json`: 승인된 엔티티와 관계 수, 청크 수, 실패 목록(단계 포함), 캐시 적중 수, 모델, 프롬프트 버전, 걸린 시간, 모델 호출 수, 토큰 수
 - `out/cache/`: 청크별 원본 응답
 
 ## Python API
@@ -150,14 +177,19 @@ Qwen3.5-27B Q4_K_M, 기본 옵션, 2026-11-28 측정. 실행은 문서마다 한
 | vg-review-accept | 28.8k | 0.92 / 0.83 | 0.71 / 0.53 | 1.00 | 490초 |
 | dreaming-corpus (위 세 문서를 함께) | 64.5k | 0.74 / 0.84 | 0.66 / 0.56 | 1.00 | 1618초 |
 
-관계 등급별 결과(묶음을 뺀 다섯 문서 합계, 필수 관계 56개).
+자동 승인된 항목의 오류율. 정답 파일을 보지 않은 검토자가 추출된 모든 엔티티와 관계를 원문과 대조해 판정했다. 관계는 원문이 그 방향으로 말하거나 문맥상 분명하면 맞음, 다른 엔티티 이야기거나 방향이 반대거나 근거가 없으면 틀림이다.
 
-| 거르는 조건 | 관계 정밀도 | 관계 재현율 |
-| --- | --- | --- |
-| 거르지 않음 | 0.71 (89/125) | 0.70 |
-| `support == "stated"` | 0.76 (73/96) | 0.55 |
-| `grounded` | 0.83 (49/59) | 0.46 |
-| `support == "stated" and grounded` | 0.85 (40/47) | 0.34 |
+| 문서 | 항목 | 전체 중 틀림 | 자동 승인 | 승인 중 틀림 | 검토 대기 중 틀림 |
+| --- | --- | --- | --- | --- | --- |
+| 기준을 고른 문서 3개 | 관계 127개 | 15.0% | 34개 (27%) | 1개 (2.9%) | 19.4% |
+| 기준을 고른 문서 3개 | 엔티티 64개 | 14.1% | 33개 (52%) | 1개 (3.0%) | 25.8% |
+| 처음 보는 문서 2개 | 관계 107개 | 10.3% | 22개 (21%) | 0개 (0.0%) | 12.9% |
+| 처음 보는 문서 2개 | 엔티티 64개 | 9.4% | 39개 (61%) | 4개 (10.3%) | 8.0% |
+
+- 관계는 처음 보는 문서에서도 승인분의 오류가 검토 대기분보다 뚜렷이 적다. 다섯 문서를 합치면 승인된 관계 56개 중 1개가 틀렸다.
+- 엔티티는 처음 보는 문서에서 승인분이 더 낫지 않았다. 틀린 4개는 모두 "개념은 있지만 `description`이 원문과 다르다"였다. 승인된 엔티티 72개 가운데 개념 자체가 없거나 중복인 것은 0개, 정의가 틀린 것은 5개다. 그래서 `description`은 검증되지 않은 글로 취급해야 한다.
+- 승인 범위는 관계의 21~27%다. 나머지는 버리지 않고 인용과 함께 검토 대기로 남는다.
+- 처음 보는 문서는 `docs/specs`의 git-tag-release와 cross-encoder-rerank다. 검토자는 사람이 아니라 에이전트이고, 표본이 작다(승인된 관계 56개).
 
 읽을 때 알아 둘 점.
 
@@ -175,6 +207,8 @@ Qwen3.5-27B Q4_K_M, 기본 옵션, 2026-11-28 측정. 실행은 문서마다 한
 | 놓친 관계를 한 번 더 묻기 (`--relation-glean 1`) | 관계 재현율 +0.05, 정밀도 -0.14 |
 | 한 문장에 함께 나오는 쌍마다 묻기 (`--relations sentence`) | 관계 0.74 / 0.62. 문서 전체 방식은 같은 정답에서 0.81 / 0.66 |
 | `implied` 관계 버리기 (`--strict`) | 정밀도 +0.05, 재현율 -0.15 |
+| 추출한 모델에게 인용 문장만 주고 다시 확인시키기 | 통과분의 정확도 0.79, 거르기 전 0.76. 맞는 관계의 69%를 떨어뜨림 |
+| 다른 계열 모델(14B)이나 더 작은 모델(8B)로 확인, 세 모델 다수결 | 통과분의 정확도 0.73~0.77, 거르기 전 0.76 |
 | 모델에게 전체 목록에서 중복 엔티티를 고르게 하기 | 141초를 쓰고 하나도 못 찾음 |
 | 판단 단계에 thinking 모드 켜기 | 한 묶음에 268초, 6000 토큰을 쓰고 답을 못 끝냄 |
 | 원문 표기를 "가장 자주 쓰는 형태"로 받기 | 한 문서는 오르고 두 문서는 내림 |

@@ -90,6 +90,10 @@ class RelationshipVerdict(BaseModel):
     verdict: Verdict
 
 
+class PassageChoice(BaseModel):
+    sentence: int = Field(..., description="Number of the sentence that states the claim, or 0")
+
+
 class VerdictList(BaseModel):
     verdicts: list[RelationshipVerdict]
 
@@ -114,6 +118,8 @@ Support = Literal["stated", "implied", "unchecked"]
 
 class ChunkRelationship(Relationship):
     support: Support = "unchecked"
+    # True when the quote was replaced by a passage found to state the relationship.
+    reanchored: bool = False
 
 
 class DomainOntology(BaseModel):
@@ -137,6 +143,11 @@ class Evidence(BaseModel):
     )
 
 
+# "accepted": every check passed, safe to use without a person looking at it.
+# "review": kept, but a check failed; a person should confirm it against the quote.
+Decision = Literal["accepted", "review"]
+
+
 class MergedProperty(BaseModel):
     name: str
     datatype: Datatype
@@ -145,10 +156,14 @@ class MergedProperty(BaseModel):
 class MergedEntity(BaseModel):
     name: str
     aliases: list[str] = []
+    # Written by the model and not checked. `decision` is about the concept, not this text.
     description: str = ""
     properties: list[MergedProperty] = []
     evidence: list[Evidence] = []
     inferred: bool = False  # created only because a relationship named it
+    # Checks run in code, by name, and the decision they lead to. See `reliability.py`.
+    checks: dict[str, bool] = {}
+    decision: Decision = "review"
 
 
 class MergedRelationship(BaseModel):
@@ -158,9 +173,8 @@ class MergedRelationship(BaseModel):
     # "stated": the model confirmed a sentence says it; "implied": it follows from the text;
     # "unchecked": the check did not run or returned no verdict.
     support: Support = "unchecked"
-    # True when one verified quote contains a name or term of both ends. Checked without the
-    # model. Relationships that are both "stated" and grounded were right most often.
-    grounded: bool = False
+    checks: dict[str, bool] = {}
+    decision: Decision = "review"
     evidence: list[Evidence] = []
 
 
@@ -190,4 +204,6 @@ class ExtractionReport(BaseModel):
     llm_calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    entities_accepted: int = 0
+    relationships_accepted: int = 0
     ontology: MergedOntology

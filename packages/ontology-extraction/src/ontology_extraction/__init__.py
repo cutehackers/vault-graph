@@ -13,6 +13,7 @@ from .extract import (
 from .llm import LlamaServerClient, LlmContextOverflow, LlmError, LlmTruncated
 from .merge import merge
 from .models import DomainOntology, Entity, ExtractionReport, MergedOntology, Relationship
+from .reliability import accepted_only, decide
 from .turtle import to_turtle
 
 __all__ = [
@@ -31,6 +32,8 @@ __all__ = [
     "PartialExtraction",
     "Relationship",
     "SourceDocument",
+    "accepted_only",
+    "decide",
     "extract_chunk",
     "load_documents",
     "merge",
