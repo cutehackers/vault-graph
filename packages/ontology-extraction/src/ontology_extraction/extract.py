@@ -64,6 +64,7 @@ from .models import (
     RelationshipList,
     VerdictList,
 )
+from .recheck import recheck_relationships
 from .reliability import decide
 
 PROMPT_VERSION = "3"
@@ -251,6 +252,8 @@ class ExtractionConfig:
     anchor_passages: int = 4
     drop_implied: bool = False
     canonicalize: bool = True
+    recheck: bool = True
+    recheck_window: int = 1
     temperature: float = 0.0
     max_tokens: int = 4096
     max_retries: int = 2
@@ -994,6 +997,18 @@ def run_pipeline(
             )
             onto.warnings.append(f"name merge failed: {e}")
             progress(f"name merge failed: {e}")
+    if config.recheck and onto.relationships:
+        failed_checks = recheck_relationships(onto, texts, client, config)
+        passed = sum(bool(r.rederived) for r in onto.relationships)
+        progress(f"recheck: {passed}/{len(onto.relationships)} relationships named again")
+        if failed_checks:
+            failures.append(
+                ChunkFailure(
+                    document="(all documents)", chunk=-1,
+                    error=f"{failed_checks} recheck requests failed", stage="recheck",
+                    partial=True,
+                )
+            )
     decide(onto, texts, config.min_mentions)
     after = (usage.calls, usage.prompt_tokens, usage.completion_tokens) if usage else before
     return ExtractionReport(

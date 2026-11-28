@@ -48,6 +48,7 @@ def _config(
         reanchor=not args.no_evidence_search,
         drop_implied=args.strict,
         canonicalize=not args.no_name_merge,
+        recheck=not args.no_recheck,
         unverified=args.unverified,
         context_tokens=client.context_size(),
         verbose=getattr(args, "verbose", False),
@@ -316,6 +317,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="also drop relationships the check finds only implied")
         p.add_argument("--no-name-merge", action="store_true",
                        help="do not merge entities that name the same concept")
+        p.add_argument("--no-recheck", action="store_true",
+                       help="do not ask again for the two ends of each relationship")
         p.add_argument("--unverified", choices=["keep", "drop"], default="keep",
                        help="for items whose quote is not found in the text")
         p.add_argument("--max-tokens", type=int, default=4096)

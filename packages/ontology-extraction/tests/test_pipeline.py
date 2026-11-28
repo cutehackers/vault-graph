@@ -104,6 +104,8 @@ class StageClient(FakeClient):
             )
         if title == "PassageChoice":
             return json.dumps({"sentence": 0})
+        if title == "EndsChoice":
+            return json.dumps({"subject": "NONE", "object": "NONE"})
         if title == "PairRelationshipList":
             ids = defs["PairRelationship"]["properties"]["id"]["enum"]
             return json.dumps({"relationships": [
@@ -119,7 +121,7 @@ class StageClient(FakeClient):
 # The three extraction stages only: no entity review, relationship check or name merge.
 PLAIN = ExtractionConfig(
     glean_passes=1, min_mentions=0, review_entities=False, relation_mode="document",
-    relation_glean_passes=0, verify_relationships=False, canonicalize=False,
+    relation_glean_passes=0, verify_relationships=False, canonicalize=False, recheck=False,
 )
 
 
@@ -429,8 +431,8 @@ def test_turtle_export() -> None:
 DOC = SourceDocument("a.md", "# 주문\n\n고객은 주문을 생성한다. 주문은 주문번호와 총액을 가진다.")
 # Every stage on, relationships listed from the whole text. DOC is short, so one mention of an
 # entity's term is enough.
-FULL = ExtractionConfig()
-SENTENCE = ExtractionConfig(relation_mode="sentence")
+FULL = ExtractionConfig(recheck=False)
+SENTENCE = ExtractionConfig(relation_mode="sentence", recheck=False)
 
 
 def test_entity_review_keeps_only_concepts() -> None:
@@ -820,3 +822,69 @@ def test_cli_extract_reports_unreachable_server(tmp_path: Path) -> None:
     code = main(["extract", str(tmp_path / "a.md"), "--base-url", "http://127.0.0.1:9/v1",
                  "--out", str(tmp_path / "out"), "--timeout", "2"])
     assert code == 2
+
+
+def test_relationship_is_accepted_only_when_its_ends_are_named_again() -> None:
+    rels = _rels(
+        _rel("Index", "reads", "Vault", "색인이 Vault를 읽는다"),
+        _rel("MemoryPage", "storedIn", "Vault", "기억 페이지는 Vault에 있다"),
+        _rel("Reviewer", "edits", "MemoryPage", "검토자는 기억 페이지를 지울 수 있다"),
+    )
+    client = StageClient(
+        EntityList=[MEMO_ENTITIES], RelationshipList=[rels],
+        EndsChoice=[
+            json.dumps({"subject": "Index", "object": "Vault"}),
+            # Same two entities, other direction.
+            json.dumps({"subject": "Vault", "object": "MemoryPage"}),
+            LlmError("server gone"),
+        ],
+    )
+    config = replace(FULL, glean_passes=0, recheck=True)
+    report = run_pipeline([SourceDocument("memo.md", MEMO)], client, config, progress=print)
+    by_pair = {(r.source, r.target): r for r in report.ontology.relationships}
+
+    read = by_pair[("Index", "Vault")]
+    assert read.rederived is True and read.checks["rederived"] and read.decision == "accepted"
+    stored = by_pair[("MemoryPage", "Vault")]
+    assert stored.rederived is False and stored.decision == "review"
+    assert stored.checks == {
+        "quote_found": True, "names_both_ends": True, "stated": True, "rederived": False
+    }
+    # A request that fails counts as not passed and is reported.
+    assert by_pair[("Reviewer", "MemoryPage")].decision == "review"
+    assert [f.stage for f in report.failures] == ["recheck"]
+    assert any("recheck failed for Reviewer -edits-> MemoryPage" in w for w in report.ontology.warnings)
+
+    # The request hides the first answer: it shows the passage, its neighbours and the predicate,
+    # and offers the entities that the passage mentions plus both ends.
+    messages, schema = next(c for c in client.calls if c[1]["title"] == "EndsChoice")
+    prompt = messages[-1]["content"]
+    assert 'predicate is "reads"' in prompt and "색인이 Vault를 읽는다" in prompt
+    assert "Index reads Vault" not in prompt
+    options = schema["properties"]["subject"]["enum"]
+    assert {"Index", "Vault", "NONE"} <= set(options) and options == schema["properties"]["object"]["enum"]
+
+
+def test_recheck_passage_and_candidates() -> None:
+    from ontology_extraction.models import Evidence, MergedEntity, MergedRelationship
+    from ontology_extraction.recheck import candidates, passage_window
+
+    text = "첫 문장이다. 색인이 Vault를 읽는다. 검토자는 쉰다.\n\n| 표 | 행 |"
+    assert passage_window(text, "색인이 Vault를 읽는다", 1) == (
+        "첫 문장이다.\n색인이 Vault를 읽는다.\n검토자는 쉰다."
+    )
+    assert passage_window(text, "색인이 Vault를 읽는다", 0) == "색인이 Vault를 읽는다."
+    assert passage_window(text, "원문에 없는 인용", 1) == "원문에 없는 인용"
+
+    def ent(name: str, term: str) -> MergedEntity:
+        return MergedEntity(name=name, aliases=[term], description="", evidence=[])
+
+    entities = {e.name: e for e in [ent("Index", "색인"), ent("Vault", "볼트"), ent("Reviewer", "검토자"), ent("Page", "페이지")]}
+    rel = MergedRelationship(
+        source="Index", predicate="reads", target="Page",
+        evidence=[Evidence(document="a", chunk=0, quote="q", verified=True)],
+    )
+    # Mentioned entities, plus both ends even when the passage does not name one of them.
+    assert candidates(rel, "색인이 Vault를 읽는다. 검토자는 쉰다.", entities) == [
+        "Index", "Page", "Reviewer", "Vault"
+    ]
