@@ -50,3 +50,4 @@
 - 2026-11-29에 세 문서(graph-modules-performance, graph-search-integration, search-evidence-linking)로 "양 끝 다시 고르기" 검증을 확인했다. 이들도 이제 본 문서다.
 - 같은 날 다섯 문서(graph-search, graph-document, graph-document-integration, vector-modules, vault-graph-modular-architecture)를 더 봤다. 앞의 열한 문서에서 승인된 관계 50개 중 0개가 틀렸는데 이 다섯에서는 24개 중 3개가 틀렸다. 본 문서에서 나온 0개는 믿지 않는다.
 - 문서 두 개로 본 결과를 믿지 않는다. 먼저 본 두 문서에서는 승인된 관계 22개 중 틀린 것이 0개였는데, 이어서 본 세 문서에서는 41개 중 4개였다.
+- 2026-11-29에 여섯 문서(single-package-release, search-and-memory-quality-2, explore-project-cwd-git-2, memory-intent-layers, install-onboarding, embedding-model-selection)로 기본 방식과 `--schema`를 쟀다. 이들도 이제 본 문서다. `eval/facts`에는 기본 방식의 판정만 넣었다.

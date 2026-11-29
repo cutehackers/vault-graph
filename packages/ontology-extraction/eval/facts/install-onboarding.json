@@ -1,0 +1,953 @@
+{
+ "document": "../docs/install-onboarding.md",
+ "notes": "추출 결과 전체를 정답 파일과 승인 여부를 보지 않은 검토자(에이전트)가 원문과 대조한 판정. 2026-11-29, Qwen3.5-27B, 프롬프트 버전 3, 양 끝 다시 고르기 포함.",
+ "entities": [
+  {
+   "name": "BackupFile",
+   "verdict": "correct",
+   "note": "vg mcp unregister leaves a backup during removal"
+  },
+  {
+   "name": "BuilderCheckout",
+   "verdict": "correct",
+   "note": "glossary term, matches"
+  },
+  {
+   "name": "ClaudeCode",
+   "verdict": "correct",
+   "note": "install target app"
+  },
+  {
+   "name": "ClaudeConfig",
+   "verdict": "correct",
+   "note": "Claude Code config holding mcpServers"
+  },
+  {
+   "name": "ConfigurationFile",
+   "verdict": "not_a_concept",
+   "note": "generic umbrella not discussed as a concept"
+  },
+  {
+   "name": "DoctorCheck",
+   "verdict": "correct",
+   "note": "doctor check items match section 4.7"
+  },
+  {
+   "name": "Documentation",
+   "verdict": "correct",
+   "note": "README as first document"
+  },
+  {
+   "name": "EmbeddingModel",
+   "verdict": "correct",
+   "note": "downloaded for first indexing"
+  },
+  {
+   "name": "ExecutableFile",
+   "verdict": "duplicate",
+   "note": "same as VaultBuilderCommand"
+  },
+  {
+   "name": "GitCheckout",
+   "verdict": "duplicate",
+   "note": "same as BuilderCheckout"
+  },
+  {
+   "name": "GitRepository",
+   "verdict": "duplicate",
+   "note": "same as VaultGraphRepository"
+  },
+  {
+   "name": "Hook",
+   "verdict": "correct",
+   "note": "SessionStart/PreCompact/SessionEnd, recall and capture"
+  },
+  {
+   "name": "IdempotentExecution",
+   "verdict": "correct",
+   "note": "re-running setup changes nothing"
+  },
+  {
+   "name": "IndexingProcess",
+   "verdict": "correct",
+   "note": "vg indexes Vaults with embedding model"
+  },
+  {
+   "name": "InstallationProcess",
+   "verdict": "duplicate",
+   "note": "same term and concept as InstallCommand"
+  },
+  {
+   "name": "InstallationScript",
+   "verdict": "duplicate",
+   "note": "doc says install command is install.sh"
+  },
+  {
+   "name": "InstallCommand",
+   "verdict": "correct",
+   "note": "glossary term, matches"
+  },
+  {
+   "name": "Launcher",
+   "verdict": "wrong_definition",
+   "note": "handles three hook events and finds vg, not only session start"
+  },
+  {
+   "name": "LegacyMcpServer",
+   "verdict": "correct",
+   "note": "llm-wiki renamed to vault-wiki"
+  },
+  {
+   "name": "Manifest",
+   "verdict": "correct",
+   "note": "install record, format unchanged"
+  },
+  {
+   "name": "Marketplace",
+   "verdict": "correct",
+   "note": "plugin marketplace"
+  },
+  {
+   "name": "McpServer",
+   "verdict": "correct",
+   "note": "MCP server registered for Claude Code"
+  },
+  {
+   "name": "McpUnregister",
+   "verdict": "not_a_concept",
+   "note": "CLI command"
+  },
+  {
+   "name": "PackageManager",
+   "verdict": "correct",
+   "note": "uv installs vg"
+  },
+  {
+   "name": "Plugin",
+   "verdict": "correct",
+   "note": "Claude Code plugin option"
+  },
+  {
+   "name": "Precheck",
+   "verdict": "correct",
+   "note": "setup step 1, read-only checks"
+  },
+  {
+   "name": "RecallScript",
+   "verdict": "correct",
+   "note": "fallback when vg not found"
+  },
+  {
+   "name": "Repository",
+   "verdict": "correct",
+   "note": "repo linked to Vaults"
+  },
+  {
+   "name": "Role",
+   "verdict": "correct",
+   "note": "free string, per_repo vs shared"
+  },
+  {
+   "name": "RoleDefinition",
+   "verdict": "duplicate",
+   "note": "same as RoleList (roles.py table)"
+  },
+  {
+   "name": "RoleList",
+   "verdict": "correct",
+   "note": "glossary term, matches"
+  },
+  {
+   "name": "Router",
+   "verdict": "correct",
+   "note": "router that llm-wiki/vault-wiki entry points to"
+  },
+  {
+   "name": "SessionStartHook",
+   "verdict": "correct",
+   "note": "SessionStart hook event with recall"
+  },
+  {
+   "name": "SetupCommand",
+   "verdict": "not_a_concept",
+   "note": "CLI subcommand"
+  },
+  {
+   "name": "Skill",
+   "verdict": "correct",
+   "note": "Claude Code skill"
+  },
+  {
+   "name": "Tool",
+   "verdict": "not_a_concept",
+   "note": "uv subcommand word, not a concept in doc"
+  },
+  {
+   "name": "ToolDirectory",
+   "verdict": "correct",
+   "note": "uv tool folder on PATH"
+  },
+  {
+   "name": "UninstallProcess",
+   "verdict": "correct",
+   "note": "removal keeps raw/ and wiki/"
+  },
+  {
+   "name": "Vault",
+   "verdict": "correct",
+   "note": "Vault with role, raw/wiki"
+  },
+  {
+   "name": "VaultBuilderCommand",
+   "verdict": "correct",
+   "note": "glossary term, matches"
+  },
+  {
+   "name": "VaultFile",
+   "verdict": "correct",
+   "note": "files inside Vault, unchanged"
+  },
+  {
+   "name": "VaultFolder",
+   "verdict": "correct",
+   "note": "Vault directory"
+  },
+  {
+   "name": "VaultGraph",
+   "verdict": "correct",
+   "note": "indexes, searches, registers MCP"
+  },
+  {
+   "name": "VaultGraphRepository",
+   "verdict": "correct",
+   "note": "git source of vg"
+  },
+  {
+   "name": "VaultGraphServer",
+   "verdict": "correct",
+   "note": "vault-graph MCP entry with vg command"
+  },
+  {
+   "name": "VaultHooksConfig",
+   "verdict": "correct",
+   "note": "stores vg absolute path for hooks"
+  },
+  {
+   "name": "VaultMap",
+   "verdict": "correct",
+   "note": "Vault/repo links and default write Vault"
+  },
+  {
+   "name": "VaultWikiServer",
+   "verdict": "correct",
+   "note": "vault-wiki MCP entry, works without vault-graph"
+  },
+  {
+   "name": "Warning",
+   "verdict": "not_a_concept",
+   "note": "generic output message"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Launcher",
+   "predicate": "looksFor",
+   "target": "VaultGraph",
+   "verdict": "true_stated",
+   "note": "launcher looks for vg in order"
+  },
+  {
+   "source": "McpUnregister",
+   "predicate": "removes",
+   "target": "McpServer",
+   "verdict": "wrong_entity",
+   "note": "removes only the vault-graph entry, VaultGraphServer"
+  },
+  {
+   "source": "Plugin",
+   "predicate": "isRegisteredIn",
+   "target": "Marketplace",
+   "verdict": "false",
+   "note": "quote is about registering the marketplace itself"
+  },
+  {
+   "source": "ClaudeCode",
+   "predicate": "supports",
+   "target": "Plugin",
+   "verdict": "true_implied",
+   "note": "plugin is a Claude Code feature"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "accepts",
+   "target": "Role",
+   "verdict": "true_implied",
+   "note": "setup takes --role"
+  },
+  {
+   "source": "DoctorCheck",
+   "predicate": "validates",
+   "target": "VaultHooksConfig",
+   "verdict": "true_stated",
+   "note": "doctor item 3 checks vault-hooks.json vg"
+  },
+  {
+   "source": "BackupFile",
+   "predicate": "createdBy",
+   "target": "UninstallProcess",
+   "verdict": "true_implied",
+   "note": "backup left by unregister during removal"
+  },
+  {
+   "source": "Skill",
+   "predicate": "providedBy",
+   "target": "Plugin",
+   "verdict": "true_stated",
+   "note": "plugin can provide skills/"
+  },
+  {
+   "source": "PackageManager",
+   "predicate": "providesPathFor",
+   "target": "Launcher",
+   "verdict": "false",
+   "note": "uv does not provide a path for the launcher"
+  },
+  {
+   "source": "DoctorCheck",
+   "predicate": "validates",
+   "target": "Launcher",
+   "verdict": "true_stated",
+   "note": "doctor checks launcher entries and file"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "installsFrom",
+   "target": "VaultGraphRepository",
+   "verdict": "true_implied",
+   "note": "setup step 2 installs vg from git address"
+  },
+  {
+   "source": "McpServer",
+   "predicate": "isConfiguredIn",
+   "target": "ClaudeConfig",
+   "verdict": "true_implied",
+   "note": "both MCP servers live in .claude.json"
+  },
+  {
+   "source": "ConfigurationFile",
+   "predicate": "specifiesPathFor",
+   "target": "ExecutableFile",
+   "verdict": "wrong_entity",
+   "note": "vault-hooks.json gives vg path, not this executable"
+  },
+  {
+   "source": "Plugin",
+   "predicate": "provides",
+   "target": "Skill",
+   "verdict": "true_stated",
+   "note": "plugin can provide skills/"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "configures",
+   "target": "Hook",
+   "verdict": "true_implied",
+   "note": "setup always installs hooks"
+  },
+  {
+   "source": "Documentation",
+   "predicate": "guidesTo",
+   "target": "InstallationProcess",
+   "verdict": "true_stated",
+   "note": "README guides the single install command"
+  },
+  {
+   "source": "Role",
+   "predicate": "determines",
+   "target": "Vault",
+   "verdict": "false",
+   "note": "role does not determine a Vault"
+  },
+  {
+   "source": "SetupCommand",
+   "predicate": "configures",
+   "target": "VaultGraphServer",
+   "verdict": "true_implied",
+   "note": "setup step 5 registers vault-graph MCP"
+  },
+  {
+   "source": "DoctorCheck",
+   "predicate": "checks",
+   "target": "Launcher",
+   "verdict": "true_stated",
+   "note": "doctor item 1"
+  },
+  {
+   "source": "Repository",
+   "predicate": "uses",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": "Vaults the repository will use"
+  },
+  {
+   "source": "UninstallProcess",
+   "predicate": "removes",
+   "target": "VaultGraph",
+   "verdict": "true_stated",
+   "note": "uv tool uninstall vault-graph in uninstall"
+  },
+  {
+   "source": "RoleDefinition",
+   "predicate": "defines",
+   "target": "Role",
+   "verdict": "true_implied",
+   "note": "roles.py holds known role table"
+  },
+  {
+   "source": "SetupCommand",
+   "predicate": "installs",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": "team Vault installed by setup"
+  },
+  {
+   "source": "UninstallProcess",
+   "predicate": "creates",
+   "target": "BackupFile",
+   "verdict": "true_implied",
+   "note": "backup left by unregister during removal"
+  },
+  {
+   "source": "SetupCommand",
+   "predicate": "configures",
+   "target": "Hook",
+   "verdict": "true_stated",
+   "note": "decision 6: setup always installs hooks"
+  },
+  {
+   "source": "UninstallProcess",
+   "predicate": "removes",
+   "target": "VaultBuilderCommand",
+   "verdict": "true_stated",
+   "note": "uninstall deletes marked vault-builder file"
+  },
+  {
+   "source": "VaultMap",
+   "predicate": "contains",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": "vault-map.json has the Vaults"
+  },
+  {
+   "source": "GitRepository",
+   "predicate": "isInstalledBy",
+   "target": "InstallationProcess",
+   "verdict": "false",
+   "note": "repository is not what gets installed"
+  },
+  {
+   "source": "Router",
+   "predicate": "referencedBy",
+   "target": "McpServer",
+   "verdict": "true_implied",
+   "note": "MCP entry points to router path"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "removes",
+   "target": "VaultMap",
+   "verdict": "true_implied",
+   "note": "vault-map.json gone after uninstall --all"
+  },
+  {
+   "source": "Warning",
+   "predicate": "suggestsCommand",
+   "target": "VaultBuilderCommand",
+   "verdict": "true_stated",
+   "note": "each warning carries vault-builder setup"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "reportsStatusOf",
+   "target": "Hook",
+   "verdict": "true_stated",
+   "note": "vg setup reports hook status"
+  },
+  {
+   "source": "DoctorCheck",
+   "predicate": "checks",
+   "target": "McpServer",
+   "verdict": "true_stated",
+   "note": "doctor looks at MCP entries"
+  },
+  {
+   "source": "ExecutableFile",
+   "predicate": "references",
+   "target": "GitCheckout",
+   "verdict": "true_implied",
+   "note": "file records builder checkout path"
+  },
+  {
+   "source": "Vault",
+   "predicate": "installs",
+   "target": "Hook",
+   "verdict": "false",
+   "note": "Vault does not install hooks"
+  },
+  {
+   "source": "IdempotentExecution",
+   "predicate": "leavesUnchanged",
+   "target": "ClaudeConfig",
+   "verdict": "true_stated",
+   "note": "A-21 bytes unchanged"
+  },
+  {
+   "source": "DoctorCheck",
+   "predicate": "verifies",
+   "target": "VaultBuilderCommand",
+   "verdict": "true_stated",
+   "note": "doctor checks the file exists and points to checkout"
+  },
+  {
+   "source": "Plugin",
+   "predicate": "isExclusiveTo",
+   "target": "ClaudeCode",
+   "verdict": "true_stated",
+   "note": "plugin is Claude Code only"
+  },
+  {
+   "source": "LegacyMcpServer",
+   "predicate": "migratedTo",
+   "target": "VaultWikiServer",
+   "verdict": "true_stated",
+   "note": "llm-wiki entry becomes vault-wiki"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "reads",
+   "target": "Vault",
+   "verdict": "true_implied",
+   "note": "vault-graph only reads Vault files"
+  },
+  {
+   "source": "IdempotentExecution",
+   "predicate": "leavesUnchanged",
+   "target": "VaultMap",
+   "verdict": "true_stated",
+   "note": "A-21 bytes unchanged"
+  },
+  {
+   "source": "SessionStartHook",
+   "predicate": "executes",
+   "target": "VaultGraphServer",
+   "verdict": "wrong_entity",
+   "note": "runs vg hook command, not the MCP server"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "preserves",
+   "target": "Manifest",
+   "verdict": "false",
+   "note": "format unchanged by this work, not an action of the command"
+  },
+  {
+   "source": "InstallationProcess",
+   "predicate": "replaces",
+   "target": "LegacyMcpServer",
+   "verdict": "true_implied",
+   "note": "install moves llm-wiki entry to vault-wiki"
+  },
+  {
+   "source": "InstallationProcess",
+   "predicate": "configures",
+   "target": "ClaudeConfig",
+   "verdict": "true_implied",
+   "note": "install writes MCP entries to .claude.json"
+  },
+  {
+   "source": "Warning",
+   "predicate": "reportsStatusOf",
+   "target": "Hook",
+   "verdict": "true_implied",
+   "note": "hook status reported as warning line"
+  },
+  {
+   "source": "McpServer",
+   "predicate": "providedBy",
+   "target": "Plugin",
+   "verdict": "true_stated",
+   "note": "plugin can provide .mcp.json"
+  },
+  {
+   "source": "InstallationProcess",
+   "predicate": "configures",
+   "target": "Launcher",
+   "verdict": "true_implied",
+   "note": "install adds launcher entries"
+  },
+  {
+   "source": "PackageManager",
+   "predicate": "providesPathTo",
+   "target": "ExecutableFile",
+   "verdict": "wrong_entity",
+   "note": "uv gives vg path, not vault-builder executable"
+  },
+  {
+   "source": "VaultWikiServer",
+   "predicate": "replaces",
+   "target": "LegacyMcpServer",
+   "verdict": "true_stated",
+   "note": "decision 14 rename"
+  },
+  {
+   "source": "DoctorCheck",
+   "predicate": "verifies",
+   "target": "BuilderCheckout",
+   "verdict": "true_implied",
+   "note": "doctor checks file points to recorded checkout"
+  },
+  {
+   "source": "InstallationProcess",
+   "predicate": "installsFrom",
+   "target": "GitRepository",
+   "verdict": "true_stated",
+   "note": "A-28 installs vault-graph from git address"
+  },
+  {
+   "source": "RoleList",
+   "predicate": "guides",
+   "target": "Vault",
+   "verdict": "false",
+   "note": "predicate has no clear support"
+  },
+  {
+   "source": "BuilderCheckout",
+   "predicate": "isReferencedBy",
+   "target": "VaultBuilderCommand",
+   "verdict": "true_implied",
+   "note": "file records builder checkout path"
+  },
+  {
+   "source": "ClaudeConfig",
+   "predicate": "contains",
+   "target": "VaultWikiServer",
+   "verdict": "true_stated",
+   "note": "A-3"
+  },
+  {
+   "source": "IndexingProcess",
+   "predicate": "downloads",
+   "target": "EmbeddingModel",
+   "verdict": "true_implied",
+   "note": "first indexing downloads the model"
+  },
+  {
+   "source": "RoleList",
+   "predicate": "defines",
+   "target": "Role",
+   "verdict": "true_implied",
+   "note": "list of known roles"
+  },
+  {
+   "source": "Vault",
+   "predicate": "hasRole",
+   "target": "Role",
+   "verdict": "true_stated",
+   "note": "--role sets a role per Vault"
+  },
+  {
+   "source": "InstallationProcess",
+   "predicate": "configures",
+   "target": "VaultHooksConfig",
+   "verdict": "true_implied",
+   "note": "install writes vg path to vault-hooks.json"
+  },
+  {
+   "source": "Launcher",
+   "predicate": "replaces",
+   "target": "RecallScript",
+   "verdict": "false",
+   "note": "launcher falls back to recall.sh, does not replace it"
+  },
+  {
+   "source": "Precheck",
+   "predicate": "verifies",
+   "target": "GitCheckout",
+   "verdict": "false",
+   "note": "precheck checks vault-graph repo access, not the checkout"
+  },
+  {
+   "source": "Plugin",
+   "predicate": "provides",
+   "target": "Hook",
+   "verdict": "true_stated",
+   "note": "plugin can provide hooks.json"
+  },
+  {
+   "source": "InstallCommand",
+   "predicate": "recordsPathOf",
+   "target": "BuilderCheckout",
+   "verdict": "true_stated",
+   "note": "install command writes checkout path in file"
+  },
+  {
+   "source": "Role",
+   "predicate": "restricts",
+   "target": "Repository",
+   "verdict": "false",
+   "note": "role does not restrict repositories as stated"
+  },
+  {
+   "source": "Vault",
+   "predicate": "isInspectedBy",
+   "target": "DoctorCheck",
+   "verdict": "true_stated",
+   "note": "doctor takes a Vault and checks it"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "creates",
+   "target": "Vault",
+   "verdict": "true_implied",
+   "note": "setup creates personal and project Vaults"
+  },
+  {
+   "source": "InstallationProcess",
+   "predicate": "skips",
+   "target": "VaultGraphServer",
+   "verdict": "false",
+   "note": "only with --without-vault-graph"
+  },
+  {
+   "source": "ClaudeCode",
+   "predicate": "blocks",
+   "target": "VaultBuilderCommand",
+   "verdict": "true_implied",
+   "note": "running Claude Code stops setup"
+  },
+  {
+   "source": "Marketplace",
+   "predicate": "registers",
+   "target": "Plugin",
+   "verdict": "false",
+   "note": "marketplace does not register plugins in the quote"
+  },
+  {
+   "source": "ClaudeConfig",
+   "predicate": "contains",
+   "target": "VaultGraphServer",
+   "verdict": "true_stated",
+   "note": "A-3"
+  },
+  {
+   "source": "Hook",
+   "predicate": "isVerifiedBy",
+   "target": "DoctorCheck",
+   "verdict": "true_implied",
+   "note": "doctor checks hook entries"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "lacks",
+   "target": "McpUnregister",
+   "verdict": "true_stated",
+   "note": "finding 10: no command to remove MCP registration"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "writes",
+   "target": "VaultHooksConfig",
+   "verdict": "true_implied",
+   "note": "install writes vg path to vault-hooks.json"
+  },
+  {
+   "source": "Precheck",
+   "predicate": "verifies",
+   "target": "ClaudeCode",
+   "verdict": "true_stated",
+   "note": "precheck checks whether Claude Code is running"
+  },
+  {
+   "source": "UninstallProcess",
+   "predicate": "removes",
+   "target": "BuilderCheckout",
+   "verdict": "true_stated",
+   "note": "builder checkout deleted too"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "ignores",
+   "target": "Role",
+   "verdict": "true_stated",
+   "note": "vault-graph does not branch on role"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "preserves",
+   "target": "VaultFile",
+   "verdict": "true_implied",
+   "note": "Vault files untouched, uninstall keeps raw/wiki"
+  },
+  {
+   "source": "Hook",
+   "predicate": "executes",
+   "target": "VaultGraph",
+   "verdict": "true_implied",
+   "note": "hook runs vg hook session-start"
+  },
+  {
+   "source": "Precheck",
+   "predicate": "verifies",
+   "target": "ConfigurationFile",
+   "verdict": "true_implied",
+   "note": "precheck reads vault-map.json and settings.json"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "isDocumentedIn",
+   "target": "Documentation",
+   "verdict": "true_implied",
+   "note": "README and usage.md show vault-builder commands"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "registers",
+   "target": "McpServer",
+   "verdict": "true_implied",
+   "note": "install registers vault-wiki, setup runs vg --mcp"
+  },
+  {
+   "source": "Warning",
+   "predicate": "reportsStatusOf",
+   "target": "ExecutableFile",
+   "verdict": "wrong_entity",
+   "note": "warning is about vg, not vault-builder executable"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "supports",
+   "target": "IdempotentExecution",
+   "verdict": "true_implied",
+   "note": "re-running setup gives same result"
+  },
+  {
+   "source": "InstallCommand",
+   "predicate": "creates",
+   "target": "VaultBuilderCommand",
+   "verdict": "true_stated",
+   "note": "install command creates the file"
+  },
+  {
+   "source": "InstallationProcess",
+   "predicate": "creates",
+   "target": "VaultBuilderCommand",
+   "verdict": "true_stated",
+   "note": "A-33"
+  },
+  {
+   "source": "UninstallProcess",
+   "predicate": "removes",
+   "target": "VaultMap",
+   "verdict": "true_stated",
+   "note": "A-23 vault-map.json absent after uninstall"
+  },
+  {
+   "source": "InstallationProcess",
+   "predicate": "requiresClaudeCodeStopped",
+   "target": "ClaudeCode",
+   "verdict": "true_implied",
+   "note": "decision 5 and A-1"
+  },
+  {
+   "source": "VaultGraphServer",
+   "predicate": "isRegisteredIn",
+   "target": "ClaudeConfig",
+   "verdict": "true_stated",
+   "note": "A-3"
+  },
+  {
+   "source": "BuilderCheckout",
+   "predicate": "is",
+   "target": "GitCheckout",
+   "verdict": "true_stated",
+   "note": "glossary: builder checkout is a git checkout"
+  },
+  {
+   "source": "VaultHooksConfig",
+   "predicate": "references",
+   "target": "VaultGraphServer",
+   "verdict": "wrong_entity",
+   "note": "references vg binary, not the MCP server"
+  },
+  {
+   "source": "DoctorCheck",
+   "predicate": "checks",
+   "target": "Hook",
+   "verdict": "true_implied",
+   "note": "new doctor items cover hooks"
+  },
+  {
+   "source": "Vault",
+   "predicate": "isLinkedTo",
+   "target": "VaultMap",
+   "verdict": "wrong_entity",
+   "note": "Vault is linked to a repository, not to the map"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "executes",
+   "target": "BuilderCheckout",
+   "verdict": "true_stated",
+   "note": "runs cli.py of builder checkout"
+  },
+  {
+   "source": "SessionStartHook",
+   "predicate": "replaces",
+   "target": "RecallScript",
+   "verdict": "false",
+   "note": "vg output instead of recall.sh, hook does not replace it"
+  },
+  {
+   "source": "VaultBuilderCommand",
+   "predicate": "checks",
+   "target": "ClaudeCode",
+   "verdict": "true_implied",
+   "note": "setup step 1 checks Claude Code running"
+  },
+  {
+   "source": "Plugin",
+   "predicate": "provides",
+   "target": "McpServer",
+   "verdict": "true_stated",
+   "note": "plugin can provide .mcp.json"
+  },
+  {
+   "source": "EmbeddingModel",
+   "predicate": "downloadedBy",
+   "target": "IndexingProcess",
+   "verdict": "true_implied",
+   "note": "first indexing downloads the model"
+  },
+  {
+   "source": "UninstallProcess",
+   "predicate": "removes",
+   "target": "VaultGraphServer",
+   "verdict": "true_stated",
+   "note": "A-23/4.8 unregister removes entry"
+  },
+  {
+   "source": "Vault",
+   "predicate": "linksTo",
+   "target": "Repository",
+   "verdict": "true_implied",
+   "note": "link connects Vaults and repository"
+  },
+  {
+   "source": "InstallationProcess",
+   "predicate": "creates",
+   "target": "VaultMap",
+   "verdict": "true_implied",
+   "note": "vault-map.json exists after first install"
+  }
+ ]
+}
