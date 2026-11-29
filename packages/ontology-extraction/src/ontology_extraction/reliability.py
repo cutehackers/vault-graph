@@ -22,6 +22,9 @@ Relationship checks
 - predicate_rederived, domain_range: only with a relation schema (`schema.py`). The model,
   not shown predicate or direction, picked the same relation type and subject; and the kinds
   of both ends are allowed for that relation type.
+- confirmed: only with `confirm` (`confirm.py`), and only asked when every check above passed.
+  The model, made to copy the sentence and name its actor and object, said the passage states
+  exactly this relationship.
 - names_both_ends: used in place of `rederived` when that pass is turned off. One found quote
   contains a name or term of the source and of the target, in full (the last word of a longer
   term does not count).
@@ -91,6 +94,8 @@ def check_relationship(
     if schema is not None:
         fits = fits_domain_range(rel, entities, schema)
         checks["domain_range"] = bool(fits)
+    if rel.confirmed is not None:
+        checks["confirmed"] = rel.confirmed
     return checks
 
 
