@@ -121,7 +121,7 @@ class StageClient(FakeClient):
 # The three extraction stages only: no entity review, relationship check or name merge.
 PLAIN = ExtractionConfig(
     glean_passes=1, min_mentions=0, review_entities=False, relation_mode="document",
-    relation_glean_passes=0, verify_relationships=False, canonicalize=False, recheck=False,
+    relation_glean_passes=0, verify_relationships=False, canonicalize=False, recheck=False, confirm=False,
 )
 
 
@@ -431,8 +431,8 @@ def test_turtle_export() -> None:
 DOC = SourceDocument("a.md", "# 주문\n\n고객은 주문을 생성한다. 주문은 주문번호와 총액을 가진다.")
 # Every stage on, relationships listed from the whole text. DOC is short, so one mention of an
 # entity's term is enough.
-FULL = ExtractionConfig(recheck=False)
-SENTENCE = ExtractionConfig(relation_mode="sentence", recheck=False)
+FULL = ExtractionConfig(recheck=False, confirm=False)
+SENTENCE = ExtractionConfig(relation_mode="sentence", recheck=False, confirm=False)
 
 
 def test_entity_review_keeps_only_concepts() -> None:
@@ -918,7 +918,7 @@ def test_confirm_request_that_fails_counts_as_not_confirmed() -> None:
     assert any("confirm failed for Index -reads-> Vault" in w for w in report.ontology.warnings)
 
 
-def test_confirm_is_off_by_default() -> None:
+def test_without_confirm_nothing_is_asked() -> None:
     rels = _rels(_rel("Index", "reads", "Vault", "색인이 Vault를 읽는다"))
     client = StageClient(
         EntityList=[MEMO_ENTITIES], RelationshipList=[rels],
@@ -1044,3 +1044,12 @@ def test_schema_file_is_validated(tmp_path: Path) -> None:
         load_schema(str(path))
     with pytest.raises(ValueError, match="cannot read"):
         load_schema(str(tmp_path / "missing.json"))
+
+
+def test_confirm_is_on_by_default() -> None:
+    from ontology_extraction.cli import build_parser
+
+    assert ExtractionConfig().confirm is True
+    parser = build_parser()
+    assert parser.parse_args(["extract", "a.md"]).no_confirm is False
+    assert parser.parse_args(["extract", "a.md", "--no-confirm"]).no_confirm is True
