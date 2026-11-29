@@ -19,6 +19,9 @@ Relationship checks
 - stated: the model's check said a sentence states the relationship.
 - rederived: the quoted passage with its neighbours mentions both ends, and the model, shown only
   that passage and the predicate, picked the same two ends in the same direction (`recheck.py`).
+- predicate_rederived, domain_range: only with a relation schema (`schema.py`). The model,
+  not shown predicate or direction, picked the same relation type and subject; and the kinds
+  of both ends are allowed for that relation type.
 - names_both_ends: used in place of `rederived` when that pass is turned off. One found quote
   contains a name or term of the source and of the target, in full (the last word of a longer
   term does not count).
@@ -37,6 +40,7 @@ from collections.abc import Mapping
 
 from .merge import loose
 from .models import MergedEntity, MergedOntology, MergedRelationship
+from .schema import RelationSchema, fits_domain_range
 
 
 def full_terms(entity: MergedEntity) -> set[str]:
@@ -71,7 +75,9 @@ def check_entity(
 
 
 def check_relationship(
-    rel: MergedRelationship, entities: Mapping[str, MergedEntity]
+    rel: MergedRelationship,
+    entities: Mapping[str, MergedEntity],
+    schema: RelationSchema | None = None,
 ) -> dict[str, bool]:
     found = [ev for ev in rel.evidence if ev.verified]
     ends = [entities[rel.source], entities[rel.target]]
@@ -80,10 +86,20 @@ def check_relationship(
         checks["names_both_ends"] = any(all(_names(ev.quote, end) for end in ends) for ev in found)
     else:
         checks["rederived"] = rel.rederived
+    if rel.predicate_rederived is not None:
+        checks["predicate_rederived"] = rel.predicate_rederived
+    if schema is not None:
+        fits = fits_domain_range(rel, entities, schema)
+        checks["domain_range"] = bool(fits)
     return checks
 
 
-def decide(onto: MergedOntology, texts: Mapping[str, str], min_mentions: int = 3) -> None:
+def decide(
+    onto: MergedOntology,
+    texts: Mapping[str, str],
+    min_mentions: int = 3,
+    schema: RelationSchema | None = None,
+) -> None:
     """Fill `checks` and `decision` of every entity and relationship, in place.
 
     `texts` maps document ids to document text.
@@ -93,7 +109,7 @@ def decide(onto: MergedOntology, texts: Mapping[str, str], min_mentions: int = 3
         entity.checks = check_entity(entity, texts, min_mentions)
         entity.decision = "accepted" if all(entity.checks.values()) else "review"
     for rel in onto.relationships:
-        rel.checks = check_relationship(rel, by_name)
+        rel.checks = check_relationship(rel, by_name, schema)
         rel.decision = "accepted" if all(rel.checks.values()) else "review"
 
 

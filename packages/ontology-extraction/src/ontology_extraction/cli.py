@@ -16,6 +16,7 @@ from .extract import PROMPT_VERSION, ChunkCache, ExtractionConfig, run_pipeline
 from .llm import LlamaServerClient, LlmError
 from .models import MergedOntology
 from .reliability import accepted_only
+from .schema import load_schema
 from .turtle import to_turtle
 
 DEFAULT_BASE_URL = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
@@ -49,6 +50,7 @@ def _config(
         drop_implied=args.strict,
         canonicalize=not args.no_name_merge,
         recheck=not args.no_recheck,
+        schema=load_schema(args.schema) if args.schema else None,
         unverified=args.unverified,
         context_tokens=client.context_size(),
         verbose=getattr(args, "verbose", False),
@@ -317,6 +319,8 @@ def build_parser() -> argparse.ArgumentParser:
                        help="also drop relationships the check finds only implied")
         p.add_argument("--no-name-merge", action="store_true",
                        help="do not merge entities that name the same concept")
+        p.add_argument("--schema", default=None, metavar="core|FILE",
+                       help="fixed relation vocabulary: 'core' or a JSON schema file")
         p.add_argument("--no-recheck", action="store_true",
                        help="do not ask again for the two ends of each relationship")
         p.add_argument("--unverified", choices=["keep", "drop"], default="keep",

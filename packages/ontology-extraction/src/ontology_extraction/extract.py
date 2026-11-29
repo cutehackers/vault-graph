@@ -66,6 +66,7 @@ from .models import (
 )
 from .recheck import recheck_relationships
 from .reliability import decide
+from .schema import RelationSchema, classify_kinds, recheck_predicates
 
 PROMPT_VERSION = "3"
 
@@ -254,6 +255,8 @@ class ExtractionConfig:
     canonicalize: bool = True
     recheck: bool = True
     recheck_window: int = 1
+    # Fixed relation vocabulary. None: the predicate is the verb the model writes.
+    schema: RelationSchema | None = None
     temperature: float = 0.0
     max_tokens: int = 4096
     max_retries: int = 2
@@ -326,17 +329,37 @@ class PartialExtraction(LlmError):
         self.partial = partial
 
 
+VOCABULARY_NOTE = """
+
+predicate must be one of these relation types, read as (source, predicate, target). Pick the \
+type whose definition says what the text says, even when the text uses another verb. Leave a \
+relationship out when no type fits it.
+{relations}"""
+
+
+def _vocabulary(config: ExtractionConfig) -> str:
+    if config.schema is None:
+        return ""
+    return VOCABULARY_NOTE.format(relations=config.schema.lines())
+
+
 def relationship_schema(
-    targets: Sequence[str], sources: Sequence[str] | None = None, limit: int | None = None
+    targets: Sequence[str],
+    sources: Sequence[str] | None = None,
+    limit: int | None = None,
+    predicates: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """RelationshipList schema whose ends must be listed names.
 
-    `source` must be one of `sources` (default: `targets`), `target` one of `targets`.
+    `source` must be one of `sources` (default: `targets`), `target` one of `targets`, and
+    `predicate` one of `predicates` when given.
     """
     schema = RelationshipList.model_json_schema()
     props = schema["$defs"]["Relationship"]["properties"]
     props["source"] = {**props["source"], "enum": list(sources or targets)}
     props["target"] = {**props["target"], "enum": list(targets)}
+    if predicates is not None:
+        props["predicate"] = {**props["predicate"], "enum": list(predicates)}
     if limit is not None:
         schema["properties"]["relationships"]["maxItems"] = limit
     return schema
@@ -529,13 +552,14 @@ def _extract_relationships(run: _Run, entities: Sequence[Entity]) -> list[ChunkR
     if len(names) < 2:
         return []
     known = _entity_lines(entities)
+    predicates = config.schema.names if config.schema else None
     found: dict[tuple[str, str], ChunkRelationship] = {}
     for sources in _batches(names, config.relation_batch):
         task = RELATIONSHIP_TASK.format(
             scope=run.scope, known=known, sources=", ".join(sources),
             limit=config.relation_limit,
-        )
-        schema = relationship_schema(names, sources, config.relation_limit)
+        ) + _vocabulary(config)
+        schema = relationship_schema(names, sources, config.relation_limit, predicates)
         try:
             answer = run.ask("relationships", task, RelationshipList, schema)
         except LlmError as e:
@@ -546,14 +570,14 @@ def _extract_relationships(run: _Run, entities: Sequence[Entity]) -> list[ChunkR
             if rel.source != rel.target and pair not in found:
                 found[pair] = ChunkRelationship(**rel.model_dump())
 
-    schema = relationship_schema(names, limit=config.relation_limit)
+    schema = relationship_schema(names, limit=config.relation_limit, predicates=predicates)
     for _ in range(config.relation_glean_passes):
         if not found:
             break
         listed = "\n".join(f"- {r.source} -{r.predicate}-> {r.target}" for r in found.values())
         task = RELATION_GLEAN_TASK.format(
             scope=run.scope, known=known, found=listed, limit=config.relation_limit
-        )
+        ) + _vocabulary(config)
         try:
             answer = run.ask("relationship gleaning", task, RelationshipList, schema)
         except LlmError as e:
@@ -603,9 +627,13 @@ def co_occurring_pairs(
     return dict(sorted(found.items(), key=lambda item: -len(item[1])))
 
 
-def _pair_schema(count: int, passages: int, names: Sequence[str]) -> dict[str, Any]:
+def _pair_schema(
+    count: int, passages: int, names: Sequence[str], predicates: Sequence[str] | None = None
+) -> dict[str, Any]:
     schema = PairRelationshipList.model_json_schema()
     props = schema["$defs"]["PairRelationship"]["properties"]
+    if predicates is not None:
+        props["predicate"] = {**props["predicate"], "enum": list(predicates)}
     for end in ("source", "target"):
         props[end] = {**props[end], "enum": list(names)}
     props["id"] = {**props["id"], "enum": list(range(1, count + 1))}
@@ -641,9 +669,12 @@ def _extract_pair_relationships(
             shown.append(chosen)
             lines.append(f"{number}. {a} ({labels[a]}) and {b} ({labels[b]})")
             lines += [f"   passage {k}: {p}" for k, p in enumerate(chosen, 1)]
-        task = PAIR_TASK.format(scope=run.scope, items="\n".join(lines))
+        task = PAIR_TASK.format(scope=run.scope, items="\n".join(lines)) + _vocabulary(config)
         names = list(dict.fromkeys(n for pair, _ in batch for n in pair))
-        schema = _pair_schema(len(batch), config.pair_passages, names)
+        schema = _pair_schema(
+            len(batch), config.pair_passages, names,
+            config.schema.names if config.schema else None,
+        )
         try:
             answer = run.ask("relationships", task, PairRelationshipList, schema)
         except LlmError as e:
@@ -846,6 +877,7 @@ class ChunkCache:
                 cfg.pair_passages, cfg.pair_limit, cfg.reanchor, cfg.anchor_passages,
                 cfg.verify_relationships, cfg.verify_batch, cfg.drop_implied,
                 cfg.temperature, cfg.max_tokens,
+                cfg.schema.fingerprint() if cfg.schema else None,
             ]
         )
         directory.mkdir(parents=True, exist_ok=True)
@@ -1009,7 +1041,20 @@ def run_pipeline(
                     partial=True,
                 )
             )
-    decide(onto, texts, config.min_mentions)
+    if config.schema is not None and onto.relationships:
+        failed_checks = classify_kinds(onto, config.schema, client, config)
+        failed_checks += recheck_predicates(onto, texts, config.schema, client, config)
+        passed = sum(bool(r.predicate_rederived) for r in onto.relationships)
+        progress(f"predicate check: {passed}/{len(onto.relationships)} relation types named again")
+        if failed_checks:
+            failures.append(
+                ChunkFailure(
+                    document="(all documents)", chunk=-1,
+                    error=f"{failed_checks} schema requests failed", stage="schema",
+                    partial=True,
+                )
+            )
+    decide(onto, texts, config.min_mentions, config.schema)
     after = (usage.calls, usage.prompt_tokens, usage.completion_tokens) if usage else before
     return ExtractionReport(
         model=client.model,
