@@ -181,6 +181,9 @@ class MergedRelationship(BaseModel):
     # With a relation schema: True when the model, shown the passage and the two entities but
     # not the predicate or the direction, picked the same of both. None without a schema.
     predicate_rederived: bool | None = None
+    # With `confirm`: True when the model, asked strictly, said the passage states exactly this.
+    # None when the relationship was not asked (the pass is off or another check already failed).
+    confirmed: bool | None = None
     checks: dict[str, bool] = {}
     decision: Decision = "review"
     evidence: list[Evidence] = []

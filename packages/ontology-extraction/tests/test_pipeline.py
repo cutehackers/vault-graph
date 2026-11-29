@@ -863,6 +863,74 @@ def test_relationship_is_accepted_only_when_its_ends_are_named_again() -> None:
     assert {"Index", "Vault", "NONE"} <= set(options) and options == schema["properties"]["object"]["enum"]
 
 
+def test_confirm_asks_only_what_passed_and_decides_acceptance() -> None:
+    rels = _rels(
+        _rel("Index", "reads", "Vault", "색인이 Vault를 읽는다"),
+        _rel("MemoryPage", "storedIn", "Vault", "기억 페이지는 Vault에 있다"),
+        _rel("Reviewer", "edits", "MemoryPage", "검토자는 기억 페이지를 지울 수 있다"),
+    )
+
+    def verdict(v: str) -> str:
+        return json.dumps({"sentence": "s", "actor": "a", "acted_on": "b", "verdict": v})
+
+    client = StageClient(
+        EntityList=[MEMO_ENTITIES], RelationshipList=[rels],
+        EndsChoice=[
+            json.dumps({"subject": "Index", "object": "Vault"}),
+            json.dumps({"subject": "MemoryPage", "object": "Vault"}),
+            # Other direction: this one fails the recheck and is never asked for confirmation.
+            json.dumps({"subject": "MemoryPage", "object": "Reviewer"}),
+        ],
+        ClaimVerdict=[verdict("supported"), verdict("loose")],
+    )
+    config = replace(FULL, glean_passes=0, recheck=True, confirm=True)
+    report = run_pipeline([SourceDocument("memo.md", MEMO)], client, config, progress=print)
+    by_pair = {(r.source, r.target): r for r in report.ontology.relationships}
+
+    read = by_pair[("Index", "Vault")]
+    assert read.confirmed is True and read.checks["confirmed"] and read.decision == "accepted"
+    stored = by_pair[("MemoryPage", "Vault")]
+    assert stored.confirmed is False and stored.decision == "review"
+    assert stored.checks == {
+        "quote_found": True, "stated": True, "rederived": True, "confirmed": False,
+    }
+    edits = by_pair[("Reviewer", "MemoryPage")]
+    assert edits.confirmed is None and "confirmed" not in edits.checks
+    assert client.titles().count("ClaimVerdict") == 2
+
+    messages, _ = next(c for c in client.calls if c[1]["title"] == "ClaimVerdict")
+    prompt = messages[-1]["content"]
+    assert "Claim: Index reads Vault" in prompt and "색인이 Vault를 읽는다" in prompt
+
+
+def test_confirm_request_that_fails_counts_as_not_confirmed() -> None:
+    rels = _rels(_rel("Index", "reads", "Vault", "색인이 Vault를 읽는다"))
+    client = StageClient(
+        EntityList=[MEMO_ENTITIES], RelationshipList=[rels],
+        EndsChoice=[json.dumps({"subject": "Index", "object": "Vault"})],
+        ClaimVerdict=[LlmError("server gone")],
+    )
+    config = replace(FULL, glean_passes=0, recheck=True, confirm=True)
+    report = run_pipeline([SourceDocument("memo.md", MEMO)], client, config, progress=print)
+    (rel,) = report.ontology.relationships
+    assert rel.confirmed is False and rel.decision == "review"
+    assert [f.stage for f in report.failures] == ["confirm"]
+    assert any("confirm failed for Index -reads-> Vault" in w for w in report.ontology.warnings)
+
+
+def test_confirm_is_off_by_default() -> None:
+    rels = _rels(_rel("Index", "reads", "Vault", "색인이 Vault를 읽는다"))
+    client = StageClient(
+        EntityList=[MEMO_ENTITIES], RelationshipList=[rels],
+        EndsChoice=[json.dumps({"subject": "Index", "object": "Vault"})],
+    )
+    config = replace(FULL, glean_passes=0, recheck=True)
+    report = run_pipeline([SourceDocument("memo.md", MEMO)], client, config, progress=print)
+    (rel,) = report.ontology.relationships
+    assert rel.confirmed is None and "confirmed" not in rel.checks and rel.decision == "accepted"
+    assert "ClaimVerdict" not in client.titles()
+
+
 def test_recheck_passage_and_candidates() -> None:
     from ontology_extraction.models import Evidence, MergedEntity, MergedRelationship
     from ontology_extraction.recheck import candidates, passage_window

@@ -49,6 +49,7 @@ from pydantic import BaseModel, ValidationError
 
 from .canonicalize import merge_same_concepts
 from .chunking import Chunk, SourceDocument, split_document, split_passages
+from .confirm import confirm_relationships
 from .llm import JsonCompleter, LlmError, LlmTruncated, ask_model
 from .merge import DanglingPolicy, EndpointCheck, UnverifiedPolicy, loose, merge, name_key
 from .models import (
@@ -255,6 +256,8 @@ class ExtractionConfig:
     canonicalize: bool = True
     recheck: bool = True
     recheck_window: int = 1
+    # Ask strictly, once more, about every relationship that passed the other checks.
+    confirm: bool = False
     # Fixed relation vocabulary. None: the predicate is the verb the model writes.
     schema: RelationSchema | None = None
     temperature: float = 0.0
@@ -1051,6 +1054,19 @@ def run_pipeline(
                 ChunkFailure(
                     document="(all documents)", chunk=-1,
                     error=f"{failed_checks} schema requests failed", stage="schema",
+                    partial=True,
+                )
+            )
+    if config.confirm and onto.relationships:
+        failed_checks = confirm_relationships(onto, texts, client, config)
+        asked = sum(r.confirmed is not None for r in onto.relationships)
+        passed = sum(bool(r.confirmed) for r in onto.relationships)
+        progress(f"confirm: {passed}/{asked} relationships confirmed")
+        if failed_checks:
+            failures.append(
+                ChunkFailure(
+                    document="(all documents)", chunk=-1,
+                    error=f"{failed_checks} confirm requests failed", stage="confirm",
                     partial=True,
                 )
             )
