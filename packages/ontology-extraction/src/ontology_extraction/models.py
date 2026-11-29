@@ -161,6 +161,8 @@ class MergedEntity(BaseModel):
     properties: list[MergedProperty] = []
     evidence: list[Evidence] = []
     inferred: bool = False  # created only because a relationship named it
+    # Kind from the relation schema, when one with kinds was used.
+    kind: str | None = None
     # Checks run in code, by name, and the decision they lead to. See `reliability.py`.
     checks: dict[str, bool] = {}
     decision: Decision = "review"
@@ -176,6 +178,9 @@ class MergedRelationship(BaseModel):
     # True when the model, shown only the passage and the predicate, picked the same two ends.
     # None when that check did not run.
     rederived: bool | None = None
+    # With a relation schema: True when the model, shown the passage and the two entities but
+    # not the predicate or the direction, picked the same of both. None without a schema.
+    predicate_rederived: bool | None = None
     checks: dict[str, bool] = {}
     decision: Decision = "review"
     evidence: list[Evidence] = []

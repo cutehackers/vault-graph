@@ -904,3 +904,75 @@ def test_recheck_asks_nothing_when_the_passage_lacks_an_end() -> None:
     # "페이지" is nowhere in the passage, so picking Page off the list would prove nothing.
     assert rederive(rel, entities, {"a": "색인이 Vault를 읽는다."}, client, FULL) is False
     assert client.calls == []
+
+
+def test_schema_fixes_the_predicates_and_adds_two_checks() -> None:
+    from ontology_extraction.schema import CORE
+
+    rels = _rels(
+        _rel("Index", "uses", "Vault", "색인이 Vault를 읽는다"),
+        _rel("Vault", "stores", "MemoryPage", "기억 페이지는 Vault에 있다"),
+        _rel("Reviewer", "precedes", "MemoryPage", "검토자는 기억 페이지를 지울 수 있다"),
+    )
+    kinds = {"MemoryPage": "data", "Reviewer": "actor", "Index": "component", "Vault": "data"}
+    client = StageClient(
+        EntityList=[MEMO_ENTITIES], RelationshipList=[rels],
+        EndsChoice=[
+            # Relationships are checked in merged order: by source name.
+            json.dumps({"subject": "Index", "object": "Vault"}),
+            json.dumps({"subject": "Reviewer", "object": "MemoryPage"}),
+            json.dumps({"subject": "Vault", "object": "MemoryPage"}),
+        ],
+        KindList=[json.dumps({"kinds": [{"name": n, "kind": k} for n, k in kinds.items()]})],
+        PredicateChoice=[
+            json.dumps({"subject": "Index", "relation": "uses"}),
+            json.dumps({"subject": "Reviewer", "relation": "precedes"}),
+            # Same subject, another relation type.
+            json.dumps({"subject": "Vault", "relation": "partOf"}),
+        ],
+    )
+    config = replace(FULL, glean_passes=0, recheck=True, schema=CORE)
+    report = run_pipeline([SourceDocument("memo.md", MEMO)], client, config, progress=print)
+    onto = report.ontology
+    assert {e.name: e.kind for e in onto.entities} == kinds
+    by_pair = {(r.source, r.target): r for r in onto.relationships}
+
+    used = by_pair[("Index", "Vault")]
+    assert used.decision == "accepted" and used.checks == {
+        "quote_found": True, "stated": True, "rederived": True,
+        "predicate_rederived": True, "domain_range": True,
+    }
+    stored = by_pair[("Vault", "MemoryPage")]
+    assert stored.predicate_rederived is False and stored.decision == "review"
+    # precedes joins two processes; an actor and a record are neither.
+    before = by_pair[("Reviewer", "MemoryPage")]
+    assert before.checks["predicate_rederived"] and not before.checks["domain_range"]
+    assert before.decision == "review"
+
+    # The relationship request offers only the relation types and explains them.
+    messages, schema = next(c for c in client.calls if c[1]["title"] == "RelationshipList")
+    assert schema["$defs"]["Relationship"]["properties"]["predicate"]["enum"] == CORE.names
+    assert "- sendsTo:" in messages[-1]["content"]
+    # The predicate request names the two entities in name order and hides the first answer.
+    messages, schema = next(c for c in client.calls if c[1]["title"] == "PredicateChoice")
+    prompt = messages[-1]["content"]
+    assert prompt.index("- Index (색인)") < prompt.index("- Vault:")
+    assert "Index uses Vault" not in prompt
+    assert schema["properties"]["subject"]["enum"] == ["Index", "Vault", "NONE"]
+
+
+def test_schema_file_is_validated(tmp_path: Path) -> None:
+    from ontology_extraction.schema import CORE, load_schema
+
+    assert load_schema("core") is CORE
+    path = tmp_path / "schema.json"
+    path.write_text(json.dumps({
+        "kinds": [{"name": "team", "definition": "a group of people"}],
+        "relations": [{"name": "owns", "definition": "is responsible for", "domain": ["team"]}],
+    }))
+    assert load_schema(str(path)).names == ["owns"]
+    path.write_text(json.dumps({"relations": [{"name": "owns", "definition": "x", "range": ["team"]}]}))
+    with pytest.raises(ValueError, match="unknown kinds"):
+        load_schema(str(path))
+    with pytest.raises(ValueError, match="cannot read"):
+        load_schema(str(tmp_path / "missing.json"))
