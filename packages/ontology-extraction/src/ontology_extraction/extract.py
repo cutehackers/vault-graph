@@ -257,7 +257,7 @@ class ExtractionConfig:
     recheck: bool = True
     recheck_window: int = 1
     # Ask strictly, once more, about every relationship that passed the other checks.
-    confirm: bool = False
+    confirm: bool = True
     # Fixed relation vocabulary. None: the predicate is the verb the model writes.
     schema: RelationSchema | None = None
     temperature: float = 0.0

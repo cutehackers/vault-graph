@@ -50,7 +50,7 @@ def _config(
         drop_implied=args.strict,
         canonicalize=not args.no_name_merge,
         recheck=not args.no_recheck,
-        confirm=args.confirm,
+        confirm=not args.no_confirm,
         schema=load_schema(args.schema) if args.schema else None,
         unverified=args.unverified,
         context_tokens=client.context_size(),
@@ -324,8 +324,9 @@ def build_parser() -> argparse.ArgumentParser:
                        help="fixed relation vocabulary: 'core' or a JSON schema file")
         p.add_argument("--no-recheck", action="store_true",
                        help="do not ask again for the two ends of each relationship")
-        p.add_argument("--confirm", action="store_true",
-                       help="accept a relationship only when a strict second question confirms it")
+        p.add_argument("--no-confirm", action="store_true",
+                       help="do not ask the strict second question; accepts about nine times as "
+                            "many relationships, about one in seven of them wrong")
         p.add_argument("--unverified", choices=["keep", "drop"], default="keep",
                        help="for items whose quote is not found in the text")
         p.add_argument("--max-tokens", type=int, default=4096)
