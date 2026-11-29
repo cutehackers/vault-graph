@@ -8,8 +8,10 @@ supported, loose or unsupported. Only "supported" passes.
 
 Measured on 51 documents that played no part in writing the prompt (Qwen3.5-27B, 1424
 relationships, 289 of them passed every other check and 39 of those were wrong, 13.5%): 32 were
-answered "supported" and none of those was wrong (95% interval 0 to 10.7%). The pass is strict:
-it also turns away 218 relationships that were right. The answer depends on the model and on
+answered "supported" and none of those was wrong. On 28 further documents run with this pass on,
+17 were accepted and 2 of those were wrong. Together: 49 accepted, 2 wrong (4.1%, 95% interval
+1.1 to 13.7%). The pass is strict: on the 51 documents it also turned away 218 relationships
+that were right. The answer depends on the model and on
 the wording. Gemma 4 31B with nearly the same prompt passed 168, 14 of them wrong (8.3%).
 
 Only relationships that pass every other check are asked. One request per relationship. A
