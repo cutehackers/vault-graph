@@ -542,28 +542,28 @@ dream은 claude를 쓰고 llama-server를 쓰지 않으며 락도 다르다(brie
 ### A11. 계약 v2 문서가 `--replace-v1` 예외를 설명한다
 - covers: D15
 - check: 수동: `docs/contracts/vault-session-facts-v2.md`를 읽고 vault-builder의 `--replace-v1` 구현과 맞춰 본다
-- evidence: 수동: 계약 v2 §1.1을 vault-builder `--replace-v1` 구현과 맞춰 본다
+- evidence: 수동 확인 2026-11-30: vault-builder e23050e의 replace_v1 동작(v1만 교체, v2는 exists, /1은 bad_input, 원자적 교체)이 계약 v2 §1.1과 같다
 
 문서에 v1 첨부만 바뀌는 조건, `replaced` 종료 0, v2 첨부의 `exists`, `/1`과 함께 온 옵션의 `bad_input`이 있다. v1 계약 문서는 바뀌지 않았다.
 
 ### A12. 저장소 전체 검증이 통과한다
 - covers: D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D17
 - check: 수동: 저장소의 전체 검증(lint, type check, 전체 테스트)을 실행한다
-- evidence: 수동: lint, type check, 전체 테스트를 실행한다
+- evidence: bake verify f2040ae: pytest 4509 tests exit 0. uv run ruff check src tests: All checks passed. uv run mypy src: no issues in 294 files
 
 lint, type check, 전체 테스트가 모두 통과한다. 기존 `tests/test_fact_worker.py`가 바뀌지 않고 통과해 작업기 동작이 그대로임을 보인다.
 
 ### A13. 실제 Vault 하나에서 서버를 꺼 둔 채 짧은 시간대로 한 번 돈다
 - covers: D6, D10, D11, D12, I1, I4
 - check: 수동: llama-server를 끈 채 `--replace-v1`이 있는 Vault 도구를 넣은 임시 Vault 복사본에 `run --vault`를 돌리고, 몇 분 뒤 시작·20분 뒤 마감으로 `on`을 걸어 지켜본다
-- evidence: 부분: 2026-11-30 vault-builder Vault 복사본(origin/main 도구, part 2개)에서 run이 llama-server를 켜고 none part를 v2(사실 11개)로 쓰고 v1 part는 blocked: replace-v1, 끝난 뒤 서버 없음, 83.5초. 짧은 시간대 on과 replaced는 vault-builder --replace-v1 뒤에 본다
+- evidence: 수동 2026-11-30, Vault 복사본: run이 llama-server를 켜고 none part written(v2), e23050e 도구로 v1 part replaced, 끝난 뒤 서버 없음. 18:14-18:34 on 예약이 18:14에 돌아 written 1, remaining 0으로 plist를 지우고 내려감
 
 backfill이 llama-server를 띄우고, 첨부 없는 part에 v2 첨부가 생기고, v1 part가 `replaced`가 된다. claude 프로세스는 생기지 않는다. 끝나면 llama-server 프로세스가 없다. 예약 실행은 마감 16분 전에 새 호출을 멈추고 마감 전에 서버를 끈다. 서버 최대 메모리와 part당 시간을 적어 메모리 위험과 밤 수 추정을 확인한다.
 
 ### A14. 릴리즈, PR, 새 branch가 없고 AGENTS.md가 그대로다
 - covers: D16
 - check: 수동: 작업이 끝난 뒤 새 버전 태그, 새 branch, 이 branch의 PR, AGENTS.md 변경이 없는지 본다
-- evidence: 수동: 태그, 새 branch, PR이 없는지와 `git diff 886fadd HEAD -- AGENTS.md`가 비었는지 본다
+- evidence: 수동 2026-11-30: 새 태그 없음, PR 없음, git diff 886fadd HEAD -- AGENTS.md 비어 있음
 
 새 태그, branch, PR이 없고 `git diff main -- AGENTS.md`가 비어 있다.
 
