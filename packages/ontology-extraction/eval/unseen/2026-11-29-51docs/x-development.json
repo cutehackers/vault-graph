@@ -1,0 +1,544 @@
+{
+ "document": "docs/DEVELOPMENT.md",
+ "document_chars": 3822,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 40,
+ "entities": [
+  {
+   "name": "DeletionSemantics",
+   "terms": [
+    "deletion semantics"
+   ],
+   "definition": "Rules defining how data is removed for complete snapshots versus partial changes.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "matches vector-index sentence"
+  },
+  {
+   "name": "DocumentContribution",
+   "terms": [
+    "document contributions"
+   ],
+   "definition": "A document contribution is a managed input or addition to the document graph within the database.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "managed by graph-document"
+  },
+  {
+   "name": "Embedding",
+   "terms": [
+    "embeddings"
+   ],
+   "definition": "A vector representation generated from text inputs through a model provider.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "generated through model provider"
+  },
+  {
+   "name": "Evidence",
+   "terms": [
+    "evidence"
+   ],
+   "definition": "Evidence is the retained information from a document snapshot used for lookup during graph traversal.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "doc: snapshot is retained for evidence lookup; evidence is not the retained snapshot info"
+  },
+  {
+   "name": "ExplicitRelationship",
+   "terms": [
+    "explicit relationships"
+   ],
+   "definition": "An explicit relationship is a defined connection between entities managed within the document graph.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "managed by graph-document"
+  },
+  {
+   "name": "Generation",
+   "terms": [
+    "generation"
+   ],
+   "definition": "A validated and published version of the graph state or index within a Data Home.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "validated and published generation"
+  },
+  {
+   "name": "GraphDocument",
+   "terms": [
+    "nolemy-graph-document"
+   ],
+   "definition": "A package that accepts document inputs and manages relationships, contributions, revisions, and evidence within a SQLite database.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches package description"
+  },
+  {
+   "name": "GraphSearch",
+   "terms": [
+    "nolemy-graph-search"
+   ],
+   "definition": "A package that accepts node and edge IDs to perform bounded graph traversal without dependencies on Vault, documents, databases, or models.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches package description"
+  },
+  {
+   "name": "GraphTraversal",
+   "terms": [
+    "graph traversal"
+   ],
+   "definition": "A process that accepts node and edge IDs to provide bounded navigation through a graph structure.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "bounded graph traversal"
+  },
+  {
+   "name": "MetadataStore",
+   "terms": [],
+   "definition": "A storage system accessed by Vault adapters to manage metadata related to identity, scope, confidence, and ranking.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "doc only says access to it stays in Vault adapters; not that it manages identity/scope/ranking metadata"
+  },
+  {
+   "name": "ModelProvider",
+   "terms": [
+    "model provider"
+   ],
+   "definition": "A model provider is the external service or component used to generate text embeddings.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "embeddings generated through it"
+  },
+  {
+   "name": "OpaqueMetadata",
+   "terms": [
+    "opaque metadata"
+   ],
+   "definition": "Opaque metadata is the associated data stored alongside vectors that is not directly interpreted by the search engine.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "stored with vectors"
+  },
+  {
+   "name": "PartialChange",
+   "terms": [
+    "partial changes"
+   ],
+   "definition": "Incremental updates to the indexed data that have distinct deletion semantics compared to complete snapshots.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "distinct deletion semantics"
+  },
+  {
+   "name": "PreparedText",
+   "terms": [
+    "prepared text"
+   ],
+   "definition": "Text content that has been processed and is ready for scope-bounded incremental indexing.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "input to incremental indexing"
+  },
+  {
+   "name": "ReadinessCheck",
+   "terms": [
+    "checks readiness"
+   ],
+   "definition": "A verification process that ensures a graph or generation is ready for publication.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "readiness checked before publication"
+  },
+  {
+   "name": "ReusablePackage",
+   "terms": [
+    "reusable packages"
+   ],
+   "definition": "A modular software component with a separate wheel distribution and a public API that can be used independently.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "separate wheels and public APIs"
+  },
+  {
+   "name": "Revision",
+   "terms": [
+    "revisions"
+   ],
+   "definition": "A revision is a versioned change or update managed within the document graph system.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "managed by graph-document"
+  },
+  {
+   "name": "SearchBridge",
+   "terms": [
+    "graph_document.search_bridge"
+   ],
+   "definition": "An optional component that connects a document snapshot to graph traversal while retaining the snapshot for evidence lookup.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "matches bridge sentence"
+  },
+  {
+   "name": "Snapshot",
+   "terms": [
+    "snapshot"
+   ],
+   "definition": "A complete state of the indexed data that has distinct deletion semantics compared to partial changes.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "complete snapshots vs partial changes"
+  },
+  {
+   "name": "TextEmbeddings",
+   "terms": [
+    "nolemy-text-embeddings"
+   ],
+   "definition": "A package that generates text embeddings using a model provider supplied by the caller.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches package description"
+  },
+  {
+   "name": "Validation",
+   "terms": [
+    "validates"
+   ],
+   "definition": "A process that checks the integrity and readiness of a new generation before publication.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "generation validated before publish"
+  },
+  {
+   "name": "VaultAdapter",
+   "terms": [
+    "Vault adapters"
+   ],
+   "definition": "Components that handle Vault-specific logic including identity, scope, confidence, ranking, and access to the MetadataStore.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "matches adapters sentence"
+  },
+  {
+   "name": "Vector",
+   "terms": [
+    "vectors"
+   ],
+   "definition": "A vector is a computed numerical representation stored and searched by the vector search module.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "already-computed vectors stored and searched"
+  },
+  {
+   "name": "VectorIndex",
+   "terms": [
+    "nolemy-vector-index"
+   ],
+   "definition": "A package that plans and applies scope-bounded incremental indexing to prepared text, handling distinct deletion semantics for snapshots and partial changes.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches package description"
+  },
+  {
+   "name": "VectorSearch",
+   "terms": [
+    "nolemy-vector-search"
+   ],
+   "definition": "A package that stores and searches pre-computed vectors along with opaque metadata.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches package description"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Vector",
+   "predicate": "storedIn",
+   "target": "VectorSearch",
+   "quote": "stores and searches already-computed vectors with opaque metadata",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "vector-search stores vectors"
+  },
+  {
+   "source": "VectorSearch",
+   "predicate": "stores",
+   "target": "OpaqueMetadata",
+   "quote": "stores and searches already-computed vectors with opaque metadata",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "stores vectors with opaque metadata"
+  },
+  {
+   "source": "TextEmbeddings",
+   "predicate": "generates",
+   "target": "Embedding",
+   "quote": "generates embeddings through a model provider",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "generates embeddings"
+  },
+  {
+   "source": "SearchBridge",
+   "predicate": "connects",
+   "target": "GraphTraversal",
+   "quote": "The optional `graph_document.search_bridge` connects a document snapshot to graph traversal",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "bridge connects snapshot to graph traversal"
+  },
+  {
+   "source": "VectorIndex",
+   "predicate": "indexes",
+   "target": "PreparedText",
+   "quote": "plans and applies scope-bounded incremental indexing of prepared text",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "incremental indexing of prepared text"
+  },
+  {
+   "source": "ExplicitRelationship",
+   "predicate": "managedBy",
+   "target": "GraphDocument",
+   "quote": "accepts general document inputs and manages explicit relationships, document contributions, revisions, and evidence in a caller-selected SQLite database",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "manages explicit relationships"
+  },
+  {
+   "source": "GraphTraversal",
+   "predicate": "isConnectedTo",
+   "target": "Snapshot",
+   "quote": "The optional `graph_document.search_bridge` connects a document snapshot to graph traversal and retains the same snapshot for evidence lookup",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "bridge connects document snapshot to traversal"
+  },
+  {
+   "source": "PreparedText",
+   "predicate": "isIndexed",
+   "target": "VectorIndex",
+   "quote": "plans and applies scope-bounded incremental indexing of prepared text",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "prepared text indexed by vector-index"
+  },
+  {
+   "source": "Generation",
+   "predicate": "validatedBy",
+   "target": "Validation",
+   "quote": "The command validates and publishes a new generation",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "command validates the generation"
+  },
+  {
+   "source": "GraphSearch",
+   "predicate": "provides",
+   "target": "GraphTraversal",
+   "quote": "accepts node and edge IDs and provides bounded graph traversal",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "provides bounded graph traversal"
+  },
+  {
+   "source": "Evidence",
+   "predicate": "managedBy",
+   "target": "GraphDocument",
+   "quote": "accepts general document inputs and manages explicit relationships, document contributions, revisions, and evidence in a caller-selected SQLite database",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "manages evidence"
+  },
+  {
+   "source": "Revision",
+   "predicate": "managedBy",
+   "target": "GraphDocument",
+   "quote": "accepts general document inputs and manages explicit relationships, document contributions, revisions, and evidence in a caller-selected SQLite database",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "manages revisions"
+  },
+  {
+   "source": "OpaqueMetadata",
+   "predicate": "storedIn",
+   "target": "VectorSearch",
+   "quote": "stores and searches already-computed vectors with opaque metadata",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "metadata stored with vectors"
+  },
+  {
+   "source": "ReusablePackage",
+   "predicate": "includes",
+   "target": "TextEmbeddings",
+   "quote": "The workspace includes five reusable packages with separate wheels and public APIs",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "one of the five listed packages"
+  },
+  {
+   "source": "Validation",
+   "predicate": "precedesPublication",
+   "target": "Generation",
+   "quote": "The command validates and publishes a new generation",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "validates then publishes generation"
+  },
+  {
+   "source": "Vector",
+   "predicate": "storedWith",
+   "target": "OpaqueMetadata",
+   "quote": "stores and searches already-computed vectors with opaque metadata",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "vectors with opaque metadata"
+  },
+  {
+   "source": "GraphDocument",
+   "predicate": "manages",
+   "target": "DocumentContribution",
+   "quote": "accepts general document inputs and manages explicit relationships, document contributions, revisions, and evidence",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "manages document contributions"
+  },
+  {
+   "source": "VaultAdapter",
+   "predicate": "providesAccessTo",
+   "target": "MetadataStore",
+   "quote": "Vault-specific identity, scope, confidence, ranking, and MetadataStore access remain in the Vault adapters",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "adapters hold MetadataStore access; they do not provide access to it"
+  },
+  {
+   "source": "ReusablePackage",
+   "predicate": "includes",
+   "target": "GraphSearch",
+   "quote": "The workspace includes five reusable packages with separate wheels and public APIs",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "one of the five listed packages"
+  },
+  {
+   "source": "Generation",
+   "predicate": "checkedBy",
+   "target": "ReadinessCheck",
+   "quote": "Rollback rebuilds the full legacy graph and checks readiness before publication",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "readiness check is on rebuilt legacy graph at rollback, not on generation"
+  },
+  {
+   "source": "ReusablePackage",
+   "predicate": "includes",
+   "target": "VectorIndex",
+   "quote": "The workspace includes five reusable packages with separate wheels and public APIs",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "one of the five listed packages"
+  },
+  {
+   "source": "TextEmbeddings",
+   "predicate": "uses",
+   "target": "ModelProvider",
+   "quote": "generates embeddings through a model provider",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "through a model provider"
+  },
+  {
+   "source": "GraphDocument",
+   "predicate": "manages",
+   "target": "ExplicitRelationship",
+   "quote": "accepts general document inputs and manages explicit relationships, document contributions, revisions, and evidence",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "manages explicit relationships"
+  },
+  {
+   "source": "VectorSearch",
+   "predicate": "stores",
+   "target": "Vector",
+   "quote": "stores and searches already-computed vectors with opaque metadata",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "stores vectors"
+  },
+  {
+   "source": "PartialChange",
+   "predicate": "has",
+   "target": "DeletionSemantics",
+   "quote": "Complete snapshots and partial changes have distinct deletion semantics",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "partial changes have distinct deletion semantics"
+  },
+  {
+   "source": "VectorIndex",
+   "predicate": "has",
+   "target": "DeletionSemantics",
+   "quote": "Complete snapshots and partial changes have distinct deletion semantics",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "semantics described as part of vector-index behaviour"
+  }
+ ]
+}

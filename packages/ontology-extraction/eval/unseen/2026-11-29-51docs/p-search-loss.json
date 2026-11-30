@@ -1,0 +1,176 @@
+{
+ "document": "docs/design/reports/2026-11-search-loss-classification.md",
+ "document_chars": 3836,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 33,
+ "entities": [
+  {
+   "name": "CorrectAnswer",
+   "terms": [
+    "정답"
+   ],
+   "definition": "The correct response or content that should be retrieved for a given question item.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "correct page or exchange for an item"
+  },
+  {
+   "name": "EvaluationLayer",
+   "terms": [
+    "층"
+   ],
+   "definition": "문항을 그룹화하여 평가하는 계층 구조.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "layer 1 and layer 2 scored item sets"
+  },
+  {
+   "name": "Exchange",
+   "terms": [
+    "교환"
+   ],
+   "definition": "세션 파일 내의 개별 대화 단위 (질문 - 답변 쌍).",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "conversation unit inside session files"
+  },
+  {
+   "name": "KnowledgeMode",
+   "terms": [
+    "지식 모드"
+   ],
+   "definition": "특정 경로나 문서 유형을 검색 범위로 제한하는 검색 설정 모드.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "search mode that skips some paths"
+  },
+  {
+   "name": "SearchExpertAgent",
+   "terms": [
+    "검색 전문가 에이전트"
+   ],
+   "definition": "The agent responsible for conducting analysis and experiments on search loss.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "agent that did analysis and experiments"
+  },
+  {
+   "name": "SearchLossClassification",
+   "terms": [
+    "손실 분류표"
+   ],
+   "definition": "검색 실패를 종류, 순위 손실, 후보 손실 및 주요 원인으로 분류하는 체계.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "loss table by kind, rank/candidate loss, cause"
+  },
+  {
+   "name": "SessionDuplicate",
+   "terms": [
+    "세션 사본"
+   ],
+   "definition": "A duplicate session file that contains the same exchanges as another file within the same vault.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "continued session files repeat the same exchanges"
+  },
+  {
+   "name": "SupersedesGroup",
+   "terms": [
+    "supersedes 묶음"
+   ],
+   "definition": "대체 관계에 있는 페이지들을 묶은 집합.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "group of pages linked by supersedes"
+  },
+  {
+   "name": "WikiPage",
+   "terms": [
+    "페이지"
+   ],
+   "definition": "지식 저장소 (Vault) 내에 존재하는 문서 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "wiki pages in the Vault"
+  },
+  {
+   "name": "WorkItem",
+   "terms": [
+    "작업"
+   ],
+   "definition": "프로젝트 내에서 수행해야 할 구체적인 단위 업무.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "numbered spec tasks; generic but discussed"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "SearchExpertAgent",
+   "predicate": "performsAnalysis",
+   "target": "SearchLossClassification",
+   "quote": "분석과 실험은 검색 전문가 에이전트가 맡았고, 숫자는 기준값 실행과 저장소 밖 실험 출력에서 대조했다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "agent did the analysis behind the loss table"
+  },
+  {
+   "source": "KnowledgeMode",
+   "predicate": "excludes",
+   "target": "CorrectAnswer",
+   "quote": "지식 모드가 보지 않는 `scratch/reports/`만 정답인 문항이 2개 있다(L1B-022, L1B-023",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "holds only for 2 items whose answer is in scratch/reports"
+  },
+  {
+   "source": "WorkItem",
+   "predicate": "addresses",
+   "target": "SessionDuplicate",
+   "quote": "결정17. 같은 Vault 안 세션 교환 사본 접기와 대체된 페이지를 근거로 붙이기를 새 작업 25로 더한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "task 25 folds same-Vault session copies"
+  },
+  {
+   "source": "WorkItem",
+   "predicate": "precedesEvaluation",
+   "target": "EvaluationLayer",
+   "quote": "결정18. 방안C(작업 21)는 방안A와 작업 25 뒤에 층1을 다시 재서 판정한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "layer 1 re-measured after task 25"
+  },
+  {
+   "source": "SupersedesGroup",
+   "predicate": "keepsHighestPage",
+   "target": "WikiPage",
+   "quote": "는 supersedes 묶음에서 가장 높은 페이지만 남긴다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "the fold function, not the group, keeps the highest page"
+  },
+  {
+   "source": "SessionDuplicate",
+   "predicate": "contains",
+   "target": "Exchange",
+   "quote": "세션 사본. 같은 대화를 이어 쓴 세션 파일들이 같은 교환을 그대로 담는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "session files hold the same exchanges"
+  }
+ ]
+}

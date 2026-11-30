@@ -1,0 +1,220 @@
+{
+ "document": "docs/PUBLISHING.md",
+ "document_chars": 3918,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 10,
+ "entities": [
+  {
+   "name": "GitHubRelease",
+   "terms": [
+    "GitHub Release"
+   ],
+   "definition": "A release artifact created on GitHub that corresponds to a specific version tag.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "GitHub Release per version tag"
+  },
+  {
+   "name": "InstallCommand",
+   "terms": [
+    "install command"
+   ],
+   "definition": "A script or command used to install a specific version of the software from a tag or branch.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "install script installs a tag or branch"
+  },
+  {
+   "name": "ModuleWheel",
+   "terms": [
+    "nolemy-* module wheels"
+   ],
+   "definition": "Distribution artifacts built for specific modules used only for verification checks.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "nolemy-* wheels built only for checks"
+  },
+  {
+   "name": "PatchBranch",
+   "terms": [
+    "release branch"
+   ],
+   "definition": "A temporary branch created from an existing tag to support patch releases for older versions.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "release/X.Y.x from tag for patching older version"
+  },
+  {
+   "name": "ReleaseTag",
+   "terms": [
+    "tag"
+   ],
+   "definition": "A permanent record pointing to a specific commit on the main branch that represents a released version.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "permanent record on a main commit"
+  },
+  {
+   "name": "ReleaseWorkflow",
+   "terms": [
+    "release workflow"
+   ],
+   "definition": "A manual GitHub Actions workflow responsible for creating tags, releases, and verifying builds.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "manual workflow creating tags and Releases"
+  },
+  {
+   "name": "RepositoryModule",
+   "terms": [
+    "repository module"
+   ],
+   "definition": "A distinct code component within the repository that is bundled into the final wheel.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "five modules bundled in the wheel"
+  },
+  {
+   "name": "Wheel",
+   "terms": [
+    "wheel"
+   ],
+   "definition": "A Python distribution package built from the repository source code.",
+   "decision": "accepted",
+   "verdict": "duplicate",
+   "note": "same as WheelBundle (the vault-graph wheel)"
+  },
+  {
+   "name": "WheelBundle",
+   "terms": [
+    "vault-graph wheel"
+   ],
+   "definition": "A distribution artifact that bundles repository modules and declares external dependencies.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "bundles modules, declares external dependencies"
+  },
+  {
+   "name": "WorkflowCheck",
+   "terms": [
+    "check in the release workflow"
+   ],
+   "definition": "An individual verification step within the release workflow that must pass for tag creation.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "checks that must pass before the tag"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "WheelBundle",
+   "predicate": "bundles",
+   "target": "RepositoryModule",
+   "quote": "The `vault-graph` wheel bundles the five repository modules",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "vault-graph wheel bundles five modules"
+  },
+  {
+   "source": "InstallCommand",
+   "predicate": "installs",
+   "target": "ReleaseTag",
+   "quote": "installs the newest\n  `vX.Y.Z` tag",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "installs the newest vX.Y.Z tag"
+  },
+  {
+   "source": "Wheel",
+   "predicate": "bundles",
+   "target": "RepositoryModule",
+   "quote": "The `vault-graph` wheel bundles the five repository modules",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "said of the vault-graph wheel, not wheels in general"
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "creates",
+   "target": "ReleaseTag",
+   "quote": "Only the manual `release` workflow creates tags and GitHub Releases",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "only release workflow creates tags"
+  },
+  {
+   "source": "PatchBranch",
+   "predicate": "createdFrom",
+   "target": "ReleaseTag",
+   "quote": "Create `release/X.Y.x` from the tag\n  only when an older version needs a patch release",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "release/X.Y.x created from the tag"
+  },
+  {
+   "source": "WorkflowCheck",
+   "predicate": "mustPassBefore",
+   "target": "ReleaseTag",
+   "quote": "The tag is created only after every check in the `release` workflow passes",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "tag only after every check passes"
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "creates",
+   "target": "GitHubRelease",
+   "quote": "Only the manual `release` workflow creates tags and GitHub Releases",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "only release workflow creates Releases"
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "builds",
+   "target": "Wheel",
+   "quote": "The `release` workflow still builds\nwith `uv build",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "workflow builds with uv build, the same wheel"
+  },
+  {
+   "source": "ModuleWheel",
+   "predicate": "builtFor",
+   "target": "WorkflowCheck",
+   "quote": "The `nolemy-*` module wheels are built only for checks in the `release`\nworkflow",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "module wheels built only for workflow checks"
+  },
+  {
+   "source": "ReleaseTag",
+   "predicate": "createdAfter",
+   "target": "WorkflowCheck",
+   "quote": "The tag is created only after every check in the `release` workflow passes",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "tag created after checks pass"
+  }
+ ]
+}

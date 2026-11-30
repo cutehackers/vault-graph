@@ -1,0 +1,135 @@
+{
+ "document": "docs/specs/2026-11-16-longmemeval-session-memory/research/baseline.md",
+ "document_chars": 3924,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 24,
+ "entities": [
+  {
+   "name": "EvaluationItem",
+   "terms": [
+    "문항"
+   ],
+   "definition": "An individual test question or task within the evaluation dataset.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "문항 = benchmark question"
+  },
+  {
+   "name": "EvaluationRun",
+   "terms": [
+    "측정"
+   ],
+   "definition": "A specific execution of the benchmark process with defined code and data parameters.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "measurement run with fixed commit and data"
+  },
+  {
+   "name": "Event",
+   "terms": [
+    "사건"
+   ],
+   "definition": "A specific occurrence extracted from a session by an LLM, used for indexing and filtering.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "LLM extracts events from sessions for indexing (X25)"
+  },
+  {
+   "name": "FixedSnapshot",
+   "terms": [
+    "고정 사본"
+   ],
+   "definition": "측정 재실행을 위해 특정 시점의 코드로 고정된 소프트웨어 버전이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "fixed copy of vault-builder main used for reruns"
+  },
+  {
+   "name": "MissingCorrectSession",
+   "terms": [
+    "빠진 정답 세션"
+   ],
+   "definition": "실패한 문항에서 검색 결과에 포함되지 않은 올바른 세션이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "answer session missing from results of a failed item"
+  },
+  {
+   "name": "Session",
+   "terms": [
+    "세션"
+   ],
+   "definition": "A distinct unit of conversation or data context retrieved during the search process.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "conversation session returned by search"
+  },
+  {
+   "name": "Workspace",
+   "terms": [
+    "작업 공간"
+   ],
+   "definition": "검색 및 평가 실행이 이루어지는 환경 또는 컨텍스트를 나타내는 개념이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "workspace where search was rerun; doc gives little detail"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "EvaluationItem",
+   "predicate": "hasMissingCorrectSession",
+   "target": "MissingCorrectSession",
+   "quote": "실패 문항마다 빠진 정답 세션을 다음 순서로 나눴다: 서로 다른 세션 다섯 안에 있음(같은 세션 교환이 칸 차지), `limit=30` 결과 안(6~30위), `limit=5` 후보 안이지만 30위 밖, 후보에 없음",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "each failed item has missing answer sessions that were classified"
+  },
+  {
+   "source": "FixedSnapshot",
+   "predicate": "usedFor",
+   "target": "EvaluationRun",
+   "quote": "이 문항들만 같은 기준 코드와 vault-builder `main`(`fb21ee1`)의 고정 사본으로 다시 돌려 결과 줄을 바꿨다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "items rerun with the fixed copy"
+  },
+  {
+   "source": "Event",
+   "predicate": "extractedFrom",
+   "target": "Session",
+   "quote": "사건은 색인 단계에서 LLM이 세션에서 뽑는다(§5.1",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "LLM extracts events from sessions"
+  },
+  {
+   "source": "EvaluationRun",
+   "predicate": "uses",
+   "target": "FixedSnapshot",
+   "quote": "이후 측정은 모두 고정 사본을 쓴다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "all later measurements use the fixed copy"
+  },
+  {
+   "source": "Session",
+   "predicate": "selectedFrom",
+   "target": "Workspace",
+   "quote": "같은 작업 공간에서 `limit=30`으로 다시 검색해 서로 다른 세션을 차례로 다섯 개 골랐을 때 recall_all@5",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "sessions picked from search results in the same workspace"
+  }
+ ]
+}

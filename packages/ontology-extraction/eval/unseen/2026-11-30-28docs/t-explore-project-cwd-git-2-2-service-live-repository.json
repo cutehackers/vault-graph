@@ -1,0 +1,116 @@
+{
+ "document": "docs/specs/2026-11-25-explore-project-cwd-git-2/tasks/2-service-live-repository.md",
+ "document_chars": 2180,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 18,
+ "entities": [
+  {
+   "name": "CodeEvidence",
+   "terms": [
+    "코드 증거"
+   ],
+   "definition": "Proof or data extracted from a git repository, including symbols, lines, and revision information.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "evidence from git repo with symbol, line, revision ids"
+  },
+  {
+   "name": "GitRepository",
+   "terms": [
+    "git 저장소"
+   ],
+   "definition": "A code repository managed by git, which can be located in the current working directory or a specific path.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "git repo at cwd or target path"
+  },
+  {
+   "name": "GraphHome",
+   "terms": [
+    "Graph Home"
+   ],
+   "definition": "A directory or storage location associated with the graph system that must remain unchanged during operations.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "bytes unchanged across the call"
+  },
+  {
+   "name": "ProjectBinding",
+   "terms": [],
+   "definition": "A binding object that links a project to a specific repository and Vault scope.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "holds repository_id and vault_ids"
+  },
+  {
+   "name": "ProjectContext",
+   "terms": [],
+   "definition": "The resolved context of a project, containing binding information and repository details.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "has binding; repository details not stated"
+  },
+  {
+   "name": "ProjectContextService",
+   "terms": [],
+   "definition": "The service that resolves repositories and generates code evidence from git repositories or registered repositories.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "picks repository and emits code evidence"
+  },
+  {
+   "name": "ProjectLiveCodeReader",
+   "terms": [],
+   "definition": "A protocol interface for reading live code evidence from a git repository.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "new Protocol for the live reader"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "ProjectContextService",
+   "predicate": "uses",
+   "target": "ProjectLiveCodeReader",
+   "quote": "새 Protocol `ProjectLiveCodeReader`와 `ProjectVaultResolver`를 만든다. 서비스는 reader 구현을 직접 import하지 않고, `open_project_context_service`가 구현체를 넣는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "service gets reader implementation injected"
+  },
+  {
+   "source": "GraphHome",
+   "predicate": "preservedBy",
+   "target": "ProjectContextService",
+   "quote": "호출 전후에 저장소(`.git` 포함)와 Graph Home의 바이트가 같다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "Graph Home bytes same before and after call"
+  },
+  {
+   "source": "GitRepository",
+   "predicate": "produces",
+   "target": "CodeEvidence",
+   "quote": "등록 저장소가 0개여도 서비스가 cwd의 git 저장소에서 코드 증거를 내고",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "service emits evidence from the git repo; repo is the source"
+  },
+  {
+   "source": "ProjectContext",
+   "predicate": "hasBinding",
+   "target": "ProjectBinding",
+   "quote": "ProjectContextRequest`에 `cwd` 필드가 생기고, `ProjectContext.binding`이 `ProjectBinding | None`이 된다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "ProjectContext.binding is ProjectBinding or None"
+  }
+ ]
+}

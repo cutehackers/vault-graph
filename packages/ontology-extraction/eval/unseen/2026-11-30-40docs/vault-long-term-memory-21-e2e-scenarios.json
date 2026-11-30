@@ -1,0 +1,124 @@
+{
+ "document": "docs/specs/2026-11-02-vault-long-term-memory/tasks/21-e2e-scenarios.md",
+ "document_chars": 1457,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 15,
+ "entities": [
+  {
+   "name": "Contract",
+   "terms": [
+    "계약"
+   ],
+   "definition": "The defined agreement or interface specification between the Vault tool and the Vault builder.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "doc speaks of vault-builder's contract versus spec, not an agreement between Vault tool and builder"
+  },
+  {
+   "name": "E2ETest",
+   "terms": [
+    "E2E 테스트"
+   ],
+   "definition": "시나리오를 검증하는 종단 간 테스트이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "E2E tests for scenarios 1-6"
+  },
+  {
+   "name": "Installer",
+   "terms": [
+    "실행기"
+   ],
+   "definition": "시스템에 설치되거나 복사되는 실행 가능한 프로그램이다.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "'실행기' is the hook launcher, not an installer"
+  },
+  {
+   "name": "SuccessScenario",
+   "terms": [
+    "성공 시나리오"
+   ],
+   "definition": "The specific successful execution path of a long-term memory scenario that the E2E test aims to prove.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "six long-term memory success scenarios"
+  },
+  {
+   "name": "TempConfigFolder",
+   "terms": [
+    "임시 설정 폴더"
+   ],
+   "definition": "A temporary directory used to store configuration files or executables during the test execution.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "temporary config folder receiving the launcher"
+  },
+  {
+   "name": "VaultBuilder",
+   "terms": [
+    "vault-builder"
+   ],
+   "definition": "임시 환경에서 Vault 인스턴스를 생성하는 빌더 도구이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "vault-builder used to create Vault under temp HOME"
+  },
+  {
+   "name": "VaultTool",
+   "terms": [
+    "Vault 도구"
+   ],
+   "definition": "장기 기억 시나리오를 실행하고 검증하는 실제 도구이다.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "tool is called by tests; it does not verify scenarios"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "E2ETest",
+   "predicate": "uses",
+   "target": "VaultBuilder",
+   "quote": "테스트는 `VAULT_BUILDER_ROOT`의 vault-builder로 임시 HOME 아래에 Vault를 만들고, 임시 `vault-map.json`과 임시 Graph Home만 쓴다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "tests build Vault with vault-builder"
+  },
+  {
+   "source": "Installer",
+   "predicate": "copiesTo",
+   "target": "TempConfigFolder",
+   "quote": "시나리오④는 `install --with-hooks` 대신 실행기를 임시 설정 폴더에 직접 복사한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "launcher is the thing copied by scenario 4, not the copier"
+  },
+  {
+   "source": "VaultTool",
+   "predicate": "proves",
+   "target": "SuccessScenario",
+   "quote": "실제 Vault 도구로 장기 기억의 여섯 가지 성공 시나리오가 동작함을 증명한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "the E2E tests prove the scenarios, using the Vault tool"
+  },
+  {
+   "source": "VaultBuilder",
+   "predicate": "has",
+   "target": "Contract",
+   "quote": "vault-builder 계약이 spec과 달라 실패하면, 여기서 vault-builder를 고치지 않고 보고한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "doc names 'vault-builder 계약'"
+  }
+ ]
+}

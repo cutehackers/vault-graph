@@ -1,0 +1,156 @@
+{
+ "document": "docs/specs/2026-11-13-cross-encoder-rerank/research/models.md",
+ "document_chars": 12295,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 20,
+ "entities": [
+  {
+   "name": "DocumentPair",
+   "terms": [
+    "쌍"
+   ],
+   "definition": "재정렬 모델이 점수를 매기는 대상이 되는 질의와 문서의 조합 단위이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "query-document pair scored by reranker"
+  },
+  {
+   "name": "LatencyEstimate",
+   "terms": [
+    "지연 시간 추정"
+   ],
+   "definition": "모델이 특정 작업을 수행하는 데 걸리는 시간을 예측하거나 측정한 시간 값이다.",
+   "decision": "review",
+   "verdict": "wrong_definition",
+   "note": "doc separates estimates from measured values"
+  },
+  {
+   "name": "ModelConversion",
+   "terms": [
+    "변환본"
+   ],
+   "definition": "A version of a model converted to a specific format or optimized for a specific hardware.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "ONNX/int8 converted copies of a model"
+  },
+  {
+   "name": "ModelOutput",
+   "terms": [
+    "출력"
+   ],
+   "definition": "재정렬 모델이 입력 쌍을 처리한 후 생성하는 점수나 로짓을 담은 결과 데이터이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "logits read as score"
+  },
+  {
+   "name": "ModelRepository",
+   "terms": [
+    "저장소"
+   ],
+   "definition": "모델 파일, 문서, 메타데이터 등을 호스팅하고 배포하는 온라인 공간이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "HF repo holding model files"
+  },
+  {
+   "name": "ModelWeights",
+   "terms": [
+    "모델 가중치"
+   ],
+   "definition": "재정렬 모델의 학습된 파라미터 데이터로, 추론 시 필요한 수치적 표현이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "weights stored in model files"
+  },
+  {
+   "name": "RerankModel",
+   "terms": [
+    "재정렬 모델"
+   ],
+   "definition": "검색 결과의 순위를 다시 정렬하는 데 사용되는 머신러닝 모델이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "subject of the survey"
+  },
+  {
+   "name": "TokenizerConfig",
+   "terms": [
+    "토크나이저 설정"
+   ],
+   "definition": "Configuration parameters that define how text is tokenized and truncated for a model.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "tokenizer_config sets truncation length"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "ModelRepository",
+   "predicate": "contains",
+   "target": "TokenizerConfig",
+   "quote": "config.json`, `tokenizer.json`, `tokenizer_config.json`, `special_tokens_map.json`도 같은 저장소에 있다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "tokenizer_config.json is in the same repository"
+  },
+  {
+   "source": "RerankModel",
+   "predicate": "hasWeights",
+   "target": "ModelWeights",
+   "quote": "모델 가중치는 내려받지 않았다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "models have weights files; quote does not say it"
+  },
+  {
+   "source": "TokenizerConfig",
+   "predicate": "definesMaxLength",
+   "target": "DocumentPair",
+   "quote": "fastembed는 토크나이저 절단 길이를 `tokenizer_config.json`의 `model_max_length`로 정한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "model_max_length sets truncation of pair input"
+  },
+  {
+   "source": "LatencyEstimate",
+   "predicate": "dependsOnTokenCount",
+   "target": "DocumentPair",
+   "quote": "mmarco-mMiniLMv2-L12 int8은 256 토큰에서 0.3~0.6초, 512 토큰에서 0.7~1.4초다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "estimates scale with 256 vs 512 tokens"
+  },
+  {
+   "source": "ModelWeights",
+   "predicate": "availableInRepository",
+   "target": "ModelRepository",
+   "quote": "공식 저장소에는 safetensors만 있다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "safetensors/onnx_data weights sit in repositories"
+  },
+  {
+   "source": "ModelConversion",
+   "predicate": "produces",
+   "target": "ModelOutput",
+   "quote": "입력은 `input_ids`와 `attention_mask`이고 출력 `logits`는 `[batch, 1]`이다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "conversion outputs logits [batch,1]; subject in previous sentence"
+  }
+ ]
+}

@@ -1,0 +1,460 @@
+{
+ "document": "docs/design/intents/2026-10-15-search-evidence-linking-ko.md",
+ "document_chars": 5850,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 34,
+ "entities": [
+  {
+   "name": "CandidateIntegrationKey",
+   "terms": [
+    "후보 통합 키"
+   ],
+   "definition": "후보 통합 시 사용되는 식별자로, vault_id와 chunk_id로 구성되며 document_id와 신호를 포함한다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "(vault_id, chunk_id) key, keeps first document_id and signals"
+  },
+  {
+   "name": "CandidateRanking",
+   "terms": [
+    "candidate_ranking"
+   ],
+   "definition": "A component that manages candidate integration keys and maintains document IDs and signals for ranking purposes.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "component holding the candidate merge key"
+  },
+  {
+   "name": "CommonCandidate",
+   "terms": [
+    "공통 후보"
+   ],
+   "definition": "검색 과정에서 통합된 후보 항목으로, vault_id, document_id, chunk_id로 구성된다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "common candidate with triple id"
+  },
+  {
+   "name": "DocumentChunk",
+   "terms": [
+    "문서·청크"
+   ],
+   "definition": "A unit of text or document segment that can serve as evidence for multiple graph nodes or relationships.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "doc/chunk can be evidence of many owners"
+  },
+  {
+   "name": "EvidenceKey",
+   "terms": [
+    "근거 키"
+   ],
+   "definition": "A triple key consisting of evidence vault ID, document ID, and chunk ID used to identify specific evidence.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches glossary"
+  },
+  {
+   "name": "EvidenceResultAssembly",
+   "terms": [],
+   "definition": "A component that queries the MetadataStore for evidence and chunks using common candidate identifiers.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches table row"
+  },
+  {
+   "name": "EvidenceVault",
+   "terms": [
+    "근거 Vault"
+   ],
+   "definition": "The specific Vault instance that stores the evidence documents and chunks referenced by graph owners.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "evidence Vault distinct from owner Vault"
+  },
+  {
+   "name": "GraphEvidenceRef",
+   "terms": [],
+   "definition": "A contract or record that separately stores owner identifiers and evidence identifiers to link graph elements to their supporting documents.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "stores owner and evidence ids separately"
+  },
+  {
+   "name": "GraphNode",
+   "terms": [
+    "노드"
+   ],
+   "definition": "A structural element within the graph that can reference one or more evidence documents or chunks.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "node referencing doc/chunk evidence"
+  },
+  {
+   "name": "GraphOwner",
+   "terms": [
+    "소유자"
+   ],
+   "definition": "A graph node or relationship that owns references to one or more pieces of evidence.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "owner = node or relationship with evidence"
+  },
+  {
+   "name": "GraphResourceService",
+   "terms": [],
+   "definition": "A service that deduplicates evidence keys and generates missing evidence warnings for each absent key.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches table row"
+  },
+  {
+   "name": "GraphStore",
+   "terms": [],
+   "definition": "A storage interface that supports graph ID lookups but currently lacks a reverse lookup API from documents or chunks to owning nodes or relationships.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches table row"
+  },
+  {
+   "name": "GraphToEvidenceLookup",
+   "terms": [
+    "그래프→근거 조회"
+   ],
+   "definition": "The existing process of retrieving evidence documents and chunks based on graph owner identifiers.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "existing graph-to-evidence lookup in option 2"
+  },
+  {
+   "name": "IndependentPackage",
+   "terms": [
+    "독립 패키지"
+   ],
+   "definition": "Vault Graph 내부에서 독립적으로 배포 및 사용 가능한 소프트웨어 패키지이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "independently deployed packages; 'inside Vault Graph' is loose"
+  },
+  {
+   "name": "MetadataStore",
+   "terms": [],
+   "definition": "A storage component that provides evidence and chunk information based on vault, document, and chunk identifiers.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "provides doc/chunk evidence"
+  },
+  {
+   "name": "OwnerKey",
+   "terms": [
+    "소유자 키"
+   ],
+   "definition": "A key consisting of the owner kind and the node or relationship ID within a specific vault, distinct from the evidence key.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches glossary"
+  },
+  {
+   "name": "OwnerVault",
+   "terms": [
+    "소유 Vault"
+   ],
+   "definition": "The specific Vault instance that owns the graph nodes and relationships referencing the evidence.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "owner Vault distinct from evidence Vault"
+  },
+  {
+   "name": "ReverseLookup",
+   "terms": [
+    "역조회"
+   ],
+   "definition": "A function that finds owner keys referencing a specific evidence key.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches glossary"
+  },
+  {
+   "name": "ReverseLookupApi",
+   "terms": [
+    "역조회 전용 내부 API"
+   ],
+   "definition": "An internal API designed specifically for performing reverse lookups from evidence to graph owners.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "dedicated internal reverse lookup API in design scope"
+  },
+  {
+   "name": "SearchEvidenceLinking",
+   "terms": [
+    "검색 대상·근거 연결"
+   ],
+   "definition": "A Vault Graph internal function responsible for connecting vector items and graph-owned nodes or relationships to the documents and chunks they reference.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "matches INT-01 and glossary"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "A container for documents, chunks, and graph data that enforces visibility and access boundaries for evidence and owners.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "scope/visibility unit for owners and evidence"
+  },
+  {
+   "name": "VaultGraph",
+   "terms": [
+    "Vault Graph"
+   ],
+   "definition": "The internal component within the Vault system responsible for connecting vector items and graph-owned nodes/relationships to their referenced documents and chunks.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "definition describes the linking function, not the Vault Graph system"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "EvidenceResultAssembly",
+   "predicate": "queries",
+   "target": "MetadataStore",
+   "quote": "공통 후보의 `(vault_id, document_id, chunk_id)`로 MetadataStore 근거·청크를 조회한다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "table row says it queries MetadataStore"
+  },
+  {
+   "source": "GraphResourceService",
+   "predicate": "generatesMissingEvidenceFor",
+   "target": "EvidenceKey",
+   "quote": "근거 키를 먼저 중복 제거하고 누락된 각 키에 `missing_evidence`를 생성한다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "creates missing_evidence per missing key"
+  },
+  {
+   "source": "GraphToEvidenceLookup",
+   "predicate": "connects",
+   "target": "GraphOwner",
+   "quote": "INT-01: 벡터 항목과 그래프 소유 노드·관계가 참조하는 문서·청크를 연결하는 책임을 Vault Graph 내부의 한 기능으로 모은다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "INT-01 is about the linking function, not graph-to-evidence lookup"
+  },
+  {
+   "source": "GraphEvidenceRef",
+   "predicate": "references",
+   "target": "EvidenceVault",
+   "quote": "owner_kind·owner_vault_id·owner_id와 evidence_vault_id·document_id·chunk_id를 별도로 보관한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "holds evidence_vault_id"
+  },
+  {
+   "source": "ReverseLookup",
+   "predicate": "uses",
+   "target": "EvidenceKey",
+   "quote": "근거 키에서 해당 근거를 참조하는 소유자 키들을 찾는 기능",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "starts from evidence key"
+  },
+  {
+   "source": "ReverseLookup",
+   "predicate": "finds",
+   "target": "OwnerKey",
+   "quote": "근거 키에서 해당 근거를 참조하는 소유자 키들을 찾는 기능",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "finds owner keys"
+  },
+  {
+   "source": "EvidenceResultAssembly",
+   "predicate": "queriesMetadataStoreWith",
+   "target": "CommonCandidate",
+   "quote": "공통 후보의 `(vault_id, document_id, chunk_id)`로 MetadataStore 근거·청크를 조회한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "queries with common candidate triple"
+  },
+  {
+   "source": "GraphToEvidenceLookup",
+   "predicate": "connects",
+   "target": "DocumentChunk",
+   "quote": "INT-01: 벡터 항목과 그래프 소유 노드·관계가 참조하는 문서·청크를 연결하는 책임을 Vault Graph 내부의 한 기능으로 모은다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "INT-01 is about the linking function"
+  },
+  {
+   "source": "SearchEvidenceLinking",
+   "predicate": "isPartOf",
+   "target": "VaultGraph",
+   "quote": "벡터 항목과 그래프 소유 노드·관계가 참조하는 문서·청크를 연결하는 책임을 Vault Graph 내부의 한 기능으로 모은다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "a function inside Vault Graph"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "contains",
+   "target": "SearchEvidenceLinking",
+   "quote": "벡터 항목과 그래프 소유 노드·관계가 참조하는 문서·청크를 연결하는 책임을 Vault Graph 내부의 한 기능으로 모은다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "inverse of 9, same sentence"
+  },
+  {
+   "source": "IndependentPackage",
+   "predicate": "doesNotInterpret",
+   "target": "Vault",
+   "quote": "독립 패키지는 Vault ID를 해석하지 않는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "doc says Vault ID, not Vault itself"
+  },
+  {
+   "source": "GraphNode",
+   "predicate": "references",
+   "target": "DocumentChunk",
+   "quote": "문서·청크 하나는 여러 노드·관계의 근거가 될 수 있고, 한 소유자는 여러 근거를 가질 수 있다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "INT-01: nodes reference doc/chunk"
+  },
+  {
+   "source": "EvidenceKey",
+   "predicate": "isDerivedFrom",
+   "target": "CommonCandidate",
+   "quote": "evidence_vault_id, document_id, chunk_id)` 또는 공통 후보의 동일 의미 삼중 키",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "same-meaning triple, not derived from candidate"
+  },
+  {
+   "source": "OwnerKey",
+   "predicate": "identifies",
+   "target": "GraphOwner",
+   "quote": "소유자 종류와 해당 Vault의 노드/관계 ID",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "owner kind plus node/relationship id"
+  },
+  {
+   "source": "CandidateRanking",
+   "predicate": "maintains",
+   "target": "CandidateIntegrationKey",
+   "quote": "candidate_ranking](../../../src/vault_graph/retrieval/candidate_ranking.py) | 후보 통합 키는 `(vault_id, chunk_id)`이고 첫 document_id와 모든 신호를 유지한다. | 근거 키와 다르므로 이번 작업에서 통합 키를 바꾸지 않음",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "key belongs to candidate_ranking; 'maintains' is loose"
+  },
+  {
+   "source": "GraphStore",
+   "predicate": "lacks",
+   "target": "ReverseLookupApi",
+   "quote": "그래프 ID 조회는 있지만 문서·청크→소유 노드·관계 역조회 API는 없다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "no reverse lookup API in GraphStore"
+  },
+  {
+   "source": "EvidenceVault",
+   "predicate": "isQueriedIn",
+   "target": "ReverseLookup",
+   "quote": "역조회를 포함하면 결과를 공개할 수 있는 소유 Vault와 조회 가능한 근거 Vault를 각각 검사해야 한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "doc says evidence Vault must be checked, not queried"
+  },
+  {
+   "source": "ReverseLookupApi",
+   "predicate": "finds",
+   "target": "GraphOwner",
+   "quote": "역조회를 포함하면 결과를 공개할 수 있는 소유 Vault와 조회 가능한 근거 Vault를 각각 검사해야 한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "reverse lookup = evidence to graph owner; quote does not say it"
+  },
+  {
+   "source": "DocumentChunk",
+   "predicate": "servesAsEvidenceFor",
+   "target": "GraphNode",
+   "quote": "문서·청크 하나는 여러 노드·관계의 근거가 될 수 있고, 한 소유자는 여러 근거를 가질 수 있다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "doc/chunk can be evidence of many nodes"
+  },
+  {
+   "source": "ReverseLookupApi",
+   "predicate": "validates",
+   "target": "OwnerVault",
+   "quote": "역조회를 포함하면 결과를 공개할 수 있는 소유 Vault와 조회 가능한 근거 Vault를 각각 검사해야 한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "reverse lookup must check owner Vault; API not named"
+  },
+  {
+   "source": "ReverseLookupApi",
+   "predicate": "validates",
+   "target": "EvidenceVault",
+   "quote": "역조회를 포함하면 결과를 공개할 수 있는 소유 Vault와 조회 가능한 근거 Vault를 각각 검사해야 한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "reverse lookup must check evidence Vault; API not named"
+  },
+  {
+   "source": "MetadataStore",
+   "predicate": "provides",
+   "target": "DocumentChunk",
+   "quote": "MetadataStore가 현재 문서·청크 근거를 제공하며 독립 패키지는 Vault ID를 해석하지 않는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "MetadataStore provides doc/chunk evidence"
+  }
+ ]
+}

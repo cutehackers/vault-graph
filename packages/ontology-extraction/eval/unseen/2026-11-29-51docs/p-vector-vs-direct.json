@@ -1,0 +1,155 @@
+{
+ "document": "docs/design/reports/2026-11-vector-vs-direct-access-debate.md",
+ "document_chars": 3552,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 22,
+ "entities": [
+  {
+   "name": "HybridSearch",
+   "terms": [
+    "하이브리드 검색"
+   ],
+   "definition": "키워드 검색과 벡터 검색을 결합한 검색 방식.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "keyword plus vector fusion"
+  },
+  {
+   "name": "McpTool",
+   "terms": [
+    "MCP 도구"
+   ],
+   "definition": "에이전트가 Vault 검색 및 컨텍스트 구축을 위해 사용하는 도구.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "search_vault, build_context_pack tools"
+  },
+  {
+   "name": "Query",
+   "terms": [
+    "질의"
+   ],
+   "definition": "검색을 위해 입력된 질문 텍스트.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "text put into search"
+  },
+  {
+   "name": "SessionCleanup",
+   "terms": [
+    "세션 원문 정리"
+   ],
+   "definition": "도구만 있는 턴을 제거하고 사본을 합치며 질문과 답을 통합하는 세션 원문 처리 과정.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "matches 합의5 list"
+  },
+  {
+   "name": "SessionRawText",
+   "terms": [
+    "세션 원문"
+   ],
+   "definition": "세션 대화의 원본 텍스트 파일.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "raw session files"
+  },
+  {
+   "name": "UsageLog",
+   "terms": [
+    "사용 로그"
+   ],
+   "definition": "질의 텍스트와 해당 질의에 의해 연 파일 경로를 기록하는 로그.",
+   "decision": "review",
+   "verdict": "wrong_definition",
+   "note": "doc says it does not record queries or opened paths now"
+  },
+  {
+   "name": "ValidMemory",
+   "terms": [
+    "현재 유효한 기억"
+   ],
+   "definition": "세션에서 결정이 wiki 로 옮겨져 반영된 상태의 신뢰할 수 있는 기억.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "doc means the currently valid memory, not memory moved to wiki"
+  },
+  {
+   "name": "WikiDecisionPage",
+   "terms": [
+    "wiki 결정 페이지"
+   ],
+   "definition": "세션에서 도출된 결정을 정리하여 저장된 wiki 페이지.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "session decisions organised into wiki decision pages"
+  },
+  {
+   "name": "WikiMemory",
+   "terms": [
+    "wiki 기억"
+   ],
+   "definition": "의사결정, 규칙 등을 포함하는 wiki 형태의 기억 저장소.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "wiki decisions, rules etc."
+  }
+ ],
+ "relationships": [
+  {
+   "source": "McpTool",
+   "predicate": "lacksDescriptionFor",
+   "target": "Query",
+   "quote": "MCP 도구 `search_vault`, `build_context_pack`에 설명이 없어 지금은 이 규칙을 전달할 방법이 없다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "tools lack description so query rule cannot be conveyed"
+  },
+  {
+   "source": "WikiMemory",
+   "predicate": "benefitsFrom",
+   "target": "HybridSearch",
+   "quote": "wiki에서 하이브리드 검색은 유지한다. 영어 키워드 기준 키워드 단독 0.70, 벡터 단독 0.55, 융합 0.95다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "fusion 0.95 on wiki, hybrid kept"
+  },
+  {
+   "source": "ValidMemory",
+   "predicate": "requires",
+   "target": "WikiDecisionPage",
+   "quote": "결정이 세션 원문에만 있고 wiki에 반영되지 않으면, 어떤 검색 방식으로도 \"현재 유효한 기억\"을 정확히 돌려줄 수 없다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "valid memory not returnable unless decision is in wiki"
+  },
+  {
+   "source": "SessionRawText",
+   "predicate": "requires",
+   "target": "SessionCleanup",
+   "quote": "세션 원문 정리(도구만 있는 턴 제거, 사본 합치기, 질문과 답을 한 조각으로)는 벡터를 쓰든 안 쓰든 해야 한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "session cleanup must be done either way"
+  },
+  {
+   "source": "Query",
+   "predicate": "shouldBeLoggedIn",
+   "target": "UsageLog",
+   "quote": "질의 텍스트와 그 뒤에 연 경로를 기록해야 한다. 지금은 기록하지 않아(`usage_log.py`) 실제 성공률을 아무도 모른다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "query text must be recorded; usage_log cited as not recording"
+  }
+ ]
+}
