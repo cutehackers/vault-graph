@@ -4,7 +4,7 @@
 쓰는 쪽: vault-builder Vault 도구 `tools/wiki/cli.py sessions attach-facts`(구현 `tools/wiki/lib/session_capture.py`).
 읽는 쪽: vault-graph 색인(사실 조각, 개념 사전, 코드 앵커).
 
-v2는 사실 한 줄에 종류, 개념 태그, 코드 앵커를 더한다. 날짜, 문장, 교환 id는 v1과 같다. 이 문서에 없는 내용(명령 출력, 종료 코드, 첨부 위치, 불변성, `exists` 우선, `git-check`)은 v1과 같다.
+v2는 사실 한 줄에 종류, 개념 태그, 코드 앵커를 더한다. 날짜, 문장, 교환 id는 v1과 같다. 이 문서에 없는 내용(명령 출력, 종료 코드, 첨부 위치, 불변성, `exists` 우선, `git-check`)은 v1과 같다. 예외는 §1.1 `--replace-v1` 하나다.
 
 ## 1. 명령
 
@@ -16,6 +16,27 @@ python3 <vault>/tools/wiki/cli.py sessions attach-facts --session <part 경로> 
 
 - 입력 `schema`가 `vault-session-facts-input/1`이면 v1 첨부를, `vault-session-facts-input/2`이면 v2 첨부를 쓴다.
 - v2를 모르는 옛 Vault는 `/2` 입력에 `rejected`(`bad_input`)를 낸다. vault-graph는 이때 같은 사실을 `/1` 입력으로 다시 보내거나, Vault를 올리라는 경고를 남긴다. 어느 쪽을 쓸지는 vault-graph가 정한다.
+
+### 1.1 `--replace-v1`: v1 첨부만 v2로 바꾼다
+
+근거: vault-graph spec `docs/specs/2026-11-30-facts-backfill/spec.md` D6, D15. 첨부는 한 번 쓰면 바꾸지 않는다는 v1 규칙의 유일한 예외다.
+
+```text
+python3 <vault>/tools/wiki/cli.py sessions attach-facts --session <part 경로> --facts <입력 JSON 경로> --json --replace-v1
+```
+
+| 기존 첨부 | 입력 `schema` | 결과 | 종료 코드 |
+|---|---|---|---|
+| `vault-session-facts/v1` | `vault-session-facts-input/2` | 첨부를 v2로 바꾸고 `replaced` | 0 |
+| `vault-session-facts/v2` | `vault-session-facts-input/2` | 바꾸지 않고 `exists` | 0 |
+| 없음 | `vault-session-facts-input/2` | 옵션이 없을 때와 같이 쓰고 `written` | 0 |
+| 무엇이든 | `vault-session-facts-input/1` | 쓰지 않고 `rejected`(`bad_input`) | 1 |
+
+- `replaced` 결과 줄은 `written`과 같은 모양이고 `status`만 `replaced`다. `path`는 바뀐 첨부 위치다.
+- 바꿀 때도 입력 검증(§4)과 `source_sha256` 확인은 `written`과 같다. 검증에 걸리면 기존 v1 첨부는 그대로 두고 `rejected`를 낸다.
+- 옵션이 없으면 v1 첨부도 지금처럼 `exists`다.
+- 이 옵션을 모르는 Vault는 사용법 오류(종료 2)를 낸다. vault-graph는 v1 part를 보내기 전에 `sessions attach-facts --help`에 `--replace-v1`이 있는지 확인하고, 없으면 그 Vault의 v1 part를 건너뛴다. 첨부가 없는 part에는 옵션을 붙이지 않는다.
+- v1 계약(`vault-session-facts-v1.md`)은 바뀌지 않는다. vault-builder 쪽 문서는 그 저장소가 맡는다.
 
 ## 2. 입력 JSON
 

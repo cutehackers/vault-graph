@@ -12,6 +12,9 @@ to `logs/dream-schedule.log` under the Graph Home.
 The LaunchAgents folder and the `launchctl` function are injected, so tests never write under
 `$HOME/Library/LaunchAgents` or run the real `launchctl` (I6). Off macOS every call answers ``unsupported`` and
 touches no file and runs no command.
+
+``LaunchdAgentSchedule`` holds the plist and `launchctl` code without the dream label, command, and log, so the
+facts backfill schedule (spec 2026-11-30-facts-backfill D9) reuses it.
 """
 
 from __future__ import annotations
@@ -25,12 +28,13 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import ClassVar, Literal, Protocol
 
 from vault_graph.operation.scope.dream_settings import is_valid_run_at
 
 DREAM_SCHEDULE_LOG = Path("logs") / "dream-schedule.log"
 LABEL_PREFIX = "io.vault-graph.dream."
+DREAM_COMMAND: tuple[str, ...] = ("dream", "scheduled")
 LAUNCHD_PLATFORM = "darwin"
 OPTIONAL_ENVIRONMENT_KEYS: tuple[str, ...] = ("VAULT_GRAPH_VAULT_MAP", "CLAUDE_CONFIG_DIR")
 
@@ -100,10 +104,15 @@ def run_launchctl(arguments: Sequence[str]) -> LaunchctlResult:
     return LaunchctlResult(returncode=completed.returncode, output=(completed.stdout + completed.stderr).strip())
 
 
+def schedule_label(prefix: str, graph_home: Path) -> str:
+    """``prefix`` and the first 8 hex of sha256 of the absolute ``graph_home``: one job per Graph Home."""
+    digest = hashlib.sha256(str(graph_home.resolve()).encode("utf-8")).hexdigest()[:8]
+    return f"{prefix}{digest}"
+
+
 def dream_schedule_label(graph_home: Path) -> str:
     """The launchd label for ``graph_home``: one job per Graph Home."""
-    digest = hashlib.sha256(str(graph_home.resolve()).encode("utf-8")).hexdigest()[:8]
-    return f"{LABEL_PREFIX}{digest}"
+    return schedule_label(LABEL_PREFIX, graph_home)
 
 
 def parse_run_at(run_at: str) -> tuple[int, int]:
@@ -112,6 +121,33 @@ def parse_run_at(run_at: str) -> tuple[int, int]:
         raise ValueError(f"run_at must be HH:MM between 00:00 and 23:59, got {run_at!r}")
     hour, minute = run_at.split(":")
     return int(hour), int(minute)
+
+
+def render_launchd_plist(
+    *,
+    label: str,
+    python: str,
+    worker_script: str,
+    command: Sequence[str],
+    graph_home: Path,
+    run_at: str,
+    environment: Mapping[str, str],
+    log: Path,
+) -> bytes:
+    """A LaunchAgent plist that runs ``python -c worker_script <command> --graph-home <graph_home>`` daily at
+    ``run_at``, with output in ``graph_home / log``. Pure: it reads and writes nothing."""
+    hour, minute = parse_run_at(run_at)
+    log_path = str(graph_home / log)
+    document = {
+        "Label": label,
+        "ProgramArguments": [python, "-c", worker_script, *command, "--graph-home", str(graph_home)],
+        "EnvironmentVariables": dict(environment),
+        "StartCalendarInterval": {"Hour": hour, "Minute": minute},
+        "StandardOutPath": log_path,
+        "StandardErrorPath": log_path,
+        "ProcessType": "Background",
+    }
+    return plistlib.dumps(document)
 
 
 def render_dream_plist(
@@ -124,22 +160,26 @@ def render_dream_plist(
     environment: Mapping[str, str],
 ) -> bytes:
     """The LaunchAgent plist text for one Graph Home. Pure: it reads and writes nothing."""
-    hour, minute = parse_run_at(run_at)
-    log_path = str(graph_home / DREAM_SCHEDULE_LOG)
-    document = {
-        "Label": label,
-        "ProgramArguments": [python, "-c", worker_script, "dream", "scheduled", "--graph-home", str(graph_home)],
-        "EnvironmentVariables": dict(environment),
-        "StartCalendarInterval": {"Hour": hour, "Minute": minute},
-        "StandardOutPath": log_path,
-        "StandardErrorPath": log_path,
-        "ProcessType": "Background",
-    }
-    return plistlib.dumps(document)
+    return render_launchd_plist(
+        label=label,
+        python=python,
+        worker_script=worker_script,
+        command=DREAM_COMMAND,
+        graph_home=graph_home,
+        run_at=run_at,
+        environment=environment,
+        log=DREAM_SCHEDULE_LOG,
+    )
 
 
-class LaunchdDreamSchedule:
-    """``DreamSchedule`` over a macOS LaunchAgent. ``launch_agents`` and ``launchctl`` default to the real ones."""
+class LaunchdAgentSchedule:
+    """One daily LaunchAgent per Graph Home. Subclasses name the label prefix, the `vg` command, and the log.
+    ``launch_agents`` and ``launchctl`` default to the real ones."""
+
+    label_prefix: ClassVar[str]
+    command: ClassVar[tuple[str, ...]]
+    log: ClassVar[Path]
+    time_name: ClassVar[str] = "run_at"
 
     def __init__(
         self,
@@ -158,7 +198,7 @@ class LaunchdDreamSchedule:
         self.launch_agents = launch_agents if launch_agents is not None else Path.home() / "Library" / "LaunchAgents"
         self.platform = platform
         self.python = python
-        self.label = dream_schedule_label(graph_home)
+        self.label = schedule_label(self.label_prefix, graph_home)
         self.plist_path = self.launch_agents / f"{self.label}.plist"
         self._launchctl = launchctl
         self._environ = environ if environ is not None else os.environ
@@ -174,13 +214,15 @@ class LaunchdDreamSchedule:
 
     def install(self, run_at: str) -> ScheduleResult:
         """Write the plist for ``run_at`` and load it, booting out a loaded copy first."""
-        text = render_dream_plist(
+        text = render_launchd_plist(
             label=self.label,
             python=self.python,
             worker_script=self.worker_script,
+            command=self.command,
             graph_home=self.graph_home,
             run_at=run_at,
             environment=self._environment(),
+            log=self.log,
         )
         if not self._supported:
             return ScheduleResult(ok=True, status="unsupported", plist_path=None, reason=self._unsupported_reason)
@@ -189,12 +231,12 @@ class LaunchdDreamSchedule:
             return ScheduleResult(ok=False, status="not_installed", plist_path=None, reason=booted_out)
         temporary = self.plist_path.with_name(f".{self.plist_path.name}.tmp")
         try:
-            (self.graph_home / DREAM_SCHEDULE_LOG.parent).mkdir(parents=True, exist_ok=True)
+            (self.graph_home / self.log.parent).mkdir(parents=True, exist_ok=True)
             self.launch_agents.mkdir(parents=True, exist_ok=True)
             temporary.write_bytes(text)
             os.replace(temporary, self.plist_path)
         except OSError as error:
-            # A failed write is reported like a failed `launchctl`, so `vg dream on` can say why (D13, F6).
+            # A failed write is reported like a failed `launchctl`, so `on` can say why (D13, F6).
             try:
                 temporary.unlink(missing_ok=True)
             except OSError:
@@ -222,7 +264,7 @@ class LaunchdDreamSchedule:
         try:
             self.plist_path.unlink(missing_ok=True)
         except OSError as error:
-            # Reported like a failed `launchctl`, so `vg dream off` can say why (D13).
+            # Reported like a failed `launchctl`, so `off` can say why (D13).
             reason = f"cannot delete plist: {error}"
             return ScheduleResult(ok=False, status="installed", plist_path=self.plist_path, reason=reason)
         return ScheduleResult(ok=True, status="not_installed", plist_path=None, reason="")
@@ -245,7 +287,7 @@ class LaunchdDreamSchedule:
         if not Path(python).exists():
             return ScheduleState(status="stale", plist_path=self.plist_path, reason=f"python not found: {python}")
         if run_at is not None and installed_at != run_at:
-            reason = f"plist runs at {installed_at}, run_at is {run_at}"
+            reason = f"plist runs at {installed_at}, {self.time_name} is {run_at}"
             return ScheduleState(status="stale", plist_path=self.plist_path, reason=reason)
         return ScheduleState(status="installed", plist_path=self.plist_path, reason="")
 
@@ -270,6 +312,14 @@ class LaunchdDreamSchedule:
             if value:
                 environment[key] = value
         return environment
+
+
+class LaunchdDreamSchedule(LaunchdAgentSchedule):
+    """``DreamSchedule`` over a macOS LaunchAgent. ``launch_agents`` and ``launchctl`` default to the real ones."""
+
+    label_prefix = LABEL_PREFIX
+    command = DREAM_COMMAND
+    log = DREAM_SCHEDULE_LOG
 
 
 def _not_loaded(result: LaunchctlResult) -> bool:
