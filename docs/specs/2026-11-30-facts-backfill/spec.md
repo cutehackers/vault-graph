@@ -472,98 +472,98 @@ dream은 claude를 쓰고 llama-server를 쓰지 않으며 락도 다르다(brie
 ### A1. 대상은 첨부 없는 part와 v1 part이고 정해진 순서로 나온다
 - covers: D2, D3, F10
 - check: tests/test_fact_backfill.py
-- evidence:
+- evidence: tests/test_fact_backfill.py test_targets_are_parts_without_or_with_v1_facts_in_order
 
 임시 Vault 둘에 v2 part(첨부 없음, v1, v2, 모르는 schema 첨부), `session_id` 없는 part, v1 세션 파일, 하위 폴더 part를 둔다. 대상은 첨부 없음과 v1 part뿐이고 D3 순서다. 모르는 schema 첨부는 알림과 함께 빠진다. root 없는 Vault는 `vault_missing` 뒤 다음 Vault로 가고, `raw/sessions/` 없는 Vault는 0이다.
 
 ### A2. 추출은 llama-server 설정으로 작업기 캐시를 쓰고 claude를 부르지 않는다
 - covers: D4, D17, I1
 - check: tests/test_fact_backfill.py
-- evidence:
+- evidence: tests/test_fact_backfill.py test_extraction_uses_the_worker_cache_and_never_builds_claude
 
 `facts.json`이 `claude`이고 꺼져 있어도 추출기가 받은 설정은 `llama-server`, 기본 endpoint, 기본 모델이다. `facts.json`이 `llama-server`면 그 endpoint와 모델이다. 같은 part를 두 번 돌리면 두 번째는 추출기를 부르지 않는다. claude 추출기를 만드는 함수를 예외를 내는 것으로 바꿔 끼워도 실행이 끝난다.
 
 ### A3. `/2` 거부에도 `/1`을 보내지 않고 그 Vault만 멈춘다
 - covers: D5, I3, F1, F9
 - check: tests/test_fact_backfill.py
-- evidence:
+- evidence: tests/test_fact_backfill.py test_bad_input_blocks_only_that_vault_and_never_sends_input_1
 
 가짜 attach 실행기가 Vault 하나에서 `rejected bad_input`을 내면 그 Vault의 다음 part는 추출되지 않고 `/1` 입력은 한 번도 나가지 않는다. 다른 Vault는 계속 `written`이다. 다음 실행에서 같은 part는 추출기를 부르지 않고 보낸다. `bad_concept` 거부와 사실 없는 part는 상태 파일에 적힌다.
 
 ### A4. v1 part만 `--replace-v1`로 나가고, 옵션을 모르는 Vault는 v1 part만 건너뛴다
 - covers: D6, I2, F2, F3
 - check: tests/test_fact_backfill.py, tests/test_vault_attach_facts_cli.py
-- evidence:
+- evidence: tests/test_fact_backfill.py test_v1_parts_go_with_replace_v1_after_one_help_check
 
 가짜 Vault `cli.py`로 돌린다. `replace_v1=True`면 명령 줄에 `--replace-v1`이 있고, `replaced`와 종료 0은 `replaced`, 다른 종료 코드는 `failed`다. 도움말에 옵션이 없는 Vault는 첨부 없는 part만 보내고 v1 part는 추출 없이 `blocked: replace-v1`이다. 첨부 없는 part에는 옵션이 붙지 않는다. `exists` 결과는 끝난 part로 센다. backfill이 Vault 폴더에 직접 만든 파일은 없다.
 
 ### A5. 작업기 락을 잡고 실행하고, 잡혀 있으면 기다린 뒤 `locked`로 끝난다
 - covers: D7, I5, F8
 - check: tests/test_fact_backfill.py
-- evidence:
+- evidence: tests/test_fact_backfill.py test_a_lock_held_past_30_minutes_ends_locked_without_a_server
 
 실행 중에 `logs/facts-worker.lock`을 비차단으로 잡으면 실패한다. 테스트가 락을 먼저 잡고 가짜 시계로 30분을 넘기면 backfill은 서버를 띄우지 않고 `locked`, 종료 0으로 끝난다. 락이 중간에 풀리면 그때부터 돈다.
 
 ### A6. 상태 파일에 적힌 part는 sha가 같으면 빠지고 바뀌거나 `--retry-skipped`면 다시 돈다
 - covers: D8, F9
 - check: tests/test_fact_backfill.py
-- evidence:
+- evidence: tests/test_fact_backfill.py test_recorded_parts_leave_the_targets_until_changed_or_retried
 
 사실이 없는 part와 읽을 수 없는 part를 돌린 뒤 두 번째 실행에서는 둘 다 대상이 아니다. part 한 줄을 바꾸면 그 part만 다시 대상이 된다. `--retry-skipped`면 둘 다 대상이다. 서버 실패와 마감으로 남은 part는 적히지 않는다. 깨진 상태 파일은 경고 한 줄과 함께 새로 쓰인다.
 
 ### A7. 예약 실행은 시간대 밖이면 아무것도 하지 않고, 마감 16분 전부터 새 호출을 하지 않는다
 - covers: D10, F6, F7
 - check: tests/test_fact_backfill.py
-- evidence:
+- evidence: tests/test_fact_backfill.py test_the_deadline_before_the_second_call_leaves_the_part_with_the_first_call_cached
 
 가짜 시계로 `scheduled`를 09:00에 시작하면 서버도 락도 건드리지 않고 `outside_window`다. 02:00에 시작하고 두 번째 묶음 호출 직전에 06:44를 넘기면 그 호출은 없고, 그 part는 첨부 없이 남고, 첫 묶음은 캐시에 있다. 결과는 `deadline`, 종료 0이다. `stop`이 `start`보다 이른 설정(23:00~05:00)에서 00:30 시작은 시간대 안이다. `run`은 09:00에도 돈다.
 
 ### A8. 서버가 없으면 띄우고 끝나면 자기가 띄운 것만 끈다
 - covers: D11, D12, I4, F4, F5, F13
 - check: tests/test_llama_server_process.py, tests/test_fact_backfill.py
-- evidence:
+- evidence: tests/test_fact_backfill.py test_a_server_that_does_not_answer_is_started_and_only_it_is_stopped
 
 가짜 프로세스 시작기와 가짜 `/health`로 돌린다. 처음부터 200이면 띄우지도 끄지도 않는다. 응답이 없으면 명령 줄이 `server_binary -m <model> --host 127.0.0.1 --port 8080 --ctx-size 131072`이고, 503 뒤 200에서 추출을 시작하고, 끝에 그 프로세스에만 SIGTERM을 보낸다. 30초 안에 안 끝나면 SIGKILL이다. 200이 `server_ready_s` 안에 안 오거나 바이너리가 없으면 `server_not_ready`, 종료 1이다. 실행 중 추출이 실패하고 `/health`도 실패하면 `server_lost`이고 claude는 불리지 않는다. 추출 중 예외가 나도 띄운 서버는 꺼진다. 대상이 0이면 `/health`도 보지 않는다.
 
 ### A9. 예약을 설치·제거하고, 다 끝나면 plist를 지운 뒤 bootout한다
 - covers: D9, D13, I6, F11, F12
 - check: tests/test_fact_backfill_schedule.py, tests/test_backfill_settings.py
-- evidence:
+- evidence: tests/test_fact_backfill_schedule.py test_a_finished_run_records_then_deletes_the_plist_then_boots_out
 
 가짜 `launchctl`과 임시 LaunchAgents 폴더로 돌린다. `on --at 02:00 --until 07:00`은 `backfill.json`을 저장하고 `StartCalendarInterval {Hour: 2, Minute: 0}`과 `scheduled --graph-home` 인자를 담은 plist를 쓰고 bootstrap한다. bootstrap이 실패하면 설정은 남고 종료 1이다. macOS가 아니면 `unsupported`다. 남은 대상이 0이거나 막힌 part만 남은 `scheduled`는 실행 기록, plist 지우기, bootout 순으로 부른다. 남은 대상이 있으면 지우지 않는다. `backfill.json`이 없으면 기본값이고, 같은 `start`와 `stop`이나 모르는 키는 거부한다.
 
 ### A10. 명령은 part마다 한 줄, 요약, 실행 기록을 내고 `--dry-run`은 아무것도 바꾸지 않는다
 - covers: D1, D14
 - check: tests/test_cli_facts_backfill.py
-- evidence:
+- evidence: tests/test_cli_facts_backfill.py test_run_prints_a_line_per_part_and_summaries_and_records_the_run
 
 `run`은 part마다 D14 모양의 한 줄과 요약을 내고, `failed`가 있으면 종료 1이다. `--vault`는 그 Vault만 돈다. `--dry-run`은 대상과 수만 내고 서버, 락, 캐시, 상태 파일, Vault를 건드리지 않는다. `status`는 예약 상태, 시간대, Vault별 남은 수, 막힌 Vault, 마지막 실행을 보인다. 실행마다 `facts-backfill-runs.jsonl`에 한 줄이 붙는다.
 
 ### A11. 계약 v2 문서가 `--replace-v1` 예외를 설명한다
 - covers: D15
 - check: 수동: `docs/contracts/vault-session-facts-v2.md`를 읽고 vault-builder의 `--replace-v1` 구현과 맞춰 본다
-- evidence:
+- evidence: 수동: 계약 v2 §1.1을 vault-builder `--replace-v1` 구현과 맞춰 본다
 
 문서에 v1 첨부만 바뀌는 조건, `replaced` 종료 0, v2 첨부의 `exists`, `/1`과 함께 온 옵션의 `bad_input`이 있다. v1 계약 문서는 바뀌지 않았다.
 
 ### A12. 저장소 전체 검증이 통과한다
 - covers: D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D17
 - check: 수동: 저장소의 전체 검증(lint, type check, 전체 테스트)을 실행한다
-- evidence:
+- evidence: 수동: lint, type check, 전체 테스트를 실행한다
 
 lint, type check, 전체 테스트가 모두 통과한다. 기존 `tests/test_fact_worker.py`가 바뀌지 않고 통과해 작업기 동작이 그대로임을 보인다.
 
 ### A13. 실제 Vault 하나에서 서버를 꺼 둔 채 짧은 시간대로 한 번 돈다
 - covers: D6, D10, D11, D12, I1, I4
 - check: 수동: llama-server를 끈 채 `--replace-v1`이 있는 Vault 도구를 넣은 임시 Vault 복사본에 `run --vault`를 돌리고, 몇 분 뒤 시작·20분 뒤 마감으로 `on`을 걸어 지켜본다
-- evidence:
+- evidence: 부분: 2026-11-30 vault-builder Vault 복사본(origin/main 도구, part 2개)에서 run이 llama-server를 켜고 none part를 v2(사실 11개)로 쓰고 v1 part는 blocked: replace-v1, 끝난 뒤 서버 없음, 83.5초. 짧은 시간대 on과 replaced는 vault-builder --replace-v1 뒤에 본다
 
 backfill이 llama-server를 띄우고, 첨부 없는 part에 v2 첨부가 생기고, v1 part가 `replaced`가 된다. claude 프로세스는 생기지 않는다. 끝나면 llama-server 프로세스가 없다. 예약 실행은 마감 16분 전에 새 호출을 멈추고 마감 전에 서버를 끈다. 서버 최대 메모리와 part당 시간을 적어 메모리 위험과 밤 수 추정을 확인한다.
 
 ### A14. 릴리즈, PR, 새 branch가 없고 AGENTS.md가 그대로다
 - covers: D16
 - check: 수동: 작업이 끝난 뒤 새 버전 태그, 새 branch, 이 branch의 PR, AGENTS.md 변경이 없는지 본다
-- evidence:
+- evidence: 수동: 태그, 새 branch, PR이 없는지와 `git diff 886fadd HEAD -- AGENTS.md`가 비었는지 본다
 
 새 태그, branch, PR이 없고 `git diff main -- AGENTS.md`가 비어 있다.
 
