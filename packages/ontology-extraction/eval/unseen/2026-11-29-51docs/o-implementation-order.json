@@ -1,0 +1,314 @@
+{
+ "document": "docs/design/plans/2026-10-04-graph-modules-implementation-order-ko.md",
+ "document_chars": 11623,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 43,
+ "entities": [
+  {
+   "name": "Document",
+   "terms": [],
+   "definition": "그래프 생성의 원천이 되는 일반적인 문서.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "일반 문서 입력으로 논의됨"
+  },
+  {
+   "name": "DocumentGraphSnapshot",
+   "terms": [],
+   "definition": "문서 기반 그래프의 상태를 특정 시점에 고정하여 저장한 스냅샷.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "DB 변경과 무관하게 유지되는 읽기 snapshot"
+  },
+  {
+   "name": "Edge",
+   "terms": [
+    "간선"
+   ],
+   "definition": "그래프 내에서 노드 간 연결을 나타내는 요소로, 방향성과 ID를 가짐.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "간선 ID·역방향 언급과 일치"
+  },
+  {
+   "name": "Evidence",
+   "terms": [
+    "근거"
+   ],
+   "definition": "문서에서 추출된 그래프 요소나 경로의 타당성을 뒷받침하는 원문 참조 정보.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "원문 근거 참조와 일치"
+  },
+  {
+   "name": "Factory",
+   "terms": [
+    "factory"
+   ],
+   "definition": "객체나 컴포넌트를 생성하는 역할을 담당하는 컴포넌트.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "후보/실제 factory로 논의됨, 정의는 일반적"
+  },
+  {
+   "name": "GraphDocument",
+   "terms": [
+    "graph_document"
+   ],
+   "definition": "일반 문서로부터 근거를 바탕으로 그래프를 생성, 갱신 및 조회하는 독립적인 기능 모듈.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "독립2 모듈 책임과 일치"
+  },
+  {
+   "name": "GraphSearch",
+   "terms": [
+    "graph_search"
+   ],
+   "definition": "그래프의 연결성을 분석하고 경로를 계산하는 독립적인 기능 모듈.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "독립1 모듈 책임과 일치"
+  },
+  {
+   "name": "GraphSnapshot",
+   "terms": [],
+   "definition": "그래프의 노드와 간선 상태를 특정 시점에 고정하여 저장한 스냅샷.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "노드·간선 snapshot"
+  },
+  {
+   "name": "GraphStore",
+   "terms": [],
+   "definition": "그래프 데이터를 저장하고 관리하는 저장소.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "기존 그래프 저장소로 언급"
+  },
+  {
+   "name": "MetadataStore",
+   "terms": [],
+   "definition": "문서의 메타데이터, 근거, 상태 등을 저장하고 관리하는 저장소.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "chunk·본문·근거 보관 저장소"
+  },
+  {
+   "name": "Node",
+   "terms": [
+    "노드"
+   ],
+   "definition": "그래프 구조의 기본 단위로, 간선을 통해 연결되는 개체.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "노드·간선 입력으로 논의됨"
+  },
+  {
+   "name": "Path",
+   "terms": [
+    "경로"
+   ],
+   "definition": "그래프 내에서 시작 노드에서 목표 노드까지의 연결된 간선들의 시퀀스.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "경로 계산·열거로 논의됨"
+  },
+  {
+   "name": "RevisionManifest",
+   "terms": [
+    "revision manifest"
+   ],
+   "definition": "문서 그래프의 전체 수정 이력을 기록하고 관리하는 매니페스트.",
+   "decision": "review",
+   "verdict": "wrong_definition",
+   "note": "수정 이력이 아니라 한 revision의 전체 복원 manifest"
+  },
+  {
+   "name": "SearchBridge",
+   "terms": [
+    "search_bridge"
+   ],
+   "definition": "graph_search 와 graph_document 모듈 간의 입력과 결과를 연결하는 연결 기능.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "독립3 정의와 일치"
+  },
+  {
+   "name": "TestFixture",
+   "terms": [
+    "fixture"
+   ],
+   "definition": "테스트를 위해 미리 준비된 데이터나 환경 설정.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "호환성 fixture로 논의됨"
+  },
+  {
+   "name": "TransitionGate",
+   "terms": [
+    "전환 gate"
+   ],
+   "definition": "시스템의 특정 기능이나 경로를 전환하기 전에 통과해야 하는 검증 단계.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "기본 경로 전환 전 통과할 gate"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "TestFixture",
+   "predicate": "covers",
+   "target": "Evidence",
+   "quote": "ID 충돌, 동점 순서, 평행 간선, 역방향, 근거 없음, 범위, 제한 중단 fixture를 확보한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "근거 없음 fixture를 확보한다고 명시"
+  },
+  {
+   "source": "TestFixture",
+   "predicate": "covers",
+   "target": "Edge",
+   "quote": "ID 충돌, 동점 순서, 평행 간선, 역방향, 근거 없음, 범위, 제한 중단 fixture를 확보한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "평행 간선 fixture를 확보한다고 명시"
+  },
+  {
+   "source": "GraphStore",
+   "predicate": "usedWith",
+   "target": "MetadataStore",
+   "quote": "GraphStore와 MetadataStore는 그대로 사용한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "둘을 그대로 함께 사용한다고 명시"
+  },
+  {
+   "source": "SearchBridge",
+   "predicate": "connects",
+   "target": "GraphDocument",
+   "quote": "search_bridge: 두 모듈의 입력·결과 연결",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "'두 모듈'이 graph_document를 가리킴, 이름은 문맥"
+  },
+  {
+   "source": "SearchBridge",
+   "predicate": "connects",
+   "target": "GraphSearch",
+   "quote": "search_bridge: 두 모듈의 입력·결과 연결",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "'두 모듈'이 graph_search를 가리킴, 이름은 문맥"
+  },
+  {
+   "source": "Document",
+   "predicate": "restoresVia",
+   "target": "RevisionManifest",
+   "quote": "같은 기존 ID·confidence·status·anchor로 복원하는 전체 revision manifest를 만든다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "복원 대상은 기존 ID·confidence 등이며 문서가 아님"
+  },
+  {
+   "source": "DocumentGraphSnapshot",
+   "predicate": "maintains",
+   "target": "Evidence",
+   "quote": "DocumentGraphSnapshot을 만들고 이후 DB 변경과 무관하게 노드·근거를 유지한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "snapshot이 근거를 유지한다고 명시"
+  },
+  {
+   "source": "DocumentGraphSnapshot",
+   "predicate": "maintains",
+   "target": "Node",
+   "quote": "DocumentGraphSnapshot을 만들고 이후 DB 변경과 무관하게 노드·근거를 유지한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "snapshot이 노드를 유지한다고 명시"
+  },
+  {
+   "source": "RevisionManifest",
+   "predicate": "restores",
+   "target": "Document",
+   "quote": "같은 기존 ID·confidence·status·anchor로 복원하는 전체 revision manifest를 만든다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "manifest가 문서를 복원한다는 내용 없음"
+  },
+  {
+   "source": "MetadataStore",
+   "predicate": "confirms",
+   "target": "Evidence",
+   "quote": "MetadataStore에서 근거를 확인한 관계만 탐색에 넣는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "MetadataStore에서 근거를 확인한다고 명시"
+  },
+  {
+   "source": "Edge",
+   "predicate": "includedIn",
+   "target": "GraphSnapshot",
+   "quote": "노드·간선 snapshot, BFS, search_paths, 제한·종료 규칙과 wheel 검증",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "노드·간선 snapshot과 GraphSnapshot을 합쳐 읽어야 함"
+  },
+  {
+   "source": "Factory",
+   "predicate": "isVerifiedBefore",
+   "target": "TransitionGate",
+   "quote": "후보 factory와 실제 CLI/MCP/HTTP를 검증한 뒤 별도 전환 gate를 통과해야 기본 탐색 경로를 바꿀 수 있다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "factory 검증 뒤 전환 gate 통과"
+  },
+  {
+   "source": "Node",
+   "predicate": "includedIn",
+   "target": "GraphSnapshot",
+   "quote": "read는 DocumentGraphSnapshot을 만들고 이후 DB 변경과 무관하게 노드·근거를 유지한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "인용은 DocumentGraphSnapshot 문장, 사실은 노드·간선 snapshot에서 추론"
+  },
+  {
+   "source": "GraphSearch",
+   "predicate": "calculates",
+   "target": "Path",
+   "quote": "graph_search: 그래프 연결과 경로 계산",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "graph_search: 경로 계산"
+  }
+ ]
+}

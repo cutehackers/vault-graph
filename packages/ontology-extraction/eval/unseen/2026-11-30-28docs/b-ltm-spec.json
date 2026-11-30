@@ -1,0 +1,102 @@
+{
+ "document": "docs/specs/2026-11-02-vault-long-term-memory/spec.md",
+ "document_chars": 54304,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 54,
+ "entities": [
+  {
+   "name": "GraphHome",
+   "terms": [
+    "Graph Home"
+   ],
+   "definition": "vault-graph 가 색인, 회상 컨텍스트, 로그 등을 저장하는 로컬 디렉터리이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "색인 세대, 사용 기록, 로그를 두는 다시 만들 수 있는 폴더"
+  },
+  {
+   "name": "Project",
+   "terms": [
+    "프로젝트"
+   ],
+   "definition": "하나 이상의 Vault가 연결되어 있으며, 기본 저장 Vault와 같은 설정을 가지는 작업 단위이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "연결 Vault 목록과 default_write_vault를 가짐"
+  },
+  {
+   "name": "TestSuite",
+   "terms": [
+    "전체 테스트"
+   ],
+   "definition": "각 저장소의 개발 단계 완료 시 통과해야 하는 자동화된 테스트 모음이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "4.5절 전체 테스트, 주변 개념"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "기억 페이지를 저장하는 저장소 단위로, 개인, 프로젝트, 팀 등의 역할을 가질 수 있다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "기억 저장소, role은 personal·project·team 등"
+  },
+  {
+   "name": "WorkStage",
+   "terms": [
+    "단계"
+   ],
+   "definition": "vault-graph 또는 vault-builder 저장소에서 실행되는 독립적인 개발 단위로, 선행 단계가 완료되어야 시작된다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "4.5절 단계 표, 선행 단계 뒤 시작"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Project",
+   "predicate": "requiresRegistrationIn",
+   "target": "GraphHome",
+   "quote": "cwd` 프로젝트의 Vault가 Graph Home에 하나도 등록되지 않음(검색) | vault-graph | 활성 Vault로 돌아가지 않는다. 빈 결과와 경고 \"프로젝트 Vault가 등록되지 않음, `vg setup` 필요\"를 돌려준다. 다른 Vault 결과를 섞지 않기 위해서다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "Graph Home에 등록하는 것은 프로젝트가 아니라 Vault"
+  },
+  {
+   "source": "Vault",
+   "predicate": "isRegisteredIn",
+   "target": "GraphHome",
+   "quote": "cwd` 프로젝트의 Vault가 Graph Home에 하나도 등록되지 않음(검색) | vault-graph | 활성 Vault로 돌아가지 않는다. 빈 결과와 경고 \"프로젝트 Vault가 등록되지 않음, `vg setup` 필요\"를 돌려준다. 다른 Vault 결과를 섞지 않기 위해서다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "V2: 프로젝트에 연결되고 Graph Home에 등록된 Vault"
+  },
+  {
+   "source": "Project",
+   "predicate": "connectsVault",
+   "target": "Vault",
+   "quote": "프로젝트가 쓰는 Vault 여러 개(개인, 프로젝트, 팀, 앞으로 생길 종류)를 한 번에 찾고",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "프로젝트에 Vault를 연결한다는 문장 여러 곳"
+  },
+  {
+   "source": "WorkStage",
+   "predicate": "requiresPassing",
+   "target": "TestSuite",
+   "quote": "각 단계는 독립 커밋으로 끝내고, 그 저장소의 전체 테스트를 통과해야 한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "4.5절 문장 그대로"
+  }
+ ]
+}

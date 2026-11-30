@@ -1,0 +1,157 @@
+{
+ "document": "docs/specs/2026-10-29-local-graph-memory-layer/tasks/12-remember-publish-draft.md",
+ "document_chars": 2114,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 19,
+ "entities": [
+  {
+   "name": "Agent",
+   "terms": [
+    "에이전트"
+   ],
+   "definition": "The autonomous entity that creates memories using the vault-graph MCP.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "agent leaves memories through vault-graph MCP"
+  },
+  {
+   "name": "DraftVerification",
+   "terms": [
+    "publish-draft 검증",
+    "PublishDraft",
+    "publish-draft"
+   ],
+   "definition": "The process where a draft record undergoes validation by the Vault tool before being published.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "record passes the Vault tool's publish-draft validation"
+  },
+  {
+   "name": "InputValidation",
+   "terms": [
+    "입력 확인"
+   ],
+   "definition": "The process of verifying input data before proceeding to the publishing stage.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "input check before publisher is called"
+  },
+  {
+   "name": "McpTool",
+   "terms": [
+    "MCP 도구"
+   ],
+   "definition": "A functional unit within the MCP interface, including the new remember tool and existing tools.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "existing 11 tools plus remember"
+  },
+  {
+   "name": "Memory",
+   "terms": [
+    "기억"
+   ],
+   "definition": "A record created by the agent that undergoes validation via the publish-draft process.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "what the agent leaves, validated by publish-draft"
+  },
+  {
+   "name": "Publisher",
+   "terms": [
+    "publisher"
+   ],
+   "definition": "The component that processes drafts and returns a final status result.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "returns published, rejected or error"
+  },
+  {
+   "name": "ReadOnlyTest",
+   "terms": [
+    "read-only 테스트"
+   ],
+   "definition": "Publisher 가 호출되지 않는 읽기 전용 동작을 검증하는 테스트 집합이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "existing read-only tests where publisher must not be called"
+  },
+  {
+   "name": "Record",
+   "terms": [
+    "기록"
+   ],
+   "definition": "에이전트가 남기는 기억의 실제 데이터 단위이다.",
+   "decision": "accepted",
+   "verdict": "duplicate",
+   "note": "same thing as Memory; '그 기록' refers back to the memory"
+  },
+  {
+   "name": "RememberTool",
+   "terms": [
+    "remember"
+   ],
+   "definition": "A specific MCP tool designed for the agent to save memories.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "MCP remember tool for leaving memories"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Publisher",
+   "predicate": "skippedOn",
+   "target": "InputValidation",
+   "quote": "입력 확인 실패는 `rejected`이고 publisher가 불리지 않는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "publisher is skipped on input validation failure, not on validation itself"
+  },
+  {
+   "source": "ReadOnlyTest",
+   "predicate": "prevents",
+   "target": "Publisher",
+   "quote": "기존 read-only 테스트, `vg index`, `vg watch`에서 publisher가 불리지 않는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "publisher is not called during these tests; the tests do not prevent it"
+  },
+  {
+   "source": "Agent",
+   "predicate": "leavesMemory",
+   "target": "Memory",
+   "quote": "에이전트가 vault-graph MCP 하나로 기억을 남기고",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "goal sentence says this"
+  },
+  {
+   "source": "McpTool",
+   "predicate": "includes",
+   "target": "RememberTool",
+   "quote": "MCP 도구가 기존 11개와 `remember`이고",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "done-when line says MCP tools are the 11 plus remember"
+  },
+  {
+   "source": "Record",
+   "predicate": "undergoes",
+   "target": "DraftVerification",
+   "quote": "에이전트가 vault-graph MCP 하나로 기억을 남기고, 그 기록은 Vault 도구의 publish-draft 검증을 거친다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "goal sentence says the record goes through publish-draft validation"
+  }
+ ]
+}

@@ -1,0 +1,177 @@
+{
+ "document": "docs/specs/2026-11-02-vault-long-term-memory/tasks/20-hook-capture.md",
+ "document_chars": 1569,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 8,
+ "entities": [
+  {
+   "name": "CaptureOutcome",
+   "terms": [
+    "결과"
+   ],
+   "definition": "The summary output generated after the capture process, containing status, vault reference, and path.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "capture result with status, vault, path"
+  },
+  {
+   "name": "CollectionPoint",
+   "terms": [
+    "수집 시점"
+   ],
+   "definition": "세션이 압축되거나 끝날 때 Vault 실행기를 부르는 시점이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "capture timing at session compaction or end"
+  },
+  {
+   "name": "CollectionTarget",
+   "terms": [
+    "수집 대상"
+   ],
+   "definition": "Vault 도구가 정하는 수집의 대상이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "target decided by Vault tool"
+  },
+  {
+   "name": "GraphHome",
+   "terms": [
+    "Graph Home"
+   ],
+   "definition": "A designated directory or location where graph data is typically stored, which is explicitly excluded from writing during this capture process.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Graph Home not written during capture"
+  },
+  {
+   "name": "HookJson",
+   "terms": [
+    "훅 JSON"
+   ],
+   "definition": "The JSON data received via standard input that contains the hook information to be processed.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "hook JSON from standard input"
+  },
+  {
+   "name": "VaultGraph",
+   "terms": [
+    "vg"
+   ],
+   "definition": "The system component that receives collection points and invokes the Vault launcher when a session is compressed or ends.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "vg receives timing and calls launcher"
+  },
+  {
+   "name": "VaultLauncher",
+   "terms": [
+    "Vault 실행기"
+   ],
+   "definition": "The component invoked by vg to perform the actual capture based on targets and content defined by Vault tools.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Vault launcher called by vg"
+  },
+  {
+   "name": "VaultMap",
+   "terms": [
+    "map"
+   ],
+   "definition": "A configuration file or directory structure used by the launcher to determine execution context.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "map read by launcher from config dir"
+  },
+  {
+   "name": "VaultTool",
+   "terms": [
+    "Vault 도구"
+   ],
+   "definition": "The system that determines the targets and content for the capture process.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Vault tool decides target and content"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "VaultGraph",
+   "predicate": "receives",
+   "target": "CollectionPoint",
+   "quote": "세션이 압축되거나 끝날 때 vg가 수집 시점을 받아 Vault 실행기를 부르고",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "goal sentence: vg receives capture timing"
+  },
+  {
+   "source": "VaultLauncher",
+   "predicate": "produces",
+   "target": "CaptureOutcome",
+   "quote": "결과(`status`, `vault`, `path`)를 표준 오류에 한 줄로 요약한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "result comes from launcher run; vg only summarizes it"
+  },
+  {
+   "source": "VaultLauncher",
+   "predicate": "reads",
+   "target": "VaultMap",
+   "quote": "실행기는 map을 `CLAUDE_CONFIG_DIR`(기본 `$HOME/.claude`)에서 읽으며",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "launcher reads map from CLAUDE_CONFIG_DIR"
+  },
+  {
+   "source": "VaultTool",
+   "predicate": "determines",
+   "target": "CollectionTarget",
+   "quote": "수집 대상과 내용은 Vault 도구가 정한다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "Vault tool decides target and content"
+  },
+  {
+   "source": "VaultLauncher",
+   "predicate": "doesNotWriteTo",
+   "target": "GraphHome",
+   "quote": "Graph Home에 아무것도 쓰지 않고",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "the vg hook capture command, not the launcher, writes nothing to Graph Home"
+  },
+  {
+   "source": "HookJson",
+   "predicate": "passedTo",
+   "target": "VaultLauncher",
+   "quote": "가 표준 입력의 훅 JSON을 `vault-map.json` 폴더의 `vault_hooks.py capture --direct`에 그대로 넘긴다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "hook JSON passed as-is to vault_hooks.py capture"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "invokes",
+   "target": "VaultLauncher",
+   "quote": "세션이 압축되거나 끝날 때 vg가 수집 시점을 받아 Vault 실행기를 부르고",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "goal sentence: vg calls Vault launcher"
+  }
+ ]
+}

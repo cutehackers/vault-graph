@@ -1,0 +1,187 @@
+{
+ "document": "docs/specs/2026-11-05-session-memory-indexing/research/memory-layers.md",
+ "document_chars": 11392,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 35,
+ "entities": [
+  {
+   "name": "Citation",
+   "terms": [
+    "claim 근거"
+   ],
+   "definition": "A reference link from a wiki claim to a specific session part in raw storage used to validate the claim.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "wiki claim citing a session part as evidence"
+  },
+  {
+   "name": "ClaudeCode",
+   "terms": [
+    "Claude Code"
+   ],
+   "definition": "The external product that owns and manages the L1 fast memory layer and session context.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "external product owning L1"
+  },
+  {
+   "name": "L1Memory",
+   "terms": [
+    "L1 빠른 기억"
+   ],
+   "definition": "Claude Code 세션 시작 시 자동으로 읽히는 로컬 메모리 파일이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "auto memory read at session start"
+  },
+  {
+   "name": "L2Memory",
+   "terms": [
+    "L2 장기 기억"
+   ],
+   "definition": "Vault 저장소의 wiki 디렉토리에 저장되고 검증되는 장기 기억 페이지이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "validated wiki pages in Vault"
+  },
+  {
+   "name": "L3Summary",
+   "terms": [
+    "L3 프로젝트 요약"
+   ],
+   "definition": "프로젝트별 결정, 이슈 및 규칙을 요약하여 생성된 Vault 페이지이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "project summary page in Vault maps"
+  },
+  {
+   "name": "MemoryScan",
+   "terms": [
+    "memory-scan"
+   ],
+   "definition": "L1 메모리 파일의 import 상태를 원본 해시 비교를 통해 판정하는 도구이다.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "command name"
+  },
+  {
+   "name": "RecallPartition",
+   "terms": [
+    "회상 구획"
+   ],
+   "definition": "세션 시작 시 회상되는 기억을 고정, 최신순, 알림, 대기열 등으로 구분한 논리적 영역이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "sections A-D of session-start recall"
+  },
+  {
+   "name": "RecallPath",
+   "terms": [
+    "회상 경로"
+   ],
+   "definition": "A distinct logical route for retrieving memory during a session, such as the direct L2 path or the L3 summary path.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "vg L2 path and recall.sh L3 path"
+  },
+  {
+   "name": "SessionRaw",
+   "terms": [
+    "세션 원문"
+   ],
+   "definition": "세션 대화 기록을 jsonl 형식으로 raw/sessions/ 디렉토리에 저장한 원본 데이터이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "transcript jsonl in raw/sessions/"
+  },
+  {
+   "name": "VaultGraph",
+   "terms": [
+    "vault-graph"
+   ],
+   "definition": "색인, 회상, 후보 추출 및 알림을 담당하는 시스템 컴포넌트이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "index and recall; candidate finding is a proposed role"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "L1Memory",
+   "predicate": "movedTo",
+   "target": "L2Memory",
+   "quote": "memory-cleanup` 스킬: L1 노트를 `raw/imports/claude-memory/`에 복사하고 ingest·draft·publish",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "L1 to L2 move via memory-cleanup"
+  },
+  {
+   "source": "SessionRaw",
+   "predicate": "citedAs",
+   "target": "Citation",
+   "quote": "raw/sessions/`는 claim 근거로 인용할 수만 있다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "raw/sessions can only be cited as claim evidence"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "generates",
+   "target": "L3Summary",
+   "quote": "summarize_project_memory`: 질의 시점에 색인에서 결정·이슈·요약을 모아 투영",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "L3 is built by vault-builder maps build; vg makes a query-time projection"
+  },
+  {
+   "source": "RecallPartition",
+   "predicate": "partOf",
+   "target": "RecallPath",
+   "quote": "발견2 회상 경로가 두 개다. vg가 있으면 부품11(L2 직접), 없거나 20초 안에 끝나지 않으면 부품9(L3)로 간다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "sections belong to the vg recall path only"
+  },
+  {
+   "source": "L1Memory",
+   "predicate": "scannedBy",
+   "target": "MemoryScan",
+   "quote": "memory-scan --json`: L1 노트별 `imported` 여부 판정 (원본 hash를 source page `raw_sha256`과 비교",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "memory-scan judges imported per L1 note"
+  },
+  {
+   "source": "L1Memory",
+   "predicate": "readBy",
+   "target": "ClaudeCode",
+   "quote": "L1 빠른 기억: Claude Code 자동 기억 `$HOME/.claude/projects/<key>/memory",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "Claude Code reads MEMORY.md at session start"
+  },
+  {
+   "source": "ClaudeCode",
+   "predicate": "owns",
+   "target": "L1Memory",
+   "quote": "L1 빠른 기억: Claude Code 자동 기억",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "L1 is owned by Claude Code"
+  }
+ ]
+}

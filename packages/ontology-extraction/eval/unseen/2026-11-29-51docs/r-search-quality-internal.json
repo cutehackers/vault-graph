@@ -1,0 +1,290 @@
+{
+ "document": "docs/specs/2026-11-05-session-memory-indexing/research/search-quality-internal.md",
+ "document_chars": 10692,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 29,
+ "entities": [
+  {
+   "name": "Document",
+   "terms": [
+    "문서"
+   ],
+   "definition": "검색의 기본 단위가 되는 파일 또는 기록.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "조각의 상위 단위인 파일·페이지"
+  },
+  {
+   "name": "DocumentChunk",
+   "terms": [
+    "조각"
+   ],
+   "definition": "문서를 검색 색인을 위해 분할한 텍스트 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "문서를 자른 조각"
+  },
+  {
+   "name": "DocumentRole",
+   "terms": [
+    "역할"
+   ],
+   "definition": "문서의 신뢰도나 용도를 나타내는 분류로 검색 필터링과 순위 가중치에 사용됨.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "canonical_knowledge 등 역할"
+  },
+  {
+   "name": "HubPage",
+   "terms": [
+    "허브 페이지"
+   ],
+   "definition": "다른 페이지로의 링크가 주된 내용인 문서로, 검색 결과에서 특별한 처리가 필요한 페이지 유형이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "링크가 본문 대부분인 페이지"
+  },
+  {
+   "name": "KeywordField",
+   "terms": [
+    "열"
+   ],
+   "definition": "키워드 색인 내에서 검색 가중치를 적용하는 특정 데이터 영역이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "FTS5 열과 열 가중치"
+  },
+  {
+   "name": "KeywordIndex",
+   "terms": [
+    "키워드 색인"
+   ],
+   "definition": "문서 내용을 키워드 검색을 위해 인덱싱한 구조.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "키워드 표"
+  },
+  {
+   "name": "PageCard",
+   "terms": [
+    "페이지 카드"
+   ],
+   "definition": "문서의 메타데이터를 요약하여 검색 신호로 사용하는 특수 조각.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "frontmatter로 만드는 카드 조각"
+  },
+  {
+   "name": "ProvenanceFamily",
+   "terms": [
+    "provenance family"
+   ],
+   "definition": "출처 관계로 연결된 문서들의 집합으로 중복 제거 단위에 사용됨.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "provenance 경로로 묶은 집합"
+  },
+  {
+   "name": "SearchCandidate",
+   "terms": [
+    "후보"
+   ],
+   "definition": "검색 과정에서 필터링과 순위 계산의 대상이 되는 잠재적 결과 항목이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "키워드·벡터 후보"
+  },
+  {
+   "name": "SearchFilter",
+   "terms": [
+    "거르기"
+   ],
+   "definition": "후보 단계에서 특정 역할을 가진 페이지를 제외하는 과정이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "후보 단계 역할 필터"
+  },
+  {
+   "name": "SearchMode",
+   "terms": [
+    "모드"
+   ],
+   "definition": "검색 시 적용할 역할 필터와 동작 규칙을 정의하는 설정.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "knowledge, all 모드"
+  },
+  {
+   "name": "SearchResult",
+   "terms": [
+    "결과"
+   ],
+   "definition": "검색 질의에 대해 반환되는 문서나 조각의 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "검색 결과 단위"
+  },
+  {
+   "name": "TemplateSection",
+   "terms": [
+    "템플릿 구역"
+   ],
+   "definition": "문서 내에 반복적으로 등장하여 검색 시 노이즈가 될 수 있는 표준화된 섹션이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Claim Evidence 등 반복 구역"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "검색 범위를 정의하는 저장소 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Vault(범위)"
+  },
+  {
+   "name": "VectorEmbedding",
+   "terms": [
+    "벡터"
+   ],
+   "definition": "문서 조각의 의미를 수치화한 임베딩.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "조각마다 벡터 하나"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Vault",
+   "predicate": "contains",
+   "target": "SearchCandidate",
+   "quote": "키워드와 벡터 후보를 Vault(범위)마다 따로 구하고 이어 붙인다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "후보를 Vault별로 구할 뿐, 포함 관계 서술 없음"
+  },
+  {
+   "source": "SearchResult",
+   "predicate": "composedOf",
+   "target": "DocumentChunk",
+   "quote": "결과 단위가 조각이다 (문서 하나가 상위 5칸 중 3칸을 차지",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "결과 단위가 조각"
+  },
+  {
+   "source": "SearchMode",
+   "predicate": "filtersBy",
+   "target": "ProvenanceFamily",
+   "quote": "knowledge 모드는 같은 family의 결과를 하나만 남긴다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "knowledge 모드가 family당 하나만 남김"
+  },
+  {
+   "source": "VectorEmbedding",
+   "predicate": "belongsTo",
+   "target": "DocumentChunk",
+   "quote": "벡터는 조각마다 하나뿐이다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "벡터는 조각마다 하나"
+  },
+  {
+   "source": "SearchResult",
+   "predicate": "groupsBy",
+   "target": "Document",
+   "quote": "결과 단위를 문서로 바꾸고, 역할은 거르기 대신 순위 가중치로 쓰고, 파일 종류마다 색인 단위를 다르게 해야 한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "문서 단위로 묶자는 제안"
+  },
+  {
+   "source": "DocumentChunk",
+   "predicate": "has",
+   "target": "VectorEmbedding",
+   "quote": "벡터는 조각마다 하나뿐이다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "벡터는 조각마다 하나"
+  },
+  {
+   "source": "TemplateSection",
+   "predicate": "includedIn",
+   "target": "KeywordIndex",
+   "quote": "템플릿 구역(Claim Evidence, Change Notes, Related, Supporting Sources, Sources)은 벡터 입력에서 빼고 키워드에만 낮은 가중치로 남긴다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "키워드에만 낮은 가중치로 남김(제안)"
+  },
+  {
+   "source": "HubPage",
+   "predicate": "assignedRole",
+   "target": "DocumentRole",
+   "quote": "허브 페이지(`type: overview`, `inbox`, 그리고 다른 페이지 링크가 본문 대부분인 페이지): role을 `generated_view`로 두거나 순위 가중치를 0.5로 낮춘다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "허브는 role canonical, generated_view 제안"
+  },
+  {
+   "source": "Document",
+   "predicate": "representedBy",
+   "target": "PageCard",
+   "quote": "문서마다 \"페이지 카드\" 조각을 하나 더 만든다: 제목, 별칭, 요약, 태그, 파일 이름",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "문서 단위 표현으로 페이지 카드 제안"
+  },
+  {
+   "source": "SearchMode",
+   "predicate": "uses",
+   "target": "SearchFilter",
+   "quote": "역할 필터는 키워드 SQL과 벡터 조건 양쪽에서 후보 단계에 걸린다.",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "모드별 역할 목록으로 후보를 거름"
+  },
+  {
+   "source": "KeywordField",
+   "predicate": "partOf",
+   "target": "KeywordIndex",
+   "quote": "FTS5 열은 `path`, `section`, `title`, `frontmatter`, `text`이고 `bm25(keyword_chunks)`를 열 가중치 없이 쓴다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "FTS5 열이 키워드 표를 이룸"
+  },
+  {
+   "source": "TemplateSection",
+   "predicate": "excludedFrom",
+   "target": "VectorEmbedding",
+   "quote": "템플릿 구역(Claim Evidence, Change Notes, Related, Supporting Sources, Sources)은 벡터 입력에서 빼고 키워드에만 낮은 가중치로 남긴다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "벡터 입력에서 뺀다(제안)"
+  }
+ ]
+}

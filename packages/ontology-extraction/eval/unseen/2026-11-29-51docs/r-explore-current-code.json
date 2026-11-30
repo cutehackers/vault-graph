@@ -1,0 +1,180 @@
+{
+ "document": "docs/specs/2026-11-25-explore-project-cwd-git-2/research/current-code.md",
+ "document_chars": 5543,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 13,
+ "entities": [
+  {
+   "name": "ActiveCodeGeneration",
+   "terms": [
+    "활성 SQLite 코드 세대"
+   ],
+   "definition": "The active SQLite code generation that is opened to create a CodeQueryService.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "active SQLite code generation opened for the service"
+  },
+  {
+   "name": "CodeEvidence",
+   "terms": [
+    "코드 증거"
+   ],
+   "definition": "코드 투영에서 추출된 증거로, 안전한 상대 경로와 vg-source URI를 가진다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "code evidence with vg-source URI and safe relative path"
+  },
+  {
+   "name": "CodeQueryService",
+   "terms": [],
+   "definition": "활성 코드 투영에서 코드 증거, 영향 분석 및 관련 테스트를 제공하는 서비스.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "class name"
+  },
+  {
+   "name": "McpAdapter",
+   "terms": [
+    "MCP 어댑터"
+   ],
+   "definition": "도메인 오류를 MCP 표준 오류로 변환하고 복구 안내를 추가하는 인터페이스 구성 요소.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "converts errors and adds recovery guidance"
+  },
+  {
+   "name": "MissingProjectBindingError",
+   "terms": [
+    "missing project binding"
+   ],
+   "definition": "An error condition indicating that a registered repository lacks a required binding.",
+   "decision": "review",
+   "verdict": "not_a_concept",
+   "note": "error message string"
+  },
+  {
+   "name": "ProjectBinding",
+   "terms": [],
+   "definition": "저장소와 Vault 목록을 연결하는 바인딩 정보로, 빈 Vault 목록을 허용하지 않는다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "binding of repository to non-empty Vault list"
+  },
+  {
+   "name": "ProjectContext",
+   "terms": [],
+   "definition": "프로젝트 실행 환경을 정의하며 반드시 ProjectBinding을 포함해야 하는 컨텍스트.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "doc does not say it defines an execution environment"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "프로젝트 내에서 코드나 데이터를 저장하는 단위로, vault-map.json 또는 binding을 통해 식별된다.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "doc does not say a Vault stores code inside a project"
+  },
+  {
+   "name": "VaultMap",
+   "terms": [
+    "vault-map.json"
+   ],
+   "definition": "프로젝트 폴더에 존재하며 해당 폴더의 Vault 를 결정하는 데 우선적으로 사용되는 매핑 파일.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "checked first to decide a folder's Vaults"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "ProjectContext",
+   "predicate": "hasBinding",
+   "target": "ProjectBinding",
+   "quote": "ProjectContext.binding`의 타입은 `ProjectBinding`이고, `binding.repository_id`가 `repository_id`와 다르면 생성이 실패한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "ProjectContext must have a binding"
+  },
+  {
+   "source": "McpAdapter",
+   "predicate": "convertsTo",
+   "target": "MissingProjectBindingError",
+   "quote": "등록 저장소에 binding이 없으면 `missing project binding`이 나오고 이것도 `scope_required`로 바뀐다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "adapter converts this error into scope_required, not into it"
+  },
+  {
+   "source": "ProjectBinding",
+   "predicate": "containsVaults",
+   "target": "Vault",
+   "quote": "ProjectBinding.__post_init__`은 `vault_ids`가 비면 `ValueError`를 던진다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "binding holds vault_ids and rejects empty list"
+  },
+  {
+   "source": "CodeQueryService",
+   "predicate": "usesActiveCodeGeneration",
+   "target": "ActiveCodeGeneration",
+   "quote": "open_project_context_service`는 활성 SQLite 코드 세대를 열어 `CodeQueryService`를 만들고, 세대가 없으면 None을 넘긴다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "service is built from the opened active generation"
+  },
+  {
+   "source": "Vault",
+   "predicate": "resolvedByVaultMap",
+   "target": "VaultMap",
+   "quote": "resolve_project_vaults(cwd, vault_map=, vault_catalog=, bindings=, repository_roots=)`는 map 프로젝트가 있으면 그 등록 Vault를, 없으면 등록 저장소 binding의 Vault를 돌려준다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "folder's Vault decided by vault-map.json first"
+  },
+  {
+   "source": "ActiveCodeGeneration",
+   "predicate": "creates",
+   "target": "CodeQueryService",
+   "quote": "open_project_context_service`는 활성 SQLite 코드 세대를 열어 `CodeQueryService`를 만들고, 세대가 없으면 None을 넘긴다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "open_project_context_service creates the service, not the generation"
+  },
+  {
+   "source": "CodeQueryService",
+   "predicate": "producesCodeEvidence",
+   "target": "CodeEvidence",
+   "quote": "코드 증거는 활성 코드 투영의 `CodeQueryService`에서만 나온다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "code evidence comes only from CodeQueryService"
+  },
+  {
+   "source": "Vault",
+   "predicate": "resolvedByProjectBinding",
+   "target": "ProjectBinding",
+   "quote": "resolve_project_vaults(cwd, vault_map=, vault_catalog=, bindings=, repository_roots=)`는 map 프로젝트가 있으면 그 등록 Vault를, 없으면 등록 저장소 binding의 Vault를 돌려준다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "then decided by project binding"
+  }
+ ]
+}

@@ -1,0 +1,124 @@
+{
+ "document": "docs/specs/2026-11-16-longmemeval-session-memory/research/relative-dates.md",
+ "document_chars": 1819,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 14,
+ "entities": [
+  {
+   "name": "AbstentionQuestion",
+   "terms": [
+    "abstention 질문"
+   ],
+   "definition": "A type of question excluded from the temporal-reasoning analysis in the dataset.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "left out of the 127 questions"
+  },
+  {
+   "name": "DateExpression",
+   "terms": [
+    "날짜 표현"
+   ],
+   "definition": "A general concept representing any way a date or time period is expressed within a question.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "date wording in questions"
+  },
+  {
+   "name": "ExpressionPattern",
+   "terms": [
+    "표현 종류"
+   ],
+   "definition": "A specific syntactic pattern or template used to construct a date expression.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "kinds of expression listed in X15"
+  },
+  {
+   "name": "FixedRule",
+   "terms": [
+    "고정 규칙"
+   ],
+   "definition": "A deterministic logic or algorithm used to calculate a date range based on a reference date.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "rule sets range from question date"
+  },
+  {
+   "name": "KoreanDateExpression",
+   "terms": [
+    "한국어 날짜 표현"
+   ],
+   "definition": "Date expressions written in Korean that may require specific handling in CLI rules, though none were found in the current dataset.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "absent in data, CLI rules should cover"
+  },
+  {
+   "name": "LongMemEvalDataset",
+   "terms": [
+    "LongMemEval"
+   ],
+   "definition": "The dataset containing temporal-reasoning questions used for evaluation and analysis.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "source of temporal-reasoning questions"
+  },
+  {
+   "name": "SearchOperation",
+   "terms": [
+    "검색"
+   ],
+   "definition": "The process of retrieving data from the system based on date criteria.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "search is general; dates only narrow its range"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "LongMemEvalDataset",
+   "predicate": "excludes",
+   "target": "AbstentionQuestion",
+   "quote": "데이터: `longmemeval_s_cleaned.json`(sha256 `d6f21ea9…a442`), abstention 질문을 뺀 temporal-reasoning 전체 127문항",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "data used leaves out abstention questions"
+  },
+  {
+   "source": "LongMemEvalDataset",
+   "predicate": "lacks",
+   "target": "KoreanDateExpression",
+   "quote": "한국어 날짜 표현은 이 데이터에 없다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "X17 says no Korean expressions in data"
+  },
+  {
+   "source": "DateExpression",
+   "predicate": "narrows",
+   "target": "SearchOperation",
+   "quote": "27문항(21%)만 검색 범위를 좁힐 날짜 표현을 담는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "date expressions narrow search range"
+  },
+  {
+   "source": "ExpressionPattern",
+   "predicate": "isResolvedBy",
+   "target": "FixedRule",
+   "quote": "표현 종류(영어): \"N days/weeks/months ago\"(15), \"last <요일>\"·\"last week/month\"(6",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "X15 says all resolve by fixed rule; cited quote is a different sentence"
+  }
+ ]
+}

@@ -1,0 +1,308 @@
+{
+ "document": "docs/specs/2026-11-02-vault-long-term-memory/research/vault-graph-current-state.md",
+ "document_chars": 2973,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 18,
+ "entities": [
+  {
+   "name": "CatalogItem",
+   "terms": [
+    "항목"
+   ],
+   "definition": "A generic entry within the VaultCatalog that lacks a specific type field.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "catalog entry without a kind field"
+  },
+  {
+   "name": "Chunk",
+   "terms": [
+    "chunk"
+   ],
+   "definition": "A unit of content identified by a chunk_id that is combined with a vault_id for ranking.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "unit keyed by chunk_id in merged ranking"
+  },
+  {
+   "name": "GuidanceFile",
+   "terms": [
+    "AGENTS.md/CLAUDE.md"
+   ],
+   "definition": "Configuration files written by the harness guidance installer to a user-specified location.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "guidance files the installer writes"
+  },
+  {
+   "name": "GuidanceInstaller",
+   "terms": [
+    "harness guidance 설치기"
+   ],
+   "definition": "A component that installs guidance files to user-specified locations without checking if they are inside a Vault.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "writes guidance without checking Vault location"
+  },
+  {
+   "name": "NewPage",
+   "terms": [
+    "새 페이지"
+   ],
+   "definition": "A page entity that is eligible for addition to the system, distinct from existing pages which are rejected.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "generic phrase, not a distinct domain concept"
+  },
+  {
+   "name": "ProjectVaultResolver",
+   "terms": [
+    "resolve_project_vaults"
+   ],
+   "definition": "A process component responsible for resolving project vaults, currently used only for session start recall.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "function name"
+  },
+  {
+   "name": "RememberRequest",
+   "terms": [
+    "remember"
+   ],
+   "definition": "An operation to add a new page to a vault, which rejects duplicates.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "remember adds new pages only, rejects existing"
+  },
+  {
+   "name": "RememberService",
+   "terms": [
+    "remember_service"
+   ],
+   "definition": "A service that adds new pages to a Vault and rejects duplicates.",
+   "decision": "review",
+   "verdict": "duplicate",
+   "note": "same as RememberRequest; module file name"
+  },
+  {
+   "name": "SearchCandidate",
+   "terms": [
+    "fuse_candidates"
+   ],
+   "definition": "A ranked item in search results composed of a vault identifier and a chunk identifier.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "term is a function name"
+  },
+  {
+   "name": "SessionStartRecall",
+   "terms": [
+    "세션 시작 회상"
+   ],
+   "definition": "The process of recalling context at the start of a session using project vaults.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "recall at session start over project Vaults"
+  },
+  {
+   "name": "UsageBlock",
+   "terms": [
+    "블록 B"
+   ],
+   "definition": "A recall block that sorts wiki pages by recency and adjusts order based on usage records.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "block B sorted by recency then usage"
+  },
+  {
+   "name": "UsageEvent",
+   "terms": [
+    "이벤트"
+   ],
+   "definition": "A record of an injected or fetched action written to the usage log.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "injected and fetched events"
+  },
+  {
+   "name": "UsageLog",
+   "terms": [
+    "usage_log"
+   ],
+   "definition": "A log file recording injection and fetch events to influence recall ranking.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "monthly log that affects recall order"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "A storage unit referenced in the vault map and managed by the catalog.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Vaults listed in the map and catalog"
+  },
+  {
+   "name": "VaultCatalog",
+   "terms": [],
+   "definition": "The central catalog that holds vault items and a single active vault identifier.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Graph Home catalog with entries and one active id"
+  },
+  {
+   "name": "VaultMap",
+   "terms": [
+    "vault-map.json"
+   ],
+   "definition": "A configuration file that lists all available vaults for the system.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "file listing the Vaults"
+  },
+  {
+   "name": "WikiPage",
+   "terms": [
+    "wiki/ 페이지"
+   ],
+   "definition": "A documentation page within the project wiki used for session recall.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "project wiki pages listed in recall"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "VaultCatalog",
+   "predicate": "hasActiveVaultId",
+   "target": "Vault",
+   "quote": "Graph Home catalog는 `VaultCatalog`이고 항목과 `active_vault_id` 하나를 가진다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "catalog holds one active_vault_id"
+  },
+  {
+   "source": "VaultCatalog",
+   "predicate": "hasItem",
+   "target": "CatalogItem",
+   "quote": "Graph Home catalog는 `VaultCatalog`이고 항목과 `active_vault_id` 하나를 가진다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "catalog has entries"
+  },
+  {
+   "source": "SearchCandidate",
+   "predicate": "combines",
+   "target": "Chunk",
+   "quote": "all_vaults`나 `vault_ids`를 주면 `fuse_candidates`가 (vault_id, chunk_id)로 합친 한 순위를 만든다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "fuse_candidates merges rankings by key; candidate does not combine chunks"
+  },
+  {
+   "source": "VaultMap",
+   "predicate": "populates",
+   "target": "VaultCatalog",
+   "quote": "vg setup`(`--vault` 없음)은 `vault-map.json`의 모든 Vault를 catalog에 넣는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "vg setup copies map Vaults into the catalog"
+  },
+  {
+   "source": "RememberService",
+   "predicate": "adds",
+   "target": "NewPage",
+   "quote": "새 페이지만 추가한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "remember section says only new pages are added"
+  },
+  {
+   "source": "UsageLog",
+   "predicate": "reorders",
+   "target": "WikiPage",
+   "quote": "블록 B: 프로젝트 `wiki/` 페이지를 최신순으로 정렬하고, usage 기록으로 순서를 바꾼다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "usage records change recall page order"
+  },
+  {
+   "source": "UsageEvent",
+   "predicate": "isWrittenTo",
+   "target": "UsageLog",
+   "quote": "src/vault_graph/storage/local/usage_log.py:16-59`: `usage/YYYY-MM.jsonl`에 `injected`, `fetched` 이벤트를 쓴다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "events written to the usage log"
+  },
+  {
+   "source": "UsageBlock",
+   "predicate": "uses",
+   "target": "UsageEvent",
+   "quote": "블록 B: 프로젝트 `wiki/` 페이지를 최신순으로 정렬하고, usage 기록으로 순서를 바꾼다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "block B reorders with usage records"
+  },
+  {
+   "source": "ProjectVaultResolver",
+   "predicate": "usedBy",
+   "target": "SessionStartRecall",
+   "quote": "resolve_project_vaults",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "only session start recall uses it"
+  },
+  {
+   "source": "GuidanceInstaller",
+   "predicate": "writes",
+   "target": "GuidanceFile",
+   "quote": "harness guidance 설치기는 사용자가 지정한 곳에 `AGENTS.md`/`CLAUDE.md`를 쓰는데, 그곳이 Vault 안인지 검사하지 않는다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "installer writes AGENTS.md/CLAUDE.md"
+  },
+  {
+   "source": "UsageBlock",
+   "predicate": "sorts",
+   "target": "WikiPage",
+   "quote": "블록 B: 프로젝트 `wiki/` 페이지를 최신순으로 정렬하고, usage 기록으로 순서를 바꾼다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "block B sorts wiki pages newest first"
+  },
+  {
+   "source": "RememberRequest",
+   "predicate": "searchesIn",
+   "target": "VaultMap",
+   "quote": "명시한 `vault`를 찾을 때 프로젝트에 연결된 Vault로 범위를 좁히지 않고 map의 모든 Vault에서 찾는다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "looks for the named vault among all map Vaults"
+  }
+ ]
+}

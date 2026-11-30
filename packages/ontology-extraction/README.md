@@ -229,6 +229,7 @@ Qwen3.5-27B Q4_K_M, 기본 옵션, 2026-11-28 측정. 실행은 문서마다 한
 - 승인 범위는 기본 설정에서 관계의 2%쯤, `--no-confirm`이면 13~22%다. 나머지는 검토 대기다.
 - `--schema core`로 같은 6개 문서를 추출하면 승인된 관계는 18개로 줄고 그중 1개가 틀렸다. 추출된 관계 전체의 오류율은 35.6%로 올랐다. 승인분의 신뢰도를 높이지 못해서 기본값이 아니다(`eval/REPORT.md` 10.3절).
 - 뒤의 8개 문서는 `docs/design/specs`의 graph, search, vector 모듈 spec이다. 판정은 `eval/facts`에 있다.
+- 처음 보는 문서 119개의 판정은 `eval/unseen`에 있다. `python eval/unseen/summary.py`로 승인분 오류 수를 다시 센다.
 - Laya 결정 모델, 두 모델 교차 추출, 다시 고르기 변형을 포함한 전체 평가는 `eval/REPORT.md`에, 검증 모델 추가 학습 절차는 `eval/POST_TRAINING.md`에 있다.
 
 읽을 때 알아 둘 점.

@@ -51,4 +51,4 @@
 - 같은 날 다섯 문서(graph-search, graph-document, graph-document-integration, vector-modules, vault-graph-modular-architecture)를 더 봤다. 앞의 열한 문서에서 승인된 관계 50개 중 0개가 틀렸는데 이 다섯에서는 24개 중 3개가 틀렸다. 본 문서에서 나온 0개는 믿지 않는다.
 - 문서 두 개로 본 결과를 믿지 않는다. 먼저 본 두 문서에서는 승인된 관계 22개 중 틀린 것이 0개였는데, 이어서 본 세 문서에서는 41개 중 4개였다.
 - 2026-11-29에 여섯 문서(single-package-release, search-and-memory-quality-2, explore-project-cwd-git-2, memory-intent-layers, install-onboarding, embedding-model-selection)로 기본 방식과 `--schema`를 쟀다. 이들도 이제 본 문서다. `eval/facts`에는 기본 방식의 판정만 넣었다.
-- 2026-11-29에 문서 51개(research 노트, 보고서, 계획, 계약 문서, README 등)로 기본 방식과 확인 질문(`--confirm`)을 쟀다. `docs/` 아래에서 5KB가 넘는 문서는 거의 다 본 문서가 됐다. 문서마다 승인된 관계 전부와 같은 수의 나머지 관계만 판정받았기 때문에 `eval/facts`에는 넣지 않았다. 수치는 `eval/REPORT.md` 10.5절에 있다.
+- 2026-11-29에 문서 51개(research 노트, 보고서, 계획, 계약 문서, README 등)로 기본 방식과 확인 질문(`--confirm`)을 쟀다. `docs/` 아래에서 5KB가 넘는 문서는 거의 다 본 문서가 됐다. 문서마다 승인된 관계 전부와 같은 수의 나머지 관계만 판정받았기 때문에 `eval/facts`에는 넣지 않았다. 수치는 `eval/REPORT.md` 10.5절에 있다. 2026-11-30에 본 문서 68개와 함께 판정을 `eval/unseen`에 넣었다. 이 119개는 모두 본 문서다.

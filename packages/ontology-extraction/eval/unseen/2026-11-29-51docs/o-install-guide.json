@@ -1,0 +1,154 @@
+{
+ "document": "docs/INSTALL.md",
+ "document_chars": 9837,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 20,
+ "entities": [
+  {
+   "name": "Agent",
+   "terms": [
+    "agent"
+   ],
+   "definition": "An AI assistant or tool (such as Claude Code or Codex) that connects to Vault Graph via an MCP server.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Claude Code or Codex connecting through MCP"
+  },
+  {
+   "name": "DataHome",
+   "terms": [
+    "Data Home"
+   ],
+   "definition": "A directory used by Vault Graph to store configuration, indexes, and model settings, kept outside the Vaults.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "holds configs and indexes, kept outside Vaults"
+  },
+  {
+   "name": "File",
+   "terms": [
+    "file"
+   ],
+   "definition": "A document within a Vault that may contain frontmatter and is processed during indexing.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Vault file with frontmatter read by indexing"
+  },
+  {
+   "name": "Index",
+   "terms": [
+    "index"
+   ],
+   "definition": "A data structure generated from Vaults that enables semantic search and context retrieval.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "built from Vaults, used for search"
+  },
+  {
+   "name": "McpServer",
+   "terms": [
+    "MCP server"
+   ],
+   "definition": "A server component that exposes tools, resources, and prompts to an agent via the Model Context Protocol.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "exposes tools, resources, prompts"
+  },
+  {
+   "name": "Session",
+   "terms": [
+    "session"
+   ],
+   "definition": "A runtime period during which an agent interacts with the system, triggering background indexing.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "agent session whose start indexes in background"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "A collection of files or a repository that is registered, indexed, and used for semantic search.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "registered and indexed; 'repository' wording is loose"
+  },
+  {
+   "name": "VaultGraph",
+   "terms": [
+    "Vault Graph"
+   ],
+   "definition": "A system that installs vault-builder, registers Vaults, and provides MCP server capabilities for semantic search and context retrieval.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "matches; the install command, not Vault Graph, installs vault-builder"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Session",
+   "predicate": "triggers",
+   "target": "Index",
+   "quote": "the first session start indexes the linked Vaults in the\nbackground (see the session-start recall in [FEATURES.md](FEATURES.md#session-start-recall)), and recall\nreturns nothing for that session",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "first session start indexes the linked Vaults"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "registers",
+   "target": "McpServer",
+   "quote": "With `--agent claude`, setup adds a user-scope `mcpServers.vault-graph` entry to\n`$HOME/.claude.json",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "subject in the text is vg setup, a Vault Graph command"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "uses",
+   "target": "DataHome",
+   "quote": "Setup uses `$HOME/.vault-graph` as the Data Home, registers each Vault, and\nindexes it",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "text says Setup uses the Data Home"
+  },
+  {
+   "source": "File",
+   "predicate": "isReadBy",
+   "target": "Index",
+   "quote": "If one file in a Vault has frontmatter that strict YAML rejects, indexing reads\nit with Vault's own frontmatter rules and prints a warning with the file path",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "the indexing process reads the file, not the index"
+  },
+  {
+   "source": "Vault",
+   "predicate": "contains",
+   "target": "File",
+   "quote": "If one file in a Vault has frontmatter that strict YAML rejects, indexing reads\nit with Vault's own frontmatter rules and prints a warning with the file path",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "'one file in a Vault'"
+  },
+  {
+   "source": "McpServer",
+   "predicate": "tells",
+   "target": "Agent",
+   "quote": "Registration\ntells an agent how to start `vg serve --mcp",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "Registration tells the agent, not the MCP server"
+  }
+ ]
+}

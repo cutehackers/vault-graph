@@ -1,0 +1,484 @@
+{
+ "document": "docs/design/reports/2026-11-legacy-removal-verification.md",
+ "document_chars": 2361,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 24,
+ "entities": [
+  {
+   "name": "Changelog",
+   "terms": [
+    "CHANGELOG"
+   ],
+   "definition": "A document recording changes and upgrade instructions for the vault-builder.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "vault-builder CHANGELOG with Upgrade section"
+  },
+  {
+   "name": "DecisionPage",
+   "terms": [
+    "결정 페이지"
+   ],
+   "definition": "A page documenting a specific decision or behavior within the Vault.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "decision page in the Vault recording current behavior"
+  },
+  {
+   "name": "HookExecutor",
+   "terms": [
+    "새 훅 실행기"
+   ],
+   "definition": "A new executable script responsible for running hooks.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "new hook runner script"
+  },
+  {
+   "name": "HookInput",
+   "terms": [
+    "SessionStart 입력"
+   ],
+   "definition": "An input event or trigger that initiates the execution of a hook.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "SessionStart input fed to the hook runner"
+  },
+  {
+   "name": "LegacySkillFile",
+   "terms": [
+    "기존 Vault의 memory-cleanup 스킬 파일"
+   ],
+   "definition": "A skill file from an older version of the Vault that persists after migration.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "memory-cleanup skill file migration leaves behind"
+  },
+  {
+   "name": "MapsBuildCommand",
+   "terms": [
+    "maps build"
+   ],
+   "definition": "A process or command that generates project summaries and manages wiki pages.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "CLI command; doc says it no longer makes summaries"
+  },
+  {
+   "name": "MemoryScan",
+   "terms": [
+    "memory-scan"
+   ],
+   "definition": "A component or process used by vg for scanning memory.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "kept because vg uses it"
+  },
+  {
+   "name": "Migration",
+   "terms": [
+    "migration"
+   ],
+   "definition": "A process that updates the Vault structure or data, which may or may not remove specific files.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "migration that does not delete the skill file"
+  },
+  {
+   "name": "PreviousInstallation",
+   "terms": [
+    "이전 설치본"
+   ],
+   "definition": "A record of a prior software installation that is compared against the current builder output to determine if it should be removed.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "it is the installed copy of files, not a record"
+  },
+  {
+   "name": "ProjectSummary",
+   "terms": [
+    "프로젝트 요약"
+   ],
+   "definition": "A summary document generated for a project.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "project summary maps build used to make"
+  },
+  {
+   "name": "RecallScript",
+   "terms": [
+    "recall.sh"
+   ],
+   "definition": "A script responsible for recalling session memory or project summaries.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "legacy fallback recall script"
+  },
+  {
+   "name": "ReleaseGate",
+   "terms": [
+    "release_gate"
+   ],
+   "definition": "A validation process that checks if the vault-builder meets specific quality tiers before release.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "vault-builder check script with tiers"
+  },
+  {
+   "name": "RemovalConfirmationReport",
+   "terms": [
+    "보고서 2026-11-legacy-removal-confirmation"
+   ],
+   "definition": "A report containing records of removals confirmed by a person.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "report holding the human confirmation"
+  },
+  {
+   "name": "RemovalRecord",
+   "terms": [
+    "제거를 확인한 기록"
+   ],
+   "definition": "A record documenting that a human has confirmed a removal action.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "record that a person confirmed removal"
+  },
+  {
+   "name": "SessionStartHook",
+   "terms": [
+    "SessionStart 훅"
+   ],
+   "definition": "A hook that executes logic at the start of a session, potentially triggering recall scripts.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "hook that ran recall.sh as fallback"
+  },
+  {
+   "name": "Sharable",
+   "terms": [
+    "sharable"
+   ],
+   "definition": "A component or flag used by vg for sharing capabilities.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "kept because vg uses it"
+  },
+  {
+   "name": "VaultBuilder",
+   "terms": [
+    "vault-builder"
+   ],
+   "definition": "A tool or system used to build and manage the Vault.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "tool installed into Vaults"
+  },
+  {
+   "name": "VaultGraph",
+   "terms": [
+    "vg"
+   ],
+   "definition": "A component responsible for session memory recall that is executed by the SessionStart hook.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "vg produces the recall at session start"
+  },
+  {
+   "name": "VaultGraphRepository",
+   "terms": [
+    "vault-graph 저장소"
+   ],
+   "definition": "A software repository containing the vault-graph components and hook execution logic.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "hook runner is a vault-builder asset, only run there"
+  },
+  {
+   "name": "VaultInstance",
+   "terms": [
+    "Vault"
+   ],
+   "definition": "A specific instance or environment where the vault-builder and its components are installed and run.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Vault where builder is installed"
+  },
+  {
+   "name": "WikiProjectPage",
+   "terms": [
+    "wiki/maps/projects/*.md"
+   ],
+   "definition": "A markdown file in the wiki representing a project page.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "file path glob"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "MemoryScan",
+   "predicate": "isUsedBy",
+   "target": "VaultGraph",
+   "quote": "memory-scan`과 `sharable`은 vg가 쓰므로 남는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "vg uses memory-scan"
+  },
+  {
+   "source": "HookInput",
+   "predicate": "isExecutedBy",
+   "target": "HookExecutor",
+   "quote": "새 훅 실행기(`assets/vault-hooks/vault_hooks.py`)를 vault-graph 저장소에서 SessionStart 입력으로 직접 돌렸다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "input is not executed; the runner is"
+  },
+  {
+   "source": "VaultBuilder",
+   "predicate": "isInstalledIn",
+   "target": "VaultInstance",
+   "quote": "vault-builder 5.0.0은 아직 push하지 않았고 이 Mac의 Vault에도 설치하지 않았다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "builder installs into Vaults; 5.0.0 not yet"
+  },
+  {
+   "source": "Migration",
+   "predicate": "doesNotRemove",
+   "target": "LegacySkillFile",
+   "quote": "기존 Vault의 `memory-cleanup` 스킬 파일은 migration이 지우지 않는다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "migration does not delete it"
+  },
+  {
+   "source": "LegacySkillFile",
+   "predicate": "existsIn",
+   "target": "VaultInstance",
+   "quote": "기존 Vault의 `memory-cleanup` 스킬 파일은 migration이 지우지 않는다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "file belongs to existing Vault"
+  },
+  {
+   "source": "SessionStartHook",
+   "predicate": "executes",
+   "target": "RecallScript",
+   "quote": "vg가 없거나 실패하면 SessionStart 훅이 `recall.sh`를 실행하지 않고 빈 출력으로 끝난다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "sentence says hook does not run recall.sh"
+  },
+  {
+   "source": "Sharable",
+   "predicate": "isUsedBy",
+   "target": "VaultGraph",
+   "quote": "memory-scan`과 `sharable`은 vg가 쓰므로 남는다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "vg uses sharable"
+  },
+  {
+   "source": "PreviousInstallation",
+   "predicate": "isRemovedWhen",
+   "target": "VaultBuilder",
+   "quote": "이전 설치본은 builder가 쓴 바이트와 같을 때만 지운다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "removal condition is byte equality, not the builder"
+  },
+  {
+   "source": "VaultGraphRepository",
+   "predicate": "contains",
+   "target": "HookExecutor",
+   "quote": "새 훅 실행기(`assets/vault-hooks/vault_hooks.py`)를 vault-graph 저장소에서 SessionStart 입력으로 직접 돌렸다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "runner was run in the repo, not contained in it"
+  },
+  {
+   "source": "MapsBuildCommand",
+   "predicate": "removes",
+   "target": "WikiProjectPage",
+   "quote": "기존 `wiki/maps/projects/*.md`: `generated_by: tools/wiki/cli.py maps build` 표시가 있고 잠금이 없는 페이지만 `maps build`가 지운다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "maps build deletes generated unlocked pages"
+  },
+  {
+   "source": "LegacySkillFile",
+   "predicate": "isRemovedBy",
+   "target": "Changelog",
+   "quote": "vault-builder CHANGELOG의 Upgrade 절이 `git rm` 명령을 안내한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "CHANGELOG only guides a git rm command"
+  },
+  {
+   "source": "RemovalRecord",
+   "predicate": "isStoredIn",
+   "target": "RemovalConfirmationReport",
+   "quote": "사람이 제거를 확인한 기록은 보고서 2026-11-legacy-removal-confirmation에 있다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "record is in the report"
+  },
+  {
+   "source": "HookExecutor",
+   "predicate": "isLocatedIn",
+   "target": "VaultGraphRepository",
+   "quote": "새 훅 실행기(`assets/vault-hooks/vault_hooks.py`)를 vault-graph 저장소에서 SessionStart 입력으로 직접 돌렸다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "runner only executed in that repo"
+  },
+  {
+   "source": "HookExecutor",
+   "predicate": "isExecutedWith",
+   "target": "HookInput",
+   "quote": "새 훅 실행기(`assets/vault-hooks/vault_hooks.py`)를 vault-graph 저장소에서 SessionStart 입력으로 직접 돌렸다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "runner run with SessionStart input"
+  },
+  {
+   "source": "RemovalConfirmationReport",
+   "predicate": "contains",
+   "target": "RemovalRecord",
+   "quote": "사람이 제거를 확인한 기록은 보고서 2026-11-legacy-removal-confirmation에 있다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "report holds the record"
+  },
+  {
+   "source": "HookInput",
+   "predicate": "isRunIn",
+   "target": "VaultGraphRepository",
+   "quote": "새 훅 실행기(`assets/vault-hooks/vault_hooks.py`)를 vault-graph 저장소에서 SessionStart 입력으로 직접 돌렸다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "the runner, not the input, was run there"
+  },
+  {
+   "source": "ReleaseGate",
+   "predicate": "validates",
+   "target": "VaultBuilder",
+   "quote": "vault-builder 검사: `scripts/release_gate.sh --tier full`이 통과한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "release_gate is the vault-builder check"
+  },
+  {
+   "source": "VaultGraph",
+   "predicate": "preventsExecutionOf",
+   "target": "RecallScript",
+   "quote": "vg가 없거나 실패하면 SessionStart 훅이 `recall.sh`를 실행하지 않고 빈 출력으로 끝난다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "vg absence leads to no recall.sh, not prevention"
+  },
+  {
+   "source": "DecisionPage",
+   "predicate": "describes",
+   "target": "VaultGraph",
+   "quote": "vault-graph Vault의 결정 페이지 `sessionstart-recall-uses-vault-graph-when-installed-falls-back-to-recall-sh.md`(A-23에서 게시)는 지금 동작을 적고 있다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "page describes SessionStart recall behavior"
+  },
+  {
+   "source": "WikiProjectPage",
+   "predicate": "isDeletedBy",
+   "target": "MapsBuildCommand",
+   "quote": "기존 `wiki/maps/projects/*.md`: `generated_by: tools/wiki/cli.py maps build` 표시가 있고 잠금이 없는 페이지만 `maps build`가 지운다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "maps build deletes those pages"
+  },
+  {
+   "source": "MapsBuildCommand",
+   "predicate": "doesNotCreate",
+   "target": "ProjectSummary",
+   "quote": "maps build`가 프로젝트 요약을 만들지 않고 `maps no-project-summary` 명령이 없어진다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "maps build makes no project summary"
+  },
+  {
+   "source": "LegacySkillFile",
+   "predicate": "isNotRemovedBy",
+   "target": "Migration",
+   "quote": "기존 Vault의 `memory-cleanup` 스킬 파일은 migration이 지우지 않는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "migration does not delete it"
+  },
+  {
+   "source": "ProjectSummary",
+   "predicate": "isNotGeneratedBy",
+   "target": "MapsBuildCommand",
+   "quote": "maps build`가 프로젝트 요약을 만들지 않고 `maps no-project-summary` 명령이 없어진다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "maps build makes no project summary"
+  },
+  {
+   "source": "DecisionPage",
+   "predicate": "isLocatedIn",
+   "target": "VaultInstance",
+   "quote": "vault-graph Vault의 결정 페이지 `sessionstart-recall-uses-vault-graph-when-installed-falls-back-to-recall-sh.md`(A-23에서 게시)는 지금 동작을 적고 있다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "decision page of the vault-graph Vault"
+  }
+ ]
+}

@@ -1,0 +1,146 @@
+{
+ "document": "docs/specs/2026-11-02-vault-long-term-memory/tasks/6-memory-proposal.md",
+ "document_chars": 1727,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 10,
+ "entities": [
+  {
+   "name": "Agent",
+   "terms": [
+    "에이전트"
+   ],
+   "definition": "The entity that infers facts and proposes them for review.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "agent infers facts that go to review"
+  },
+  {
+   "name": "Contract",
+   "terms": [
+    "계약1"
+   ],
+   "definition": "The published record created when a memory proposal is approved.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "계약1 is the publish contract used on approval, not the published record"
+  },
+  {
+   "name": "Draft",
+   "terms": [
+    "draft"
+   ],
+   "definition": "The proposed content or file associated with a review item.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "draft file attached to a review item"
+  },
+  {
+   "name": "Fact",
+   "terms": [
+    "사실"
+   ],
+   "definition": "The inferred information that is proposed for review and potential publication.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "inferred fact waits for approval then is published"
+  },
+  {
+   "name": "Human",
+   "terms": [
+    "사람"
+   ],
+   "definition": "The entity that approves or rejects the inferred facts.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "person approves; rejected case also covered"
+  },
+  {
+   "name": "ReviewItem",
+   "terms": [
+    "검토 항목"
+   ],
+   "definition": "A component of a review containing the draft content and target validation details.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "has draft, target_path, target_hash"
+  },
+  {
+   "name": "ReviewQueue",
+   "terms": [
+    "scratch/review/"
+   ],
+   "definition": "The queue where facts await human approval before being issued.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "scratch/review/ holds waiting facts"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Human",
+   "predicate": "approves",
+   "target": "Fact",
+   "quote": "에이전트가 추론한 사실이 사람이 승인할 때까지 `scratch/review/`에 대기하고, 승인하면 계약1로 발행된다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "goal sentence: waits until a person approves"
+  },
+  {
+   "source": "Fact",
+   "predicate": "issuesAs",
+   "target": "Contract",
+   "quote": "에이전트가 추론한 사실이 사람이 승인할 때까지 `scratch/review/`에 대기하고, 승인하면 계약1로 발행된다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "fact is published through contract 1, it does not become a contract"
+  },
+  {
+   "source": "Fact",
+   "predicate": "waitsIn",
+   "target": "ReviewQueue",
+   "quote": "에이전트가 추론한 사실이 사람이 승인할 때까지 `scratch/review/`에 대기하고, 승인하면 계약1로 발행된다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "goal sentence: waits in scratch/review/"
+  },
+  {
+   "source": "Agent",
+   "predicate": "infers",
+   "target": "Fact",
+   "quote": "에이전트가 추론한 사실이 사람이 승인할 때까지 `scratch/review/`에 대기하고, 승인하면 계약1로 발행된다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "goal sentence: fact inferred by agent"
+  },
+  {
+   "source": "Draft",
+   "predicate": "locatedIn",
+   "target": "ReviewQueue",
+   "quote": "lint가 `memory-proposal` 항목의 `draft` 파일이 `scratch/review/` 아래에 있는지 확인한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "lint checks draft file is under scratch/review/"
+  },
+  {
+   "source": "ReviewItem",
+   "predicate": "has",
+   "target": "Draft",
+   "quote": "검토 항목에 `draft`, `target_path`, `target_hash`가 있고",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "review item has draft"
+  }
+ ]
+}

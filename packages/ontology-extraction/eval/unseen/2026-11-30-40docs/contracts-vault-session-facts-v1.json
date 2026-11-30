@@ -1,0 +1,116 @@
+{
+ "document": "docs/contracts/vault-session-facts-v1.md",
+ "document_chars": 4011,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 14,
+ "entities": [
+  {
+   "name": "Exchange",
+   "terms": [
+    "교환",
+    "OriginalExchange",
+    "원 교환"
+   ],
+   "definition": "세션 part 파일 내에서 식별되는 개별 대화 교환 단위로, 사실과 연결되는 기준이 된다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "exchange in part file identified by vg:exchange id"
+  },
+  {
+   "name": "SessionFact",
+   "terms": [
+    "사실"
+   ],
+   "definition": "세션 교환에서 추출된 개별적인 사실 조각으로, 날짜, 텍스트 및 교환 식별자를 포함한다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "fact has date, text, exchange_id"
+  },
+  {
+   "name": "SessionFactsAttachment",
+   "terms": [
+    "첨부 파일"
+   ],
+   "definition": "세션 part 파일과 동일한 폴더에 생성되며, 해당 세션의 사실 목록을 저장하는 Markdown 파일이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": ".facts.md next to the part file"
+  },
+  {
+   "name": "VaultCommand",
+   "terms": [
+    "Vault 명령"
+   ],
+   "definition": "입력 JSON을 검증하고 세션 사실 첨부 파일을 생성하거나 거부하는 역할을 수행하는 Vault 도구 명령이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "validates then writes or rejects"
+  },
+  {
+   "name": "VaultGraphIndex",
+   "terms": [
+    "vault-graph 색인"
+   ],
+   "definition": "사실 키를 기반으로 정보를 색인하는 vault-graph 의 구성 요소이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "reader side, indexes fact keys"
+  },
+  {
+   "name": "VaultSessionFactsInput",
+   "terms": [
+    "입력 JSON"
+   ],
+   "definition": "Vault 명령에 넘겨 세션 사실 첨부 파일을 생성하기 위해 사용되는 입력 데이터 구조체이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "input JSON handed to the Vault command"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "VaultGraphIndex",
+   "predicate": "linksTo",
+   "target": "Exchange",
+   "quote": "사실 텍스트는 검색 키로만 쓴다. 결과의 발췌, 제목, 근거 경로는 원 교환이다(spec I3",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "fact chunks carry parent_key to the exchange and results point at the original exchange; loose subject"
+  },
+  {
+   "source": "SessionFact",
+   "predicate": "references",
+   "target": "Exchange",
+   "quote": "본문은 빈 줄 하나 뒤 사실마다 한 줄 `- <date> <text> (exchange <exchange_id>)`이고 파일은 `\\n`으로 끝난다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "each fact line carries its exchange id"
+  },
+  {
+   "source": "VaultCommand",
+   "predicate": "writes",
+   "target": "SessionFactsAttachment",
+   "quote": "vault-graph 사실 작업자가 아래 입력 JSON을 만들어 Vault 명령에 넘기고, Vault 명령이 검증한 뒤 파일을 쓴다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "Vault command validates then writes the file"
+  },
+  {
+   "source": "VaultSessionFactsInput",
+   "predicate": "passedTo",
+   "target": "VaultCommand",
+   "quote": "vault-graph 사실 작업자가 아래 입력 JSON을 만들어 Vault 명령에 넘기고, Vault 명령이 검증한 뒤 파일을 쓴다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "worker hands input JSON to the Vault command"
+  }
+ ]
+}
