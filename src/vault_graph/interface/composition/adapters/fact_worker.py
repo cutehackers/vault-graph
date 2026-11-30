@@ -81,7 +81,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import unquote
 
@@ -164,6 +164,7 @@ _TURN_HEADING = re.compile(r"^### +(?P<role>\S+)")
 _TOOL_LINE = re.compile(r"^- (?P<name>[^\s`]+)(?: .*)?$")
 
 AttachRunner = Callable[[Path, Path, Path], AttachFactsOutcome]
+_ExtractorCall = Callable[[list[FactExchange]], list[ExtractedFact]]
 
 
 @dataclass(frozen=True)
@@ -221,6 +222,23 @@ class _JobFailed(Exception):
         self.message = message
         self.closed = closed
         self.retry = retry
+
+
+class _Stopped(Exception):
+    """The caller asked to stop before the next extractor call."""
+
+
+@dataclass(frozen=True)
+class PartFactsResult:
+    """What `extract_part_facts` did with one part."""
+
+    status: str
+    """`sent` (the Vault command ran, see `outcome`), `no_facts`, `unreadable`, `stopped`,
+    `extractor_unavailable` or `extractor_output_invalid`."""
+    outcome: AttachFactsOutcome | None = None
+    """The Vault command's answer, for `sent` only."""
+    message: str | None = None
+    """Why, for `unreadable` and the extractor failures."""
 
 
 @dataclass
@@ -310,6 +328,10 @@ class _Concepts:
         return digest.hexdigest()
 
 
+FactConcepts = _Concepts
+"""The concept dictionaries of one run, for callers outside the worker. Build it with `fact_concepts`."""
+
+
 def _local_answers(endpoint: str) -> bool:
     return llama_health.llama_server_answers(endpoint, timeout_seconds=llama_health.WORKER_HEALTH_TIMEOUT_SECONDS)
 
@@ -390,16 +412,65 @@ def run_fact_worker(
         except BlockingIOError:
             os.close(descriptor)
             return None
-    embedding_config_path = graph_home / EMBEDDING_CONFIG
-    concepts = _Concepts(
-        loader=concept_loader or ConceptEmbedderLoader.from_config_path(embedding_config_path),
-        embedding_config_path=embedding_config_path,
-        phrases=ConceptPhrases(concept_phrases_path(graph_home)),
-    )
+    concepts = fact_concepts(graph_home, concept_loader)
     try:
         return _drain(graph_home, settings, FactCache(cache_dir or fact_cache_dir(graph_home)), clock, attach, concepts)
     finally:
         os.close(descriptor)
+
+
+def fact_concepts(graph_home: Path, concept_loader: ConceptEmbedderLoader | None = None) -> FactConcepts:
+    """The concept dictionaries and embedding loader of one run, as the worker builds them.
+
+    The default loader reads `configs/embedding.json` and loads the model at most once, only when needed.
+    """
+    embedding_config_path = graph_home / EMBEDDING_CONFIG
+    return FactConcepts(
+        loader=concept_loader or ConceptEmbedderLoader.from_config_path(embedding_config_path),
+        embedding_config_path=embedding_config_path,
+        phrases=ConceptPhrases(concept_phrases_path(graph_home)),
+    )
+
+
+def extract_part_facts(
+    graph_home: Path,
+    vault_root: Path,
+    part: str,
+    *,
+    settings: FactsSettings,
+    extractor: FactExtractor,
+    cache: FactCache,
+    attach: AttachRunner = run_attach_facts,
+    concepts: FactConcepts | None = None,
+    should_stop: Callable[[], bool] = lambda: False,
+) -> PartFactsResult:
+    """Extract one part the way a worker job does and send its facts once as `/2` (spec 2026-11-30 D4).
+
+    `part` is relative to `vault_root`. The part reading, concept candidates (when `concepts` is given), cache and
+    calls of at most `MAX_CALL_CHARS` are the worker's, and so is the new phrase count. `settings.extractor` and
+    `settings.model` are the cache key and the attachment's `extractor` and `model`, and `extractor` makes the calls.
+    Nothing picks or swaps the extractor. `should_stop` is asked before each call. When it answers true the result
+    is `stopped` and the calls already made stay cached. A part with no facts sends nothing. A rejected `/2` is
+    returned as it is and never sent again as `/1`.
+    """
+    job = FactJob(name=PurePosixPath(part).name, vault=None, vault_root=vault_root, part=part)
+    try:
+        read = _read_part(job.part_path)
+    except _JobFailed as failed:
+        return PartFactsResult(status="unreadable", message=failed.message)
+    vault_concepts = concepts.for_vault(vault_root) if concepts is not None else None
+    try:
+        facts = _facts_with(read, settings, cache, extractor.extract, vault_concepts, should_stop)
+    except _Stopped:
+        return PartFactsResult(status="stopped")
+    except _JobFailed as failed:
+        return PartFactsResult(status=failed.reason, message=failed.message)
+    if concepts is not None:
+        _count_new_phrases(concepts.phrases, job, facts, vault_concepts)
+    if not facts:
+        return PartFactsResult(status="no_facts")
+    outcome = _send(graph_home, job, _input_v2(read, settings, facts), attach)
+    return PartFactsResult(status="sent", outcome=outcome)
 
 
 def read_fact_failures(graph_home: Path) -> list[FactFailure]:
@@ -612,10 +683,24 @@ def _facts_for_part(
     extraction: _Extraction,
     concepts: _VaultConcepts | None = None,
 ) -> list[ExtractedFact]:
+    """Facts of every exchange of the part through the worker's extractor of this run (`_facts_with`)."""
+    return _facts_with(part, settings, cache, lambda inputs: extraction.extract(settings, inputs), concepts)
+
+
+def _facts_with(
+    part: _Part,
+    settings: FactsSettings,
+    cache: FactCache,
+    call: _ExtractorCall,
+    concepts: _VaultConcepts | None = None,
+    should_stop: Callable[[], bool] | None = None,
+) -> list[ExtractedFact]:
     """Facts of every exchange of the part, from the cache, extracting only the misses (D20, F8).
 
     The cache key holds the exchange's candidates, so a changed dictionary misses the cache (spec 2026-11-27 I5).
-    The misses go to the extractor in calls of at most `MAX_CALL_CHARS` extractor text each (spec 2026-11-27 D15).
+    The misses go to `call` in calls of at most `MAX_CALL_CHARS` extractor text each (spec 2026-11-27 D15).
+    `should_stop` is asked before each call. When it answers true, `_Stopped` is raised and the calls already made
+    stay cached (spec 2026-11-30-facts-backfill D4, D10).
     """
     unique: dict[str, _Exchange] = {}
     for exchange in part.exchanges:
@@ -636,7 +721,9 @@ def _facts_for_part(
         cache.put(settings.extractor, settings.model, hashes[key], candidates_hash(candidates[key]), [])
         known[key] = []
     for batch in _batches([item for item in misses if texts[item.exchange_id]], texts):
-        extracted = _extract(batch, settings, extraction, texts, candidates)
+        if should_stop is not None and should_stop():
+            raise _Stopped
+        extracted = _extract(batch, call, texts, candidates)
         # Each call's exchanges are cached before the next call, so a later failure keeps them (D15).
         for exchange in batch:
             key = exchange.exchange_id
@@ -708,8 +795,7 @@ def _batches(misses: list[_Exchange], texts: dict[str, str]) -> list[list[_Excha
 
 def _extract(
     misses: list[_Exchange],
-    chosen: FactsSettings,
-    extraction: _Extraction,
+    call: _ExtractorCall,
     texts: dict[str, str],
     candidates: dict[str, tuple[str, ...]],
 ) -> dict[str, list[CachedFact]]:
@@ -726,7 +812,7 @@ def _extract(
     if not inputs:
         return {}
     try:
-        answer = extraction.extract(chosen, inputs)
+        answer = call(inputs)
     except FactExtractorUnavailable as exc:
         raise _JobFailed("extractor_unavailable", str(exc), closed=False, retry=True) from exc
     except FactOutputInvalid as exc:
@@ -994,9 +1080,13 @@ __all__ = [
     "FACTS_WORKER_LOCK",
     "FACTS_WORKER_LOG",
     "RETRY_INTERVAL",
+    "FactConcepts",
     "FactFailure",
     "FactJobResult",
     "FactWorkerRun",
+    "PartFactsResult",
+    "extract_part_facts",
+    "fact_concepts",
     "read_fact_failures",
     "run_fact_worker",
     "start_fact_worker",
