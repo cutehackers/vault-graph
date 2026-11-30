@@ -532,28 +532,28 @@ v2 part 25개 중 최근 20개만 가짜 추출기에 간다. attach 실행기�
 ### A12. `vg review`가 개념 제안을 보이고 수락하면 개념 페이지가 생긴다
 - covers: D10, F12
 - check: 수동: vault-builder main 도구를 넣은 임시 Vault에서 `vg concepts propose`를 돌린 뒤 `vg review list`와 `vg review accept`를 실행한다
-- evidence: 수동: vault-builder main 도구를 넣은 임시 Vault에서 `vg concepts propose`를 돌린 뒤 `vg review list`와 `vg review accept`를 실행한다. 별칭 제안을 낸 뒤 그 페이지를 고치고 수락해 `target-changed` 안내가 나오는지 본다.
+- evidence: 수동: vault-builder main 도구를 넣은 임시 Vault에서 `vg concepts propose`, `vg review list`, `vg review accept`를 실행하고 `target-changed` 안내를 확인한다.
 
 목록에 개념 제안이 나오고, 수락하면 `wiki/concepts/<slug>.md`가 `aliases`와 함께 생기며 색인 `## Concepts`에 줄이 붙는다. 별칭 제안을 낸 뒤 그 페이지를 손으로 고치고 수락하면 `target-changed` 안내가 나온다.
 
 ### A13. 저장소 전체 검증이 통과한다
 - covers: D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D14
 - check: 수동: 저장소의 전체 검증(lint, type check, 전체 테스트)을 실행한다
-- evidence: bake-verify.log (HEAD 4b1706e): `4372 passed, 22 skipped, 1 warning in 156.60s (0:02:36)`. ruff·mypy 통과
+- evidence: bake-verify.log (HEAD daa3f33): `4372 passed, 22 skipped, 1 warning in 152.25s (0:02:32)`. ruff·mypy 통과
 
 lint, type check, 전체 테스트가 모두 통과한다.
 
 ### A14. sgp-981-app 시범이 llama-server로만 돌고 검토 항목만 남긴다
 - covers: D4, D11, I3
 - check: 수동: llama-server를 켜고 `vg concepts pilot --vault sgp-981-app --extractor llama-server`를 실행한다
-- evidence: 수동: llama-server를 켜고 `vg concepts pilot --vault sgp-981-app --extractor llama-server`를 실행한다. Vault git status, 최대 RSS, 걸린 시간, 묶음별 말 목록을 적는다.
+- evidence: 수동: llama-server를 켜고 `vg concepts pilot --vault sgp-981-app --extractor llama-server`를 실행한다.
 
 claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scratch/review/` 항목만 새로 생긴다. 프로세스 최대 RSS, 걸린 시간, 묶음별 말 목록을 적어 메모리 위험과 묶음 기준을 확인한다.
 
 ### A15. 릴리즈와 PR이 없다
 - covers: D13
 - check: 수동: 작업이 끝난 뒤 새 버전 태그, 새 branch, 이 branch의 PR이 없는지 본다
-- evidence: 수동: 작업이 끝난 뒤 새 버전 태그, 새 branch, 이 branch의 PR이 없는지 본다.
+- evidence: 수동: 새 버전 태그, 새 branch, 이 branch의 PR이 없는지 본다.
 
 새 태그, branch, PR이 없다.
 
@@ -567,7 +567,7 @@ claude를 부르지 않고 20 part를 추출한다. Vault git status에는 `scra
 ### A17. 번호 모양 새 말은 빠지고 프롬프트가 번호를 개념이 아니라고 말한다
 - covers: D16
 - check: tests/test_fact_extractors.py
-- evidence: tests/test_fact_extractors.py: test_a17_an_id_like_new_phrase_is_dropped_alone, test_a17_ordinary_new_phrases_with_digits_are_kept, test_a17_candidate_names_of_the_same_shapes_are_kept, test_a17_prompt_says_numbers_file_names_and_hashes_are_not_concepts, 그리고 tests/test_concept_dictionary.py: test_id_like_phrase_finds_numbers_file_names_and_hashes, test_id_like_phrase_keeps_ordinary_phrases
+- evidence: tests/test_fact_extractors.py: test_a17_an_id_like_new_phrase_is_dropped_alone, test_a17_ordinary_new_phrases_with_digits_are_kept, test_a17_candidate_names_of_the_same_shapes_are_kept, test_a17_prompt_says_numbers_file_names_and_hashes_are_not_concepts
 
 답의 `new:PR #121`, `new:APPS-2536`, `new:T1`, `new:VS-03`, `new:Figma 노드 3343:7024`, `new:verify.sh`, `new:a1b2c3d4e5`는 빠지고 `new:공용 컴포넌트`, `new:CI 가속`은 남는다. 같은 모양의 후보 이름은 남는다. 프롬프트에 번호 규칙 문장이 있다.
 
