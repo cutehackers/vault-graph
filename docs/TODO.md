@@ -217,14 +217,21 @@ code, except the manual check and the release steps.
   extraction off (`vg facts off`) so the installed v0.8.1 stops writing v1
   facts files that can never gain kind, anchors, or concepts. After the
   releases are installed, run `vg facts on`, then the backfill fills every
-  part captured while extraction was off.
+  part captured while extraction was off. Decided 2026-11-30: build 3b on its
+  own branch before any release, so both repositories release once. The
+  backfill re-extracts parts that have v1 facts files as v2, covers every
+  linked Vault with llama-server, and runs in the early morning hours.
+  The sgp-981-app concept proposals were reviewed on 2026-11-30 (11 concept
+  pages accepted), so the dictionary is ready.
 - [ ] **후속4:** Manual check A13 of spec
   `2026-11-25-facts-extractor-auto` after the next install: capture one
   session with llama-server stopped and one with it running, and compare
   `vg facts status` (`extractor_now`, `last_job`) with the new `.facts.md`
   `extractor`. The installed `vg` is still the release before `auto`.
 - [ ] **후속5:** Release vault-builder with `attach-facts` v2 and update the
-  installed Vaults, so the Vault command accepts input `/2`.
+  installed Vaults, so the Vault command accepts input `/2`. Proposed
+  versions (2026-11-30): vault-builder 5.2.0, vault-graph stays on 0.8.x
+  (next 0.8.2) at the user's request. Confirm both before tagging.
 - [ ] **후속6:** Symbol anchors (`anchors.symbols`, spec 4a) in a later contract
   version, once the code index resolves symbols.
 - [ ] **후속7:** The 결정5 follow-ups above (`vg code index` stops on an
