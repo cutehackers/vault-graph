@@ -5,6 +5,8 @@ commit history, and `docs/PATCH_LOG.md`. Dates are the tag dates.
 
 ## Unreleased
 
+## v0.8.2 - 2026-12-01
+
 - Session fact extraction now picks its extractor with `auto` by default: a local `llama-server` when it answers at the configured endpoint (default `127.0.0.1:8080`), otherwise the logged-in Claude Code. `vg facts on --extractor auto|claude|llama-server` changes it.
 - `vg facts status` shows the extractor a job would use now and the extractor and model of the last job. Session-start recall shows one line such as `- facts: auto → claude`.
 - The extractor reads only the conversation. Tool call lines are left out of what it reads.
@@ -12,6 +14,8 @@ commit history, and `docs/PATCH_LOG.md`. Dates are the tag dates.
 - `explore_project` now works without a registered repository. It reads the git repository of `cwd` (new argument) or the server's folder, and returns `not_a_git_repository` outside one.
 - Session facts now carry a kind (decision, change, problem, preference, question) and file and commit anchors, each with its repository id (`vault-session-facts/v2`). Anchors come from the files the session touched and commits that git confirms, never from the model. A Vault whose tools only accept the older input gets the same facts without them. The index reads both versions, and the next index reads every Vault file once because the fact chunker version changed.
 - Session facts now carry concept tags. Before extracting, the worker gives each exchange the 20 nearest concepts from the Vault's concept pages and page aliases (embedding model from `embedding.json`), and the model picks from them or writes a new name. New names are counted per Vault. `vg concepts propose --vault NAME` proposes names seen in two or more parts as concept pages or aliases in the Vault review queue, and `vg concepts pilot --vault NAME` extracts recent parts without attaching facts and proposes what it finds. Accept them with `vg review`. The fact cache version changed, so cached exchanges are extracted again once.
+- Added `vg facts backfill run|on|off|status`. It extracts facts again for session parts that have no facts file or an old v1 one, in every Vault of `vault-map.json`, with a local llama-server only (never Claude). It starts llama-server when it does not answer and stops only the server it started. `on` runs it every night from 02:00 and stops new calls at 06:44 (`configs/backfill.json`), continues the next night, and removes its own launchd job when nothing is left. Old v1 facts files are replaced through the Vault's `sessions attach-facts --replace-v1`.
+- Upgrade: install vault-builder 5.2.0 and update each Vault, so the Vault command accepts the new facts input and `--replace-v1`. A Vault with older tools is skipped by the backfill and shown in `vg facts backfill status`.
 - Docs: the intent and the memory layers were rewritten (record, observation, knowledge, current state), and old design documents were removed.
 
 ## v0.8.1 - 2026-11-24
