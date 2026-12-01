@@ -1051,7 +1051,11 @@ def _git(folder: Path, *arguments: str) -> str:
 
 
 def _repository(root: Path, origin: str | None) -> str:
-    """A git repository at `root` with `src/app.py` and `docs/a b.md` committed. Returns the commit SHA."""
+    """A git repository at `root` with `src/app.py` and `docs/a b.md` committed. Returns the commit SHA.
+
+    The commit is made again until its first 7 characters hold a letter and a digit, because `commit_candidates`
+    drops an all-digit or all-letter word and the tests quote `sha[:7]`.
+    """
     (root / "src").mkdir(parents=True)
     (root / "docs").mkdir()
     (root / "src" / "app.py").write_text("print('hi')\n")
@@ -1063,7 +1067,13 @@ def _repository(root: Path, origin: str | None) -> str:
         _git(root, "remote", "add", "origin", origin)
     _git(root, "add", ".")
     _git(root, "commit", "-q", "-m", "first")
-    return _git(root, "rev-parse", "HEAD")
+    sha = _git(root, "rev-parse", "HEAD")
+    attempt = 0
+    while sha[:7].isdigit() or not any(character.isdigit() for character in sha[:7]):
+        attempt += 1
+        _git(root, "commit", "-q", "--amend", "-m", f"first {attempt}")
+        sha = _git(root, "rev-parse", "HEAD")
+    return sha
 
 
 def exchange_with_files(exchange_id: str, started: str, user: str, assistant: str, files: list[Path]) -> str:
