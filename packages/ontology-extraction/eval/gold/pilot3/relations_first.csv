@@ -1,1 +1,94 @@
 ﻿구간,A,관계,B,근거 문장 번호,근거 종류,사실성,시점,확신,메모
+P1,E1,carriesOut,E8,S1,명시,단정,,확실,
+P1,E1,carriesOut,E10,S2,명시,계획,앞으로,확실,
+P1,E1,targets,E9,S2,명시,계획,앞으로,확실,
+P1,E1,carriesOut,E11,S2,명시,계획,앞으로,확실,
+P1,E1,provides,E12,S2,명시,계획,앞으로,확실,
+P2,E2,compliesWith,E1,S1,명시,단정,현재,애매,현재 폐기물부담금 대상임
+P2,E3,replaces,E1,S1,명시,계획,,확실,일회용 플라스틱 컵의 적용 대상 전환
+P2,E2,compliesWith,E3,S1,명시,계획,,애매,EPR 대상으로 전환
+P2,E5,compliesWith,E3,S2,명시,단정,올해부터,애매,EPR 대상 확대 시행
+P2,E6,supports,E4,S2,추론,계획,,애매,수거함 확충을 통해 EPR 안착 및 수거 기반시설 개선
+P2,E11,uses,E8,S3,명시,계획,,확실,
+P2,E11,uses,E9,S3,명시,계획,,확실,
+P2,E11,uses,E10,S3,명시,계획,,확실,
+P2,E8,isA,E10,S3,명시,단정,,확실,
+P2,E9,isA,E10,S3,명시,단정,,확실,
+P2,E12,compliesWith,E14,S4,명시,단정,지난해,확실,
+P2,E13,compliesWith,E14,S4,명시,단정,올해부터,확실,
+P2,E15,supports,E14,S4,명시,계획,,확실,
+P3,E2,isA,E5,S1,명시,단정,,확실,
+P3,E3,isA,E5,S1,명시,단정,,확실,
+P3,E4,isA,E5,S1,명시,단정,,확실,
+P3,E1,occursIn,E5,S1,명시,단정,,애매,위계조직에서 적용되는 원칙
+P3,E6,compliesWith,E8,S1,명시,단정,,확실,
+P3,E7,creates,E8,S1,추론,단정,,애매,상급자의 직무상 명령
+P3,E1,supports,E9,S2,명시,단정,,확실,
+P3,E1,supports,E10,S2,명시,단정,,확실,
+P3,E1,supports,E11,S2,명시,단정,,확실,
+P3,E13,compliesWith,E14,S3,명시,단정,,확실,
+P3,E12,requires,E16,S3,추론,단정,,애매,법치주의 원칙상 법률 준수 의무
+P3,E8,violates,E14,S3,명시,조건,,확실,상급자의 명령이 위법할 경우
+P3,E15,contrastsWith,E16,S3,명시,조건,,확실,명령이 위법할 경우 두 가치가 충돌
+P4,E3,목록에 없음,E5,S2,명시,단정,,확실,관련이 있다
+P4,E5,isA,E4,S2,명시,단정,,확실,
+P4,E8,similarTo,E7,S3,명시,단정,,확실,
+P4,E8,목록에 없음,E6,S3,명시,단정,,확실,궤도보다 바깥쪽에 위치함
+P4,E10,prevents,E8,S5,명시,부정,,애매,망원경으로 거의 볼 수 없음 (관측 불가)
+P4,E12,목록에 없음,E8,S6,명시,단정,,확실,바깥쪽에 위치함
+P4,E12,creates,E11,S6,명시,전언,,애매,혜성이 나오는 곳이라고 생각됨
+P4,E12,locatedIn,E14,S8,명시,단정,,확실,태양계의 끝에 위치함
+P5,E3,hasAttribute,E1,S1,추론,단정,,애매,디플로이먼트 구별을 위해 레이블 사용
+P5,E8,isA,E5,S2,명시,단정,,확실,
+P5,E5,hasAttribute,E7,S2,명시,단정,,확실,이미지 태그를 통해 지정됨
+P5,E7,partOf,E6,S2,명시,단정,,확실,파드 템플리트의 이미지 태그
+P5,E8,목록에 없음,E4,S2,추론,조건,,애매,새 릴리스가 완전히 롤아웃되기 전에 실제 운영 트래픽을 수신 (목록에 없음: 수신한다)
+P5,E9,isA,E1,S3,명시,단정,,확실,
+P5,E10,hasAttribute,E9,S4,명시,단정,,확실,
+P5,E9,hasAttribute,E11,S4,명시,단정,,애매,값이 stable인 track 레이블
+P6,E1,contains,E2,S1,명시,단정,,확실,
+P6,E1,hasAttribute,E3,S1,명시,단정,,애매,주변에 패딩을 더함
+P6,E1,hasAttribute,E4,S1,명시,단정,,애매,테두리를 더함
+P6,E1,hasAttribute,E5,S1,명시,단정,,애매,여백을 더함
+P6,E1,similarTo,E6,S2,추론,단정,,애매,상자의 배치가 박스 모델과 같음
+P6,E7,contains,E2,S3,명시,단정,,확실,블록 수준 요소의 내용물
+P6,E8,contains,E7,S3,추론,단정,,확실,자기 부모 요소
+P6,E2,hasAttribute,E9,S3,명시,단정,,애매,부모 요소 너비의 100%를 가짐
+P6,E2,hasAttribute,E10,S3,명시,단정,,애매,자체 내용물의 최대 높이가 됨
+P6,E11,hasAttribute,E10,S4,명시,단정,,확실,
+P6,E11,hasAttribute,E12,S4,명시,단정,,확실,
+P7,E6,affects,E5,S2,명시,조건,,애매,점프에서 착지하려 할 때 조작이 약간 까다로움
+P8,E2,removes,E3,S1,명시,전언,"March 2, 2012",애매,광고를 중단함 (dropped)
+P8,E5,memberOf,E4,S2,추론,단정,,확실,S3의 Ball과 S2의 She가 동일 인물
+P8,E5,creates,E6,S3,명시,단정,2017,확실,
+P8,E6,describes,E7,S3,추론,단정,2017,애매,책에서 민주당에 대해 논함
+P8,E7,basedOn,E8,S3,명시,전언,,애매,Ball의 주장(뉴딜 뿌리로 돌아가야 함)
+P8,E7,uses,E10,S3,명시,전언,,애매,경제 개입주의적 의제를 옹호해야 한다는 주장
+P9,E1,requires,E2,S1,명시,단정,,확실,최소 두 개의 심볼이 필요함
+P9,E1,contains,E2,S1,명시,단정,,확실,
+P9,E3,basedOn,E4,S3,추론,단정,,애매,양의 카운터 값에 대해서만 엄격하게 정의됨
+P10,E2,compliesWith,E3,S1,명시,조건,,애매,CRI 컨테이너 런타임 사용 시 할당량에 포함됨(count against)
+P10,E5,violates,E3,S2,명시,조건,,확실,스토리지 할당량을 소진한 파드
+P10,E4,targets,E5,S2,명시,조건,,확실,예기치 않은 파드 축출
+P10,E6,describes,E2,S3,추론,단정,,애매,컨테이너 로깅에 대한 세부 정보 참조
+P11,E1,basedOn,E2,S1,추론,단정,,확실,정신의 창조물을 가리킴
+P11,E3,isA,E1,S2,추론,단정,,확실,
+P11,E4,isA,E1,S2,추론,단정,,확실,
+P11,E5,isA,E1,S2,추론,단정,,확실,
+P11,E6,isA,E1,S2,추론,단정,,확실,
+P11,E7,isA,E1,S2,추론,단정,,확실,
+P11,E8,isA,E1,S2,추론,단정,,확실,
+P11,E3,occursIn,E9,S2,명시,단정,,애매,상거래에 사용되는 발명품 등
+P11,E4,occursIn,E9,S2,명시,단정,,애매,상거래에 사용되는 문학·예술 작품 등
+P11,E5,occursIn,E9,S2,명시,단정,,애매,상거래에 사용되는 기호 등
+P11,E6,occursIn,E9,S2,명시,단정,,애매,상거래에 사용되는 명칭 등
+P11,E7,occursIn,E9,S2,명시,단정,,애매,상거래에 사용되는 이미지 등
+P11,E8,occursIn,E9,S2,명시,단정,,애매,상거래에 사용되는 디자인 등
+P11,E10,describes,E1,S3,명시,단정,,확실,
+P11,E1,isA,E11,S3,명시,전언,,확실,
+P11,E1,basedOn,E12,S3,명시,전언,,확실,
+P12,E1,regulates,E2,S1,명시,단정,,애매,기관의 대응성을 평가하고 등급을 매김
+P12,E4,memberOf,E5,S2,명시,단정,,확실,
+P12,E5,prevents,E3,S3,명시,부정,,애매,보복하지 않을 것임 (해안경비대가 보복 대상을 삼지 않음)
+P12,E5,creates,E6,S3,추론,단정,,애매,this rule
+P12,E5,creates,E7,S3,명시,단정,,확실,policy of the Coast Guard
