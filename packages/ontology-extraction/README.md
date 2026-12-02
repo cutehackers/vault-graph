@@ -89,6 +89,41 @@ PRD, 위키, 회의록처럼 텍스트로만 있는 도메인 지식을 로컬 `
 - 일부 실패: 엔티티 단계가 실패하면 그 청크는 실패다. 그 뒤 단계가 실패하면 앞 단계 결과는 남기고 `report.json`의 `failures`에 실패한 단계와 `partial: true`를 적는다.
 - 서버 오류: 연결 오류와 HTTP 5xx는 두 번 더 시도한다.
 
+## typed 파이프라인
+
+`--pipeline typed`는 위와 다른 것을 뽑는다. 도메인 개념만이 아니라 구간이 말하는 모든 엔티티(이름 있는 개체와 일반 개념)를 종류와 함께 뽑고, 관계는 정해진 36개 이름에서 고르고, 관계마다 사실성(단정, 부정, 조건, 계획, 전언)을 붙인다. 한국어와 영어가 섞인 문서를 대상으로 한다. 기본 파이프라인(`concepts`)은 그대로다.
+
+```bash
+ontology-extract extract docs/ --pipeline typed --format json --out out/
+```
+
+```text
+파일 읽기 → 구간 분할(--passage-chars 이하, 문장에 번호) → 구간마다 네 단계 → 병합 → ontology.json / report.json
+```
+
+| 단계 | 기본값 | 바꾸는 옵션 |
+| --- | --- | --- |
+| 1. 엔티티 찾기 | 모델에게 표기와 종류를 받는다 | `--entity-finder gliner` (`gliner` 선택 의존성) |
+| 2. 경계 다듬기 | 하지 않는다 | `--trim kiwi` (`kiwi` 선택 의존성). 표기 끝의 조사와 어미를 뗀다 |
+| 3. 관계 쌍 찾기 | 관계가 있는 엔티티 쌍만 먼저 받는다 | `--relation-passes 1`이면 3과 4를 한 번에 묻는다 |
+| 4. 관계 이름 고르기 | 쌍마다 한 번씩 묻는다. 두 엔티티의 종류가 허용하는 이름만 보여 준다 | |
+
+- 엔티티 종류는 사람, 조직, 장소, 사물, 활동, 규범, 개념, 모름이다. 관계 목록과 정의는 `typed.py`의 `RELATIONS`에 있고 판정 지침은 `eval/gold/guideline.md`다.
+- 표기는 구간에서 그대로 옮긴 글자다. 구간에 없는 표기는 코드가 버린다. 표기를 하나라도 공유하는 엔티티는 병합할 때 하나가 된다. 처음 본 표기가 `name`, 나머지가 `aliases`다.
+- 관계의 근거는 모델이 고른 번호의 문장 그대로다. `predicate`가 관계 이름이고 `factuality`가 사실성이다. 부정된 관계도 긍정문 형태로 적히므로 쓰기 전에 `factuality`를 본다.
+- 관계의 `checks`는 네 가지다. `named`(목록에 있는 이름이다), `asserted`(단정이다), `sentence_names_both_ends`(근거 문장이 양 끝 표기를 모두 담는다), `kinds_fit`(양 끝의 종류가 그 관계의 제한에 맞는다). 모두 통과하면 `accepted`다.
+- `accepted`의 오류율은 재지 않았다. `concepts` 파이프라인의 승인 기준과 달리 사실성 판정으로 검증한 기준이 아니다.
+- 다시 고르기, 확인 질문, 이름 통합은 이 파이프라인에 없다.
+
+단계별 측정값(구간 12개, Gemini가 쓴 정답 표와 겹치는 비율, 2026-12-02).
+
+| 모델 | 엔티티 F1 | 관계 F1 (정답 엔티티를 줌) | 관계 F1 (직접 찾은 엔티티) |
+| --- | --- | --- | --- |
+| Gemma 4 31B | 0.85 | 0.42 | 0.29 |
+| Qwen3.5-27B | 0.84 | 0.36 | 0.30 |
+
+이 크기의 정답 표에서는 관계 F1이 0.10쯤 흔들린다. 재는 방법은 `eval/experiments/README.md`, 모델을 바꾸거나 단계를 튜닝하는 절차는 `eval/experiments/GUIDE.md`에 있다.
+
 ## CLI
 
 ```bash
@@ -137,6 +172,11 @@ ontology-extract export out/ontology.json --accepted-only --format json --out ou
 | `--namespace` | `https://example.org/onto#` | Turtle IRI 접두어 |
 | `--no-cache` | 꺼짐 | 캐시를 쓰지 않는다. |
 | `--verbose` | 꺼짐 | 청크의 단계가 끝날 때마다 진행 상황을 출력한다. |
+| `--pipeline` | `concepts` | `typed`면 위의 typed 파이프라인으로 추출한다. 아래 네 옵션과 `--temperature`, `--retries`, `--no-cache`만 적용된다. |
+| `--passage-chars` | `1500` | typed: 한 번에 읽는 구간의 최대 글자 수 |
+| `--entity-finder` | `llm` | typed: 엔티티를 찾는 것(`llm`, `gliner`). `--gliner-threshold`(기본 0.1)로 GLiNER 점수 하한을 정한다. |
+| `--trim` | `none` | typed: `kiwi`면 표기 끝의 조사와 어미를 뗀다. |
+| `--relation-passes` | `2` | typed: 관계를 고르는 횟수 |
 
 종료 코드: 모든 단계 성공 `0`, 일부 청크나 단계 실패 `1`(결과 파일은 저장), 서버 연결 실패, 입력 없음, 컨텍스트 크기 부족 `2`.
 

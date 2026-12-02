@@ -18,6 +18,7 @@ from .models import MergedOntology
 from .reliability import accepted_only
 from .schema import load_schema
 from .turtle import to_turtle
+from .typed import PassageCache, TypedConfig, run_typed
 
 DEFAULT_BASE_URL = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
 DEFAULT_NAMESPACE = "https://example.org/onto#"
@@ -100,8 +101,25 @@ def cmd_extract(args: argparse.Namespace) -> int:
         return 2
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
-    cache = None if args.no_cache else ChunkCache(out / "cache", client.model, config)
-    report = run_pipeline(docs, client, config, cache)
+    if args.pipeline == "typed":
+        typed = TypedConfig(
+            max_chars=args.passage_chars,
+            entity_finder=args.entity_finder,
+            gliner_threshold=args.gliner_threshold,
+            trim=args.trim,
+            relation_passes=args.relation_passes,
+            temperature=args.temperature,
+            max_retries=args.retries,
+        )
+        passages = None if args.no_cache else PassageCache(out / "cache", client.model, typed)
+        try:
+            report = run_typed(docs, client, typed, passages)
+        except RuntimeError as e:  # a missing optional package
+            print(str(e), file=sys.stderr)
+            return 2
+    else:
+        cache = None if args.no_cache else ChunkCache(out / "cache", client.model, config)
+        report = run_pipeline(docs, client, config, cache)
 
     onto = report.ontology
     (out / "ontology.json").write_text(onto.model_dump_json(indent=2), encoding="utf-8")
@@ -348,6 +366,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--out", type=Path, default=Path("out"))
     extraction_opts(p_ext)
     p_ext.add_argument("--concurrency", type=int, default=1)
+    p_ext.add_argument("--pipeline", choices=["concepts", "typed"], default="concepts",
+                       help="concepts: domain concepts with free predicates and acceptance "
+                            "checks; typed: entities with a kind and relations from a fixed list")
+    p_ext.add_argument("--passage-chars", type=int, default=1500,
+                       help="typed: most characters read at once")
+    p_ext.add_argument("--entity-finder", choices=["llm", "gliner"], default="llm",
+                       help="typed: what finds the entities")
+    p_ext.add_argument("--gliner-threshold", type=float, default=0.1,
+                       help="typed: lowest GLiNER score kept")
+    p_ext.add_argument("--trim", choices=["none", "kiwi"], default="none",
+                       help="typed: cut Korean particles and endings off surfaces with Kiwi")
+    p_ext.add_argument("--relation-passes", type=int, choices=[1, 2], default=2,
+                       help="typed: 2 finds related pairs first and names each one after; "
+                            "1 asks for all relations at once")
     p_ext.add_argument("--format", nargs="+", choices=["json", "ttl"], default=["json", "ttl"])
     p_ext.add_argument("--namespace", default=DEFAULT_NAMESPACE)
     p_ext.add_argument("--no-cache", action="store_true")

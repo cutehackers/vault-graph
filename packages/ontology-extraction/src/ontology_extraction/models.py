@@ -184,6 +184,9 @@ class MergedRelationship(BaseModel):
     # True when the model, asked strictly, said the passage states exactly this.
     # None when the relationship was not asked (the pass is off or another check already failed).
     confirmed: bool | None = None
+    # Typed pipeline only: asserted, negated, conditional, planned or reported. A negated
+    # relationship is written in positive form, so read this before using the line as a fact.
+    factuality: str | None = None
     checks: dict[str, bool] = {}
     decision: Decision = "review"
     evidence: list[Evidence] = []
