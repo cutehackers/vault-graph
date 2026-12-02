@@ -16,6 +16,7 @@ from .models import DomainOntology, Entity, ExtractionReport, MergedOntology, Re
 from .reliability import accepted_only, decide
 from .turtle import to_turtle
 from .typed import PassageCache, TypedConfig, extract_passage, run_typed
+from .viewer import to_html
 
 __all__ = [
     "PROMPT_VERSION",
@@ -45,5 +46,6 @@ __all__ = [
     "run_pipeline",
     "run_typed",
     "split_document",
+    "to_html",
     "to_turtle",
 ]

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from ontology_extraction import SourceDocument, TypedConfig, run_typed, to_turtle
+from ontology_extraction import SourceDocument, TypedConfig, run_typed, to_html, to_turtle
 from ontology_extraction.cli import main
 from ontology_extraction.llm import LlmError
 from ontology_extraction.typed import (
@@ -108,7 +108,11 @@ def test_run_merges_passages_into_ontology(tmp_path: Any) -> None:
     assert located.factuality == "negated" and located.decision == "review"
     assert located.checks["sentence_names_both_ends"]
     assert report.failures == [] and report.relationships_accepted == 1
-    assert "uses" in to_turtle(onto, "https://example.org/onto#")
+    turtle = to_turtle(onto, "https://example.org/onto#")
+    assert "onto:국세청 a owl:NamedIndividual" in turtle and "onto:Kind_조직" in turtle
+    assert "onto:uses onto:AI_기반_자동검사시스템" in turtle  # asserted: a plain triple
+    assert "onto:locatedIn onto:세무서" not in turtle  # negated: only as a statement
+    assert 'onto:factuality "negated"' in turtle
 
     again = run_typed([doc], FakeClient([]), config, cache, lambda _: None)
     assert again.chunks_cached == 1 and again.ontology == onto
@@ -132,3 +136,21 @@ def test_cli_typed_pipeline(tmp_path: Any, monkeypatch: Any) -> None:
     assert code == 0
     saved = json.loads((out / "ontology.json").read_text(encoding="utf-8"))
     assert [r["predicate"] for r in saved["relationships"]] == ["uses", "locatedIn"]
+
+
+def test_viewer_page_carries_the_ontology_and_loads_nothing(tmp_path: Any) -> None:
+    doc = SourceDocument("a.md", TEXT + " </script><b>x</b>")
+    onto = run_typed([doc], FakeClient([ENTITIES, PAIRS, *NAMED]), progress=lambda _: None).ontology
+    page = to_html(onto, "데모 <1>")
+    assert "<title>데모 &lt;1&gt;</title>" in page
+    start = page.index('id="data">') + len('id="data">')
+    data = json.loads(page[start : page.index("</script>", start)])
+    assert data["title"] == "데모 <1>"
+    assert [e["name"] for e in data["entities"]][:1] == ["국세청"]
+    assert data["relationships"][1]["factuality"] == "negated"
+    assert "http://" not in page and "https://" not in page.replace("https://example.org", "")
+
+    source = tmp_path / "ontology.json"
+    source.write_text(onto.model_dump_json(), encoding="utf-8")
+    assert main(["view", str(source)]) == 0
+    assert (tmp_path / "ontology.html").read_text(encoding="utf-8").startswith("<!doctype html>")

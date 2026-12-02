@@ -1,4 +1,11 @@
-"""Export a merged ontology as OWL/RDFS in Turtle (requires the `rdf` extra: rdflib)."""
+"""Export a merged ontology as OWL/RDFS in Turtle (requires the `rdf` extra: rdflib).
+
+A result of the concepts pipeline is written as classes and object properties. A result of the
+typed pipeline (its relationships carry a factuality) is written as individuals: each entity
+is an instance of its kind, each asserted relationship is one triple, and every relationship
+is also an `rdf:Statement` with its factuality, its decision, and its quotes. A relationship
+that is not asserted has no plain triple, so a reader of the graph does not take it for a fact.
+"""
 
 from __future__ import annotations
 
@@ -43,6 +50,9 @@ def to_turtle(onto: MergedOntology, namespace: str) -> str:
     def sources(evidence: list[Any]) -> list[str]:
         return sorted({f"{ev.document}#{ev.chunk}" for ev in evidence})
 
+    if any(rel.factuality for rel in onto.relationships):
+        return _typed_turtle(onto, g, ns, sources)
+
     classes: dict[str, Any] = {}
     for ent in onto.entities:
         cls = ns[local_name(ent.name)]
@@ -72,4 +82,42 @@ def to_turtle(onto: MergedOntology, namespace: str) -> str:
         for src in sources(rel.evidence):
             g.add((p, DCTERMS.source, Literal(src)))
 
+    return str(g.serialize(format="turtle"))
+
+
+def _typed_turtle(onto: MergedOntology, g: Any, ns: Any, sources: Any) -> str:
+    from rdflib import OWL, RDF, RDFS, BNode, Literal
+    from rdflib.namespace import DCTERMS, SDO
+
+    nodes: dict[str, Any] = {}
+    for ent in onto.entities:
+        node = nodes[ent.name] = ns[local_name(ent.name)]
+        g.add((node, RDF.type, OWL.NamedIndividual))
+        if ent.kind:
+            kind = ns[f"Kind_{local_name(ent.kind)}"]
+            g.add((kind, RDF.type, OWL.Class))
+            g.add((kind, RDFS.label, Literal(ent.kind)))
+            g.add((node, RDF.type, kind))
+        g.add((node, RDFS.label, Literal(ent.name)))
+        for alias in ent.aliases:
+            g.add((node, SDO.alternateName, Literal(alias)))
+        for src in sources(ent.evidence):
+            g.add((node, DCTERMS.source, Literal(src)))
+    for rel in onto.relationships:
+        p = ns[local_name(rel.predicate)]
+        g.add((p, RDF.type, OWL.ObjectProperty))
+        g.add((p, RDFS.label, Literal(rel.predicate)))
+        if rel.factuality == "asserted":
+            g.add((nodes[rel.source], p, nodes[rel.target]))
+        statement = BNode()
+        g.add((statement, RDF.type, RDF.Statement))
+        g.add((statement, RDF.subject, nodes[rel.source]))
+        g.add((statement, RDF.predicate, p))
+        g.add((statement, RDF.object, nodes[rel.target]))
+        g.add((statement, ns.factuality, Literal(rel.factuality)))
+        g.add((statement, ns.decision, Literal(rel.decision)))
+        for ev in rel.evidence:
+            g.add((statement, ns.quote, Literal(ev.quote)))
+        for src in sources(rel.evidence):
+            g.add((statement, DCTERMS.source, Literal(src)))
     return str(g.serialize(format="turtle"))
