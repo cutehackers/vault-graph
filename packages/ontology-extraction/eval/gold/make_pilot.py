@@ -1,4 +1,4 @@
-"""시험 판정용 구간을 연습용 문서에서 고르고 빈 표를 만든다.
+"""측정용 구간을 연습용 문서에서 고르고 빈 정답 표를 만든다.
 
 구간은 고정된 난수로 고른다. 지침에 문장이 실린 문서와 앞선 회차에서 쓴 문서는
 되도록 쓰지 않는다. 남은 문서가 없는 묶음에서는 그 문서를 다시 쓰되, 지침이나
@@ -7,7 +7,6 @@
 
     python eval/gold/make_pilot.py --round 3 --per-stratum 2
 
-1회 자료는 이 규칙을 고치기 전에 만들었다. 다시 만들면 다른 구간이 나온다.
 이미 만든 회차는 덮어쓰지 않는다.
 """
 
@@ -185,9 +184,8 @@ def write(round_no: int, chosen: list[dict]) -> Path:
         lines.append("")
     (out / "passages.md").write_text("\n".join(lines), encoding="utf-8")
     for name, columns in (("entities", ENTITY_COLUMNS), ("relations", RELATION_COLUMNS)):
-        for turn in ("first", "second"):
-            with (out / f"{name}_{turn}.csv").open("w", encoding="utf-8-sig", newline="") as f:
-                csv.writer(f).writerow(columns)
+        with (out / f"{name}_first.csv").open("w", encoding="utf-8-sig", newline="") as f:
+            csv.writer(f).writerow(columns)
     return out
 
 

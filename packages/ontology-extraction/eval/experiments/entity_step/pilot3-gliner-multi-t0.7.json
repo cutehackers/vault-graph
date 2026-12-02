@@ -1,0 +1,170 @@
+{
+ "label": "gliner-multi-t0.7",
+ "prompt": "b895f02271",
+ "seconds": 1.3,
+ "passages": {
+  "P1": [
+   {
+    "surfaces": [
+     "국세청은"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "국민주권정부"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "국세청으로"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "국세청은"
+    ],
+    "kind": "조직"
+   }
+  ],
+  "P2": [],
+  "P3": [
+   {
+    "surfaces": [
+     "군대"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "경찰"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "관료제"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "공무원 개인도"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "법률을"
+    ],
+    "kind": "규범"
+   }
+  ],
+  "P4": [
+   {
+    "surfaces": [
+     "제러드 카이퍼라는"
+    ],
+    "kind": "사람"
+   }
+  ],
+  "P5": [],
+  "P6": [],
+  "P7": [],
+  "P8": [
+   {
+    "surfaces": [
+     "ThinkProgress"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "New Leaders Council"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "Ball"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "Democratic Party"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "Democratic Party"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "Franklin D. Roosevelt"
+    ],
+    "kind": "사람"
+   }
+  ],
+  "P9": [
+   {
+    "surfaces": [
+     "system"
+    ],
+    "kind": "개념"
+   }
+  ],
+  "P10": [],
+  "P11": [
+   {
+    "surfaces": [
+     "Intellectual property"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "Stanford Encyclopedia"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "Intellectual property"
+    ],
+    "kind": "개념"
+   }
+  ],
+  "P12": [
+   {
+    "surfaces": [
+     "The Ombudsman"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "the Coast Guard"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "The Coast Guard"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "the Coast Guard"
+    ],
+    "kind": "조직"
+   }
+  ]
+ }
+}
