@@ -1,0 +1,759 @@
+"""The typed pipeline: entities with a kind, relations from a fixed list, each with a factuality.
+
+It reads a document passage by passage. A passage is a chunk of at most `max_chars`, cut into
+numbered sentences. Each passage goes through four stages, and every stage can be swapped
+through `TypedConfig`:
+
+1. find entities          `entity_finder`: "llm" (default) or "gliner"
+2. trim the surfaces      `trim`: "none" (default) or "kiwi" (cuts Korean particles and endings)
+3. find related pairs     `relation_passes`: 2 (default) asks for pairs first
+4. name each relation     ... then names one pair at a time; 1 asks for everything at once
+
+A surface is text copied from the passage. Surfaces that are not in the passage are dropped in
+code. A relation cites the number of the sentence that states it, so its evidence is that
+sentence as it stands in the document.
+
+The relation list, the kinds, and the prompts follow `eval/gold/guideline.md`. The measurements
+that led to the defaults are in `eval/results/history.jsonl`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+import time
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ValidationError
+
+from .boundary import trim_span
+from .chunking import Chunk, SourceDocument, split_document, split_passages
+from .llm import JsonCompleter, LlmError, ask_model
+from .merge import loose, name_key
+from .models import (
+    ChunkFailure,
+    Evidence,
+    ExtractionReport,
+    MergedEntity,
+    MergedOntology,
+    MergedRelationship,
+)
+
+KINDS = ["사람", "조직", "장소", "사물", "활동", "규범", "개념", "모름"]
+UNKNOWN_KIND = "모름"
+NOT_IN_LIST = "notInList"
+NONE = "none"
+Factuality = Literal["asserted", "negated", "conditional", "planned", "reported"]
+FACTUALITY: tuple[Factuality, ...] = ("asserted", "negated", "conditional", "planned", "reported")
+
+RELATIONS = {
+    "isA": "A is a kind or an instance of B (A is the narrower one)",
+    "partOf": "A is a component, stage, or sub-area of B, or A is held inside B",
+    "memberOf": "person or organisation A is a member of organisation B",
+    "alsoKnownAs": "the passage says A and B are two names of the same thing",
+    "similarTo": "the passage says A resembles B",
+    "contrastsWith": "A and B are opposed or set against each other",
+    "hasAttribute": "B is a named attribute, setting, or feature of A",
+    "familyOf": "A is a family member of B",
+    "locatedIn": "A is physically at place B",
+    "occursIn": "activity or event A happens within period, event, or setting B",
+    "connectsTo": "A is linked to B by a network, line, passage, or interface",
+    "interactsWith": "A and B act on each other or communicate",
+    "creates": "A makes, invents, founds, publishes, or outputs B",
+    "uses": "A uses B as a means, material, or tool",
+    "carriesOut": "person or organisation A performs or runs activity B",
+    "participatesIn": "person or organisation A takes part in activity B",
+    "provides": "A gives, supplies, or grants B (A is the giver, B is what is given)",
+    "targets": "policy, service, activity, organisation, or attack A is aimed at, benefits, or helps B",
+    "aimsTo": "A is designed or done to reach state or outcome B",
+    "regulates": "A manages, controls, limits, or governs B",
+    "compliesWith": "A follows or satisfies rule, standard, or condition B",
+    "violates": "A breaks or infringes rule, right, or constraint B",
+    "removes": "A abolishes, deletes, dissolves, or ends B",
+    "owns": "A is the owner of B",
+    "hasRightTo": "person or organisation A legally holds or enjoys right or benefit B",
+    "defines": "rule, concept, or document A fixes the meaning and scope of B",
+    "describes": "document or work A covers, depicts, or shows B",
+    "causes": "A is the cause and B is the result",
+    "affects": "A increases, decreases, promotes, or weakens B",
+    "prevents": "A stops B from happening or forbids it",
+    "requires": "A cannot hold without B",
+    "indicates": "A is a signal, indicator, or measure of B",
+    "exceeds": "A goes beyond number, standard, or limit B",
+    "basedOn": "A comes from B or takes B as its basis",
+    "replaces": "A took over the place of B",
+    "precedes": "A comes before B in a procedure or in time",
+}
+
+_PEOPLE = frozenset({"사람", "조직"})
+_CONTENT = frozenset({"규범", "개념", "사물"})
+# Kinds each end of a relation may have. A relation missing here accepts every kind.
+# None accepts every kind for that end. 모름 fits everywhere.
+KIND_LIMITS: dict[str, tuple[frozenset[str] | None, frozenset[str] | None]] = {
+    "memberOf": (_PEOPLE, frozenset({"조직"})),
+    "familyOf": (frozenset({"사람"}), frozenset({"사람"})),
+    "locatedIn": (None, frozenset({"장소"})),
+    "carriesOut": (_PEOPLE, frozenset({"활동"})),
+    "participatesIn": (_PEOPLE, frozenset({"활동"})),
+    "owns": (_PEOPLE, None),
+    "hasRightTo": (_PEOPLE, None),
+    "violates": (None, frozenset({"규범", "개념"})),
+    "defines": (_CONTENT, None),
+    "describes": (_CONTENT, None),
+}
+
+ENTITY_SYSTEM = """You extract entities from one passage of a Korean, English, or mixed document.
+
+An entity is something the passage says something about: a named individual thing or a general concept.
+Not entities: pronouns and demonstratives, quantities and dates, a whole situation referred to by a sentence, phrases that only modify.
+
+Surface rules:
+- Copy the surface exactly as written in the passage. Do not translate or normalise it.
+- Remove Korean particles and endings (길드는 -> 길드, API를 -> API).
+- Remove honorifics and titles attached to a name (Owner Fuad -> Fuad). A title that alone refers to a person is an entity.
+- Keep modifiers that are part of the name (AI 기반 자동검사시스템). Drop evaluative words.
+- Give only the longest name. Do not also list a shorter name inside it unless the passage talks about it separately.
+- Names written side by side with parentheses, like 하베스트(Harvest), are one entity. List each name as a separate surface of that entity.
+- One entity per referent. If the passage uses several names for it, list all of them as surfaces.
+- An English name followed by a Korean noun for its type (rect 요소) is one surface.
+- Each item of an enumeration is its own entity.
+- Skip code blocks. A code name mentioned in a sentence can be an entity.
+
+Kinds (choose one, use the Korean label):
+- 사람: a person by name or title, or an unorganised group of people
+- 조직: company, agency, association, ministry, team
+- 장소: region, city, country, building, landform
+- 사물: something people made: product, system, software component, work, document
+- 활동: something that happens: event, process, procedure, project
+- 규범: law, clause, institution, policy, standard, right
+- 개념: any other abstract thing: theory, category, state, property, indicator, substance, natural object
+- 모름: the passage does not let you decide
+
+List every entity in the passage. Do not add anything that is not in the passage."""
+
+_FACTUALITY_NOTE = (
+    "factuality: asserted (stated as fact), negated (the passage says it is not so; write the "
+    "relation in positive form), conditional (holds only under a condition), planned (future, "
+    "possible, or guessed), reported (someone else's claim)"
+)
+
+RELATION_SYSTEM = (
+    """You extract relations between the listed entities of one passage of a Korean, English, or mixed document.
+
+Write each relation as A, relation, B. A is the subject and B is the object. Keep the direction of the definition even when the sentence is passive.
+
+Relations:
+"""
+    + "\n".join(f"- {name}: {meaning}" for name, meaning in RELATIONS.items())
+    + f"""
+- {NOT_IN_LIST}: the passage states a relation between A and B but none of the above fits
+
+Rules:
+- Use only what the passage says. Do not add relations from general knowledge.
+- Use only the listed entities, by their number. Skip a relation if one of its ends is not listed.
+- Before writing a relation, read its definition with A and B filled in. If it reads wrong, swap A and B or choose another relation.
+- A word in the sentence that looks like a relation name is not enough. The verb must link A and B.
+- If no definition fits, use {NOT_IN_LIST}. Do not force the nearest relation.
+- When two relations seem to fit, choose the narrower one.
+- If the passage states no relation between two entities, write nothing for them.
+
+For each relation also give:
+- sentence: the number of the sentence that states it (1 for S1)
+- {_FACTUALITY_NOTE}"""
+)
+
+PAIRS_SYSTEM = """You read one passage of a Korean, English, or mixed document and a numbered list of its entities.
+
+List every pair of listed entities that the passage directly relates to each other: one is a kind, part, member, name, attribute, place, cause, basis, means, target, or rule of the other, or one acts on the other.
+
+Rules:
+- Use only what the passage says. Two entities that only appear in the same sentence are not a pair.
+- Give each pair once. The order of the two numbers does not matter.
+- sentence is the number of the sentence that states the relation (1 for S1)."""
+
+NAME_SYSTEM = f"""You name the relation between two entities of one passage of a Korean, English, or mixed document.
+
+Write the relation as A, relation, B. A is the subject and B is the object. Keep the direction of the definition even when the sentence is passive.
+
+Rules:
+- Use only what the passage says. Do not add relations from general knowledge.
+- Read the definition with A and B filled in. If it reads wrong, swap A and B or choose another relation.
+- A word in the sentence that looks like a relation name is not enough. The verb must link A and B.
+- When two relations seem to fit, choose the narrower one.
+- If the passage states a relation but no definition fits, use {NOT_IN_LIST}. Do not force the nearest relation.
+- If the passage states no relation between the two, use {NONE}.
+
+{_FACTUALITY_NOTE}"""
+
+# GLiNER takes label names in English. Each maps to one kind.
+GLINER_LABELS = {
+    "person": "사람",
+    "organization": "조직",
+    "location": "장소",
+    "product, system, software component or document": "사물",
+    "event, activity, process or project": "활동",
+    "law, policy, standard or right": "규범",
+    "concept, term, property or substance": "개념",
+}
+
+
+@dataclass(frozen=True)
+class TypedConfig:
+    # A passage is a chunk of at most this many characters. The defaults were measured on
+    # passages of three to five sentences.
+    max_chars: int = 1500
+    entity_finder: Literal["llm", "gliner"] = "llm"
+    gliner_model: str = "urchade/gliner_multi-v2.1"
+    gliner_threshold: float = 0.1
+    trim: Literal["none", "kiwi"] = "none"
+    relation_passes: Literal[1, 2] = 2
+    # Most pairs named per passage with two passes.
+    pair_limit: int = 60
+    temperature: float = 0.0
+    entity_max_tokens: int = 2000
+    relation_max_tokens: int = 2500
+    max_retries: int = 2
+    verbose: bool = False
+
+    def fingerprint(self) -> str:
+        """Short hash of everything that shapes a passage result: prompts, lists, and settings."""
+        parts = [
+            ENTITY_SYSTEM, RELATION_SYSTEM, PAIRS_SYSTEM, NAME_SYSTEM,
+            json.dumps({k: [sorted(x) if x else None for x in v] for k, v in KIND_LIMITS.items()}),
+            self.entity_finder, self.gliner_model, str(self.gliner_threshold), self.trim,
+            str(self.relation_passes), str(self.pair_limit), str(self.temperature),
+            str(self.entity_max_tokens), str(self.relation_max_tokens),
+        ]
+        return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()[:10]
+
+
+# --- What the model returns ----------------------------------------------------------------
+
+
+class FoundEntity(BaseModel):
+    surfaces: list[str]
+    kind: str
+
+
+class FoundEntityList(BaseModel):
+    entities: list[FoundEntity]
+
+
+class FoundRelation(BaseModel):
+    a: str
+    relation: str
+    b: str
+    sentence: int
+    factuality: Factuality
+
+
+class FoundRelationList(BaseModel):
+    relations: list[FoundRelation]
+
+
+class FoundPair(BaseModel):
+    a: str
+    b: str
+    sentence: int
+
+
+class FoundPairList(BaseModel):
+    pairs: list[FoundPair]
+
+
+class NamedRelation(BaseModel):
+    a: str
+    relation: str
+    b: str
+    factuality: Factuality
+
+
+class PassageResult(BaseModel):
+    """One passage's result. This is the cached unit."""
+
+    sentences: list[str]
+    entities: list[FoundEntity]
+    relations: list[FoundRelation]
+    warnings: list[str] = []
+
+
+_ENTITY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "entities": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "surfaces": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                    "kind": {"type": "string", "enum": KINDS},
+                },
+                "required": ["surfaces", "kind"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["entities"],
+    "additionalProperties": False,
+}
+
+
+def _list_schema(key: str, properties: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            key: {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": properties,
+                    "required": list(properties),
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "required": [key],
+        "additionalProperties": False,
+    }
+
+
+def relation_schema(ids: Sequence[str]) -> dict[str, Any]:
+    return _list_schema(
+        "relations",
+        {
+            "a": {"type": "string", "enum": list(ids)},
+            "relation": {"type": "string", "enum": [*RELATIONS, NOT_IN_LIST]},
+            "b": {"type": "string", "enum": list(ids)},
+            "sentence": {"type": "integer"},
+            "factuality": {"type": "string", "enum": list(FACTUALITY)},
+        },
+    )
+
+
+def pairs_schema(ids: Sequence[str]) -> dict[str, Any]:
+    return _list_schema(
+        "pairs",
+        {
+            "a": {"type": "string", "enum": list(ids)},
+            "b": {"type": "string", "enum": list(ids)},
+            "sentence": {"type": "integer"},
+        },
+    )
+
+
+def name_schema(x: str, y: str, names: Sequence[str]) -> dict[str, Any]:
+    properties = {
+        "a": {"type": "string", "enum": [x, y]},
+        "relation": {"type": "string", "enum": [*names, NOT_IN_LIST, NONE]},
+        "b": {"type": "string", "enum": [x, y]},
+        "factuality": {"type": "string", "enum": list(FACTUALITY)},
+    }
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
+# --- Kind limits ---------------------------------------------------------------------------
+
+
+def _fits(kind: str | None, allowed: frozenset[str] | None) -> bool:
+    return allowed is None or kind is None or kind == UNKNOWN_KIND or kind in allowed
+
+
+def kinds_fit(relation: str, kind_a: str | None, kind_b: str | None) -> bool:
+    """Whether the kinds of A and B are among those the relation allows, in this direction."""
+    a, b = KIND_LIMITS.get(relation, (None, None))
+    return _fits(kind_a, a) and _fits(kind_b, b)
+
+
+def candidates(kind_x: str, kind_y: str) -> list[str]:
+    """Relation names whose kind limits accept the pair in at least one direction."""
+    return [
+        name for name in RELATIONS
+        if kinds_fit(name, kind_x, kind_y) or kinds_fit(name, kind_y, kind_x)
+    ]
+
+
+# --- Stage 1 and 2: entities ---------------------------------------------------------------
+
+_gliner_models: dict[str, Any] = {}
+
+
+def _gliner(name: str) -> Any:
+    if name not in _gliner_models:
+        try:
+            from gliner import GLiNER
+        except ImportError as e:  # pragma: no cover - depends on the environment
+            raise RuntimeError(
+                "the gliner entity finder needs GLiNER: "
+                "pip install 'nolemy-ontology-extraction[gliner]'"
+            ) from e
+        _gliner_models[name] = GLiNER.from_pretrained(name)
+    return _gliner_models[name]
+
+
+def _spans(text: str, surface: str) -> list[tuple[int, int]]:
+    """Every place `surface` stands in `text`, ignoring case."""
+    found, low, needle = [], text.casefold(), surface.casefold()
+    if len(low) != len(text) or not needle:
+        return []
+    start = low.find(needle)
+    while start >= 0:
+        found.append((start, start + len(needle)))
+        start = low.find(needle, start + 1)
+    return found
+
+
+def _trimmed(text: str, surface: str) -> str:
+    """The surface with Korean particles and endings cut, read in the context of the passage."""
+    spans = _spans(text, surface)
+    if not spans:
+        return surface
+    start, end = trim_span(text, *spans[0])
+    return text[start:end] or surface
+
+
+def find_entities(
+    client: JsonCompleter | None, text: str, config: TypedConfig = TypedConfig()
+) -> list[FoundEntity]:
+    """Entities of one passage. Surfaces that are not in the passage are dropped.
+
+    `client` may be None when `entity_finder` is "gliner".
+    """
+    if config.entity_finder == "gliner":
+        spans = _gliner(config.gliner_model).predict_entities(
+            text, list(GLINER_LABELS), threshold=config.gliner_threshold
+        )
+        found = [FoundEntity(surfaces=[s["text"]], kind=GLINER_LABELS[s["label"]]) for s in spans]
+    else:
+        if client is None:
+            raise ValueError("the llm entity finder needs a client")
+        answer, _ = ask_model(
+            client,
+            [{"role": "system", "content": ENTITY_SYSTEM}, {"role": "user", "content": text}],
+            FoundEntityList,
+            _ENTITY_SCHEMA,
+            temperature=config.temperature,
+            max_tokens=config.entity_max_tokens,
+            max_retries=config.max_retries,
+        )
+        found = answer.entities
+    text_key = loose(text)
+    kept: list[FoundEntity] = []
+    seen: set[str] = set()
+    for entity in found:
+        surfaces: list[str] = []
+        for raw in entity.surfaces:
+            surface = _trimmed(text, raw.strip()) if config.trim == "kiwi" else raw.strip()
+            key = loose(surface)
+            if key and key in text_key and key not in seen:
+                seen.add(key)
+                surfaces.append(surface)
+        if surfaces:
+            kept.append(FoundEntity(surfaces=surfaces, kind=entity.kind))
+    return kept
+
+
+# --- Stage 3 and 4: relations --------------------------------------------------------------
+
+
+def numbered(sentences: Sequence[str]) -> str:
+    return "\n".join(f"S{i}. {s}" for i, s in enumerate(sentences, 1))
+
+
+def entity_listing(entities: Mapping[str, FoundEntity]) -> str:
+    return "\n".join(
+        f"{number}: {' / '.join(e.surfaces)} ({e.kind})" for number, e in entities.items()
+    )
+
+
+def find_relations(
+    client: JsonCompleter,
+    passage: str,
+    entities: Mapping[str, FoundEntity],
+    config: TypedConfig = TypedConfig(),
+) -> tuple[list[FoundRelation], list[str]]:
+    """Relations between the numbered entities of one passage, and warnings.
+
+    `passage` is the numbered sentences (`numbered`). The keys of `entities` are their numbers.
+    """
+    if len(entities) < 2:
+        return [], []
+    warnings: list[str] = []
+    user = f"Passage:\n{passage}\n\nEntities:\n{entity_listing(entities)}"
+    ids = list(entities)
+    if config.relation_passes == 1:
+        answer, cut = ask_model(
+            client,
+            [{"role": "system", "content": RELATION_SYSTEM}, {"role": "user", "content": user}],
+            FoundRelationList,
+            relation_schema(ids),
+            temperature=config.temperature,
+            max_tokens=config.relation_max_tokens,
+            max_retries=config.max_retries,
+        )
+        if cut:
+            warnings.append("relation answer was cut off; kept the complete lines")
+        relations = answer.relations
+    else:
+        pairs, cut = ask_model(
+            client,
+            [{"role": "system", "content": PAIRS_SYSTEM}, {"role": "user", "content": user}],
+            FoundPairList,
+            pairs_schema(ids),
+            temperature=config.temperature,
+            max_tokens=config.relation_max_tokens,
+            max_retries=config.max_retries,
+        )
+        if cut:
+            warnings.append("pair answer was cut off; kept the complete pairs")
+        relations = []
+        asked: set[frozenset[str]] = set()
+        for pair in pairs.pairs:
+            key = frozenset((pair.a, pair.b))
+            if len(key) < 2 or key in asked:
+                continue
+            if len(asked) >= config.pair_limit:
+                warnings.append(f"more than {config.pair_limit} pairs; the rest were not named")
+                break
+            asked.add(key)
+            names = candidates(entities[pair.a].kind, entities[pair.b].kind)
+            two = entity_listing({n: entities[n] for n in (pair.a, pair.b)})
+            definitions = "\n".join(f"- {n}: {RELATIONS[n]}" for n in names)
+            try:
+                named, _ = ask_model(
+                    client,
+                    [
+                        {"role": "system", "content": NAME_SYSTEM},
+                        {
+                            "role": "user",
+                            "content": f"Passage:\n{passage}\n\nThe two entities:\n{two}\n\n"
+                            f"Relations:\n{definitions}",
+                        },
+                    ],
+                    NamedRelation,
+                    name_schema(pair.a, pair.b, names),
+                    temperature=config.temperature,
+                    max_tokens=200,
+                    max_retries=config.max_retries,
+                )
+            except LlmError as e:
+                warnings.append(f"pair {pair.a}-{pair.b} was not named: {e}")
+                continue
+            if named.relation != NONE:
+                relations.append(FoundRelation(**named.model_dump(), sentence=pair.sentence))
+    kept: list[FoundRelation] = []
+    seen: set[tuple[str, str, str]] = set()
+    for r in relations:
+        triple = (r.a, r.relation, r.b)
+        if r.a != r.b and r.a in entities and r.b in entities and triple not in seen:
+            seen.add(triple)
+            kept.append(r)
+    return kept, warnings
+
+
+# --- One passage ---------------------------------------------------------------------------
+
+
+def entity_ids(entities: Sequence[FoundEntity]) -> dict[str, FoundEntity]:
+    return {f"E{i}": e for i, e in enumerate(entities, 1)}
+
+
+def extract_passage(
+    client: JsonCompleter, text: str, config: TypedConfig = TypedConfig()
+) -> PassageResult:
+    """Run the four stages on one passage. A failed relation stage keeps the entities."""
+    sentences = split_passages(text)
+    if not sentences:
+        return PassageResult(sentences=[], entities=[], relations=[])
+    entities = find_entities(client, " ".join(sentences), config)
+    try:
+        relations, warnings = find_relations(
+            client, numbered(sentences), entity_ids(entities), config
+        )
+    except LlmError as e:
+        relations, warnings = [], [f"relations failed: {e}"]
+    return PassageResult(
+        sentences=sentences, entities=entities, relations=relations, warnings=warnings
+    )
+
+
+# --- Merge ---------------------------------------------------------------------------------
+
+
+def _mentions(sentence: str, entity: FoundEntity) -> bool:
+    key = loose(sentence)
+    return any(loose(s) in key for s in entity.surfaces if loose(s))
+
+
+def merge_passages(results: Sequence[tuple[Chunk, PassageResult]]) -> MergedOntology:
+    """Combine passage results. Entities that share a surface become one entity.
+
+    The first surface seen is the name and the others are aliases. A relation is kept once per
+    (source, relation, target, factuality) and collects the sentences that state it.
+    """
+    entities: list[MergedEntity] = []
+    kinds: list[Counter[str]] = []
+    index: dict[str, int] = {}
+    relations: dict[tuple[str, str, str, str], MergedRelationship] = {}
+    warnings: list[str] = []
+    for chunk, result in results:
+        where = f"{chunk.doc_id}#{chunk.index}"
+        warnings += [f"{where}: {w}" for w in result.warnings]
+        local: dict[str, int] = {}
+        numbered_entities = entity_ids(result.entities)
+        for number, found in numbered_entities.items():
+            keys = [name_key(s) for s in found.surfaces]
+            at = next((index[k] for k in keys if k in index), None)
+            if at is None:
+                at = len(entities)
+                entities.append(MergedEntity(name=found.surfaces[0], checks={"surface_found": True}))
+                kinds.append(Counter())
+            entity = entities[at]
+            for surface, key in zip(found.surfaces, keys, strict=True):
+                index.setdefault(key, at)
+                if surface != entity.name and surface not in entity.aliases:
+                    entity.aliases.append(surface)
+            kinds[at][found.kind] += 1
+            quote = next((s for s in result.sentences if _mentions(s, found)), None)
+            if quote is not None:
+                entity.evidence.append(
+                    Evidence(document=chunk.doc_id, chunk=chunk.index, quote=quote, verified=True)
+                )
+            local[number] = at
+        for r in result.relations:
+            a, b = entities[local[r.a]], entities[local[r.b]]
+            if a is b:
+                continue
+            found_a, found_b = numbered_entities[r.a], numbered_entities[r.b]
+            inside = 1 <= r.sentence <= len(result.sentences)
+            quote = result.sentences[r.sentence - 1] if inside else ""
+            checks = {
+                "named": r.relation != NOT_IN_LIST,
+                "asserted": r.factuality == "asserted",
+                "sentence_names_both_ends": bool(quote)
+                and _mentions(quote, found_a)
+                and _mentions(quote, found_b),
+                "kinds_fit": kinds_fit(r.relation, found_a.kind, found_b.kind),
+            }
+            key4 = (a.name, r.relation, b.name, r.factuality)
+            rel = relations.get(key4)
+            if rel is None:
+                rel = relations[key4] = MergedRelationship(
+                    source=a.name, predicate=r.relation, target=b.name,
+                    factuality=r.factuality, checks=checks,
+                )
+            else:
+                # One occurrence that passes a check is enough.
+                rel.checks = {k: rel.checks[k] or v for k, v in checks.items()}
+            if quote:
+                rel.evidence.append(
+                    Evidence(document=chunk.doc_id, chunk=chunk.index, quote=quote, verified=True)
+                )
+    for entity, counted in zip(entities, kinds, strict=True):
+        entity.kind = counted.most_common(1)[0][0]
+        entity.decision = "accepted"
+    merged = list(relations.values())
+    for rel in merged:
+        rel.decision = "accepted" if all(rel.checks.values()) else "review"
+    return MergedOntology(entities=entities, relationships=merged, warnings=warnings)
+
+
+# --- Whole run -----------------------------------------------------------------------------
+
+
+class PassageCache:
+    """Stores each passage result as JSON, keyed by the text, the model, and the settings."""
+
+    def __init__(self, directory: Path, model: str, config: TypedConfig) -> None:
+        self.directory = directory
+        self._prefix = f"{model}\0{config.fingerprint()}\0"
+        directory.mkdir(parents=True, exist_ok=True)
+
+    def _path(self, text: str) -> Path:
+        digest = hashlib.sha256((self._prefix + text).encode("utf-8")).hexdigest()
+        return self.directory / f"{digest}.json"
+
+    def get(self, text: str) -> PassageResult | None:
+        path = self._path(text)
+        if not path.exists():
+            return None
+        try:
+            return PassageResult.model_validate_json(path.read_text(encoding="utf-8"))
+        except ValidationError:
+            return None
+
+    def put(self, text: str, result: PassageResult) -> None:
+        self._path(text).write_text(result.model_dump_json(indent=2), encoding="utf-8")
+
+
+def _stderr(msg: str) -> None:
+    print(msg, file=sys.stderr, flush=True)
+
+
+def run_typed(
+    documents: Sequence[SourceDocument],
+    client: JsonCompleter,
+    config: TypedConfig = TypedConfig(),
+    cache: PassageCache | None = None,
+    progress: Callable[[str], None] = _stderr,
+) -> ExtractionReport:
+    started = time.monotonic()
+    usage = getattr(client, "usage", None)
+    before = (usage.calls, usage.prompt_tokens, usage.completion_tokens) if usage else (0, 0, 0)
+    chunks = [c for doc in documents for c in split_document(doc, config.max_chars)]
+    results: list[tuple[Chunk, PassageResult]] = []
+    failures: list[ChunkFailure] = []
+    cached = 0
+    for i, chunk in enumerate(chunks, 1):
+        label = f"[{i}/{len(chunks)}] {chunk.doc_id}#{chunk.index}"
+        result = cache.get(chunk.text) if cache is not None else None
+        if result is not None:
+            cached += 1
+            progress(f"{label} cached")
+        else:
+            try:
+                result = extract_passage(client, chunk.text, config)
+            except LlmError as e:
+                failures.append(ChunkFailure(document=chunk.doc_id, chunk=chunk.index, error=str(e)))
+                progress(f"{label} failed: {e}")
+                continue
+            failed = [w for w in result.warnings if w.startswith("relations failed")]
+            if failed:
+                failures.append(
+                    ChunkFailure(
+                        document=chunk.doc_id, chunk=chunk.index, error=failed[0],
+                        stage="relations", partial=True,
+                    )
+                )
+            elif cache is not None:
+                cache.put(chunk.text, result)
+            progress(
+                f"{label} {len(result.entities)} entities, {len(result.relations)} relations"
+            )
+        results.append((chunk, result))
+    onto = merge_passages(results)
+    after = (usage.calls, usage.prompt_tokens, usage.completion_tokens) if usage else before
+    return ExtractionReport(
+        model=client.model,
+        prompt_version=f"typed-{config.fingerprint()}",
+        documents=len(documents),
+        chunks_total=len(chunks),
+        chunks_cached=cached,
+        failures=failures,
+        seconds=round(time.monotonic() - started, 1),
+        llm_calls=after[0] - before[0],
+        prompt_tokens=after[1] - before[1],
+        completion_tokens=after[2] - before[2],
+        entities_accepted=sum(e.decision == "accepted" for e in onto.entities),
+        relationships_accepted=sum(r.decision == "accepted" for r in onto.relationships),
+        ontology=onto,
+    )

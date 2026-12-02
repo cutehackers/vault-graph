@@ -15,6 +15,7 @@ from .merge import merge
 from .models import DomainOntology, Entity, ExtractionReport, MergedOntology, Relationship
 from .reliability import accepted_only, decide
 from .turtle import to_turtle
+from .typed import PassageCache, TypedConfig, extract_passage, run_typed
 
 __all__ = [
     "PROMPT_VERSION",
@@ -30,15 +31,19 @@ __all__ = [
     "LlmTruncated",
     "MergedOntology",
     "PartialExtraction",
+    "PassageCache",
     "Relationship",
     "SourceDocument",
+    "TypedConfig",
     "accepted_only",
     "decide",
     "extract_chunk",
+    "extract_passage",
     "load_documents",
     "merge",
     "merge_same_concepts",
     "run_pipeline",
+    "run_typed",
     "split_document",
     "to_turtle",
 ]
