@@ -1,0 +1,2013 @@
+{
+ "map": {
+  "accepts": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "addresses": {
+   "choice": "new",
+   "type": "addresses"
+  },
+  "adds": {
+   "choice": "narrower",
+   "type": "updates"
+  },
+  "affects": {
+   "choice": "new",
+   "type": "affects"
+  },
+  "affectsSearchMethod": {
+   "choice": "narrower",
+   "type": "affects"
+  },
+  "affectsTextOf": {
+   "choice": "narrower",
+   "type": "affects"
+  },
+  "aggregates": {
+   "choice": "narrower",
+   "type": "combines"
+  },
+  "appearsIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "appendsTo": {
+   "choice": "narrower",
+   "type": "updates"
+  },
+  "approves": {
+   "choice": "narrower",
+   "type": "validates"
+  },
+  "asks": {
+   "choice": "narrower",
+   "type": "requested"
+  },
+  "assignedRole": {
+   "choice": "narrower",
+   "type": "assigns"
+  },
+  "assigns": {
+   "choice": "new",
+   "type": "assigns"
+  },
+  "attachedTo": {
+   "choice": "narrower",
+   "type": "connects"
+  },
+  "attaches": {
+   "choice": "narrower",
+   "type": "connects"
+  },
+  "attachesTo": {
+   "choice": "narrower",
+   "type": "connects"
+  },
+  "availableInRepository": {
+   "choice": "new",
+   "type": "availableInRepository"
+  },
+  "avoidsRereading": {
+   "choice": "negated",
+   "type": null
+  },
+  "becomes": {
+   "choice": "narrower",
+   "type": "convertsTo"
+  },
+  "belongsTo": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "benefitsFrom": {
+   "choice": "new",
+   "type": "benefitsFrom"
+  },
+  "blockedBy": {
+   "choice": "inverse",
+   "type": "blocks"
+  },
+  "blocks": {
+   "choice": "new",
+   "type": "blocks"
+  },
+  "blocksModificationOf": {
+   "choice": "negated",
+   "type": null
+  },
+  "blocksPageModification": {
+   "choice": "narrower",
+   "type": "blocks"
+  },
+  "builds": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "builtFor": {
+   "choice": "new",
+   "type": "builtFor"
+  },
+  "bundles": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "bundlesFact": {
+   "choice": "narrower",
+   "type": "combines"
+  },
+  "caches": {
+   "choice": "narrower",
+   "type": "maintains"
+  },
+  "calculates": {
+   "choice": "new",
+   "type": "calculates"
+  },
+  "calledBy": {
+   "choice": "inverse",
+   "type": "triggers"
+  },
+  "calls": {
+   "choice": "narrower",
+   "type": "runsOn"
+  },
+  "canBeUsedWith": {
+   "choice": "same",
+   "type": "usedWith"
+  },
+  "causesExecutionError": {
+   "choice": "narrower",
+   "type": "triggers"
+  },
+  "changes": {
+   "choice": "narrower",
+   "type": "updates"
+  },
+  "checkedBy": {
+   "choice": "inverse",
+   "type": "validates"
+  },
+  "checks": {
+   "choice": "narrower",
+   "type": "validates"
+  },
+  "chosenFrom": {
+   "choice": "narrower",
+   "type": "selects"
+  },
+  "citedAs": {
+   "choice": "inverse",
+   "type": "references"
+  },
+  "cites": {
+   "choice": "narrower",
+   "type": "references"
+  },
+  "citesAsEvidence": {
+   "choice": "narrower",
+   "type": "references"
+  },
+  "collapsesInto": {
+   "choice": "inverse",
+   "type": "combines"
+  },
+  "collectedIn": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "collectedWith": {
+   "choice": "narrower",
+   "type": "processedWith"
+  },
+  "collects": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "combines": {
+   "choice": "new",
+   "type": "combines"
+  },
+  "combinesWithOriginalText": {
+   "choice": "narrower",
+   "type": "combines"
+  },
+  "comesFirst": {
+   "choice": "same",
+   "type": "precedes"
+  },
+  "comparedWith": {
+   "choice": "new",
+   "type": "comparedWith"
+  },
+  "compares": {
+   "choice": "narrower",
+   "type": "comparedWith"
+  },
+  "comparesRankingTo": {
+   "choice": "narrower",
+   "type": "comparedWith"
+  },
+  "composedOf": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "composes": {
+   "choice": "same",
+   "type": "contains"
+  },
+  "comprises": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "computedAt": {
+   "choice": "new",
+   "type": "computedAt"
+  },
+  "concerns": {
+   "choice": "new",
+   "type": "concerns"
+  },
+  "configuredBy": {
+   "choice": "inverse",
+   "type": "defines"
+  },
+  "configures": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "confirms": {
+   "choice": "narrower",
+   "type": "validates"
+  },
+  "connects": {
+   "choice": "new",
+   "type": "connects"
+  },
+  "connectsTo": {
+   "choice": "same",
+   "type": "connects"
+  },
+  "connectsVault": {
+   "choice": "narrower",
+   "type": "connects"
+  },
+  "consistsOf": {
+   "choice": "same",
+   "type": "contains"
+  },
+  "contains": {
+   "choice": "new",
+   "type": "contains"
+  },
+  "containsCorrectAnswer": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "containsField": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "containsKey": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "containsPathFor": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "containsVaults": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "continuesWith": {
+   "choice": "new",
+   "type": "continuesWith"
+  },
+  "convertsTo": {
+   "choice": "new",
+   "type": "convertsTo"
+  },
+  "copiedDuring": {
+   "choice": "narrower",
+   "type": "copiedVia"
+  },
+  "copiedVia": {
+   "choice": "new",
+   "type": "copiedVia"
+  },
+  "copiesTo": {
+   "choice": "narrower",
+   "type": "copiedVia"
+  },
+  "counts": {
+   "choice": "new",
+   "type": "counts"
+  },
+  "covers": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "createdAfter": {
+   "choice": "new",
+   "type": "createdAfter"
+  },
+  "createdBy": {
+   "choice": "inverse",
+   "type": "creates"
+  },
+  "createdFrom": {
+   "choice": "inverse",
+   "type": "creates"
+  },
+  "creates": {
+   "choice": "new",
+   "type": "creates"
+  },
+  "createsExpandedKey": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "decidedNotToPerform": {
+   "choice": "negated",
+   "type": null
+  },
+  "defines": {
+   "choice": "new",
+   "type": "defines"
+  },
+  "definesDefaultModelFolder": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "definesMaxLength": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "definesModelName": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "deliversTo": {
+   "choice": "new",
+   "type": "deliversTo"
+  },
+  "demonstratesEffectOn": {
+   "choice": "narrower",
+   "type": "affects"
+  },
+  "dependsOn": {
+   "choice": "same",
+   "type": "requires"
+  },
+  "dependsOnTokenCount": {
+   "choice": "new",
+   "type": "dependsOnTokenCount"
+  },
+  "derivedFrom": {
+   "choice": "inverse",
+   "type": "creates"
+  },
+  "describedAlongWith": {
+   "choice": "new",
+   "type": "describedAlongWith"
+  },
+  "describes": {
+   "choice": "new",
+   "type": "describes"
+  },
+  "determinedBy": {
+   "choice": "new",
+   "type": "determinedBy"
+  },
+  "determines": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "determinesVectorSpaceIdentity": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "differsFrom": {
+   "choice": "new",
+   "type": "differsFrom"
+  },
+  "discouragedInFavorOf": {
+   "choice": "new",
+   "type": "discouragedInFavorOf"
+  },
+  "discourages": {
+   "choice": "negated",
+   "type": null
+  },
+  "discouragesUseOf": {
+   "choice": "negated",
+   "type": null
+  },
+  "discovers": {
+   "choice": "new",
+   "type": "discovers"
+  },
+  "displays": {
+   "choice": "new",
+   "type": "displays"
+  },
+  "distributes": {
+   "choice": "new",
+   "type": "distributes"
+  },
+  "dividedInto": {
+   "choice": "narrower",
+   "type": "splits"
+  },
+  "documents": {
+   "choice": "narrower",
+   "type": "describes"
+  },
+  "doesNotAffect": {
+   "choice": "negated",
+   "type": null
+  },
+  "doesNotBlock": {
+   "choice": "negated",
+   "type": null
+  },
+  "doesNotCreate": {
+   "choice": "negated",
+   "type": null
+  },
+  "doesNotCreateFileIn": {
+   "choice": "negated",
+   "type": null
+  },
+  "doesNotImport": {
+   "choice": "negated",
+   "type": null
+  },
+  "doesNotInterpret": {
+   "choice": "negated",
+   "type": null
+  },
+  "doesNotModify": {
+   "choice": "negated",
+   "type": null
+  },
+  "doesNotRemove": {
+   "choice": "negated",
+   "type": null
+  },
+  "doesNotWriteTo": {
+   "choice": "negated",
+   "type": null
+  },
+  "enabledBy": {
+   "choice": "inverse",
+   "type": "provides"
+  },
+  "enablesComparisonOf": {
+   "choice": "new",
+   "type": "enablesComparisonOf"
+  },
+  "ensuresSingleExecutionOf": {
+   "choice": "new",
+   "type": "ensuresSingleExecutionOf"
+  },
+  "enters": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "evaluatedAgainst": {
+   "choice": "new",
+   "type": "evaluatedAgainst"
+  },
+  "evaluates": {
+   "choice": "narrower",
+   "type": "validates"
+  },
+  "exceeds": {
+   "choice": "new",
+   "type": "exceeds"
+  },
+  "excludedFrom": {
+   "choice": "negated",
+   "type": null
+  },
+  "excludes": {
+   "choice": "negated",
+   "type": null
+  },
+  "executedBy": {
+   "choice": "inverse",
+   "type": "runsOn"
+  },
+  "executedIn": {
+   "choice": "narrower",
+   "type": "runsOn"
+  },
+  "executedVia": {
+   "choice": "narrower",
+   "type": "runsOn"
+  },
+  "executes": {
+   "choice": "narrower",
+   "type": "uses"
+  },
+  "executesConfiguration": {
+   "choice": "narrower",
+   "type": "uses"
+  },
+  "executesIn": {
+   "choice": "narrower",
+   "type": "runsOn"
+  },
+  "executesIndex": {
+   "choice": "narrower",
+   "type": "indexes"
+  },
+  "executesLintCheck": {
+   "choice": "narrower",
+   "type": "validates"
+  },
+  "executesResultExplanation": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "exhibits": {
+   "choice": "narrower",
+   "type": "displays"
+  },
+  "existsIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "existsWithout": {
+   "choice": "negated",
+   "type": null
+  },
+  "extractedFrom": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "extracts": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "extractsFrom": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "fallsBackTo": {
+   "choice": "new",
+   "type": "fallsBackTo"
+  },
+  "filters": {
+   "choice": "narrower",
+   "type": "filtersBy"
+  },
+  "filtersBy": {
+   "choice": "new",
+   "type": "filtersBy"
+  },
+  "finds": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "focusesOn": {
+   "choice": "new",
+   "type": "focusesOn"
+  },
+  "followedBy": {
+   "choice": "inverse",
+   "type": "precedes"
+  },
+  "follows": {
+   "choice": "inverse",
+   "type": "precedes"
+  },
+  "generates": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "generatesMissingEvidenceFor": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "goesThrough": {
+   "choice": "new",
+   "type": "goesThrough"
+  },
+  "goesTo": {
+   "choice": "narrower",
+   "type": "movedTo"
+  },
+  "governedBy": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "governs": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "groupedIn": {
+   "choice": "inverse",
+   "type": "groupsBy"
+  },
+  "groupsBy": {
+   "choice": "new",
+   "type": "groupsBy"
+  },
+  "guides": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "handledBy": {
+   "choice": "inverse",
+   "type": "manages"
+  },
+  "handles": {
+   "choice": "narrower",
+   "type": "manages"
+  },
+  "has": {
+   "choice": "new",
+   "type": "has"
+  },
+  "hasActiveVaultId": {
+   "choice": "narrower",
+   "type": "has"
+  },
+  "hasAnswerIn": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "hasAttachmentNextTo": {
+   "choice": "new",
+   "type": "hasAttachmentNextTo"
+  },
+  "hasBinding": {
+   "choice": "narrower",
+   "type": "has"
+  },
+  "hasChunkId": {
+   "choice": "narrower",
+   "type": "has"
+  },
+  "hasComponent": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "hasDefaultValueIn": {
+   "choice": "narrower",
+   "type": "has"
+  },
+  "hasEmbeddingsBuiltFor": {
+   "choice": "narrower",
+   "type": "builtFor"
+  },
+  "hasHumanTurn": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "hasIssue": {
+   "choice": "narrower",
+   "type": "has"
+  },
+  "hasItem": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "hasLastTurnAt": {
+   "choice": "new",
+   "type": "hasLastTurnAt"
+  },
+  "hasMeta": {
+   "choice": "narrower",
+   "type": "has"
+  },
+  "hasMetadata": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "hasMissingCorrectSession": {
+   "choice": "new",
+   "type": "hasMissingCorrectSession"
+  },
+  "hasNullLabelFor": {
+   "choice": "narrower",
+   "type": "assigns"
+  },
+  "hasOwn": {
+   "choice": "narrower",
+   "type": "has"
+  },
+  "hasOwner": {
+   "choice": "new",
+   "type": "hasOwner"
+  },
+  "hasPart": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "hasRelationship": {
+   "choice": "new",
+   "type": "hasRelationship"
+  },
+  "hasResponsibility": {
+   "choice": "narrower",
+   "type": "assigns"
+  },
+  "hasSchema": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "hasTurn": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "hasVectorIndex": {
+   "choice": "narrower",
+   "type": "indexes"
+  },
+  "hasWeights": {
+   "choice": "narrower",
+   "type": "has"
+  },
+  "holds": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "identifiedAs": {
+   "choice": "narrower",
+   "type": "is"
+  },
+  "identifiedBy": {
+   "choice": "inverse",
+   "type": "trackedBy"
+  },
+  "identifies": {
+   "choice": "narrower",
+   "type": "selects"
+  },
+  "implementedIn": {
+   "choice": "narrower",
+   "type": "isInstalledIn"
+  },
+  "implements": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "improves": {
+   "choice": "new",
+   "type": "improves"
+  },
+  "improvesRecallFor": {
+   "choice": "new",
+   "type": "improvesRecallFor"
+  },
+  "includedIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "includes": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "includesExchangeTitle": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "indexedBy": {
+   "choice": "inverse",
+   "type": "indexes"
+  },
+  "indexedIn": {
+   "choice": "inverse",
+   "type": "indexes"
+  },
+  "indexedInConversation": {
+   "choice": "inverse",
+   "type": "indexes"
+  },
+  "indexedInIndex": {
+   "choice": "narrower",
+   "type": "indexes"
+  },
+  "indexes": {
+   "choice": "new",
+   "type": "indexes"
+  },
+  "indicates": {
+   "choice": "narrower",
+   "type": "references"
+  },
+  "infers": {
+   "choice": "new",
+   "type": "infers"
+  },
+  "initializes": {
+   "choice": "narrower",
+   "type": "triggers"
+  },
+  "injects": {
+   "choice": "narrower",
+   "type": "requires"
+  },
+  "installedBy": {
+   "choice": "inverse",
+   "type": "isInstalledIn"
+  },
+  "installs": {
+   "choice": "narrower",
+   "type": "requires"
+  },
+  "installsAs": {
+   "choice": "narrower",
+   "type": "isInstalledIn"
+  },
+  "integratesWith": {
+   "choice": "new",
+   "type": "integratesWith"
+  },
+  "invalidates": {
+   "choice": "new",
+   "type": "invalidates"
+  },
+  "invokes": {
+   "choice": "narrower",
+   "type": "triggers"
+  },
+  "is": {
+   "choice": "new",
+   "type": "is"
+  },
+  "isAbsentIn": {
+   "choice": "negated",
+   "type": null
+  },
+  "isComparedWith": {
+   "choice": "same",
+   "type": "comparedWith"
+  },
+  "isConnectedTo": {
+   "choice": "same",
+   "type": "connects"
+  },
+  "isConvertedFrom": {
+   "choice": "inverse",
+   "type": "convertsTo"
+  },
+  "isCoordinatedBy": {
+   "choice": "new",
+   "type": "isCoordinatedBy"
+  },
+  "isCoveredBy": {
+   "choice": "new",
+   "type": "isCoveredBy"
+  },
+  "isDeletedBy": {
+   "choice": "inverse",
+   "type": "removes"
+  },
+  "isDerivedFrom": {
+   "choice": "inverse",
+   "type": "creates"
+  },
+  "isDistinctFrom": {
+   "choice": "same",
+   "type": "differsFrom"
+  },
+  "isExecutedBy": {
+   "choice": "inverse",
+   "type": "runsOn"
+  },
+  "isExecutedIn": {
+   "choice": "narrower",
+   "type": "runsOn"
+  },
+  "isExecutedWith": {
+   "choice": "new",
+   "type": "isExecutedWith"
+  },
+  "isGroupedBy": {
+   "choice": "inverse",
+   "type": "groupsBy"
+  },
+  "isIncludedIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "isIndependentOf": {
+   "choice": "new",
+   "type": "isIndependentOf"
+  },
+  "isIndexed": {
+   "choice": "inverse",
+   "type": "indexes"
+  },
+  "isIndexedBy": {
+   "choice": "inverse",
+   "type": "indexes"
+  },
+  "isIndexedIn": {
+   "choice": "inverse",
+   "type": "indexes"
+  },
+  "isInputTo": {
+   "choice": "inverse",
+   "type": "reads"
+  },
+  "isInstalledIn": {
+   "choice": "new",
+   "type": "isInstalledIn"
+  },
+  "isLayerOver": {
+   "choice": "new",
+   "type": "isLayerOver"
+  },
+  "isLocatedIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "isManagedBy": {
+   "choice": "inverse",
+   "type": "manages"
+  },
+  "isNotCapturedBy": {
+   "choice": "negated",
+   "type": null
+  },
+  "isNotGeneratedBy": {
+   "choice": "negated",
+   "type": null
+  },
+  "isNotHiddenIn": {
+   "choice": "negated",
+   "type": null
+  },
+  "isNotOwnedBy": {
+   "choice": "negated",
+   "type": null
+  },
+  "isNotRemovedBy": {
+   "choice": "negated",
+   "type": null
+  },
+  "isOutside": {
+   "choice": "new",
+   "type": "isOutside"
+  },
+  "isPartOf": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "isProducedBy": {
+   "choice": "inverse",
+   "type": "creates"
+  },
+  "isProjectionOver": {
+   "choice": "narrower",
+   "type": "isLayerOver"
+  },
+  "isPublishedBy": {
+   "choice": "inverse",
+   "type": "provides"
+  },
+  "isQueriedIn": {
+   "choice": "new",
+   "type": "isQueriedIn"
+  },
+  "isReadBy": {
+   "choice": "inverse",
+   "type": "reads"
+  },
+  "isReferencedBy": {
+   "choice": "inverse",
+   "type": "references"
+  },
+  "isRegisteredIn": {
+   "choice": "new",
+   "type": "isRegisteredIn"
+  },
+  "isRemovedBy": {
+   "choice": "inverse",
+   "type": "removes"
+  },
+  "isRemovedWhen": {
+   "choice": "inverse",
+   "type": "removes"
+  },
+  "isRenderedAs": {
+   "choice": "narrower",
+   "type": "displays"
+  },
+  "isResolvedBy": {
+   "choice": "inverse",
+   "type": "resolvedByProjectBinding"
+  },
+  "isReturnedBy": {
+   "choice": "inverse",
+   "type": "creates"
+  },
+  "isRunIn": {
+   "choice": "inverse",
+   "type": "runsOn"
+  },
+  "isSeparateFrom": {
+   "choice": "new",
+   "type": "isSeparateFrom"
+  },
+  "isSplitInto": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "isStoredIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "isSubmittedTo": {
+   "choice": "new",
+   "type": "isSubmittedTo"
+  },
+  "isTooFragmentedFor": {
+   "choice": "new",
+   "type": "isTooFragmentedFor"
+  },
+  "isType": {
+   "choice": "narrower",
+   "type": "is"
+  },
+  "isTypeOf": {
+   "choice": "inverse",
+   "type": "is"
+  },
+  "isUsedBy": {
+   "choice": "inverse",
+   "type": "uses"
+  },
+  "isVerifiedBefore": {
+   "choice": "narrower",
+   "type": "precedes"
+  },
+  "isWrittenBy": {
+   "choice": "inverse",
+   "type": "creates"
+  },
+  "isWrittenTo": {
+   "choice": "new",
+   "type": "isWrittenTo"
+  },
+  "issuedBy": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "issuesAs": {
+   "choice": "new",
+   "type": "issuesAs"
+  },
+  "issuesWarning": {
+   "choice": "new",
+   "type": "issuesWarning"
+  },
+  "judges": {
+   "choice": "narrower",
+   "type": "validates"
+  },
+  "keepsHighestPage": {
+   "choice": "narrower",
+   "type": "maintains"
+  },
+  "lacks": {
+   "choice": "negated",
+   "type": null
+  },
+  "lacksDateColumnIn": {
+   "choice": "negated",
+   "type": null
+  },
+  "lacksDescriptionFor": {
+   "choice": "negated",
+   "type": null
+  },
+  "launches": {
+   "choice": "narrower",
+   "type": "triggers"
+  },
+  "leadsTo": {
+   "choice": "new",
+   "type": "leadsTo"
+  },
+  "leavesMemory": {
+   "choice": "new",
+   "type": "leavesMemory"
+  },
+  "leavesUnchanged": {
+   "choice": "new",
+   "type": "leavesUnchanged"
+  },
+  "limits": {
+   "choice": "new",
+   "type": "limits"
+  },
+  "links": {
+   "choice": "same",
+   "type": "connects"
+  },
+  "linksTo": {
+   "choice": "same",
+   "type": "references"
+  },
+  "lists": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "locatedIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "locates": {
+   "choice": "new",
+   "type": "locates"
+  },
+  "maintains": {
+   "choice": "new",
+   "type": "maintains"
+  },
+  "makes": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "managedBy": {
+   "choice": "inverse",
+   "type": "manages"
+  },
+  "manages": {
+   "choice": "new",
+   "type": "manages"
+  },
+  "managesBudget": {
+   "choice": "narrower",
+   "type": "manages"
+  },
+  "mandatesRemovalOf": {
+   "choice": "narrower",
+   "type": "removes"
+  },
+  "mapsTo": {
+   "choice": "new",
+   "type": "mapsTo"
+  },
+  "matchesContent": {
+   "choice": "new",
+   "type": "matchesContent"
+  },
+  "matchesDocument": {
+   "choice": "narrower",
+   "type": "matchesContent"
+  },
+  "matchesQuery": {
+   "choice": "narrower",
+   "type": "matchesContent"
+  },
+  "matchesSession": {
+   "choice": "new",
+   "type": "matchesSession"
+  },
+  "materializes": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "measuredAfter": {
+   "choice": "new",
+   "type": "measuredAfter"
+  },
+  "measuredWith": {
+   "choice": "new",
+   "type": "measuredWith"
+  },
+  "mentions": {
+   "choice": "narrower",
+   "type": "references"
+  },
+  "migratedFrom": {
+   "choice": "inverse",
+   "type": "movedTo"
+  },
+  "migratedVia": {
+   "choice": "narrower",
+   "type": "undergoes"
+  },
+  "misses": {
+   "choice": "negated",
+   "type": null
+  },
+  "modifies": {
+   "choice": "same",
+   "type": "updates"
+  },
+  "movedTo": {
+   "choice": "new",
+   "type": "movedTo"
+  },
+  "mustPassBefore": {
+   "choice": "narrower",
+   "type": "precedes"
+  },
+  "narrows": {
+   "choice": "narrower",
+   "type": "filtersBy"
+  },
+  "needs": {
+   "choice": "narrower",
+   "type": "requires"
+  },
+  "neverModifies": {
+   "choice": "negated",
+   "type": null
+  },
+  "normalizes": {
+   "choice": "narrower",
+   "type": "convertsTo"
+  },
+  "occursIn": {
+   "choice": "new",
+   "type": "occursIn"
+  },
+  "outperforms": {
+   "choice": "new",
+   "type": "outperforms"
+  },
+  "outputs": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "overlaps": {
+   "choice": "new",
+   "type": "overlaps"
+  },
+  "overlapsWith": {
+   "choice": "same",
+   "type": "overlaps"
+  },
+  "owns": {
+   "choice": "narrower",
+   "type": "uses"
+  },
+  "partOf": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "passedAs": {
+   "choice": "new",
+   "type": "passedAs"
+  },
+  "passedTo": {
+   "choice": "same",
+   "type": "passes"
+  },
+  "passes": {
+   "choice": "new",
+   "type": "passes"
+  },
+  "passesWhenBlocked": {
+   "choice": "new",
+   "type": "passesWhenBlocked"
+  },
+  "performs": {
+   "choice": "narrower",
+   "type": "performsAnalysis"
+  },
+  "performsAnalysis": {
+   "choice": "new",
+   "type": "performsAnalysis"
+  },
+  "performsPoorlyOn": {
+   "choice": "new",
+   "type": "performsPoorlyOn"
+  },
+  "placedIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "pointedBy": {
+   "choice": "inverse",
+   "type": "references"
+  },
+  "pointsTo": {
+   "choice": "narrower",
+   "type": "references"
+  },
+  "populates": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "precedes": {
+   "choice": "new",
+   "type": "precedes"
+  },
+  "precedesEvaluation": {
+   "choice": "narrower",
+   "type": "precedes"
+  },
+  "precedesPublication": {
+   "choice": "narrower",
+   "type": "precedes"
+  },
+  "precedesReading": {
+   "choice": "narrower",
+   "type": "precedes"
+  },
+  "presentsTo": {
+   "choice": "same",
+   "type": "displays"
+  },
+  "preservedBy": {
+   "choice": "inverse",
+   "type": "maintains"
+  },
+  "preserves": {
+   "choice": "narrower",
+   "type": "maintains"
+  },
+  "prevents": {
+   "choice": "negated",
+   "type": null
+  },
+  "preventsCreationBy": {
+   "choice": "negated",
+   "type": null
+  },
+  "preventsExecutionOf": {
+   "choice": "negated",
+   "type": null
+  },
+  "processedBy": {
+   "choice": "inverse",
+   "type": "describes"
+  },
+  "processedWith": {
+   "choice": "new",
+   "type": "processedWith"
+  },
+  "processes": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "producedBy": {
+   "choice": "inverse",
+   "type": "creates"
+  },
+  "produces": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "producesCodeEvidence": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "propagates": {
+   "choice": "new",
+   "type": "propagates"
+  },
+  "proves": {
+   "choice": "narrower",
+   "type": "validates"
+  },
+  "provides": {
+   "choice": "new",
+   "type": "provides"
+  },
+  "providesAccessTo": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "publishes": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "queries": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "queriesMetadataStoreWith": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "rankedWithSearchWindow": {
+   "choice": "narrower",
+   "type": "ranks"
+  },
+  "ranks": {
+   "choice": "new",
+   "type": "ranks"
+  },
+  "readBy": {
+   "choice": "inverse",
+   "type": "reads"
+  },
+  "reads": {
+   "choice": "new",
+   "type": "reads"
+  },
+  "readsFrom": {
+   "choice": "same",
+   "type": "reads"
+  },
+  "readsVaultMap": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "rebuilds": {
+   "choice": "narrower",
+   "type": "updates"
+  },
+  "receives": {
+   "choice": "same",
+   "type": "reads"
+  },
+  "receivesMemorySummary": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "recommends": {
+   "choice": "new",
+   "type": "recommends"
+  },
+  "reconnectsOnChangeOf": {
+   "choice": "narrower",
+   "type": "connects"
+  },
+  "recordedIn": {
+   "choice": "inverse",
+   "type": "references"
+  },
+  "records": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "recordsError": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "recordsProposal": {
+   "choice": "narrower",
+   "type": "describes"
+  },
+  "reduces": {
+   "choice": "new",
+   "type": "reduces"
+  },
+  "referencedBy": {
+   "choice": "inverse",
+   "type": "references"
+  },
+  "references": {
+   "choice": "new",
+   "type": "references"
+  },
+  "registers": {
+   "choice": "narrower",
+   "type": "manages"
+  },
+  "rejectedBy": {
+   "choice": "negated",
+   "type": null
+  },
+  "rejectsIfLocked": {
+   "choice": "new",
+   "type": "rejectsIfLocked"
+  },
+  "rejectsUnknownKeysWith": {
+   "choice": "new",
+   "type": "rejectsUnknownKeysWith"
+  },
+  "reliesOn": {
+   "choice": "narrower",
+   "type": "requires"
+  },
+  "removes": {
+   "choice": "new",
+   "type": "removes"
+  },
+  "reorders": {
+   "choice": "new",
+   "type": "reorders"
+  },
+  "replaces": {
+   "choice": "new",
+   "type": "replaces"
+  },
+  "reportsIfModifying": {
+   "choice": "new",
+   "type": "reportsIfModifying"
+  },
+  "representedBy": {
+   "choice": "new",
+   "type": "representedBy"
+  },
+  "represents": {
+   "choice": "inverse",
+   "type": "representedBy"
+  },
+  "requested": {
+   "choice": "new",
+   "type": "requested"
+  },
+  "requiredBy": {
+   "choice": "inverse",
+   "type": "requires"
+  },
+  "requires": {
+   "choice": "new",
+   "type": "requires"
+  },
+  "requiresPassing": {
+   "choice": "narrower",
+   "type": "requires"
+  },
+  "requiresRegistrationIn": {
+   "choice": "narrower",
+   "type": "requires"
+  },
+  "reranks": {
+   "choice": "narrower",
+   "type": "selects"
+  },
+  "residesIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "resolvedBy": {
+   "choice": "narrower",
+   "type": "resolvedByProjectBinding"
+  },
+  "resolvedByProjectBinding": {
+   "choice": "new",
+   "type": "resolvedByProjectBinding"
+  },
+  "resolvedByVaultMap": {
+   "choice": "narrower",
+   "type": "references"
+  },
+  "resolvedVia": {
+   "choice": "narrower",
+   "type": "restoresVia"
+  },
+  "resolvesTo": {
+   "choice": "narrower",
+   "type": "fallsBackTo"
+  },
+  "restores": {
+   "choice": "inverse",
+   "type": "restoresVia"
+  },
+  "restoresVia": {
+   "choice": "new",
+   "type": "restoresVia"
+  },
+  "retains": {
+   "choice": "narrower",
+   "type": "maintains"
+  },
+  "retrievedBy": {
+   "choice": "inverse",
+   "type": "reads"
+  },
+  "retrieves": {
+   "choice": "narrower",
+   "type": "reads"
+  },
+  "returns": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "returnsResultsFrom": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "runsFor": {
+   "choice": "new",
+   "type": "runsFor"
+  },
+  "runsIn": {
+   "choice": "same",
+   "type": "runsOn"
+  },
+  "runsOn": {
+   "choice": "new",
+   "type": "runsOn"
+  },
+  "scannedBy": {
+   "choice": "inverse",
+   "type": "performsAnalysis"
+  },
+  "searchesIn": {
+   "choice": "new",
+   "type": "searchesIn"
+  },
+  "segmentedInto": {
+   "choice": "narrower",
+   "type": "splits"
+  },
+  "selectedFrom": {
+   "choice": "inverse",
+   "type": "selects"
+  },
+  "selects": {
+   "choice": "new",
+   "type": "selects"
+  },
+  "selectsEvidence": {
+   "choice": "narrower",
+   "type": "selects"
+  },
+  "selectsVia": {
+   "choice": "narrower",
+   "type": "selects"
+  },
+  "sendsTo": {
+   "choice": "new",
+   "type": "sendsTo"
+  },
+  "servesAsBasisFor": {
+   "choice": "narrower",
+   "type": "references"
+  },
+  "servesAsEvidenceFor": {
+   "choice": "narrower",
+   "type": "references"
+  },
+  "sets": {
+   "choice": "new",
+   "type": "sets"
+  },
+  "setsDefaultFor": {
+   "choice": "narrower",
+   "type": "assigns"
+  },
+  "shouldBeLoggedIn": {
+   "choice": "narrower",
+   "type": "requires"
+  },
+  "skippedOn": {
+   "choice": "negated",
+   "type": null
+  },
+  "skips": {
+   "choice": "negated",
+   "type": null
+  },
+  "sorts": {
+   "choice": "new",
+   "type": "sorts"
+  },
+  "spans": {
+   "choice": "new",
+   "type": "spans"
+  },
+  "spawnsProcess": {
+   "choice": "narrower",
+   "type": "triggers"
+  },
+  "specifiedIn": {
+   "choice": "inverse",
+   "type": "defines"
+  },
+  "specifies": {
+   "choice": "narrower",
+   "type": "defines"
+  },
+  "splits": {
+   "choice": "new",
+   "type": "splits"
+  },
+  "startsAfter": {
+   "choice": "new",
+   "type": "startsAfter"
+  },
+  "states": {
+   "choice": "new",
+   "type": "states"
+  },
+  "statesPrinciple": {
+   "choice": "new",
+   "type": "statesPrinciple"
+  },
+  "stops": {
+   "choice": "new",
+   "type": "stops"
+  },
+  "storedIn": {
+   "choice": "inverse",
+   "type": "contains"
+  },
+  "storedWith": {
+   "choice": "new",
+   "type": "storedWith"
+  },
+  "stores": {
+   "choice": "narrower",
+   "type": "contains"
+  },
+  "storesSubAgentConversation": {
+   "choice": "narrower",
+   "type": "maintains"
+  },
+  "summarizes": {
+   "choice": "narrower",
+   "type": "describes"
+  },
+  "suppliedFrom": {
+   "choice": "inverse",
+   "type": "provides"
+  },
+  "supports": {
+   "choice": "narrower",
+   "type": "provides"
+  },
+  "tells": {
+   "choice": "new",
+   "type": "tells"
+  },
+  "thrownBy": {
+   "choice": "inverse",
+   "type": "triggers"
+  },
+  "throws": {
+   "choice": "new",
+   "type": "throws"
+  },
+  "tokenizes": {
+   "choice": "narrower",
+   "type": "splits"
+  },
+  "trackedBy": {
+   "choice": "new",
+   "type": "trackedBy"
+  },
+  "transfersTo": {
+   "choice": "narrower",
+   "type": "movedTo"
+  },
+  "translatedTo": {
+   "choice": "narrower",
+   "type": "convertsTo"
+  },
+  "treatedAs": {
+   "choice": "new",
+   "type": "treatedAs"
+  },
+  "triggeredBy": {
+   "choice": "inverse",
+   "type": "triggers"
+  },
+  "triggers": {
+   "choice": "new",
+   "type": "triggers"
+  },
+  "triggersReindexingOf": {
+   "choice": "narrower",
+   "type": "triggers"
+  },
+  "triggersRestartOf": {
+   "choice": "narrower",
+   "type": "triggers"
+  },
+  "undergoes": {
+   "choice": "new",
+   "type": "undergoes"
+  },
+  "updates": {
+   "choice": "new",
+   "type": "updates"
+  },
+  "upserts": {
+   "choice": "narrower",
+   "type": "updates"
+  },
+  "usedAsPriorProbability": {
+   "choice": "narrower",
+   "type": "uses"
+  },
+  "usedBy": {
+   "choice": "inverse",
+   "type": "uses"
+  },
+  "usedFor": {
+   "choice": "inverse",
+   "type": "uses"
+  },
+  "usedIn": {
+   "choice": "inverse",
+   "type": "uses"
+  },
+  "usedToCount": {
+   "choice": "narrower",
+   "type": "calculates"
+  },
+  "usedToValidate": {
+   "choice": "inverse",
+   "type": "validates"
+  },
+  "usedWhen": {
+   "choice": "new",
+   "type": "usedWhen"
+  },
+  "usedWith": {
+   "choice": "new",
+   "type": "usedWith"
+  },
+  "uses": {
+   "choice": "new",
+   "type": "uses"
+  },
+  "usesActiveCodeGeneration": {
+   "choice": "narrower",
+   "type": "uses"
+  },
+  "usesConcreteClass": {
+   "choice": "narrower",
+   "type": "uses"
+  },
+  "usesEvidenceKey": {
+   "choice": "narrower",
+   "type": "uses"
+  },
+  "usesSpec": {
+   "choice": "narrower",
+   "type": "uses"
+  },
+  "validatedBy": {
+   "choice": "inverse",
+   "type": "validates"
+  },
+  "validates": {
+   "choice": "new",
+   "type": "validates"
+  },
+  "validatesEvidence": {
+   "choice": "narrower",
+   "type": "validates"
+  },
+  "verifies": {
+   "choice": "narrower",
+   "type": "validates"
+  },
+  "waitsIn": {
+   "choice": "new",
+   "type": "waitsIn"
+  },
+  "writes": {
+   "choice": "narrower",
+   "type": "creates"
+  },
+  "writesTo": {
+   "choice": "narrower",
+   "type": "updates"
+  },
+  "writtenBy": {
+   "choice": "inverse",
+   "type": "creates"
+  },
+  "yields": {
+   "choice": "same",
+   "type": "creates"
+  }
+ },
+ "types": [
+  "contains",
+  "uses",
+  "has",
+  "reads",
+  "creates",
+  "validates",
+  "requires",
+  "indexes",
+  "connects",
+  "manages",
+  "references",
+  "selects",
+  "triggers",
+  "updates",
+  "is",
+  "provides",
+  "displays",
+  "defines",
+  "removes",
+  "describes",
+  "combines",
+  "maintains",
+  "convertsTo",
+  "waitsIn",
+  "groupsBy",
+  "reduces",
+  "passes",
+  "runsOn",
+  "precedes",
+  "differsFrom",
+  "treatedAs",
+  "assigns",
+  "representedBy",
+  "affects",
+  "counts",
+  "concerns",
+  "usedWith",
+  "restoresVia",
+  "calculates",
+  "tells",
+  "hasRelationship",
+  "isIndependentOf",
+  "isCoveredBy",
+  "enablesComparisonOf",
+  "processedWith",
+  "improvesRecallFor",
+  "performsAnalysis",
+  "addresses",
+  "exceeds",
+  "splits",
+  "spans",
+  "overlaps",
+  "requested",
+  "ranks",
+  "measuredWith",
+  "benefitsFrom",
+  "resolvedByProjectBinding",
+  "mapsTo",
+  "copiedVia",
+  "isOutside",
+  "blocks",
+  "trackedBy",
+  "stops",
+  "ensuresSingleExecutionOf",
+  "movedTo",
+  "dependsOnTokenCount",
+  "availableInRepository",
+  "improves",
+  "isTooFragmentedFor",
+  "filtersBy",
+  "focusesOn",
+  "isLayerOver",
+  "hasAttachmentNextTo",
+  "isSeparateFrom",
+  "discouragedInFavorOf",
+  "comparedWith",
+  "performsPoorlyOn",
+  "outperforms",
+  "recommends",
+  "storedWith",
+  "rejectsUnknownKeysWith",
+  "locates",
+  "evaluatedAgainst",
+  "isQueriedIn",
+  "matchesSession",
+  "runsFor",
+  "isInstalledIn",
+  "isExecutedWith",
+  "reorders",
+  "isWrittenTo",
+  "sorts",
+  "searchesIn",
+  "builtFor",
+  "createdAfter",
+  "computedAt",
+  "invalidates",
+  "rejectsIfLocked",
+  "hasLastTurnAt",
+  "startsAfter",
+  "propagates",
+  "discovers",
+  "goesThrough",
+  "distributes",
+  "isRegisteredIn",
+  "occursIn",
+  "isSubmittedTo",
+  "throws",
+  "passedAs",
+  "continuesWith",
+  "matchesContent",
+  "statesPrinciple",
+  "leavesMemory",
+  "undergoes",
+  "determinedBy",
+  "fallsBackTo",
+  "issuesWarning",
+  "passesWhenBlocked",
+  "hasMissingCorrectSession",
+  "integratesWith",
+  "isCoordinatedBy",
+  "usedWhen",
+  "replaces",
+  "limits",
+  "measuredAfter",
+  "deliversTo",
+  "reportsIfModifying",
+  "states",
+  "leadsTo",
+  "sendsTo",
+  "describedAlongWith",
+  "issuesAs",
+  "infers",
+  "sets",
+  "hasOwner",
+  "leavesUnchanged"
+ ]
+}
