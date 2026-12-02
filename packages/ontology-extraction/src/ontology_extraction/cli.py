@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import time
+import webbrowser
 from dataclasses import asdict
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from .reliability import accepted_only
 from .schema import load_schema
 from .turtle import to_turtle
 from .typed import PassageCache, TypedConfig, run_typed
+from .viewer import to_html
 
 DEFAULT_BASE_URL = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
 DEFAULT_NAMESPACE = "https://example.org/onto#"
@@ -128,6 +130,8 @@ def cmd_extract(args: argparse.Namespace) -> int:
     )
     if "ttl" in args.format:
         (out / "ontology.ttl").write_text(to_turtle(onto, args.namespace), encoding="utf-8")
+    if "html" in args.format:
+        (out / "ontology.html").write_text(to_html(onto, out.resolve().name), encoding="utf-8")
 
     print(
         f"{report.documents} documents, {report.chunks_total} chunks "
@@ -159,6 +163,21 @@ def cmd_export(args: argparse.Namespace) -> int:
         Path(args.out).write_text(ttl, encoding="utf-8")
     else:
         sys.stdout.write(ttl)
+    return 0
+
+
+def cmd_view(args: argparse.Namespace) -> int:
+    source = Path(args.ontology)
+    try:
+        onto = MergedOntology.model_validate_json(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print(f"cannot read {source}: {e}", file=sys.stderr)
+        return 2
+    out = Path(args.out) if args.out else source.with_suffix(".html")
+    out.write_text(to_html(onto, args.title or source.resolve().parent.name), encoding="utf-8")
+    print(out)
+    if args.open:
+        webbrowser.open(out.resolve().as_uri())
     return 0
 
 
@@ -380,7 +399,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--relation-passes", type=int, choices=[1, 2], default=2,
                        help="typed: 2 finds related pairs first and names each one after; "
                             "1 asks for all relations at once")
-    p_ext.add_argument("--format", nargs="+", choices=["json", "ttl"], default=["json", "ttl"])
+    p_ext.add_argument("--format", nargs="+", choices=["json", "ttl", "html"],
+                       default=["json", "ttl"])
     p_ext.add_argument("--namespace", default=DEFAULT_NAMESPACE)
     p_ext.add_argument("--no-cache", action="store_true")
     p_ext.add_argument("--verbose", action="store_true",
@@ -414,6 +434,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--keep-descriptions", action="store_true",
                        help="with --accepted-only, keep the model-written descriptions")
     p_exp.set_defaults(func=cmd_export)
+
+    p_view = sub.add_parser("view", help="write ontology.json as one HTML page to look at")
+    p_view.add_argument("ontology")
+    p_view.add_argument("--out", help="default: next to the input, with .html")
+    p_view.add_argument("--title", help="default: the name of the folder holding the input")
+    p_view.add_argument("--open", action="store_true", help="open the page in the browser")
+    p_view.set_defaults(func=cmd_view)
     return parser
 
 

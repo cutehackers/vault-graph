@@ -124,6 +124,29 @@ ontology-extract extract docs/ --pipeline typed --format json --out out/
 
 이 크기의 정답 표에서는 관계 F1이 0.10쯤 흔들린다. 재는 방법은 `eval/experiments/README.md`, 모델을 바꾸거나 단계를 튜닝하는 절차는 `eval/experiments/GUIDE.md`에 있다.
 
+## 뷰어
+
+추출 결과를 사람이 보는 화면이다. HTML 파일 하나로 만들어지고 브라우저에서 바로 열린다. 화면, 스크립트, 온톨로지가 파일 안에 모두 들어 있어서 네트워크 없이 열리고 그대로 전달할 수 있다. 두 파이프라인의 결과를 모두 연다.
+
+```bash
+ontology-extract view out/ontology.json --open        # out/ontology.html을 만들고 브라우저로 연다
+ontology-extract extract docs/ --pipeline typed --format json html --out out/   # 추출하면서 함께 만든다
+```
+
+| 영역 | 보여 주는 것 |
+| --- | --- |
+| 그래프 | 엔티티는 종류별 색의 원이고 관계가 많을수록 크다. 관계는 화살표다. 승인된 관계는 가는 실선, 검토가 필요한 관계는 주황 점선, 부정되었거나 충돌하는 관계는 빨간 실선, 조건·계획·전언은 보라 점선이다. 관계가 하나도 없는 엔티티는 속이 빈 원에 주황 점선 테두리가 붙는다. |
+| 점검할 것 | 눈여겨볼 항목을 종류별로 센다. 어떤 관계에도 없는 엔티티, 본체와 떨어진 묶음, 같은 두 엔티티에 다른 관계, 확인을 통과하지 못한 관계(확인 이름별), 부정된 관계, 근거 문장이 없는 관계 등이다. 항목을 누르면 해당하는 것만 밝게 남고, `이전`/`다음`이나 좌우 화살표 키로 하나씩 넘겨 본다. |
+| 상세 패널 | 엔티티나 관계를 누르면 열린다. 종류, 다른 표기, 확인별 통과 여부, 나가고 들어오는 관계, 근거 문장(양 끝 표기를 강조)을 보여 준다. 같은 쌍의 다른 관계도 함께 보여 준다. |
+| 엔티티 표, 관계 표 | 열 제목을 누르면 정렬된다. 관계 표는 문제가 큰 줄이 먼저 온다. |
+| 필터 | 판정, 사실성, 문서, 엔티티 종류, 관계 이름. 종류를 Option(또는 Cmd)과 함께 누르면 그 종류만 남는다. |
+
+조작: 끌어서 이동, 휠로 확대, 엔티티를 끌어서 옮기기, 엔티티를 두 번 눌러 주변만 보기, `/`로 검색(이름, 다른 표기, 관계 이름, 근거 문장), `f`로 전체 보기, `Esc`로 선택 해제. 오른쪽 위 버튼으로 그래프를 PNG로 저장하고 밝은 화면과 어두운 화면을 바꾼다.
+
+"본체와 떨어진 묶음"은 가장 큰 묶음과 이어지지 않는 엔티티들이다. 주제가 다른 문서를 함께 추출하면 문서마다 묶음이 따로 생기므로 이 수가 크게 나온다. 그때는 문서 필터로 한 문서만 놓고 본다.
+
+엔티티 1,500개까지는 표가 모두 보이고 그 이상은 앞의 1,500줄만 보인다. 그래프는 엔티티 139개, 관계 92줄인 결과로 확인했다. 수천 개짜리 결과에서는 확인하지 않았다.
+
 ## CLI
 
 ```bash
@@ -135,6 +158,9 @@ ontology-extract extract docs/prd docs/meetings --glob "**/*.md" --out out/ --fo
 
 # 이미 만든 ontology.json을 Turtle로만 다시 내보내기
 ontology-extract export out/ontology.json --out out/ontology.ttl --namespace https://example.org/onto#
+
+# ontology.json을 브라우저로 보는 HTML로 만들기
+ontology-extract view out/ontology.json --open
 
 # 승인된 항목만 JSON으로 내보내기
 ontology-extract export out/ontology.json --accepted-only --format json --out out/accepted.json
@@ -183,7 +209,8 @@ ontology-extract export out/ontology.json --accepted-only --format json --out ou
 ## 출력
 
 - `out/ontology.json`: `MergedOntology` (엔티티, 관계와 `support`, 항목별 `checks`와 `decision`, 근거, 경고)
-- `out/ontology.ttl`: 엔티티는 `owl:Class`, 속성은 `owl:DatatypeProperty`(`rdfs:domain`은 해당 클래스), 관계 predicate는 `owl:ObjectProperty`와 `schema:domainIncludes`/`schema:rangeIncludes`
+- `out/ontology.ttl`: typed 파이프라인 결과는 엔티티를 종류(`Kind_조직` 등)의 개체로, 단정된 관계를 트리플 하나로 쓰고, 모든 관계를 사실성·판정·근거 문장이 붙은 `rdf:Statement`로도 쓴다. 단정이 아닌 관계는 트리플로 쓰지 않는다. concepts 파이프라인 결과는 엔티티는 `owl:Class`, 속성은 `owl:DatatypeProperty`(`rdfs:domain`은 해당 클래스), 관계 predicate는 `owl:ObjectProperty`와 `schema:domainIncludes`/`schema:rangeIncludes`
+- `out/ontology.html`: `--format html`을 주었을 때. 위의 뷰어다.
 - `out/report.json`: 승인된 엔티티와 관계 수, 청크 수, 실패 목록(단계 포함), 캐시 적중 수, 모델, 프롬프트 버전, 걸린 시간, 모델 호출 수, 토큰 수
 - `out/cache/`: 청크별 원본 응답
 
