@@ -421,31 +421,50 @@ def _trimmed(text: str, surface: str) -> str:
     return text[start:end] or surface
 
 
-def find_entities(
-    client: JsonCompleter | None, text: str, config: TypedConfig = TypedConfig()
-) -> list[FoundEntity]:
-    """Entities of one passage. Surfaces that are not in the passage are dropped.
+def _ask[Answer: BaseModel](
+    client: JsonCompleter,
+    system: str,
+    user: str,
+    model: type[Answer],
+    schema: dict[str, Any],
+    config: TypedConfig,
+    max_tokens: int,
+) -> tuple[Answer, bool]:
+    """One model call with the run's settings. Returns the answer and whether it was cut off."""
+    return ask_model(
+        client,
+        [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        model,
+        schema,
+        temperature=config.temperature,
+        max_tokens=max_tokens,
+        max_retries=config.max_retries,
+    )
 
-    `client` may be None when `entity_finder` is "gliner".
-    """
-    if config.entity_finder == "gliner":
-        spans = _gliner(config.gliner_model).predict_entities(
-            text, list(GLINER_LABELS), threshold=config.gliner_threshold
-        )
-        found = [FoundEntity(surfaces=[s["text"]], kind=GLINER_LABELS[s["label"]]) for s in spans]
-    else:
-        if client is None:
-            raise ValueError("the llm entity finder needs a client")
-        answer, _ = ask_model(
-            client,
-            [{"role": "system", "content": ENTITY_SYSTEM}, {"role": "user", "content": text}],
-            FoundEntityList,
-            _ENTITY_SCHEMA,
-            temperature=config.temperature,
-            max_tokens=config.entity_max_tokens,
-            max_retries=config.max_retries,
-        )
-        found = answer.entities
+
+def _entities_from_gliner(text: str, config: TypedConfig) -> list[FoundEntity]:
+    spans = _gliner(config.gliner_model).predict_entities(
+        text, list(GLINER_LABELS), threshold=config.gliner_threshold
+    )
+    return [FoundEntity(surfaces=[s["text"]], kind=GLINER_LABELS[s["label"]]) for s in spans]
+
+
+def _entities_from_llm(
+    client: JsonCompleter | None, text: str, config: TypedConfig
+) -> list[FoundEntity]:
+    if client is None:
+        raise ValueError("the llm entity finder needs a client")
+    answer, _ = _ask(
+        client, ENTITY_SYSTEM, text, FoundEntityList, _ENTITY_SCHEMA, config,
+        config.entity_max_tokens,
+    )
+    return answer.entities
+
+
+def _surfaces_in_text(
+    found: Sequence[FoundEntity], text: str, config: TypedConfig
+) -> list[FoundEntity]:
+    """Trim the surfaces if asked, then keep each surface once and only if the text has it."""
     text_key = loose(text)
     kept: list[FoundEntity] = []
     seen: set[str] = set()
@@ -462,6 +481,20 @@ def find_entities(
     return kept
 
 
+def find_entities(
+    client: JsonCompleter | None, text: str, config: TypedConfig = TypedConfig()
+) -> list[FoundEntity]:
+    """Entities of one passage. Surfaces that are not in the passage are dropped.
+
+    `client` may be None when `entity_finder` is "gliner".
+    """
+    if config.entity_finder == "gliner":
+        found = _entities_from_gliner(text, config)
+    else:
+        found = _entities_from_llm(client, text, config)
+    return _surfaces_in_text(found, text, config)
+
+
 # --- Stage 3 and 4: relations --------------------------------------------------------------
 
 
@@ -473,6 +506,101 @@ def entity_listing(entities: Mapping[str, FoundEntity]) -> str:
     return "\n".join(
         f"{number}: {' / '.join(e.surfaces)} ({e.kind})" for number, e in entities.items()
     )
+
+
+_NAME_MAX_TOKENS = 200  # one relation line
+
+
+def _relations_in_one_call(
+    client: JsonCompleter, user: str, ids: Sequence[str], config: TypedConfig, warnings: list[str]
+) -> list[FoundRelation]:
+    answer, cut = _ask(
+        client, RELATION_SYSTEM, user, FoundRelationList, relation_schema(ids), config,
+        config.relation_max_tokens,
+    )
+    if cut:
+        warnings.append("relation answer was cut off; kept the complete lines")
+    return answer.relations
+
+
+def _pairs_to_name(
+    pairs: Sequence[FoundPair], config: TypedConfig, warnings: list[str]
+) -> list[FoundPair]:
+    """Each unordered pair once, up to `pair_limit`."""
+    kept: list[FoundPair] = []
+    asked: set[frozenset[str]] = set()
+    for pair in pairs:
+        key = frozenset((pair.a, pair.b))
+        if len(key) < 2 or key in asked:
+            continue
+        if len(kept) >= config.pair_limit:
+            warnings.append(f"more than {config.pair_limit} pairs; the rest were not named")
+            break
+        asked.add(key)
+        kept.append(pair)
+    return kept
+
+
+def _name_pair(
+    client: JsonCompleter,
+    passage: str,
+    pair: FoundPair,
+    entities: Mapping[str, FoundEntity],
+    config: TypedConfig,
+) -> FoundRelation | None:
+    """Ask which relation holds for one pair. None when the model says there is none."""
+    names = candidates(entities[pair.a].kind, entities[pair.b].kind)
+    two = entity_listing({n: entities[n] for n in (pair.a, pair.b)})
+    definitions = "\n".join(f"- {n}: {RELATIONS[n]}" for n in names)
+    user = f"Passage:\n{passage}\n\nThe two entities:\n{two}\n\nRelations:\n{definitions}"
+    named, _ = _ask(
+        client, NAME_SYSTEM, user, NamedRelation, name_schema(pair.a, pair.b, names), config,
+        _NAME_MAX_TOKENS,
+    )
+    if named.relation == NONE:
+        return None
+    return FoundRelation(**named.model_dump(), sentence=pair.sentence)
+
+
+def _relations_in_two_passes(
+    client: JsonCompleter,
+    passage: str,
+    user: str,
+    entities: Mapping[str, FoundEntity],
+    config: TypedConfig,
+    warnings: list[str],
+) -> list[FoundRelation]:
+    """Find the related pairs first, then name each pair with its own call."""
+    answer, cut = _ask(
+        client, PAIRS_SYSTEM, user, FoundPairList, pairs_schema(list(entities)), config,
+        config.relation_max_tokens,
+    )
+    if cut:
+        warnings.append("pair answer was cut off; kept the complete pairs")
+    relations: list[FoundRelation] = []
+    for pair in _pairs_to_name(answer.pairs, config, warnings):
+        try:
+            relation = _name_pair(client, passage, pair, entities, config)
+        except LlmError as e:
+            warnings.append(f"pair {pair.a}-{pair.b} was not named: {e}")
+            continue
+        if relation is not None:
+            relations.append(relation)
+    return relations
+
+
+def _valid_once(
+    relations: Sequence[FoundRelation], entities: Mapping[str, FoundEntity]
+) -> list[FoundRelation]:
+    """Drop self-relations, unknown entity numbers, and repeated triples."""
+    kept: list[FoundRelation] = []
+    seen: set[tuple[str, str, str]] = set()
+    for r in relations:
+        triple = (r.a, r.relation, r.b)
+        if r.a != r.b and r.a in entities and r.b in entities and triple not in seen:
+            seen.add(triple)
+            kept.append(r)
+    return kept
 
 
 def find_relations(
@@ -489,78 +617,17 @@ def find_relations(
         return [], []
     warnings: list[str] = []
     user = f"Passage:\n{passage}\n\nEntities:\n{entity_listing(entities)}"
-    ids = list(entities)
     if config.relation_passes == 1:
-        answer, cut = ask_model(
-            client,
-            [{"role": "system", "content": RELATION_SYSTEM}, {"role": "user", "content": user}],
-            FoundRelationList,
-            relation_schema(ids),
-            temperature=config.temperature,
-            max_tokens=config.relation_max_tokens,
-            max_retries=config.max_retries,
-        )
-        if cut:
-            warnings.append("relation answer was cut off; kept the complete lines")
-        relations = answer.relations
+        relations = _relations_in_one_call(client, user, list(entities), config, warnings)
     else:
-        pairs, cut = ask_model(
-            client,
-            [{"role": "system", "content": PAIRS_SYSTEM}, {"role": "user", "content": user}],
-            FoundPairList,
-            pairs_schema(ids),
-            temperature=config.temperature,
-            max_tokens=config.relation_max_tokens,
-            max_retries=config.max_retries,
-        )
-        if cut:
-            warnings.append("pair answer was cut off; kept the complete pairs")
-        relations = []
-        asked: set[frozenset[str]] = set()
-        for pair in pairs.pairs:
-            key = frozenset((pair.a, pair.b))
-            if len(key) < 2 or key in asked:
-                continue
-            if len(asked) >= config.pair_limit:
-                warnings.append(f"more than {config.pair_limit} pairs; the rest were not named")
-                break
-            asked.add(key)
-            names = candidates(entities[pair.a].kind, entities[pair.b].kind)
-            two = entity_listing({n: entities[n] for n in (pair.a, pair.b)})
-            definitions = "\n".join(f"- {n}: {RELATIONS[n]}" for n in names)
-            try:
-                named, _ = ask_model(
-                    client,
-                    [
-                        {"role": "system", "content": NAME_SYSTEM},
-                        {
-                            "role": "user",
-                            "content": f"Passage:\n{passage}\n\nThe two entities:\n{two}\n\n"
-                            f"Relations:\n{definitions}",
-                        },
-                    ],
-                    NamedRelation,
-                    name_schema(pair.a, pair.b, names),
-                    temperature=config.temperature,
-                    max_tokens=200,
-                    max_retries=config.max_retries,
-                )
-            except LlmError as e:
-                warnings.append(f"pair {pair.a}-{pair.b} was not named: {e}")
-                continue
-            if named.relation != NONE:
-                relations.append(FoundRelation(**named.model_dump(), sentence=pair.sentence))
-    kept: list[FoundRelation] = []
-    seen: set[tuple[str, str, str]] = set()
-    for r in relations:
-        triple = (r.a, r.relation, r.b)
-        if r.a != r.b and r.a in entities and r.b in entities and triple not in seen:
-            seen.add(triple)
-            kept.append(r)
-    return kept, warnings
+        relations = _relations_in_two_passes(client, passage, user, entities, config, warnings)
+    return _valid_once(relations, entities), warnings
 
 
 # --- One passage ---------------------------------------------------------------------------
+
+
+_RELATIONS_FAILED = "relations failed"  # run_typed reads this warning to report the passage
 
 
 def entity_ids(entities: Sequence[FoundEntity]) -> dict[str, FoundEntity]:
@@ -580,7 +647,7 @@ def extract_passage(
             client, numbered(sentences), entity_ids(entities), config
         )
     except LlmError as e:
-        relations, warnings = [], [f"relations failed: {e}"]
+        relations, warnings = [], [f"{_RELATIONS_FAILED}: {e}"]
     return PassageResult(
         sentences=sentences, entities=entities, relations=relations, warnings=warnings
     )
@@ -594,77 +661,105 @@ def _mentions(sentence: str, entity: FoundEntity) -> bool:
     return any(loose(s) in key for s in entity.surfaces if loose(s))
 
 
+def _evidence(chunk: Chunk, quote: str) -> Evidence:
+    return Evidence(document=chunk.doc_id, chunk=chunk.index, quote=quote, verified=True)
+
+
+class _Merger:
+    """Collects passage results into one ontology. See `merge_passages`."""
+
+    def __init__(self) -> None:
+        self.entities: list[MergedEntity] = []
+        self.kind_votes: list[Counter[str]] = []  # parallel to `entities`
+        self.by_surface: dict[str, int] = {}  # name key of a surface -> position in `entities`
+        self.relations: dict[tuple[str, str, str, str], MergedRelationship] = {}
+        self.warnings: list[str] = []
+
+    def add(self, chunk: Chunk, result: PassageResult) -> None:
+        where = f"{chunk.doc_id}#{chunk.index}"
+        self.warnings += [f"{where}: {w}" for w in result.warnings]
+        found = entity_ids(result.entities)
+        merged = {number: self._add_entity(chunk, result, e) for number, e in found.items()}
+        for relation in result.relations:
+            self._add_relation(chunk, result, relation, found, merged)
+
+    def _add_entity(self, chunk: Chunk, result: PassageResult, found: FoundEntity) -> MergedEntity:
+        keys = [name_key(s) for s in found.surfaces]
+        at = next((self.by_surface[k] for k in keys if k in self.by_surface), None)
+        if at is None:
+            at = len(self.entities)
+            self.entities.append(
+                MergedEntity(name=found.surfaces[0], checks={"surface_found": True})
+            )
+            self.kind_votes.append(Counter())
+        entity = self.entities[at]
+        for surface, key in zip(found.surfaces, keys, strict=True):
+            self.by_surface.setdefault(key, at)
+            if surface != entity.name and surface not in entity.aliases:
+                entity.aliases.append(surface)
+        self.kind_votes[at][found.kind] += 1
+        quote = next((s for s in result.sentences if _mentions(s, found)), None)
+        if quote is not None:
+            entity.evidence.append(_evidence(chunk, quote))
+        return entity
+
+    def _add_relation(
+        self,
+        chunk: Chunk,
+        result: PassageResult,
+        r: FoundRelation,
+        found: Mapping[str, FoundEntity],
+        merged: Mapping[str, MergedEntity],
+    ) -> None:
+        a, b = merged[r.a], merged[r.b]
+        if a is b:
+            return
+        inside = 1 <= r.sentence <= len(result.sentences)
+        quote = result.sentences[r.sentence - 1] if inside else ""
+        checks = {
+            "named": r.relation != NOT_IN_LIST,
+            "asserted": r.factuality == "asserted",
+            "sentence_names_both_ends": bool(quote)
+            and _mentions(quote, found[r.a])
+            and _mentions(quote, found[r.b]),
+            "kinds_fit": kinds_fit(r.relation, found[r.a].kind, found[r.b].kind),
+        }
+        key = (a.name, r.relation, b.name, r.factuality)
+        relation = self.relations.get(key)
+        if relation is None:
+            relation = self.relations[key] = MergedRelationship(
+                source=a.name, predicate=r.relation, target=b.name,
+                factuality=r.factuality, checks=checks,
+            )
+        else:
+            # One occurrence that passes a check is enough.
+            relation.checks = {k: relation.checks[k] or v for k, v in checks.items()}
+        if quote:
+            relation.evidence.append(_evidence(chunk, quote))
+
+    def finish(self) -> MergedOntology:
+        for entity, votes in zip(self.entities, self.kind_votes, strict=True):
+            entity.kind = votes.most_common(1)[0][0]
+            entity.decision = "accepted"
+        relations = list(self.relations.values())
+        for relation in relations:
+            relation.decision = "accepted" if all(relation.checks.values()) else "review"
+        return MergedOntology(
+            entities=self.entities, relationships=relations, warnings=self.warnings
+        )
+
+
 def merge_passages(results: Sequence[tuple[Chunk, PassageResult]]) -> MergedOntology:
     """Combine passage results. Entities that share a surface become one entity.
 
-    The first surface seen is the name and the others are aliases. A relation is kept once per
-    (source, relation, target, factuality) and collects the sentences that state it.
+    The first surface seen is the name and the others are aliases. The kind is the one most
+    passages gave. A relation is kept once per (source, relation, target, factuality) and
+    collects the sentences that state it.
     """
-    entities: list[MergedEntity] = []
-    kinds: list[Counter[str]] = []
-    index: dict[str, int] = {}
-    relations: dict[tuple[str, str, str, str], MergedRelationship] = {}
-    warnings: list[str] = []
+    merger = _Merger()
     for chunk, result in results:
-        where = f"{chunk.doc_id}#{chunk.index}"
-        warnings += [f"{where}: {w}" for w in result.warnings]
-        local: dict[str, int] = {}
-        numbered_entities = entity_ids(result.entities)
-        for number, found in numbered_entities.items():
-            keys = [name_key(s) for s in found.surfaces]
-            at = next((index[k] for k in keys if k in index), None)
-            if at is None:
-                at = len(entities)
-                entities.append(MergedEntity(name=found.surfaces[0], checks={"surface_found": True}))
-                kinds.append(Counter())
-            entity = entities[at]
-            for surface, key in zip(found.surfaces, keys, strict=True):
-                index.setdefault(key, at)
-                if surface != entity.name and surface not in entity.aliases:
-                    entity.aliases.append(surface)
-            kinds[at][found.kind] += 1
-            quote = next((s for s in result.sentences if _mentions(s, found)), None)
-            if quote is not None:
-                entity.evidence.append(
-                    Evidence(document=chunk.doc_id, chunk=chunk.index, quote=quote, verified=True)
-                )
-            local[number] = at
-        for r in result.relations:
-            a, b = entities[local[r.a]], entities[local[r.b]]
-            if a is b:
-                continue
-            found_a, found_b = numbered_entities[r.a], numbered_entities[r.b]
-            inside = 1 <= r.sentence <= len(result.sentences)
-            quote = result.sentences[r.sentence - 1] if inside else ""
-            checks = {
-                "named": r.relation != NOT_IN_LIST,
-                "asserted": r.factuality == "asserted",
-                "sentence_names_both_ends": bool(quote)
-                and _mentions(quote, found_a)
-                and _mentions(quote, found_b),
-                "kinds_fit": kinds_fit(r.relation, found_a.kind, found_b.kind),
-            }
-            key4 = (a.name, r.relation, b.name, r.factuality)
-            rel = relations.get(key4)
-            if rel is None:
-                rel = relations[key4] = MergedRelationship(
-                    source=a.name, predicate=r.relation, target=b.name,
-                    factuality=r.factuality, checks=checks,
-                )
-            else:
-                # One occurrence that passes a check is enough.
-                rel.checks = {k: rel.checks[k] or v for k, v in checks.items()}
-            if quote:
-                rel.evidence.append(
-                    Evidence(document=chunk.doc_id, chunk=chunk.index, quote=quote, verified=True)
-                )
-    for entity, counted in zip(entities, kinds, strict=True):
-        entity.kind = counted.most_common(1)[0][0]
-        entity.decision = "accepted"
-    merged = list(relations.values())
-    for rel in merged:
-        rel.decision = "accepted" if all(rel.checks.values()) else "review"
-    return MergedOntology(entities=entities, relationships=merged, warnings=warnings)
+        merger.add(chunk, result)
+    return merger.finish()
 
 
 # --- Whole run -----------------------------------------------------------------------------
@@ -699,6 +794,14 @@ def _stderr(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
 
 
+def _usage(client: JsonCompleter) -> tuple[int, int, int]:
+    """Calls, prompt tokens, and completion tokens so far. Zeros if the client does not count."""
+    usage = getattr(client, "usage", None)
+    if usage is None:
+        return 0, 0, 0
+    return usage.calls, usage.prompt_tokens, usage.completion_tokens
+
+
 def run_typed(
     documents: Sequence[SourceDocument],
     client: JsonCompleter,
@@ -706,9 +809,13 @@ def run_typed(
     cache: PassageCache | None = None,
     progress: Callable[[str], None] = _stderr,
 ) -> ExtractionReport:
+    """Extract every passage of the documents and merge the results.
+
+    A passage whose relation stage failed keeps its entities, is reported as a partial
+    failure, and is not cached, so the next run tries it again.
+    """
     started = time.monotonic()
-    usage = getattr(client, "usage", None)
-    before = (usage.calls, usage.prompt_tokens, usage.completion_tokens) if usage else (0, 0, 0)
+    before = _usage(client)
     chunks = [c for doc in documents for c in split_document(doc, config.max_chars)]
     results: list[tuple[Chunk, PassageResult]] = []
     failures: list[ChunkFailure] = []
@@ -719,29 +826,30 @@ def run_typed(
         if result is not None:
             cached += 1
             progress(f"{label} cached")
-        else:
-            try:
-                result = extract_passage(client, chunk.text, config)
-            except LlmError as e:
-                failures.append(ChunkFailure(document=chunk.doc_id, chunk=chunk.index, error=str(e)))
-                progress(f"{label} failed: {e}")
-                continue
-            failed = [w for w in result.warnings if w.startswith("relations failed")]
-            if failed:
-                failures.append(
-                    ChunkFailure(
-                        document=chunk.doc_id, chunk=chunk.index, error=failed[0],
-                        stage="relations", partial=True,
-                    )
+            results.append((chunk, result))
+            continue
+        try:
+            result = extract_passage(client, chunk.text, config)
+        except LlmError as e:
+            failures.append(ChunkFailure(document=chunk.doc_id, chunk=chunk.index, error=str(e)))
+            progress(f"{label} failed: {e}")
+            continue
+        failed = next((w for w in result.warnings if w.startswith(_RELATIONS_FAILED)), None)
+        if failed is not None:
+            failures.append(
+                ChunkFailure(
+                    document=chunk.doc_id, chunk=chunk.index, error=failed,
+                    stage="relations", partial=True,
                 )
-            elif cache is not None:
-                cache.put(chunk.text, result)
-            progress(
-                f"{label} {len(result.entities)} entities, {len(result.relations)} relations"
             )
+        elif cache is not None:
+            cache.put(chunk.text, result)
+        progress(f"{label} {len(result.entities)} entities, {len(result.relations)} relations")
         results.append((chunk, result))
     onto = merge_passages(results)
-    after = (usage.calls, usage.prompt_tokens, usage.completion_tokens) if usage else before
+    calls, prompt_tokens, completion_tokens = (
+        now - then for now, then in zip(_usage(client), before, strict=True)
+    )
     return ExtractionReport(
         model=client.model,
         prompt_version=f"typed-{config.fingerprint()}",
@@ -750,9 +858,9 @@ def run_typed(
         chunks_cached=cached,
         failures=failures,
         seconds=round(time.monotonic() - started, 1),
-        llm_calls=after[0] - before[0],
-        prompt_tokens=after[1] - before[1],
-        completion_tokens=after[2] - before[2],
+        llm_calls=calls,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
         entities_accepted=sum(e.decision == "accepted" for e in onto.entities),
         relationships_accepted=sum(r.decision == "accepted" for r in onto.relationships),
         ontology=onto,
