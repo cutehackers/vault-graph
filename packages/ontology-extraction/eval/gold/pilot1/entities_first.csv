@@ -1,1 +1,93 @@
 ﻿구간,번호,표기,종류,확신
+P1,E1,백본망,사물,확실
+P1,E2,가정,장소,확실
+P1,E3,기업,조직,확실
+P1,E4,가입자망,사물,확실
+P1,E5,광케이블 보급률,개념,확실
+P1,E6,국민,사람,애매
+P1,E7,AI서비스,사물,확실
+P1,E8,광케이블,사물,확실
+P1,E9,기가급 인터넷 인프라,사물,확실
+P1,E10,우리나라,장소,확실
+P1,E11,세계,장소,애매
+P1,E12,해저케이블,사물,확실
+P1,E13,위성통신,사물,확실
+P1,E14,국제망,사물,확실
+P1,E15,경쟁력,개념,확실
+P1,E16,글로벌 AI 트래픽,개념,확실
+P1,E17,용량,개념,확실
+P1,E18,동남권 해안,장소,확실
+P1,E19,해저케이블 육양국,사물,확실
+P1,E20,서해,장소,확실
+P1,E21,남해,장소,확실
+P1,E22,안정성,개념,확실
+P2,E1,남북 전쟁,활동,확실
+P2,E2,미국 수정 헌법 제13조 / 수정 헌법 제13조,규범,확실
+P2,E3,유죄 판결을 받은 범죄자,사람,확실
+P2,E4,피오니지,규범,애매
+P2,E5,강제 노동,활동,확실
+P2,E6,미국 의회 / 의회,조직,확실
+P2,E7,남부 흑인,사람,확실
+P2,E8,헌법적 권리,규범,확실
+P2,E9,공모,활동,확실
+P2,E10,무단 침입,활동,확실
+P2,E11,변장,활동,확실
+P2,E12,징역 / 징역형,규범,확실
+P2,E13,시민권 제한,규범,확실
+P2,E14,연방 헌법상의 권리,규범,확실
+P2,E15,주법,규범,확실
+P2,E16,벌금,규범,확실
+P2,E17,공법 89-486호,규범,확실
+P2,E18,린든 B. 존슨,사람,확실
+P2,E19,강제 노역,규범,애매
+P2,E20,남부의 예외,규범,애매
+P2,E21,남부 주,장소,애매
+P2,E22,소작농,사람,확실
+P2,E23,빚,개념,확실
+P2,E24,세금,규범,확실
+P2,E25,분익소작제,규범,확실
+P2,E26,피오니지 관련 법정 사례,활동,애매
+P3,E1,인라인 요소,사물,확실
+P3,E2,라인 / 줄,개념,애매
+P3,E3,요소,사물,확실
+P3,E4,인접 텍스트 콘텐츠 / 접힌 텍스트 콘텐츠 / 텍스트,사물,애매
+P3,E5,부모의 블록 수준 요소,사물,확실
+P3,E6,너비,개념,확실
+P3,E7,공간,개념,확실
+P3,E8,자체 여백 / 여백,개념,확실
+P3,E9,마진 축소 / margin collapsing,개념,확실
+P4,E1,public shares offering,활동,확실
+P4,E2,France,장소,확실
+P4,E3,France Télécom,조직,확실
+P4,E4,Egypt,장소,확실
+P4,E5,privatization,활동,확실
+P4,E6,Hosni Mubarak,사람,확실
+P4,E7,2011 revolution,활동,확실
+P4,E8,public,사람,애매
+P4,E9,re-nationalization,활동,확실
+P4,E10,privatized firms,조직,확실
+P4,E11,crony capitalism,개념,확실
+P4,E12,old regime,조직,애매
+P5,E1,list,사물,확실
+P5,E2,Roman numerals,개념,확실
+P5,E3,range,사물,애매
+P5,E4,representation / counter representations,사물,애매
+P5,E5,counter value / counter values,개념,확실
+P5,E6,decimal style,개념,확실
+P5,E7,fallback,개념,애매
+P5,E8,predefined counter styles,개념,확실
+P5,E9,upper-roman,개념,확실
+P5,E10,lower-roman,개념,확실
+P5,E11,rule,규범,애매
+P6,E1,graph,사물,확실
+P6,E2,total cost of production,개념,확실
+P6,E3,total revenue of selling,개념,확실
+P6,E4,price,개념,확실
+P6,E5,average cost,개념,확실
+P6,E6,marginal cost,개념,확실
+P6,E7,curve of average cost,사물,애매
+P6,E8,marginal cost line,사물,애매
+P6,E9,demand curve,사물,애매
+P6,E10,firms,조직,확실
+P6,E11,product,사물,확실
+P6,E12,natural monopoly,개념,확실
