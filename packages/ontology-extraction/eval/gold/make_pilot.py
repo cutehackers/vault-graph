@@ -5,7 +5,7 @@
 앞선 회차의 구간에 실린 문장이 들어 있는 구간은 고르지 않는다.
 최종 시험용 문서는 읽지 않는다.
 
-    python eval/gold/make_pilot.py --round 2
+    python eval/gold/make_pilot.py --round 3 --per-stratum 2
 
 1회 자료는 이 규칙을 고치기 전에 만들었다. 다시 만들면 다른 구간이 나온다.
 이미 만든 회차는 덮어쓰지 않는다.
@@ -38,6 +38,10 @@ GUIDELINE_DOCS = {
     "en/wikipedia/Dave-Gregory-cricketer.md",
     "en/kubernetes/policy-resource-quotas.md",
     "en/federal-register/2025-06394.md",
+    "ko/korea-kr/148961193.md",
+    "ko/kubernetes/windows-user-guide.md",
+    "en/wikipedia/Operational-availability.md",
+    "en/wikivoyage/Nuweiba.md",
 }
 
 # 구간 하나씩 뽑을 묶음: (언어, 출처들)
@@ -53,6 +57,7 @@ STRATA = [
 MIN_CHARS, MAX_CHARS = 250, 600
 MIN_OVERLAP_CHARS = 20
 MIN_SENTENCES = 3
+MIN_SENTENCE_CHARS = 12
 # "린든 B. 존슨", "U.S. Coast Guard"처럼 대문자 한 글자 뒤의 마침표에서는 나누지 않는다.
 # "Dr. Shishkebab"처럼 흔한 줄임말 뒤에서도 나누지 않는다.
 SENTENCE_END = re.compile(
@@ -121,11 +126,15 @@ def earlier_rounds(round_no: int) -> tuple[set[str], str]:
 
 
 def is_fresh(block: str, shown: str) -> bool:
-    """구간의 어느 문장도 지침이나 앞선 구간에 실리지 않았다."""
-    return not any(len(s) >= MIN_OVERLAP_CHARS and s in shown for s in sentences(block))
+    """구간의 어느 문장도 지침이나 앞선 구간에 실리지 않았고, 조각난 문장이 없다."""
+    parts = sentences(block)
+    # "III."처럼 제목 조각이 섞인 구간은 쓰지 않는다.
+    if any(len(s) < MIN_SENTENCE_CHARS for s in parts):
+        return False
+    return not any(len(s) >= MIN_OVERLAP_CHARS and s in shown for s in parts)
 
 
-def pick(round_no: int) -> list[dict]:
+def pick(round_no: int, per_stratum: int) -> list[dict]:
     docs = [json.loads(line) for line in MANIFEST.read_text(encoding="utf-8").splitlines()]
     docs = [d for d in docs if d["split"] == "tune"]
     pilot_docs, shown = earlier_rounds(round_no)
@@ -137,19 +146,30 @@ def pick(round_no: int) -> list[dict]:
         rng.shuffle(pool)
         # 아직 쓰지 않은 문서, 앞선 회차에서 쓴 문서, 지침에 실린 문서 순으로 본다.
         pool.sort(key=lambda d: (d["path"] in GUIDELINE_DOCS) * 2 + (d["path"] in pilot_docs))
+        fresh = {}
         for doc in pool:
             text = (CORPUS / doc["path"]).read_text(encoding="utf-8")
             blocks = [b for b in paragraphs(text) if is_fresh(b, shown)]
+            rng.shuffle(blocks)
             if blocks:
-                chosen.append(
-                    {
-                        "path": doc["path"],
-                        "lang": lang,
-                        "text": rng.choice(blocks),
-                        "reused": doc["path"] in used_docs,
-                    }
-                )
-                break
+                fresh[doc["path"]] = blocks
+        # 문서마다 구간 하나씩 뽑는다. 문서가 모자라면 같은 문서에서 다른 구간을 더 뽑는다.
+        # 지침에 문장이 실린 문서는 다른 문서의 구간이 다 떨어졌을 때만 쓴다.
+        picked = []
+        for tier in (False, True):
+            group = {p: b for p, b in fresh.items() if (p in GUIDELINE_DOCS) == tier}
+            while len(picked) < per_stratum and any(group.values()):
+                for path, blocks in group.items():
+                    if blocks and len(picked) < per_stratum:
+                        picked.append(
+                            {
+                                "path": path,
+                                "lang": lang,
+                                "text": blocks.pop(),
+                                "reused": path in used_docs,
+                            }
+                        )
+        chosen += picked
     return chosen
 
 
@@ -174,8 +194,9 @@ def write(round_no: int, chosen: list[dict]) -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--round", type=int, required=True)
+    parser.add_argument("--per-stratum", type=int, default=1, help="묶음마다 뽑을 구간 수")
     args = parser.parse_args()
-    chosen = pick(args.round)
+    chosen = pick(args.round, args.per_stratum)
     out = write(args.round, chosen)
     print(out, len(chosen))
     for item in chosen:
