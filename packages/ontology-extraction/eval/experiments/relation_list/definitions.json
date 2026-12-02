@@ -1,0 +1,1874 @@
+{
+ "accepts": {
+  "definition": "The subject takes the object as an input or optional parameter.",
+  "negated": false
+ },
+ "addresses": {
+  "definition": "The subject is a work item that deals with or resolves the object.",
+  "negated": false
+ },
+ "adds": {
+  "definition": "The subject introduces or appends the object to an existing collection or state.",
+  "negated": false
+ },
+ "affects": {
+  "definition": "The subject has an impact on the performance, behavior, or outcome of the object.",
+  "negated": false
+ },
+ "affectsSearchMethod": {
+  "definition": "The subject affects the search method used by the object.",
+  "negated": false
+ },
+ "affectsTextOf": {
+  "definition": "The subject has an impact on the text content of the object.",
+  "negated": false
+ },
+ "aggregates": {
+  "definition": "The subject combines or collects multiple instances of the object.",
+  "negated": false
+ },
+ "appearsIn": {
+  "definition": "The subject is visible or present within the object.",
+  "negated": false
+ },
+ "appendsTo": {
+  "definition": "The subject appends its content to the object.",
+  "negated": false
+ },
+ "approves": {
+  "definition": "The subject gives official consent or validation to the object.",
+  "negated": false
+ },
+ "asks": {
+  "definition": "The subject requests information or action from the object.",
+  "negated": false
+ },
+ "assignedRole": {
+  "definition": "The subject is assigned the object as its role.",
+  "negated": false
+ },
+ "assigns": {
+  "definition": "The subject designates or allocates the object to a specific entity or context.",
+  "negated": false
+ },
+ "attachedTo": {
+  "definition": "The subject is linked to the object as part of a saved session.",
+  "negated": false
+ },
+ "attaches": {
+  "definition": "The subject connects the object to itself.",
+  "negated": false
+ },
+ "attachesTo": {
+  "definition": "The subject is connected or linked to the object.",
+  "negated": false
+ },
+ "availableInRepository": {
+  "definition": "The subject can be found or accessed within the object.",
+  "negated": false
+ },
+ "avoidsRereading": {
+  "definition": "The subject avoids rereading the object.",
+  "negated": true
+ },
+ "becomes": {
+  "definition": "The subject transforms into or results in the object.",
+  "negated": false
+ },
+ "belongsTo": {
+  "definition": "The subject belongs to the object.",
+  "negated": false
+ },
+ "benefitsFrom": {
+  "definition": "The subject gains an advantage or improved performance through the use of the object.",
+  "negated": false
+ },
+ "blockedBy": {
+  "definition": "The subject is blocked by the specified lock.",
+  "negated": false
+ },
+ "blocks": {
+  "definition": "The subject prevents the object from proceeding or completing.",
+  "negated": false
+ },
+ "blocksModificationOf": {
+  "definition": "The subject prevents the object from being changed.",
+  "negated": true
+ },
+ "blocksPageModification": {
+  "definition": "The subject blocks the modification of the object.",
+  "negated": false
+ },
+ "builds": {
+  "definition": "The subject generates or compiles the object as a product of its execution.",
+  "negated": false
+ },
+ "builtFor": {
+  "definition": "The subject is constructed specifically for the purpose of the object.",
+  "negated": false
+ },
+ "bundles": {
+  "definition": "The subject contains or packages the object as part of its distribution.",
+  "negated": false
+ },
+ "bundlesFact": {
+  "definition": "The subject bundles a user question title and facts into a single piece.",
+  "negated": false
+ },
+ "caches": {
+  "definition": "The subject stores the object for future retrieval or reuse.",
+  "negated": false
+ },
+ "calculates": {
+  "definition": "The subject calculates the object.",
+  "negated": false
+ },
+ "calledBy": {
+  "definition": "The subject is called by the object.",
+  "negated": false
+ },
+ "calls": {
+  "definition": "The subject calls the object to execute its functionality.",
+  "negated": false
+ },
+ "canBeUsedWith": {
+  "definition": "The subject can be used with the object.",
+  "negated": false
+ },
+ "causesExecutionError": {
+  "definition": "The subject is the cause of the occurrence of the object.",
+  "negated": false
+ },
+ "changes": {
+  "definition": "The subject modifies or alters the state of the object.",
+  "negated": false
+ },
+ "checkedBy": {
+  "definition": "The subject is examined for readiness by the object.",
+  "negated": false
+ },
+ "checks": {
+  "definition": "The subject verifies or examines the status or value of the object.",
+  "negated": false
+ },
+ "chosenFrom": {
+  "definition": "The subject is selected from a set of options based on the results of the object.",
+  "negated": false
+ },
+ "citedAs": {
+  "definition": "The subject is referenced or used as the object.",
+  "negated": false
+ },
+ "cites": {
+  "definition": "The subject references, supports, or attributes information to the object as a source.",
+  "negated": false
+ },
+ "citesAsEvidence": {
+  "definition": "The subject cites the object as evidence for a claim.",
+  "negated": false
+ },
+ "collapsesInto": {
+  "definition": "The subject is merged or aggregated to form the object.",
+  "negated": false
+ },
+ "collectedIn": {
+  "definition": "The subject is gathered and organized within the object.",
+  "negated": false
+ },
+ "collectedWith": {
+  "definition": "The subject is gathered or recorded using the object as the tool or method.",
+  "negated": false
+ },
+ "collects": {
+  "definition": "The subject is a backlog that gathers the object as tasks to be addressed.",
+  "negated": false
+ },
+ "combines": {
+  "definition": "The subject merges, aggregates, or integrates the object with other elements to form a unified result.",
+  "negated": false
+ },
+ "combinesWithOriginalText": {
+  "definition": "The subject is combined with the original text into a single search key.",
+  "negated": false
+ },
+ "comesFirst": {
+  "definition": "The subject appears before the object in a sequence.",
+  "negated": false
+ },
+ "comparedWith": {
+  "definition": "The subject is evaluated in contrast to the object.",
+  "negated": false
+ },
+ "compares": {
+  "definition": "The subject evaluates the object against a specific criterion or value.",
+  "negated": false
+ },
+ "comparesRankingTo": {
+  "definition": "The subject compares its ranking to the object.",
+  "negated": false
+ },
+ "composedOf": {
+  "definition": "The subject consists of or is made up of the object.",
+  "negated": false
+ },
+ "composes": {
+  "definition": "The subject composes the object.",
+  "negated": false
+ },
+ "comprises": {
+  "definition": "The subject contains or consists of the object as a major part.",
+  "negated": false
+ },
+ "computedAt": {
+  "definition": "The subject is generated at the time the object occurs.",
+  "negated": false
+ },
+ "concerns": {
+  "definition": "The subject relates to or is about the object.",
+  "negated": false
+ },
+ "configuredBy": {
+  "definition": "The subject is configured by the object.",
+  "negated": false
+ },
+ "configures": {
+  "definition": "The subject configures the object.",
+  "negated": false
+ },
+ "confirms": {
+  "definition": "The subject verifies the validity or existence of the object.",
+  "negated": false
+ },
+ "connects": {
+  "definition": "The subject establishes a link or pathway between itself and the object, often joining inputs, outputs, or data components.",
+  "negated": false
+ },
+ "connectsTo": {
+  "definition": "The subject connects to the object.",
+  "negated": false
+ },
+ "connectsVault": {
+  "definition": "The subject connects to the object.",
+  "negated": false
+ },
+ "consistsOf": {
+  "definition": "The subject is made up of the object as its constituent parts.",
+  "negated": false
+ },
+ "contains": {
+  "definition": "The subject holds or comprises the object as a component or element within its structure.",
+  "negated": false
+ },
+ "containsCorrectAnswer": {
+  "definition": "The subject includes or holds the object as a valid solution.",
+  "negated": false
+ },
+ "containsField": {
+  "definition": "The subject contains the object as a field.",
+  "negated": false
+ },
+ "containsKey": {
+  "definition": "The subject includes a key that identifies the object.",
+  "negated": false
+ },
+ "containsPathFor": {
+  "definition": "The subject contains a file path for the object.",
+  "negated": false
+ },
+ "containsVaults": {
+  "definition": "The subject includes or holds references to the object as its constituent vaults.",
+  "negated": false
+ },
+ "continuesWith": {
+  "definition": "The subject proceeds to the object after a preceding action fails.",
+  "negated": false
+ },
+ "convertsTo": {
+  "definition": "The subject transforms or changes into the object.",
+  "negated": false
+ },
+ "copiedDuring": {
+  "definition": "The subject is duplicated while the object is in progress.",
+  "negated": false
+ },
+ "copiedVia": {
+  "definition": "The subject is duplicated or transferred using the object as the mechanism or medium.",
+  "negated": false
+ },
+ "copiesTo": {
+  "definition": "The subject duplicates itself or its contents into the object.",
+  "negated": false
+ },
+ "counts": {
+  "definition": "The subject includes a tally or total number of the object.",
+  "negated": false
+ },
+ "covers": {
+  "definition": "The subject includes or addresses the object as part of its scope or coverage.",
+  "negated": false
+ },
+ "createdAfter": {
+  "definition": "The subject is generated subsequent to the completion of the object.",
+  "negated": false
+ },
+ "createdBy": {
+  "definition": "The subject is generated or produced by the action of the object.",
+  "negated": false
+ },
+ "createdFrom": {
+  "definition": "The subject is generated based on the object.",
+  "negated": false
+ },
+ "creates": {
+  "definition": "The subject is responsible for generating or instantiating the object.",
+  "negated": false
+ },
+ "createsExpandedKey": {
+  "definition": "The subject creates an expanded key that bundles facts together.",
+  "negated": false
+ },
+ "decidedNotToPerform": {
+  "definition": "The subject chose not to carry out or execute the object.",
+  "negated": true
+ },
+ "defines": {
+  "definition": "The subject specifies the structure, schema, or configuration rules that govern the object.",
+  "negated": false
+ },
+ "definesDefaultModelFolder": {
+  "definition": "The subject defines the object as the default location for storing models.",
+  "negated": false
+ },
+ "definesMaxLength": {
+  "definition": "The subject defines the maximum length for the object.",
+  "negated": false
+ },
+ "definesModelName": {
+  "definition": "The subject specifies the name of the object.",
+  "negated": false
+ },
+ "deliversTo": {
+  "definition": "The subject is transmitted to the object.",
+  "negated": false
+ },
+ "demonstratesEffectOn": {
+  "definition": "The subject demonstrates an effect on the object.",
+  "negated": false
+ },
+ "dependsOn": {
+  "definition": "The subject requires the object to function or exist.",
+  "negated": false
+ },
+ "dependsOnTokenCount": {
+  "definition": "The subject's value or behavior is determined by the token count associated with the object.",
+  "negated": false
+ },
+ "derivedFrom": {
+  "definition": "The subject is generated or created based on the object.",
+  "negated": false
+ },
+ "describedAlongWith": {
+  "definition": "The subject is mentioned in the same context or description as the object.",
+  "negated": false
+ },
+ "describes": {
+  "definition": "The subject provides an explanation, documentation, or account of the object's functionality or state.",
+  "negated": false
+ },
+ "determinedBy": {
+  "definition": "The subject is established or decided based on the object.",
+  "negated": false
+ },
+ "determines": {
+  "definition": "The subject establishes, defines, or decides the nature or identity of the object.",
+  "negated": false
+ },
+ "determinesVectorSpaceIdentity": {
+  "definition": "The subject establishes or defines the unique identity of the object within a vector space.",
+  "negated": false
+ },
+ "differsFrom": {
+  "definition": "The subject is distinct from or not equivalent to the object.",
+  "negated": false
+ },
+ "discouragedInFavorOf": {
+  "definition": "The subject is advised against in preference to the object.",
+  "negated": false
+ },
+ "discourages": {
+  "definition": "The subject advises against the use or adoption of the object.",
+  "negated": true
+ },
+ "discouragesUseOf": {
+  "definition": "The subject advises against the use of the object.",
+  "negated": true
+ },
+ "discovers": {
+  "definition": "The subject discovers the object.",
+  "negated": false
+ },
+ "displays": {
+  "definition": "The subject shows, presents, or renders the object visible to a user.",
+  "negated": false
+ },
+ "distributes": {
+  "definition": "The subject distributes the object.",
+  "negated": false
+ },
+ "dividedInto": {
+  "definition": "The subject is split or categorized into smaller units defined as the object.",
+  "negated": false
+ },
+ "documents": {
+  "definition": "The subject contains written records or descriptions regarding the object.",
+  "negated": false
+ },
+ "doesNotAffect": {
+  "definition": "The subject does not influence the object.",
+  "negated": true
+ },
+ "doesNotBlock": {
+  "definition": "The subject is a graph state that does not prevent the object from proceeding.",
+  "negated": true
+ },
+ "doesNotCreate": {
+  "definition": "The subject does not create the object.",
+  "negated": true
+ },
+ "doesNotCreateFileIn": {
+  "definition": "The subject does not create a file in the object.",
+  "negated": true
+ },
+ "doesNotImport": {
+  "definition": "The subject does not import the object.",
+  "negated": true
+ },
+ "doesNotInterpret": {
+  "definition": "The subject does not interpret the object.",
+  "negated": true
+ },
+ "doesNotModify": {
+  "definition": "The subject does not modify the object.",
+  "negated": true
+ },
+ "doesNotRemove": {
+  "definition": "The subject does not remove the object.",
+  "negated": true
+ },
+ "doesNotWriteTo": {
+  "definition": "The subject does not perform any write operations to the object.",
+  "negated": true
+ },
+ "enabledBy": {
+  "definition": "The subject is enabled by the object.",
+  "negated": false
+ },
+ "enablesComparisonOf": {
+  "definition": "The subject enables the comparison of the object.",
+  "negated": false
+ },
+ "ensuresSingleExecutionOf": {
+  "definition": "The subject guarantees that the object is executed only once.",
+  "negated": false
+ },
+ "enters": {
+  "definition": "The subject is added to or included within the object.",
+  "negated": false
+ },
+ "evaluatedAgainst": {
+  "definition": "The subject is evaluated against the specified memory target.",
+  "negated": false
+ },
+ "evaluates": {
+  "definition": "The subject assesses, tests, or checks the status or performance of the object.",
+  "negated": false
+ },
+ "exceeds": {
+  "definition": "The subject is a window whose size is greater than the object model token limit.",
+  "negated": false
+ },
+ "excludedFrom": {
+  "definition": "The subject is omitted, removed, or prevented from being included in the object.",
+  "negated": true
+ },
+ "excludes": {
+  "definition": "The subject omits, prevents, or does not involve the object within its scope or execution.",
+  "negated": true
+ },
+ "executedBy": {
+  "definition": "The subject is carried out or performed by the object.",
+  "negated": false
+ },
+ "executedIn": {
+  "definition": "The subject is executed in the object.",
+  "negated": false
+ },
+ "executedVia": {
+  "definition": "The subject is carried out or performed by means of the object.",
+  "negated": false
+ },
+ "executes": {
+  "definition": "The subject runs or carries out the object as a script, command, or test case.",
+  "negated": false
+ },
+ "executesConfiguration": {
+  "definition": "The subject is a command that performs the application or execution of the object, which is a configuration.",
+  "negated": false
+ },
+ "executesIn": {
+  "definition": "The subject executes within the specified worktree.",
+  "negated": false
+ },
+ "executesIndex": {
+  "definition": "The subject executes the object as an index.",
+  "negated": false
+ },
+ "executesLintCheck": {
+  "definition": "The subject performs or carries out the object as part of its process.",
+  "negated": false
+ },
+ "executesResultExplanation": {
+  "definition": "The subject is a command that carries out the generation or execution of the object, which is a result explanation.",
+  "negated": false
+ },
+ "exhibits": {
+  "definition": "The subject demonstrates or shows the object.",
+  "negated": false
+ },
+ "existsIn": {
+  "definition": "The subject exists within the object as a container, repository, or instance.",
+  "negated": false
+ },
+ "existsWithout": {
+  "definition": "The subject is valid or present in the absence of the object.",
+  "negated": true
+ },
+ "extractedFrom": {
+  "definition": "The subject is derived or pulled out from the object.",
+  "negated": false
+ },
+ "extracts": {
+  "definition": "The subject retrieves or isolates the object from a larger source of information.",
+  "negated": false
+ },
+ "extractsFrom": {
+  "definition": "The subject extracts entities from the object as part of a graph reindexing process covering the entire scope.",
+  "negated": false
+ },
+ "fallsBackTo": {
+  "definition": "The subject falls back to the object when its primary method is skipped or unavailable.",
+  "negated": false
+ },
+ "filters": {
+  "definition": "The subject removes or excludes the object from a set of data.",
+  "negated": false
+ },
+ "filtersBy": {
+  "definition": "The subject filters results by the object.",
+  "negated": false
+ },
+ "finds": {
+  "definition": "The subject locates or retrieves the object based on specific criteria or references.",
+  "negated": false
+ },
+ "focusesOn": {
+  "definition": "The subject directs its attention or efforts toward the object.",
+  "negated": false
+ },
+ "followedBy": {
+  "definition": "The subject is succeeded by the specified object in a sequence.",
+  "negated": false
+ },
+ "follows": {
+  "definition": "The subject occurs immediately after the specified object in a sequence.",
+  "negated": false
+ },
+ "generates": {
+  "definition": "The subject produces, creates, or outputs the object as a result of its operation.",
+  "negated": false
+ },
+ "generatesMissingEvidenceFor": {
+  "definition": "The subject generates missing evidence for the object.",
+  "negated": false
+ },
+ "goesThrough": {
+  "definition": "The subject goes through the object.",
+  "negated": false
+ },
+ "goesTo": {
+  "definition": "The subject is directed to or moves into the object.",
+  "negated": false
+ },
+ "governedBy": {
+  "definition": "The subject is governed by the specified performance rule.",
+  "negated": false
+ },
+ "governs": {
+  "definition": "The subject establishes rules, constraints, or ownership that control the behavior or configuration of the object.",
+  "negated": false
+ },
+ "groupedIn": {
+  "definition": "The subject is grouped within the object.",
+  "negated": false
+ },
+ "groupsBy": {
+  "definition": "The subject groups the object as the unit or category for organizing results or data.",
+  "negated": false
+ },
+ "guides": {
+  "definition": "The subject provides direction or instructions that lead to the object.",
+  "negated": false
+ },
+ "handledBy": {
+  "definition": "The subject is processed or managed by the object.",
+  "negated": false
+ },
+ "handles": {
+  "definition": "The subject is responsible for managing or executing the object.",
+  "negated": false
+ },
+ "has": {
+  "definition": "The subject possesses or is associated with the object as an attribute or characteristic.",
+  "negated": false
+ },
+ "hasActiveVaultId": {
+  "definition": "The subject possesses the object as its currently active vault identifier.",
+  "negated": false
+ },
+ "hasAnswerIn": {
+  "definition": "The subject has its answer located within the object.",
+  "negated": false
+ },
+ "hasAttachmentNextTo": {
+  "definition": "The subject has the object positioned adjacent to it.",
+  "negated": false
+ },
+ "hasBinding": {
+  "definition": "The subject possesses or contains the object as an associated component or property.",
+  "negated": false
+ },
+ "hasChunkId": {
+  "definition": "The subject possesses the object as its identifier.",
+  "negated": false
+ },
+ "hasComponent": {
+  "definition": "The subject contains the object as a constituent part or element.",
+  "negated": false
+ },
+ "hasDefaultValueIn": {
+  "definition": "The subject possesses a default value that is defined within the object.",
+  "negated": false
+ },
+ "hasEmbeddingsBuiltFor": {
+  "definition": "The subject possesses the object which has been constructed for it.",
+  "negated": false
+ },
+ "hasHumanTurn": {
+  "definition": "The subject is a session exchange that contains the object human turn.",
+  "negated": false
+ },
+ "hasIssue": {
+  "definition": "The subject has the object as a specific problem or defect.",
+  "negated": false
+ },
+ "hasItem": {
+  "definition": "The subject contains the object as one of its components.",
+  "negated": false
+ },
+ "hasLastTurnAt": {
+  "definition": "The subject has its final turn occurring at the specified object.",
+  "negated": false
+ },
+ "hasMeta": {
+  "definition": "The subject possesses the specified object as its metadata.",
+  "negated": false
+ },
+ "hasMetadata": {
+  "definition": "The subject contains the object as part of its metadata.",
+  "negated": false
+ },
+ "hasMissingCorrectSession": {
+  "definition": "The subject has the object as a missing correct session.",
+  "negated": false
+ },
+ "hasNullLabelFor": {
+  "definition": "The subject assigns a null label to the object.",
+  "negated": false
+ },
+ "hasOwn": {
+  "definition": "The subject possesses the object as its own specific area.",
+  "negated": false
+ },
+ "hasOwner": {
+  "definition": "The subject has the object as its owner.",
+  "negated": false
+ },
+ "hasPart": {
+  "definition": "The subject has the object as a part.",
+  "negated": false
+ },
+ "hasRelationship": {
+  "definition": "The subject has the object as a relationship.",
+  "negated": false
+ },
+ "hasResponsibility": {
+  "definition": "The subject is a physical file that is assigned the object, which is a specific responsibility or role.",
+  "negated": false
+ },
+ "hasSchema": {
+  "definition": "The subject possesses the object as its schema.",
+  "negated": false
+ },
+ "hasTurn": {
+  "definition": "The subject contains or is associated with the specified object as a turn.",
+  "negated": false
+ },
+ "hasVectorIndex": {
+  "definition": "The subject has the object as a vector index.",
+  "negated": false
+ },
+ "hasWeights": {
+  "definition": "The subject possesses the object as its configuration parameters.",
+  "negated": false
+ },
+ "holds": {
+  "definition": "The subject contains or stores the object.",
+  "negated": false
+ },
+ "identifiedAs": {
+  "definition": "The subject is identified as the object based on a matching hash value.",
+  "negated": false
+ },
+ "identifiedBy": {
+  "definition": "The subject is identified by the object.",
+  "negated": false
+ },
+ "identifies": {
+  "definition": "The subject identifies the object as a specific candidate, entity, or target within a system or process.",
+  "negated": false
+ },
+ "implementedIn": {
+  "definition": "The subject is realized within the object.",
+  "negated": false
+ },
+ "implements": {
+  "definition": "The subject is a modularization step that provides the concrete realization or execution path for the object, which is a specific system element or logic.",
+  "negated": false
+ },
+ "improves": {
+  "definition": "The subject is extracted or processed to enhance the quality or effectiveness of the object.",
+  "negated": false
+ },
+ "improvesRecallFor": {
+  "definition": "The subject improves recall for the object.",
+  "negated": false
+ },
+ "includedIn": {
+  "definition": "The subject is a component or element that is contained within the object.",
+  "negated": false
+ },
+ "includes": {
+  "definition": "The subject incorporates or encompasses the object as a specific part or feature of its composition.",
+  "negated": false
+ },
+ "includesExchangeTitle": {
+  "definition": "The subject includes the title of the object.",
+  "negated": false
+ },
+ "indexedBy": {
+  "definition": "The subject is organized or accessed using the object as its identifier or key.",
+  "negated": false
+ },
+ "indexedIn": {
+  "definition": "The subject is organized or recorded within the object for retrieval purposes.",
+  "negated": false
+ },
+ "indexedInConversation": {
+  "definition": "The subject is indexed within the object.",
+  "negated": false
+ },
+ "indexedInIndex": {
+  "definition": "The subject is indexed within a specific index used for experiments.",
+  "negated": false
+ },
+ "indexes": {
+  "definition": "The subject processes the object to create an index or organizes it for efficient retrieval.",
+  "negated": false
+ },
+ "indicates": {
+  "definition": "The subject signifies or points to the object.",
+  "negated": false
+ },
+ "infers": {
+  "definition": "The subject infers the object.",
+  "negated": false
+ },
+ "initializes": {
+  "definition": "The subject triggers the setup or starting process of the object.",
+  "negated": false
+ },
+ "injects": {
+  "definition": "The subject injects the object into a system or component.",
+  "negated": false
+ },
+ "installedBy": {
+  "definition": "The subject is installed by the object as part of a standard procedure.",
+  "negated": false
+ },
+ "installs": {
+  "definition": "The subject performs the action of setting up or adding the object to a system.",
+  "negated": false
+ },
+ "installsAs": {
+  "definition": "The subject installs the object as a specific type of installation.",
+  "negated": false
+ },
+ "integratesWith": {
+  "definition": "The subject integrates with the object.",
+  "negated": false
+ },
+ "invalidates": {
+  "definition": "The subject causes the object to become invalid or require re-verification due to detected changes.",
+  "negated": false
+ },
+ "invokes": {
+  "definition": "The subject initiates the execution or calling of the object.",
+  "negated": false
+ },
+ "is": {
+  "definition": "The subject is classified as or identified as the object.",
+  "negated": false
+ },
+ "isAbsentIn": {
+  "definition": "The subject is absent in the object.",
+  "negated": true
+ },
+ "isComparedWith": {
+  "definition": "The subject is evaluated in comparison with the object.",
+  "negated": false
+ },
+ "isConnectedTo": {
+  "definition": "The subject is linked to or associated with the object.",
+  "negated": false
+ },
+ "isConvertedFrom": {
+  "definition": "The subject is the result of transforming the object into a different form.",
+  "negated": false
+ },
+ "isCoordinatedBy": {
+  "definition": "The subject is coordinated by the object.",
+  "negated": false
+ },
+ "isCoveredBy": {
+  "definition": "The subject is covered by the object when the object's scope includes the subject's scope under specific conditions.",
+  "negated": false
+ },
+ "isDeletedBy": {
+  "definition": "The subject is deleted by the object.",
+  "negated": false
+ },
+ "isDerivedFrom": {
+  "definition": "The subject is created or generated from the object.",
+  "negated": false
+ },
+ "isDistinctFrom": {
+  "definition": "The subject is not the same as or is separate from the object.",
+  "negated": false
+ },
+ "isExecutedBy": {
+  "definition": "The subject is executed by the object.",
+  "negated": false
+ },
+ "isExecutedIn": {
+  "definition": "The subject is run within the environment or stage represented by the object.",
+  "negated": false
+ },
+ "isExecutedWith": {
+  "definition": "The subject is executed with the object.",
+  "negated": false
+ },
+ "isGroupedBy": {
+  "definition": "The subject is organized into the object.",
+  "negated": false
+ },
+ "isIncludedIn": {
+  "definition": "The subject is a component or case contained within the object.",
+  "negated": false
+ },
+ "isIndependentOf": {
+  "definition": "The subject is independent of the object.",
+  "negated": false
+ },
+ "isIndexed": {
+  "definition": "The subject is organized and stored within the object for retrieval purposes.",
+  "negated": false
+ },
+ "isIndexedBy": {
+  "definition": "The subject is the entity that is organized or made searchable by the object.",
+  "negated": false
+ },
+ "isIndexedIn": {
+  "definition": "The subject is included within the scope or output of the object.",
+  "negated": false
+ },
+ "isInputTo": {
+  "definition": "The subject serves as an input to the object.",
+  "negated": false
+ },
+ "isInstalledIn": {
+  "definition": "The subject is installed in the object.",
+  "negated": false
+ },
+ "isLayerOver": {
+  "definition": "The subject functions as a layer situated above the object.",
+  "negated": false
+ },
+ "isLocatedIn": {
+  "definition": "The subject is situated within or contained in the object.",
+  "negated": false
+ },
+ "isManagedBy": {
+  "definition": "The subject is controlled or maintained by the object.",
+  "negated": false
+ },
+ "isNotCapturedBy": {
+  "definition": "The subject is not captured by the object.",
+  "negated": true
+ },
+ "isNotGeneratedBy": {
+  "definition": "The subject is not created or produced by the object.",
+  "negated": true
+ },
+ "isNotHiddenIn": {
+  "definition": "The subject should not be concealed within the object.",
+  "negated": true
+ },
+ "isNotOwnedBy": {
+  "definition": "The subject is not owned by the object.",
+  "negated": true
+ },
+ "isNotRemovedBy": {
+  "definition": "The subject is not removed by the object.",
+  "negated": true
+ },
+ "isOutside": {
+  "definition": "The subject is located outside the object.",
+  "negated": false
+ },
+ "isPartOf": {
+  "definition": "The subject constitutes a component, element, or subset of the object.",
+  "negated": false
+ },
+ "isProducedBy": {
+  "definition": "The subject is generated or created by the object.",
+  "negated": false
+ },
+ "isProjectionOver": {
+  "definition": "The subject serves as a derived view or representation built upon the object.",
+  "negated": false
+ },
+ "isPublishedBy": {
+  "definition": "The subject is published by the object.",
+  "negated": false
+ },
+ "isQueriedIn": {
+  "definition": "The subject is queried within the context of the object.",
+  "negated": false
+ },
+ "isReadBy": {
+  "definition": "The subject is accessed or processed by the object.",
+  "negated": false
+ },
+ "isReferencedBy": {
+  "definition": "The subject is referenced by the object.",
+  "negated": false
+ },
+ "isRegisteredIn": {
+  "definition": "The subject is registered in the object.",
+  "negated": false
+ },
+ "isRemovedBy": {
+  "definition": "The subject is removed by the object.",
+  "negated": false
+ },
+ "isRemovedWhen": {
+  "definition": "The subject is removed when the object occurs.",
+  "negated": false
+ },
+ "isRenderedAs": {
+  "definition": "The subject is rendered as the object.",
+  "negated": false
+ },
+ "isResolvedBy": {
+  "definition": "The subject is resolved by the object.",
+  "negated": false
+ },
+ "isReturnedBy": {
+  "definition": "The subject is a data object that is produced and sent back by the object, which is a service.",
+  "negated": false
+ },
+ "isRunIn": {
+  "definition": "The subject is run in the object.",
+  "negated": false
+ },
+ "isSeparateFrom": {
+  "definition": "The subject is kept distinct and apart from the object.",
+  "negated": false
+ },
+ "isSplitInto": {
+  "definition": "The subject is a session exchange that is divided into the object session chunks.",
+  "negated": false
+ },
+ "isStoredIn": {
+  "definition": "The subject is located within, contained by, or persisted in the object.",
+  "negated": false
+ },
+ "isSubmittedTo": {
+  "definition": "The subject is submitted to the object.",
+  "negated": false
+ },
+ "isTooFragmentedFor": {
+  "definition": "The subject is considered too fragmented to be suitable for the object.",
+  "negated": false
+ },
+ "isType": {
+  "definition": "The subject is a type of the object.",
+  "negated": false
+ },
+ "isTypeOf": {
+  "definition": "The subject is a type of the object.",
+  "negated": false
+ },
+ "isUsedBy": {
+  "definition": "The subject is utilized or employed by the object.",
+  "negated": false
+ },
+ "isVerifiedBefore": {
+  "definition": "The subject is verified before the object.",
+  "negated": false
+ },
+ "isWrittenBy": {
+  "definition": "The subject is written by the object.",
+  "negated": false
+ },
+ "isWrittenTo": {
+  "definition": "The subject is written to the object.",
+  "negated": false
+ },
+ "issuedBy": {
+  "definition": "The subject is the source that generates the object.",
+  "negated": false
+ },
+ "issuesAs": {
+  "definition": "The subject is issued as the object.",
+  "negated": false
+ },
+ "issuesWarning": {
+  "definition": "The subject generates a warning message regarding the object.",
+  "negated": false
+ },
+ "judges": {
+  "definition": "The subject evaluates or makes a determination regarding the object.",
+  "negated": false
+ },
+ "keepsHighestPage": {
+  "definition": "The subject is a supersedes group that retains only the object as the highest page.",
+  "negated": false
+ },
+ "lacks": {
+  "definition": "The subject does not possess or contain the object.",
+  "negated": true
+ },
+ "lacksDateColumnIn": {
+  "definition": "The subject does not have a date column within the object.",
+  "negated": true
+ },
+ "lacksDescriptionFor": {
+  "definition": "The subject does not have a description available for the object.",
+  "negated": true
+ },
+ "launches": {
+  "definition": "The subject initiates or starts the object.",
+  "negated": false
+ },
+ "leadsTo": {
+  "definition": "The subject results in the object.",
+  "negated": false
+ },
+ "leavesMemory": {
+  "definition": "The subject leaves the object as a memory.",
+  "negated": false
+ },
+ "leavesUnchanged": {
+  "definition": "The subject leaves the object unchanged.",
+  "negated": false
+ },
+ "limits": {
+  "definition": "The subject limits the object.",
+  "negated": false
+ },
+ "links": {
+  "definition": "The subject serves as the connecting element that links the object.",
+  "negated": false
+ },
+ "linksTo": {
+  "definition": "The subject establishes a connection or reference to the object.",
+  "negated": false
+ },
+ "lists": {
+  "definition": "The subject contains a list that includes the object.",
+  "negated": false
+ },
+ "locatedIn": {
+  "definition": "The subject is situated within or contained inside the object.",
+  "negated": false
+ },
+ "locates": {
+  "definition": "The subject locates the specified repository.",
+  "negated": false
+ },
+ "maintains": {
+  "definition": "The subject preserves the existence, state, or data of the object despite external changes or over time.",
+  "negated": false
+ },
+ "makes": {
+  "definition": "The subject makes the object.",
+  "negated": false
+ },
+ "managedBy": {
+  "definition": "The subject is managed by the object, which acts as the system or entity responsible for its administration and control.",
+  "negated": false
+ },
+ "manages": {
+  "definition": "The subject is responsible for the administration, control, or lifecycle handling of the object.",
+  "negated": false
+ },
+ "managesBudget": {
+  "definition": "The subject manages the object as a budget.",
+  "negated": false
+ },
+ "mandatesRemovalOf": {
+  "definition": "The subject mandates the removal of the object.",
+  "negated": false
+ },
+ "mapsTo": {
+  "definition": "The subject maps to the object within an embedding cache that associates a model specification and input text hash with a vector.",
+  "negated": false
+ },
+ "matchesContent": {
+  "definition": "The subject has content that is identical to the object.",
+  "negated": false
+ },
+ "matchesDocument": {
+  "definition": "The subject corresponds to the content found within the object.",
+  "negated": false
+ },
+ "matchesQuery": {
+  "definition": "The subject contains content that corresponds to the subject of the object.",
+  "negated": false
+ },
+ "matchesSession": {
+  "definition": "The subject matches a session despite containing words not present in the original text.",
+  "negated": false
+ },
+ "materializes": {
+  "definition": "The subject generates or transforms data into the object.",
+  "negated": false
+ },
+ "measuredAfter": {
+  "definition": "The subject is measured after the object.",
+  "negated": false
+ },
+ "measuredWith": {
+  "definition": "The subject is evaluated or assessed using the object as the measurement tool or model.",
+  "negated": false
+ },
+ "mentions": {
+  "definition": "The subject includes a reference to the object within its content.",
+  "negated": false
+ },
+ "migratedFrom": {
+  "definition": "The subject originated from or was moved from the object.",
+  "negated": false
+ },
+ "migratedVia": {
+  "definition": "The subject is a contract that undergoes a migration process through the object.",
+  "negated": false
+ },
+ "misses": {
+  "definition": "The subject fails to include or identify the object.",
+  "negated": true
+ },
+ "modifies": {
+  "definition": "The subject performs an action that changes or updates the object.",
+  "negated": false
+ },
+ "movedTo": {
+  "definition": "The subject is transferred to the location or state represented by the object.",
+  "negated": false
+ },
+ "mustPassBefore": {
+  "definition": "The subject must succeed prior to the creation of the object.",
+  "negated": false
+ },
+ "narrows": {
+  "definition": "The subject narrows the object.",
+  "negated": false
+ },
+ "needs": {
+  "definition": "The subject needs the object to fulfill its requirements or ensure quality.",
+  "negated": false
+ },
+ "neverModifies": {
+  "definition": "The subject never performs any modifications, such as creating, editing, renaming, or deleting, on the object.",
+  "negated": true
+ },
+ "normalizes": {
+  "definition": "The subject converts the object into a standardized format.",
+  "negated": false
+ },
+ "occursIn": {
+  "definition": "The subject occurs in the object.",
+  "negated": false
+ },
+ "outperforms": {
+  "definition": "The subject achieves better results or higher performance than the object.",
+  "negated": false
+ },
+ "outputs": {
+  "definition": "The subject is a hook that produces the object as its result.",
+  "negated": false
+ },
+ "overlaps": {
+  "definition": "The subject shares common content or time with the object.",
+  "negated": false
+ },
+ "overlapsWith": {
+  "definition": "The subject occurs at the same time as the object.",
+  "negated": false
+ },
+ "owns": {
+  "definition": "The subject possesses or holds the object.",
+  "negated": false
+ },
+ "partOf": {
+  "definition": "The subject constitutes a component, element, or segment of the object.",
+  "negated": false
+ },
+ "passedAs": {
+  "definition": "The subject is passed to a process or function in the role of the object.",
+  "negated": false
+ },
+ "passedTo": {
+  "definition": "The subject is transferred or provided as input to the object.",
+  "negated": false
+ },
+ "passes": {
+  "definition": "The subject passes the object, meaning it successfully meets the object's criteria or transfers the object to a subsequent stage.",
+  "negated": false
+ },
+ "passesWhenBlocked": {
+  "definition": "The subject passes even when the object is blocked.",
+  "negated": false
+ },
+ "performs": {
+  "definition": "The subject executes or carries out the object as part of its process.",
+  "negated": false
+ },
+ "performsAnalysis": {
+  "definition": "The subject performs the analysis described by the object.",
+  "negated": false
+ },
+ "performsPoorlyOn": {
+  "definition": "The subject demonstrates low effectiveness or yields negative results when applied to the object.",
+  "negated": false
+ },
+ "placedIn": {
+  "definition": "The subject is located or stored within the object.",
+  "negated": false
+ },
+ "pointedBy": {
+  "definition": "The subject is the target indicated by the object.",
+  "negated": false
+ },
+ "pointsTo": {
+  "definition": "The subject indicates a reference, link, or direction toward the object.",
+  "negated": false
+ },
+ "populates": {
+  "definition": "The subject fills or supplies the object with data or entries.",
+  "negated": false
+ },
+ "precedes": {
+  "definition": "The subject occurs or is performed before the object in a sequence of events.",
+  "negated": false
+ },
+ "precedesEvaluation": {
+  "definition": "The subject is a work item that occurs before the object evaluation layer in the process sequence.",
+  "negated": false
+ },
+ "precedesPublication": {
+  "definition": "The subject occurs before the publication of the object.",
+  "negated": false
+ },
+ "precedesReading": {
+  "definition": "The subject is examined before the object is accessed or created.",
+  "negated": false
+ },
+ "presentsTo": {
+  "definition": "The subject shows information or results to the object.",
+  "negated": false
+ },
+ "preservedBy": {
+  "definition": "The subject is preserved by the object, meaning its state remains unchanged through the object's actions.",
+  "negated": false
+ },
+ "preserves": {
+  "definition": "The subject is an interface that maintains the integrity and continuity of the object, which is a public contract.",
+  "negated": false
+ },
+ "prevents": {
+  "definition": "The subject stops the object from starting, executing, or being invoked.",
+  "negated": true
+ },
+ "preventsCreationBy": {
+  "definition": "The subject is prevented from being created by the object.",
+  "negated": true
+ },
+ "preventsExecutionOf": {
+  "definition": "The subject stops or blocks the object from being executed.",
+  "negated": true
+ },
+ "processedBy": {
+  "definition": "The subject is handled or acted upon by the object.",
+  "negated": false
+ },
+ "processedWith": {
+  "definition": "The subject is processed with the object.",
+  "negated": false
+ },
+ "processes": {
+  "definition": "The subject handles, analyzes, or iterates through the object as data or a queue of items.",
+  "negated": false
+ },
+ "producedBy": {
+  "definition": "The subject is produced by the object as a result of its execution.",
+  "negated": false
+ },
+ "produces": {
+  "definition": "The subject generates or yields the object as an output or result of its operation.",
+  "negated": false
+ },
+ "producesCodeEvidence": {
+  "definition": "The subject produces the object as the source of code evidence from an active code projection.",
+  "negated": false
+ },
+ "propagates": {
+  "definition": "The subject is the entity through which the object spreads or is transmitted.",
+  "negated": false
+ },
+ "proves": {
+  "definition": "The subject demonstrates the validity or functionality of the object.",
+  "negated": false
+ },
+ "provides": {
+  "definition": "The subject supplies, offers, or makes available the object.",
+  "negated": false
+ },
+ "providesAccessTo": {
+  "definition": "The subject grants the ability to reach or use the object.",
+  "negated": false
+ },
+ "publishes": {
+  "definition": "The subject publishes the object as part of its processing workflow.",
+  "negated": false
+ },
+ "queries": {
+  "definition": "The subject retrieves data or information from the object.",
+  "negated": false
+ },
+ "queriesMetadataStoreWith": {
+  "definition": "The subject queries the metadata store using the object.",
+  "negated": false
+ },
+ "rankedWithSearchWindow": {
+  "definition": "The subject is ranked separately using a search window.",
+  "negated": false
+ },
+ "ranks": {
+  "definition": "The subject assigns a position or order to the object based on a specific metric.",
+  "negated": false
+ },
+ "readBy": {
+  "definition": "The subject is accessed or retrieved by the object.",
+  "negated": false
+ },
+ "reads": {
+  "definition": "The subject accesses, retrieves, or processes the object as input data.",
+  "negated": false
+ },
+ "readsFrom": {
+  "definition": "The subject retrieves data or information from the object.",
+  "negated": false
+ },
+ "readsVaultMap": {
+  "definition": "The subject reads the object.",
+  "negated": false
+ },
+ "rebuilds": {
+  "definition": "The subject performs the action of reconstructing or recreating the object.",
+  "negated": false
+ },
+ "receives": {
+  "definition": "The subject accepts or obtains the object as input or data.",
+  "negated": false
+ },
+ "receivesMemorySummary": {
+  "definition": "The subject is provided with the object at the beginning of its lifecycle.",
+  "negated": false
+ },
+ "recommends": {
+  "definition": "The subject suggests or advocates for the use of the object.",
+  "negated": false
+ },
+ "reconnectsOnChangeOf": {
+  "definition": "The subject re-establishes a connection when the object changes.",
+  "negated": false
+ },
+ "recordedIn": {
+  "definition": "The subject is recorded in the object.",
+  "negated": false
+ },
+ "records": {
+  "definition": "The subject contains a written account or data entry regarding the object.",
+  "negated": false
+ },
+ "recordsError": {
+  "definition": "The subject contains a record of the object.",
+  "negated": false
+ },
+ "recordsProposal": {
+  "definition": "The subject logs or documents the details of the object.",
+  "negated": false
+ },
+ "reduces": {
+  "definition": "The subject reduces the object by decreasing its quantity, volume, or occurrence.",
+  "negated": false
+ },
+ "referencedBy": {
+  "definition": "The subject is cited or pointed to by the object.",
+  "negated": false
+ },
+ "references": {
+  "definition": "The subject points to, cites, or holds a reference to the object as a source of information or evidence.",
+  "negated": false
+ },
+ "registers": {
+  "definition": "The subject adds or enrolls the object into a registry or configuration.",
+  "negated": false
+ },
+ "rejectedBy": {
+  "definition": "The subject is a tool call that is refused by the object due to schema validation issues.",
+  "negated": true
+ },
+ "rejectsIfLocked": {
+  "definition": "The subject rejects an action if the object is present.",
+  "negated": false
+ },
+ "rejectsUnknownKeysWith": {
+  "definition": "The subject rejects unknown keys with the specified error type.",
+  "negated": false
+ },
+ "reliesOn": {
+  "definition": "The subject depends on or requires the object to function or exist.",
+  "negated": false
+ },
+ "removes": {
+  "definition": "The subject eliminates, deletes, or subtracts the object from a system or dataset.",
+  "negated": false
+ },
+ "reorders": {
+  "definition": "The subject reorders the object.",
+  "negated": false
+ },
+ "replaces": {
+  "definition": "The subject replaces the object.",
+  "negated": false
+ },
+ "reportsIfModifying": {
+  "definition": "The subject generates a report if the object is modified.",
+  "negated": false
+ },
+ "representedBy": {
+  "definition": "The subject is depicted or symbolized by the object.",
+  "negated": false
+ },
+ "represents": {
+  "definition": "The subject is a recommended type or pattern used to represent the object.",
+  "negated": false
+ },
+ "requested": {
+  "definition": "The subject asked for or sought the object.",
+  "negated": false
+ },
+ "requiredBy": {
+  "definition": "The subject is required by the object to function correctly.",
+  "negated": false
+ },
+ "requires": {
+  "definition": "The subject necessitates the presence or inclusion of the object to function or be complete.",
+  "negated": false
+ },
+ "requiresPassing": {
+  "definition": "The subject requires passing the object.",
+  "negated": false
+ },
+ "requiresRegistrationIn": {
+  "definition": "The subject requires registration in the object.",
+  "negated": false
+ },
+ "reranks": {
+  "definition": "The subject reorders or re-evaluates the object to improve ranking.",
+  "negated": false
+ },
+ "residesIn": {
+  "definition": "The subject is located within or contained by the object.",
+  "negated": false
+ },
+ "resolvedBy": {
+  "definition": "The subject is resolved by the object.",
+  "negated": false
+ },
+ "resolvedByProjectBinding": {
+  "definition": "The subject is resolved by the object when a project map does not exist, relying instead on the registered repository binding.",
+  "negated": false
+ },
+ "resolvedByVaultMap": {
+  "definition": "The subject is resolved by the object when a project map exists to determine the registered vault.",
+  "negated": false
+ },
+ "resolvedVia": {
+  "definition": "The subject is resolved via the object.",
+  "negated": false
+ },
+ "resolvesTo": {
+  "definition": "The subject resolves to the object when a specific condition is met, otherwise returning an alternative.",
+  "negated": false
+ },
+ "restores": {
+  "definition": "The subject recovers or reconstructs the object.",
+  "negated": false
+ },
+ "restoresVia": {
+  "definition": "The subject is recovered or reconstructed through the use of the object.",
+  "negated": false
+ },
+ "retains": {
+  "definition": "The subject keeps the object without returning it.",
+  "negated": false
+ },
+ "retrievedBy": {
+  "definition": "The subject is obtained or accessed by the object.",
+  "negated": false
+ },
+ "retrieves": {
+  "definition": "The subject is the method or mode that locates and returns the object as a result.",
+  "negated": false
+ },
+ "returns": {
+  "definition": "The subject produces, outputs, or yields the object as a result of an operation or query.",
+  "negated": false
+ },
+ "returnsResultsFrom": {
+  "definition": "The subject provides its output derived from the object.",
+  "negated": false
+ },
+ "runsFor": {
+  "definition": "The subject runs for the object.",
+  "negated": false
+ },
+ "runsIn": {
+  "definition": "The subject is executed within the context of the object.",
+  "negated": false
+ },
+ "runsOn": {
+  "definition": "The subject executes or operates within the environment or context of the object.",
+  "negated": false
+ },
+ "scannedBy": {
+  "definition": "The subject is examined or analyzed by the object.",
+  "negated": false
+ },
+ "searchesIn": {
+  "definition": "The subject searches in the object.",
+  "negated": false
+ },
+ "segmentedInto": {
+  "definition": "The subject is stored or organized as distinct units represented by the object.",
+  "negated": false
+ },
+ "selectedFrom": {
+  "definition": "The subject is selected from the object.",
+  "negated": false
+ },
+ "selects": {
+  "definition": "The subject chooses, picks, or determines the object from a set of available options.",
+  "negated": false
+ },
+ "selectsEvidence": {
+  "definition": "The subject selects the object as evidence.",
+  "negated": false
+ },
+ "selectsVia": {
+  "definition": "The subject selects the object via a specific method.",
+  "negated": false
+ },
+ "sendsTo": {
+  "definition": "The subject is directed to the object for review rather than being immediately finalized.",
+  "negated": false
+ },
+ "servesAsBasisFor": {
+  "definition": "The subject acts as the foundational source or justification for the object.",
+  "negated": false
+ },
+ "servesAsEvidenceFor": {
+  "definition": "The subject serves as evidence for the object.",
+  "negated": false
+ },
+ "sets": {
+  "definition": "The subject sets the object.",
+  "negated": false
+ },
+ "setsDefaultFor": {
+  "definition": "The subject is established as the default setting for the object.",
+  "negated": false
+ },
+ "shouldBeLoggedIn": {
+  "definition": "The subject is required to be associated with a logged state or record represented by the object.",
+  "negated": false
+ },
+ "skippedOn": {
+  "definition": "The subject is skipped when the object occurs.",
+  "negated": true
+ },
+ "skips": {
+  "definition": "The subject bypasses or does not perform the object.",
+  "negated": true
+ },
+ "sorts": {
+  "definition": "The subject sorts the object.",
+  "negated": false
+ },
+ "spans": {
+  "definition": "The subject extends across multiple instances of the object.",
+  "negated": false
+ },
+ "spawnsProcess": {
+  "definition": "The subject initiates the creation or execution of the object.",
+  "negated": false
+ },
+ "specifiedIn": {
+  "definition": "The subject is defined or described within the object.",
+  "negated": false
+ },
+ "specifies": {
+  "definition": "The subject defines or indicates the location of the object.",
+  "negated": false
+ },
+ "splits": {
+  "definition": "The subject divides the object into smaller parts.",
+  "negated": false
+ },
+ "startsAfter": {
+  "definition": "The subject begins its sequence after the position indicated by the specified object.",
+  "negated": false
+ },
+ "states": {
+  "definition": "The subject asserts or declares the object.",
+  "negated": false
+ },
+ "statesPrinciple": {
+  "definition": "The subject states the principle described by the object.",
+  "negated": false
+ },
+ "stops": {
+  "definition": "The subject causes the object to cease operation.",
+  "negated": false
+ },
+ "storedIn": {
+  "definition": "The subject is kept, saved, or located within the object.",
+  "negated": false
+ },
+ "storedWith": {
+  "definition": "The subject is kept together with the object.",
+  "negated": false
+ },
+ "stores": {
+  "definition": "The subject holds or maintains the object as stored data, metadata, or an indexed entry.",
+  "negated": false
+ },
+ "storesSubAgentConversation": {
+  "definition": "The subject stores the conversation of the object.",
+  "negated": false
+ },
+ "summarizes": {
+  "definition": "The subject provides a condensed version or excerpt of the object.",
+  "negated": false
+ },
+ "suppliedFrom": {
+  "definition": "The subject is provided or obtained from the object.",
+  "negated": false
+ },
+ "supports": {
+  "definition": "The subject provides compatibility or functionality for the object.",
+  "negated": false
+ },
+ "tells": {
+  "definition": "The subject tells the object.",
+  "negated": false
+ },
+ "thrownBy": {
+  "definition": "The subject is thrown by the object.",
+  "negated": false
+ },
+ "throws": {
+  "definition": "The subject throws the object as an error or exception.",
+  "negated": false
+ },
+ "tokenizes": {
+  "definition": "The subject breaks down the object into individual tokens based on specific rules.",
+  "negated": false
+ },
+ "trackedBy": {
+  "definition": "The subject is monitored or identified by the object.",
+  "negated": false
+ },
+ "transfersTo": {
+  "definition": "The subject is a backlog item that is handed over to the object for further development.",
+  "negated": false
+ },
+ "translatedTo": {
+  "definition": "The subject was translated into the object.",
+  "negated": false
+ },
+ "treatedAs": {
+  "definition": "The subject is handled or interpreted as if it were the object.",
+  "negated": false
+ },
+ "triggeredBy": {
+  "definition": "The subject is initiated or caused to start by the object.",
+  "negated": false
+ },
+ "triggers": {
+  "definition": "The subject initiates or causes the occurrence of the object.",
+  "negated": false
+ },
+ "triggersReindexingOf": {
+  "definition": "The subject triggers the reindexing of the object when a new page supersedes an existing document and the provenance family is updated.",
+  "negated": false
+ },
+ "triggersRestartOf": {
+  "definition": "The subject causes the object to restart.",
+  "negated": false
+ },
+ "undergoes": {
+  "definition": "The subject undergoes the process described by the object.",
+  "negated": false
+ },
+ "updates": {
+  "definition": "The subject modifies or changes the content or state of the object.",
+  "negated": false
+ },
+ "upserts": {
+  "definition": "The subject performs an operation to insert or update the object within a database or system.",
+  "negated": false
+ },
+ "usedAsPriorProbability": {
+  "definition": "The subject is utilized as a prior probability value to influence the processing or outcome of the object.",
+  "negated": false
+ },
+ "usedBy": {
+  "definition": "The subject is the data or component that is utilized by the object to perform its function.",
+  "negated": false
+ },
+ "usedFor": {
+  "definition": "The subject is utilized to perform or facilitate the object.",
+  "negated": false
+ },
+ "usedIn": {
+  "definition": "The subject is employed as a component or input within the object.",
+  "negated": false
+ },
+ "usedToCount": {
+  "definition": "The subject is a specification utilized to perform a counting operation on the object.",
+  "negated": false
+ },
+ "usedToValidate": {
+  "definition": "The subject is employed to verify the correctness or validity of the object.",
+  "negated": false
+ },
+ "usedWhen": {
+  "definition": "The subject is used when the object occurs.",
+  "negated": false
+ },
+ "usedWith": {
+  "definition": "The subject is utilized in conjunction with the object.",
+  "negated": false
+ },
+ "uses": {
+  "definition": "The subject employs or relies on the object to perform its functions or operations.",
+  "negated": false
+ },
+ "usesActiveCodeGeneration": {
+  "definition": "The subject utilizes the object as its method for generating code.",
+  "negated": false
+ },
+ "usesConcreteClass": {
+  "definition": "The subject uses the object as a concrete class for typing or instantiation.",
+  "negated": false
+ },
+ "usesEvidenceKey": {
+  "definition": "The subject uses the object as an evidence key.",
+  "negated": false
+ },
+ "usesSpec": {
+  "definition": "The subject uses the object.",
+  "negated": false
+ },
+ "validatedBy": {
+  "definition": "The subject is confirmed or verified by the object.",
+  "negated": false
+ },
+ "validates": {
+  "definition": "The subject performs checks or tests to confirm the correctness or validity of the object.",
+  "negated": false
+ },
+ "validatesEvidence": {
+  "definition": "The subject validates the object as evidence.",
+  "negated": false
+ },
+ "verifies": {
+  "definition": "The subject confirms that the object remains unchanged or valid.",
+  "negated": false
+ },
+ "waitsIn": {
+  "definition": "The subject remains in a waiting state within the object.",
+  "negated": false
+ },
+ "writes": {
+  "definition": "The subject creates and saves the object as a file, document, or data entry.",
+  "negated": false
+ },
+ "writesTo": {
+  "definition": "The subject performs a write operation to the object.",
+  "negated": false
+ },
+ "writtenBy": {
+  "definition": "The subject was written by the object.",
+  "negated": false
+ },
+ "yields": {
+  "definition": "The subject produces or results in the object.",
+  "negated": false
+ }
+}

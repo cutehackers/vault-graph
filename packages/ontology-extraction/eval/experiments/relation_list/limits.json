@@ -1,0 +1,1725 @@
+{
+ "addresses": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "affects": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "assigns": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "availableInRepository": {
+  "object": [
+   "component",
+   "data"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "idea",
+   "rule"
+  ]
+ },
+ "benefitsFrom": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "blocks": {
+  "object": [
+   "component",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "builtFor": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "calculates": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "combines": {
+  "object": [
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "comparedWith": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "computedAt": {
+  "object": [
+   "process"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "concerns": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "connects": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "contains": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "continuesWith": {
+  "object": [
+   "process"
+  ],
+  "subject": [
+   "process"
+  ]
+ },
+ "convertsTo": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "copiedVia": {
+  "object": [
+   "component",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "data"
+  ]
+ },
+ "counts": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "createdAfter": {
+  "object": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "creates": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "defines": {
+  "object": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "idea",
+   "rule"
+  ]
+ },
+ "deliversTo": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "dependsOnTokenCount": {
+  "object": [
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "describedAlongWith": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "describes": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea"
+  ]
+ },
+ "determinedBy": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "differsFrom": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "discouragedInFavorOf": {
+  "object": [
+   "component",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "discovers": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "displays": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "distributes": {
+  "object": [
+   "data",
+   "idea"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "enablesComparisonOf": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "ensuresSingleExecutionOf": {
+  "object": [
+   "component",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "evaluatedAgainst": {
+  "object": [
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "exceeds": {
+  "object": [
+   "rule"
+  ],
+  "subject": [
+   "component"
+  ]
+ },
+ "fallsBackTo": {
+  "object": [
+   "component",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "filtersBy": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "focusesOn": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "goesThrough": {
+  "object": [
+   "component",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "groupsBy": {
+  "object": [
+   "data",
+   "idea"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "has": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "hasAttachmentNextTo": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "idea",
+   "rule"
+  ]
+ },
+ "hasLastTurnAt": {
+  "object": [
+   "data",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "process"
+  ]
+ },
+ "hasMissingCorrectSession": {
+  "object": [
+   "data"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "hasOwner": {
+  "object": [
+   "actor"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "hasRelationship": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "improves": {
+  "object": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "improvesRecallFor": {
+  "object": [
+   "data",
+   "idea"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "indexes": {
+  "object": [
+   "data"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "infers": {
+  "object": [
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "integratesWith": {
+  "object": [
+   "component",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "invalidates": {
+  "object": [
+   "component",
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "is": {
+  "object": [
+   "idea"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "isCoordinatedBy": {
+  "object": [
+   "actor",
+   "component",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "isCoveredBy": {
+  "object": [
+   "component",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "isExecutedWith": {
+  "object": [
+   "component",
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "isIndependentOf": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "isInstalledIn": {
+  "object": [
+   "component",
+   "data"
+  ],
+  "subject": [
+   "component"
+  ]
+ },
+ "isLayerOver": {
+  "object": [
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "isOutside": {
+  "object": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "isQueriedIn": {
+  "object": [
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "isRegisteredIn": {
+  "object": [
+   "component",
+   "data"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data"
+  ]
+ },
+ "isSeparateFrom": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "isSubmittedTo": {
+  "object": [
+   "actor",
+   "component",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "data",
+   "process"
+  ]
+ },
+ "isTooFragmentedFor": {
+  "object": [
+   "component",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "isWrittenTo": {
+  "object": [
+   "component",
+   "data"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "issuesAs": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "issuesWarning": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "leadsTo": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "leavesMemory": {
+  "object": [
+   "data",
+   "idea"
+  ],
+  "subject": [
+   "actor",
+   "process"
+  ]
+ },
+ "leavesUnchanged": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "limits": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "idea",
+   "rule"
+  ]
+ },
+ "locates": {
+  "object": [
+   "data"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "maintains": {
+  "object": [
+   "component",
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "manages": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "mapsTo": {
+  "object": [
+   "data"
+  ],
+  "subject": [
+   "component",
+   "data"
+  ]
+ },
+ "matchesContent": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "data",
+   "idea",
+   "rule"
+  ]
+ },
+ "matchesSession": {
+  "object": [
+   "data",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "data"
+  ]
+ },
+ "measuredAfter": {
+  "object": [
+   "data",
+   "process"
+  ],
+  "subject": [
+   "data",
+   "process"
+  ]
+ },
+ "measuredWith": {
+  "object": [
+   "component",
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "movedTo": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "occursIn": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "outperforms": {
+  "object": [
+   "component",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "overlaps": {
+  "object": [
+   "data",
+   "process"
+  ],
+  "subject": [
+   "data",
+   "process"
+  ]
+ },
+ "passedAs": {
+  "object": [
+   "data",
+   "idea"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "rule"
+  ]
+ },
+ "passes": {
+  "object": [
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "passesWhenBlocked": {
+  "object": [
+   "component",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "performsAnalysis": {
+  "object": [
+   "data",
+   "idea"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "performsPoorlyOn": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "precedes": {
+  "object": [
+   "data",
+   "process"
+  ],
+  "subject": [
+   "data",
+   "process"
+  ]
+ },
+ "processedWith": {
+  "object": [
+   "component",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "data"
+  ]
+ },
+ "propagates": {
+  "object": [
+   "data",
+   "idea"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "provides": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "ranks": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "reads": {
+  "object": [
+   "data"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "recommends": {
+  "object": [
+   "component",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "reduces": {
+  "object": [
+   "data",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "references": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "rejectsIfLocked": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "rejectsUnknownKeysWith": {
+  "object": [
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "removes": {
+  "object": [
+   "component",
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "reorders": {
+  "object": [
+   "component",
+   "data"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "replaces": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "reportsIfModifying": {
+  "object": [
+   "component",
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "representedBy": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "requested": {
+  "object": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "requires": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "resolvedByProjectBinding": {
+  "object": [
+   "component",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "rule"
+  ]
+ },
+ "restoresVia": {
+  "object": [
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "runsFor": {
+  "object": [
+   "actor",
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "runsOn": {
+  "object": [
+   "component",
+   "data",
+   "idea"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "searchesIn": {
+  "object": [
+   "component",
+   "data"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "selects": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "sendsTo": {
+  "object": [
+   "actor",
+   "component",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "sets": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "sorts": {
+  "object": [
+   "data"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "spans": {
+  "object": [
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "data",
+   "process"
+  ]
+ },
+ "splits": {
+  "object": [
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "startsAfter": {
+  "object": [
+   "data",
+   "process"
+  ],
+  "subject": [
+   "process"
+  ]
+ },
+ "states": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "statesPrinciple": {
+  "object": [
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "rule"
+  ]
+ },
+ "stops": {
+  "object": [
+   "component",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process",
+   "rule"
+  ]
+ },
+ "storedWith": {
+  "object": [
+   "component",
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "rule"
+  ]
+ },
+ "tells": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "throws": {
+  "object": [
+   "data",
+   "idea"
+  ],
+  "subject": [
+   "component",
+   "process"
+  ]
+ },
+ "trackedBy": {
+  "object": [
+   "component",
+   "data",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "treatedAs": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "component",
+   "data",
+   "process"
+  ]
+ },
+ "triggers": {
+  "object": [
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "undergoes": {
+  "object": [
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "updates": {
+  "object": [
+   "data",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "usedWhen": {
+  "object": [
+   "idea",
+   "process"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ]
+ },
+ "usedWith": {
+  "object": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "data",
+   "process",
+   "rule"
+  ]
+ },
+ "uses": {
+  "object": [
+   "component",
+   "data",
+   "idea",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "validates": {
+  "object": [
+   "data",
+   "idea",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ },
+ "waitsIn": {
+  "object": [
+   "data",
+   "process",
+   "rule"
+  ],
+  "subject": [
+   "actor",
+   "component",
+   "process"
+  ]
+ }
+}
