@@ -1,4 +1,7 @@
-"""Command line entry point: `ontology-extract {health,extract,review,history,view,export,eval,audit}`."""
+"""Command line entry point: `onto {open,health,extract,review,history,view,export,eval,audit}`.
+
+The same program is also installed under its older name, `ontology-extract`.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +9,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 import webbrowser
 from dataclasses import asdict
@@ -13,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import corrections as fixes
-from . import record, review
+from . import launch, record, review
 from .chunking import SourceDocument, load_documents
 from .evaluation import DocScore, Tally, audit, load_facts, load_gold, score, summarize
 from .extract import PROMPT_VERSION, ChunkCache, ExtractionConfig, run_pipeline
@@ -144,26 +148,40 @@ def _corrections_path(args: argparse.Namespace, out: Path) -> Path:
     return Path(args.corrections) if args.corrections else out / record.CORRECTIONS
 
 
-def cmd_extract(args: argparse.Namespace) -> int:
+def _documents(args: argparse.Namespace) -> list[SourceDocument] | None:
+    """The documents the command names, or None (after saying why) when there are none."""
     try:
         docs = load_documents(args.paths, args.glob)
     except FileNotFoundError as e:
         print(f"input not found: {e}", file=sys.stderr)
-        return 2
+        return None
     if not docs:
         print("no documents matched", file=sys.stderr)
-        return 2
+    return docs or None
+
+
+def cmd_extract(args: argparse.Namespace) -> int:
+    code, _ = _extract(args)
+    return code
+
+
+def _extract(args: argparse.Namespace) -> tuple[int, list[ExtractionReport]]:
+    """Extract, apply the corrections, and write the output folder. Returns the exit code and
+    what each model reported: nothing when no output was written."""
+    docs = _documents(args)
+    if docs is None:
+        return 2, []
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
     try:  # before the long run, so a broken line is not found out after it
         made = fixes.load(_corrections_path(args, out))
     except (OSError, ValueError) as e:
         print(f"cannot read the corrections: {e}", file=sys.stderr)
-        return 2
+        return 2, []
 
     reports = _extract_all(args, docs, out)
     if reports is None:
-        return 2
+        return 2, []
     report = reports[0]
     record.keep_extracted(out, [r.model for r in reports])
 
@@ -188,12 +206,86 @@ def cmd_extract(args: argparse.Namespace) -> int:
     if made:
         used = sum(outcome != "absent" for outcome in outcomes.values())
         print(f"corrections: {used} of {len(made)} matched this extraction")
-    _print_second_model(reports, row["agreement"])
+    if getattr(args, "second_model_follows", False):
+        print("the second model runs while the page is open")
+    else:
+        _print_second_model(reports, row["agreement"])
     failures = [f for r in reports for f in r.failures]
     for f in failures:
         kept = " (earlier stages kept)" if f.partial else ""
         print(f"  {f.document}#{f.chunk} {f.stage} failed{kept}: {f.error}", file=sys.stderr)
-    return 1 if failures else 0
+    return (1 if failures else 0), reports
+
+
+def cmd_open(args: argparse.Namespace) -> int:
+    """Extract with the main model and open the result for correcting. The second model runs
+    after the page is open, so the person does not wait for it."""
+    try:
+        settings = launch.load_settings()
+    except ValueError as e:
+        print(f"cannot read the settings: {e}", file=sys.stderr)
+        return 2
+    out = args.out or launch.default_out(args.paths[0])
+    run = build_parser().parse_args([
+        "extract", *args.paths, "--glob", args.glob, "--out", str(out),
+        "--format", "json", "html", "--pipeline", settings.pipeline,
+        "--model", settings.model, "--base-url", settings.base_url, *settings.options,
+    ])
+    run.shadow_model = None  # the main model first; the second one follows below
+    run.second_model_follows = bool(settings.shadow_model)
+
+    def answers() -> bool:
+        try:
+            _client(run).list_models()
+        except LlmError:
+            return False
+        return True
+
+    try:
+        with launch.model_server(settings, answers):
+            code, reports = _extract(run)
+            if not reports:
+                return code
+            session = review.Session(out, _corrections_path(run, out), run.namespace)
+            second = threading.Thread(
+                target=_run_second_model, args=(run, settings, session, reports[0]), daemon=True
+            )
+            if settings.shadow_model:
+                second.start()
+            review.serve(session, args.port, not args.no_open)
+            if second.is_alive():
+                print("the second model was stopped before it finished. The passages it got "
+                      "through are cached, so the next run goes on from there.")
+    except (RuntimeError, OSError, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    return code
+
+
+def _run_second_model(
+    run: argparse.Namespace, settings: launch.Settings, session: review.Session,
+    main: ExtractionReport,
+) -> None:
+    """What `extract` does for the second model, done while the page is open: keep its output
+    and add the line to the history that compares the two."""
+    if record.slug(str(settings.shadow_model)) == record.slug(main.model):
+        print("the second model needs a name of its own: it is left out", file=sys.stderr)
+        return
+    client = _client(run, settings.shadow_model)
+    docs = load_documents(run.paths, run.glob)
+    try:
+        report = _extract_with(run, docs, client, session.out)
+    except (LlmError, ValueError, RuntimeError) as e:
+        print(f"{client.model}: {e}", file=sys.stderr)
+        return
+    with session.lock:  # the page may be saving a correction right now
+        record.save_extracted(session.out, client.model, report.ontology)
+        made = fixes.load(session.corrections_path)
+        reports = [main, report]
+        outputs = {record.slug(r.model): r.ontology for r in reports}
+        row = record.run_row("extract", outputs, made, reports)
+        record.append_history(session.out, row)
+    _print_second_model(reports, row["agreement"])
 
 
 def _print_second_model(reports: list[ExtractionReport], agreement: dict[str, Any] | None) -> None:
@@ -428,8 +520,19 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ontology-extract", description=__doc__)
+    parser = argparse.ArgumentParser(prog="onto", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_open = sub.add_parser(
+        "open", help="extract an ontology from documents and open it in the browser to correct"
+    )
+    p_open.add_argument("paths", nargs="+", help="files or directories")
+    p_open.add_argument("--glob", default="**/*.md", help="file pattern inside directories")
+    p_open.add_argument("--out", type=Path,
+                        help=f"default: {launch.OUTPUT_ROOT}/<name of the first path>")
+    p_open.add_argument("--port", type=int, default=0, help="default: any free port")
+    p_open.add_argument("--no-open", action="store_true", help="do not open the browser")
+    p_open.set_defaults(func=cmd_open)
 
     def server_opts(p: argparse.ArgumentParser) -> None:
         p.add_argument("--base-url", default=DEFAULT_BASE_URL)

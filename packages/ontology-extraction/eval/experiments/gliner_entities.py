@@ -20,7 +20,7 @@ import history
 from entity_step import GOLD, OUT, passages
 
 from ontology_extraction.boundary import trim_span
-from ontology_extraction.typed import GLINER_LABELS
+from ontology_extraction.typed import GLINER_LABELS, _gliner
 
 MODEL = "urchade/gliner_multi-v2.1"
 LABELS = GLINER_LABELS
@@ -32,9 +32,7 @@ def main() -> None:
     parser.add_argument("--threshold", type=float, nargs="+", default=[0.3, 0.5, 0.7])
     args = parser.parse_args()
 
-    from gliner import GLiNER
-
-    model = GLiNER.from_pretrained(MODEL)
+    model = _gliner(MODEL)  # read from the shared model folder
     texts = passages(GOLD / f"pilot{args.round}")
     OUT.mkdir(exist_ok=True)
     for threshold in args.threshold:

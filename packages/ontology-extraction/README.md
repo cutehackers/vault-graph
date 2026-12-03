@@ -2,6 +2,43 @@
 
 PRD, 위키, 회의록처럼 텍스트로만 있는 도메인 지식을 로컬 `llama-server`로 읽어 온톨로지(JSON, Turtle)로 바꾼다.
 
+## 빠른 사용: 다른 프로젝트의 문서를 뷰어로 보기
+
+한 번 설치하면 어느 프로젝트 폴더에서든 `onto` 명령을 쓴다. 예전 이름 `ontology-extract`도 같은 프로그램이다.
+
+```bash
+uv tool install --python 3.12 -e "packages/ontology-extraction[rdf,kiwi]"   # 이 저장소에서 한 번
+```
+
+```bash
+onto open docs/spec.md        # 문서가 있는 프로젝트 폴더에서
+```
+
+`onto open`이 하는 일은 차례로 이렇다.
+
+1. llama-server가 떠 있지 않으면 설정 파일의 명령으로 띄운다. 이렇게 띄운 서버는 명령이 끝날 때 내린다. 이미 떠 있는 서버는 그대로 쓰고 건드리지 않는다.
+2. 주 모델로 추출해 `.vg/ontology/<문서 이름>/`에 쓴다. 폴더 이름은 첫 번째로 준 파일 이름(확장자 제외)이나 폴더 이름이다. `--out`으로 바꾼다.
+3. 고칠 수 있는 뷰어를 브라우저로 연다. 고친 내용은 그 폴더의 `corrections.jsonl`에 바로 저장된다.
+4. 화면이 열려 있는 동안 두 번째 모델을 돌려 결과와 비교 기록을 남긴다. 사람은 이것을 기다리지 않는다.
+
+터미널에서 Ctrl-C를 누르면 끝난다. 그 뒤에는 폴더의 `ontology.html`을 더블클릭해 읽기 전용으로 본다. 다시 고치려면 같은 명령을 다시 실행한다. 바뀌지 않은 문서는 캐시에서 와서 바로 열리고, 전에 고친 내용이 다시 적용된다. 두 번째 모델이 끝나기 전에 Ctrl-C를 누르면 거기까지만 캐시에 남고 다음 실행 때 이어서 한다.
+
+설정은 `~/.config/onto/config.toml` 한 곳에 적는다(`ONTO_CONFIG`로 다른 파일을 가리킬 수 있다). 파일이 없으면 기본값으로 돈다.
+
+```toml
+model = "gemma-4-31B-it-Q4_K_M"          # 주 모델. 기본값 "local"
+shadow_model = "Qwen3.5-27B-Q4_K_M"      # 두 번째 모델. 없으면 주 모델만 돈다
+pipeline = "typed"                        # onto open의 기본값은 typed다
+base_url = "http://127.0.0.1:8080/v1"
+options = ["--trim", "kiwi"]              # extract에 더 줄 옵션
+server = ["llama-server", "--models-dir", "~/llm/models", "--models-max", "1",
+          "-c", "16384", "-fa", "on", "--parallel", "1", "--port", "8080", "--jinja"]
+```
+
+`server`는 `base_url`에서 아무 응답이 없을 때만 쓴다. 적지 않았는데 서버가 없으면 `onto open`은 추출을 시작하지 않고 그렇다고 알린다. 띄운 서버의 출력은 임시 폴더의 `onto-llama-server.log`에 남는다. 모르는 키를 적으면 무시하지 않고 오류로 알린다.
+
+`extract`의 기본 파이프라인은 그대로 concepts다. `onto open`만 typed를 기본으로 쓴다. 뷰어의 사실성 표시와 종류 고치기가 typed 결과에 맞춰져 있기 때문이다.
+
 ## 용어
 
 | 용어 | 코드 이름 | 뜻 |
@@ -75,7 +112,7 @@ PRD, 위키, 회의록처럼 텍스트로만 있는 도메인 지식을 로컬 `
 | 관계 | `confirmed` | 위 검증을 모두 통과한 관계에만 묻는다(`--no-confirm`이면 묻지 않는다). 문단과 관계를 보여 주고 근거 문장, 행위 주체, 대상을 적게 한 뒤 모델이 `supported`라고 답했다. |
 | 관계 | `names_both_ends` | `--no-recheck`일 때 `rederived` 대신 쓴다. 찾은 인용 하나가 양 끝의 이름이나 표기를 모두, 줄이지 않은 형태로 담고 있다. |
 
-`accepted`만 쓰려면 `ontology-extract export out/ontology.json --accepted-only`를 쓴다. 승인된 관계와, 승인된 엔티티 또는 그 관계의 양 끝인 엔티티만 남는다. 이 출력에서는 모델이 쓴 `description`을 뺀다. 검증되지 않은 글이기 때문이다. 엔티티의 원문 인용은 남는다. `--keep-descriptions`를 주면 그대로 둔다. `review` 항목은 인용과 함께 `ontology.json`에 그대로 있으므로 사람이 원문과 대조해 확정할 수 있다.
+`accepted`만 쓰려면 `onto export out/ontology.json --accepted-only`를 쓴다. 승인된 관계와, 승인된 엔티티 또는 그 관계의 양 끝인 엔티티만 남는다. 이 출력에서는 모델이 쓴 `description`을 뺀다. 검증되지 않은 글이기 때문이다. 엔티티의 원문 인용은 남는다. `--keep-descriptions`를 주면 그대로 둔다. `review` 항목은 인용과 함께 `ontology.json`에 그대로 있으므로 사람이 원문과 대조해 확정할 수 있다.
 
 엔티티의 `accepted`는 "문서에 이 개념이 이 표기로 있다"는 뜻이다. `description`은 모델이 쓴 문장이고 어떤 검증도 받지 않는다.
 
@@ -94,7 +131,7 @@ PRD, 위키, 회의록처럼 텍스트로만 있는 도메인 지식을 로컬 `
 `--pipeline typed`는 위와 다른 것을 뽑는다. 도메인 개념만이 아니라 구간이 말하는 모든 엔티티(이름 있는 개체와 일반 개념)를 종류와 함께 뽑고, 관계는 정해진 36개 이름에서 고르고, 관계마다 사실성(단정, 부정, 조건, 계획, 전언)을 붙인다. 한국어와 영어가 섞인 문서를 대상으로 한다. 기본 파이프라인(`concepts`)은 그대로다.
 
 ```bash
-ontology-extract extract docs/ --pipeline typed --format json --out out/
+onto extract docs/ --pipeline typed --format json --out out/
 ```
 
 ```text
@@ -129,9 +166,9 @@ ontology-extract extract docs/ --pipeline typed --format json --out out/
 추출 결과를 사람이 보는 화면이다. HTML 파일 하나로 만들어지고 브라우저에서 바로 열린다. 화면, 스크립트, 온톨로지가 파일 안에 모두 들어 있어서 네트워크 없이 열리고 그대로 전달할 수 있다. 두 파이프라인의 결과를 모두 연다.
 
 ```bash
-ontology-extract view out/ontology.json --open        # out/ontology.html을 만들고 브라우저로 연다
-ontology-extract view other/schema.ttl --open          # Turtle 등 RDF 파일도 연다(아래 "Turtle 파일 열기")
-ontology-extract extract docs/ --pipeline typed --format json html --out out/   # 추출하면서 함께 만든다
+onto view out/ontology.json --open        # out/ontology.html을 만들고 브라우저로 연다
+onto view other/schema.ttl --open          # Turtle 등 RDF 파일도 연다(아래 "Turtle 파일 열기")
+onto extract docs/ --pipeline typed --format json html --out out/   # 추출하면서 함께 만든다
 ```
 
 | 영역 | 보여 주는 것 |
@@ -146,7 +183,7 @@ ontology-extract extract docs/ --pipeline typed --format json html --out out/   
 
 그래프는 2D로 열린다. 오른쪽 위의 `2D`/`3D` 버튼이나 `d` 키로 3D와 2D를 바로 바꾼다. 고른 쪽은 브라우저가 기억해서 다음에 열 때도 그대로다. 3D에서는 빈 곳을 끌면 그래프가 돌고, Shift와 함께 끌면 옮겨진다. 가까운 엔티티는 크고 밝게, 먼 엔티티는 작고 흐리게 보인다. 겹쳐 보이는 엔티티를 누르면 앞에 있는 것이 골라진다. 선택, 검색, 필터, 점검 항목 넘기기, 보정은 두 화면에서 똑같이 된다.
 
-파일로 만든 뷰어는 읽기 전용이다. 고치려면 `ontology-extract review`로 연다(아래 "쓰면서 고치는 사이클").
+파일로 만든 뷰어는 읽기 전용이다. 고치려면 `onto review`로 연다(아래 "쓰면서 고치는 사이클").
 
 ### Turtle 파일 열기
 
@@ -181,16 +218,16 @@ ontology-extract extract docs/ --pipeline typed --format json html --out out/   
 ```bash
 # 1. 두 모델로 추출한다. 두 번째 모델은 환경 변수로 한 번 정해 두면 매번 함께 돈다.
 export ONTOLOGY_SHADOW_MODEL=Qwen3.5-27B-Q4_K_M
-ontology-extract extract docs/ --pipeline typed --model gemma-4-31B-it-Q4_K_M --out out/
+onto extract docs/ --pipeline typed --model gemma-4-31B-it-Q4_K_M --out out/
 
 # 2. 브라우저에서 보고 고친다. 고칠 때마다 바로 저장된다. Ctrl-C로 끝낸다.
-ontology-extract review out/
+onto review out/
 
 # 3. 기록을 본다.
-ontology-extract history out/
+onto history out/
 
 # 4. 문서가 바뀌었거나 모델, 지시문을 바꿨으면 다시 추출한다. 2에서 고친 것이 다시 적용된다.
-ontology-extract extract docs/ --pipeline typed --model gemma-4-31B-it-Q4_K_M --out out/
+onto extract docs/ --pipeline typed --model gemma-4-31B-it-Q4_K_M --out out/
 ```
 
 **두 모델.** `--model`이 주 모델이고 `--shadow-model`(기본값 `$ONTOLOGY_SHADOW_MODEL`)이 두 번째 모델이다. 주 모델을 다 돌린 뒤 두 번째 모델을 돌린다. `ontology.json`과 뷰어는 주 모델의 결과다. 두 번째 모델의 결과는 `out/extracted/`에 따로 남고 기록에만 쓰인다. 두 번째 모델을 정하지 않으면 주 모델만 돌고 그렇다고 한 줄 알린다. 두 번째 모델이 실패하면 주 모델의 결과는 그대로 저장된다. 모델 두 개가 메모리에 함께 올라가지 않는 기기에서는 아래 "llama-server 실행 예"의 모델을 바꿔 올리는 방식을 쓴다.
@@ -227,26 +264,26 @@ ontology-extract extract docs/ --pipeline typed --model gemma-4-31B-it-Q4_K_M --
 
 ```bash
 # 서버 확인
-ontology-extract health --base-url http://127.0.0.1:8080/v1
+onto health --base-url http://127.0.0.1:8080/v1
 
 # 추출
-ontology-extract extract docs/prd docs/meetings --glob "**/*.md" --out out/ --format json ttl
+onto extract docs/prd docs/meetings --glob "**/*.md" --out out/ --format json ttl
 
 # 이미 만든 ontology.json을 Turtle로만 다시 내보내기
-ontology-extract export out/ontology.json --out out/ontology.ttl --namespace https://example.org/onto#
+onto export out/ontology.json --out out/ontology.ttl --namespace https://example.org/onto#
 
 # ontology.json을 브라우저로 보는 HTML로 만들기
-ontology-extract view out/ontology.json --open
+onto view out/ontology.json --open
 
 # Turtle 등 RDF 파일을 브라우저로 보는 HTML로 만들기
-ontology-extract view other/schema.ttl --open
+onto view other/schema.ttl --open
 
 # 출력 폴더를 브라우저에서 보고 고치기, 쌓인 기록 보기
-ontology-extract review out/
-ontology-extract history out/
+onto review out/
+onto history out/
 
 # 승인된 항목만 JSON으로 내보내기
-ontology-extract export out/ontology.json --accepted-only --format json --out out/accepted.json
+onto export out/ontology.json --accepted-only --format json --out out/accepted.json
 ```
 
 `extract` 주요 옵션
@@ -285,7 +322,7 @@ ontology-extract export out/ontology.json --accepted-only --format json --out ou
 | `--verbose` | 꺼짐 | 청크의 단계가 끝날 때마다 진행 상황을 출력한다. |
 | `--pipeline` | `concepts` | `typed`면 위의 typed 파이프라인으로 추출한다. 아래 네 옵션과 `--temperature`, `--retries`, `--no-cache`만 적용된다. |
 | `--passage-chars` | `1500` | typed: 한 번에 읽는 구간의 최대 글자 수 |
-| `--entity-finder` | `llm` | typed: 엔티티를 찾는 것(`llm`, `gliner`). `--gliner-threshold`(기본 0.1)로 GLiNER 점수 하한을 정한다. |
+| `--entity-finder` | `llm` | typed: 엔티티를 찾는 것(`llm`, `gliner`). `--gliner-threshold`(기본 0.1)로 GLiNER 점수 하한을 정한다. GLiNER 모델 파일은 `~/llm/models`에 두고 거기서 읽는다(`ONTO_MODELS_DIR`로 바꾼다). |
 | `--trim` | `none` | typed: `kiwi`면 표기 끝의 조사와 어미를 뗀다. |
 | `--relation-passes` | `2` | typed: 관계를 고르는 횟수 |
 
@@ -333,12 +370,12 @@ llama-server --models-dir $HOME/llm/models --models-max 1 -c 16384 -fa on --para
 ## 평가
 
 ```bash
-ontology-extract eval eval/gold --label 이름 --out 결과.json
+onto eval eval/gold --label 이름 --out 결과.json
 ```
 
 ```bash
 # 사실성 판정이 있는 문서를 다시 추출해 "승인된 것 중 틀린 것"을 센다
-ontology-extract audit eval/facts
+onto audit eval/facts
 ```
 
 `eval/gold/*.json`은 문서 하나(`document`)나 함께 추출할 문서 묶음(`documents`)의 정답이다. 엔티티는 별칭과 필수 여부를, 관계는 양 끝, 방향, 근거 문장을 적는다. 작성 절차와 판단 기준은 `eval/GUIDELINES.md`에 있다. 채점 규칙은 `evaluation.py` 첫머리에 있다. temperature 0이면 실행마다 결과가 같으므로 `--runs` 기본값은 1이다. `--out` 파일에는 점수와 함께 추출한 온톨로지도 들어간다.
