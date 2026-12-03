@@ -22,7 +22,8 @@ typed 파이프라인(`src/ontology_extraction/typed.py`)의 기본값을 바꾸
 | 방법 | 필요한 것 | 알 수 있는 것 | 기록 파일 |
 | --- | --- | --- | --- |
 | 정답 표 측정 | 정답 표가 있는 구간 (`eval/gold/pilotN`) | 정답 표와 겹치는 비율 | `eval/results/history.jsonl` |
-| shadow 측정 | 아무 문서나 | 기준 추출기와 후보가 서로 얼마나 같은 것을 내는지 | `eval/results/shadow.jsonl` |
+| shadow 측정 | 아무 문서나 | 기준 추출기와 후보가 서로 얼마나 같은 것을 내는지 | 출력 폴더의 `history.jsonl` |
+| 보정 기록 | 사람이 뷰어에서 고친 것 | 사람이 판정한 엔티티와 관계 안에서 각 모델이 맞은 수, 틀린 수, 놓친 수 | 출력 폴더의 `history.jsonl` |
 
 정답 표 측정은 점수가 나오지만 구간이 적다. shadow 측정은 옳고 그름을 말해 주지 않지만 문서를 얼마든지 늘릴 수 있다. 후보를 고를 때는 정답 표 측정으로 거르고, shadow 측정으로 실제 문서에서 달라지는 양을 본다.
 
@@ -44,18 +45,19 @@ typed 파이프라인(`src/ontology_extraction/typed.py`)의 기본값을 바꾸
    uv run python eval/experiments/history.py
    ```
 
-3. 4절의 기준으로 후보가 떨어지지 않으면 shadow 측정으로 넘어간다. 같은 문서 묶음을 기준 모델과 후보로 각각 추출한다. 서버는 모델마다 따로 띄운다.
+3. 4절의 기준으로 후보가 떨어지지 않으면 shadow 측정으로 넘어간다. 서버를 모델을 바꿔 올리는 방식으로 띄우고(패키지 `README.md`의 "llama-server 실행 예"), 같은 문서 묶음을 기준 모델과 후보로 한 번에 추출한다. 기준 모델을 다 돌린 뒤 후보를 돌린다.
 
    ```bash
-   uv run ontology-extract extract 문서폴더 --pipeline typed --format json --out out/기준모델
-   uv run ontology-extract extract 문서폴더 --pipeline typed --format json --out out/새모델
+   uv run ontology-extract extract 문서폴더 --pipeline typed --out out/ --model 기준모델 --shadow-model 새모델
    ```
 
-4. 두 결과를 비교하고 기록한다.
+4. 비교는 추출이 끝날 때 `out/history.jsonl`에 붙는다. 표로 본다.
 
    ```bash
-   uv run python eval/experiments/shadow.py out/기준모델/ontology.json out/새모델/ontology.json --base 기준모델 --candidate 새모델 --note "문서 20개"
+   uv run ontology-extract history out/
    ```
+
+   따로 추출해 둔 두 `ontology.json`을 비교할 때는 `eval/experiments/shadow.py`를 쓴다. 이 스크립트는 `eval/results/shadow.jsonl`에 적는다.
 
 5. 출력에서 볼 것.
    - 엔티티: `둘 다 찾음`이 양쪽 개수에 비해 얼마나 되는가. 한쪽만 많이 찾으면 그쪽 `ontology.json`에서 한쪽만 찾은 엔티티를 스무 개쯤 읽어 본다.
@@ -108,7 +110,22 @@ Gemma 4를 `llama-server`로 직접 띄울 때는 `--jinja`를 붙인다. `measu
 2. `typed.py`의 `RELATIONS`
 3. `relation_step.py`의 `MERGED`. 예전 정답 표와 예전 출력에 남은 옛 이름을 채점할 때 새 이름으로 읽게 한다. `MERGED`가 바뀌면 기록의 `정답` 값도 바뀐다. 저장된 출력을 `--score-only`로 다시 채점해서 같은 `정답` 값의 줄을 만든 뒤 비교한다.
 
-## 6. 기본값을 바꿀 때
+## 6. 쓰면서 쌓는 기록으로 고치기
+
+평소에 쓰는 흐름이 곧 측정이다. 패키지 `README.md`의 "쓰면서 고치는 사이클"대로 두 모델로 추출하고, `review`에서 고치고, `history`를 본다.
+
+| 기록에서 보이는 것 | 할 일 |
+| --- | --- |
+| 한 모델의 `judged.relations`에서 `wrong`이 `right`보다 많다 | `corrections.jsonl`에서 `reject_relation`과 `change_relation` 줄을 읽고 어떤 관계 이름에서 틀리는지 센다. 한 이름에 몰려 있으면 `typed.py`의 그 이름 정의나 `KIND_LIMITS`를 고친다 |
+| `change_relation`이 같은 이름 짝(예: `uses` → `creates`)에서 되풀이된다 | 두 이름의 정의가 겹친다. `RELATION_SYSTEM`과 `NAME_SYSTEM`의 정의를 고친다 |
+| `add_relation`이 많다(`missed`가 크다) | 쌍을 찾는 단계가 놓친다. `PAIRS_SYSTEM`을 고치거나 `--passage-chars`를 줄여 본다 |
+| `set_kind`가 같은 종류 짝에서 되풀이된다 | `ENTITY_SYSTEM`의 종류 설명을 고친다 |
+| `merge`가 많다 | 같은 것을 다른 이름으로 뽑는다. 문서 사이에서 이름을 잇는 단계가 없어서 생긴다. 지금은 보정으로만 잡는다 |
+| 두 번째 모델의 `right` 비율이 주 모델보다 높은 줄이 여러 번 이어진다 | 주 모델을 바꿔서 같은 문서를 보정해 본다. 사람은 주 모델의 결과만 판정하므로 두 번째 모델만 낸 관계는 판정되지 않는다 |
+
+지시문을 고친 뒤에는 5절처럼 `measure.py`로 정답 표 측정을 다시 하고, 같은 문서를 다시 추출해 `history`의 새 줄을 앞 줄과 비교한다. 보정은 다시 적용되므로 `judged` 값이 바로 새 지시문의 성적이다. 판정한 수가 수십 건이 되기 전에는 비율을 믿지 않는다.
+
+## 7. 기본값을 바꿀 때
 
 4절의 기준을 넘고 shadow 측정에서 실패 구간과 시간이 받아들일 만하면 기본값을 바꾼다.
 

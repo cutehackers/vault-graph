@@ -1,15 +1,38 @@
 // Everything around the graph: the detail panel, the sidebar, the tables, and search.
 // Each render* function rebuilds its part of the page from `state`.
 
-const TONE_CHIP = { ok: "ok", warn: "warn", bad: "bad", info: "info" };
 const toneDot = (tone) => h("span", { class: "pip", style: `background:var(--${tone})` });
 const kindDot = (node) => h("span", { class: "dot", style: `background:${kindColor(kindOf(node))}` });
-const decisionText = (item) => (item.decision === "accepted" ? "승인" : "검토 필요");
+const CORRECTED_TEXT = { confirmed: "사람이 확인함", changed: "사람이 고침", added: "사람이 더함" };
+const decisionText = (item) =>
+  CORRECTED_TEXT[item.corrected] || (item.decision === "accepted" ? "승인" : "검토 필요");
+
+// ---------- Toast ----------
+
+let toastTimer = 0;
+
+/** A short message at the bottom of the page, with an optional button. */
+function toast(text, actionLabel, action) {
+  const box = $("toast");
+  const button = actionLabel && h("button", { on: { click: () => (hideToast(), action()) } }, actionLabel);
+  box.replaceChildren(h("span", {}, text), ...(button ? [button] : []));
+  box.classList.add("open");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 5000);
+}
+
+const hideToast = () => $("toast").classList.remove("open");
+
+/** The note over the graph that says the filters left nothing to show. */
+function renderEmpty() {
+  $("empty").hidden = visibleNodes.length > 0 || state.view !== "graph";
+}
 
 // ---------- Selection ----------
 
 /** Open an item in the detail panel. With `reveal`, also bring it into view in the graph. */
 function select(item, reveal = true) {
+  if (item !== state.selected) ripple(item);
   state.selected = item;
   renderDetail();
   markSelectedRow();
@@ -19,8 +42,7 @@ function select(item, reveal = true) {
   if (!around.every((node) => visibleNodes.includes(node))) {
     // A filter hides it: drop the filters rather than show nothing.
     clearFilters();
-    applyFilters();
-    renderFilters();
+    filtersChanged();
     renderBanner();
   }
   fitView(around, 150);
@@ -29,7 +51,7 @@ function select(item, reveal = true) {
 function toggleNeighbourhood(node) {
   const open = state.neighbourhood && state.neighbourhood.centre === node;
   state.neighbourhood = open ? null : { centre: node, nodes: new Set([node, ...neighboursOf(node)]) };
-  applyFilters();
+  filtersChanged();
   renderBanner();
   renderDetail();
   fitView();
@@ -82,7 +104,8 @@ function checkRows(item) {
 
 const section = (title, count) => h("h4", {}, title, count == null ? null : h("em", {}, count));
 const namesOf = (node) => [node.name, ...(node.aliases || [])];
-const decisionChip = (item, tone) => h("span", { class: `chip ${tone}` }, decisionText(item));
+const decisionChip = (item, tone) =>
+  h("span", { class: `chip ${item.corrected ? "ok" : tone}` }, decisionText(item));
 
 /** One line for a relationship. `self` is the node whose panel the line is in, if any. */
 function relationRow(edge, self) {
@@ -113,8 +136,9 @@ function renderNodeDetail(node, head, body) {
       node.inferred && h("span", { class: "chip info" }, "관계에서 추정"),
     ),
     h("div", { class: "title" }, node.name),
-    node.aliases?.length && h("div", { class: "aliases" }, node.aliases.map((alias) => h("span", { class: "chip" }, alias))),
+    node.aliases?.length > 0 && h("div", { class: "aliases" }, node.aliases.map((alias) => h("span", { class: "chip" }, alias))),
     h("div", { class: "sub" }, `관계 ${node.degree}줄 · 나가는 ${node.outgoing.length} · 들어오는 ${node.incoming.length}`),
+    nodeActions(node),
   );
 
   if (node.flags.has("isolated")) {
@@ -155,7 +179,7 @@ function renderEdgeDetail(edge, head, body) {
     h(
       "div",
       { class: "eyebrow" },
-      decisionChip(edge, TONE_CHIP[tone]),
+      decisionChip(edge, tone),
       edge.factuality && h("span", { class: `chip ${factualityTone}` }, FACTUALITY[edge.factuality] || edge.factuality),
       !edge.factuality && supportText && h("span", { class: "chip" }, supportText),
     ),
@@ -166,6 +190,7 @@ function renderEdgeDetail(edge, head, body) {
       h("div", { class: "pred" }, edge.predicate),
       h("button", { on: { click: () => select(edge.target) } }, edge.target.name),
     ),
+    edgeActions(edge),
   );
 
   if (edge.factuality === "negated") {
@@ -196,6 +221,10 @@ function renderDetail() {
   head.replaceChildren();
   body.replaceChildren();
   body.scrollTop = 0;
+  // Start the panel's entrance again, so new content does not just swap in.
+  $("detail").classList.remove("fresh");
+  void $("detail").offsetWidth;
+  $("detail").classList.add("fresh");
   if (isEdge(item)) renderEdgeDetail(item, head, body);
   else renderNodeDetail(item, head, body);
 }
@@ -223,7 +252,9 @@ function stepIssue(direction) {
   const issue = state.issue;
   if (!issue) return;
   const count = issue.items.length;
-  state.issueCursor = (state.issueCursor + direction + count) % count;
+  // Before the first step the cursor is on nothing: forward starts at the first, back at the last.
+  const from = state.issueCursor < 0 && direction > 0 ? -1 : Math.max(state.issueCursor, 0);
+  state.issueCursor = (from + direction + count) % count;
   select(issue.items[state.issueCursor]);
   renderBanner();
 }
@@ -266,12 +297,10 @@ function renderBanner() {
   }
 }
 
-/** Leave the highlighted issue, or else the neighbourhood view. Returns false if neither was on. */
+/** Leave the highlighted issue, or else the neighbourhood view. */
 function leaveFocus() {
   if (state.issue) toggleIssue(state.issue);
   else if (state.neighbourhood) toggleNeighbourhood(state.neighbourhood.centre);
-  else return false;
-  return true;
 }
 
 $("bannerPrev").onclick = () => stepIssue(-1);
@@ -285,7 +314,7 @@ function filtersChanged() {
   applyFilters();
   renderFilters();
   renderTables();
-  $("empty").hidden = visibleNodes.length > 0 || state.view !== "graph";
+  renderEmpty();
   requestDraw();
   if (state.view === "graph" && edgeFilterOn()) fitView();
 }
@@ -404,7 +433,7 @@ const ENTITY_COLUMNS = [
 ];
 
 const RELATION_COLUMNS = [
-  { key: "tone", title: "판정", value: (edge) => TONE_RANK[edgeTone(edge)], cell: (edge) => decisionChip(edge, TONE_CHIP[edgeTone(edge)]) },
+  { key: "tone", title: "판정", value: (edge) => TONE_RANK[edgeTone(edge)], cell: (edge) => decisionChip(edge, edgeTone(edge)) },
   { key: "source", title: "주어", value: (edge) => edge.source.name },
   { key: "predicate", title: "관계", value: (edge) => edge.predicate, cell: (edge) => h("span", { style: "color:var(--accent)" }, edge.predicate) },
   { key: "target", title: "목적어", value: (edge) => edge.target.name },

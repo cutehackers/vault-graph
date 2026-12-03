@@ -45,6 +45,14 @@ from .models import (
 )
 
 KINDS = ["사람", "조직", "장소", "사물", "활동", "규범", "개념", "모름"]
+
+
+def is_typed(onto: MergedOntology) -> bool:
+    """Whether an ontology came from this pipeline: its relationships carry a factuality, or
+    (when it has none) its entities carry one of the kinds."""
+    return any(r.factuality for r in onto.relationships) or any(
+        e.kind in KINDS for e in onto.entities
+    )
 UNKNOWN_KIND = "모름"
 NOT_IN_LIST = "notInList"
 NONE = "none"

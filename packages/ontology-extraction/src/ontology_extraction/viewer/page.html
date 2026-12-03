@@ -22,6 +22,7 @@ __STYLE__
     <div class="tabs" id="tabs">
       <button data-v="graph" class="on">그래프</button><button data-v="entities">엔티티</button><button data-v="relations">관계</button>
     </div>
+    <button class="icon word" id="space"></button>
     <button class="icon" id="png" title="그래프를 PNG로 저장">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>
     </button>
@@ -32,6 +33,7 @@ __STYLE__
   <aside>
     <h3>점검할 것 <em id="issueTotal"></em></h3>
     <div id="issues"></div>
+    <div id="fixWrap" hidden><h3>보정 기록 <em id="fixTotal"></em></h3><div id="fixes"></div></div>
     <h3>판정</h3>
     <div class="seg" id="fDecision"></div>
     <div id="factWrap"><h3>사실성</h3><div class="seg" id="fFact"></div></div>
@@ -52,6 +54,8 @@ __STYLE__
     </div>
     <div class="table" id="tEntities"></div>
     <div class="table" id="tRelations"></div>
+    <div class="toast" id="toast"></div>
+    <datalist id="entityNames"></datalist>
     <section class="detail" id="detail"><button class="close" id="dClose" title="닫기 (Esc)">×</button><div class="head" id="dHead"></div><div class="body" id="dBody"></div></section>
   </main>
 </div>

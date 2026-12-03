@@ -129,7 +129,7 @@ def test_cli_typed_pipeline(tmp_path: Any, monkeypatch: Any) -> None:
     fake = FakeClient([ENTITIES, PAIRS, *NAMED])
     fake.list_models = lambda: ["fake"]  # type: ignore[attr-defined]
     fake.context_size = lambda: None  # type: ignore[attr-defined]
-    monkeypatch.setattr("ontology_extraction.cli._client", lambda args: fake)
+    monkeypatch.setattr("ontology_extraction.cli._client", lambda args, *_: fake)
     out = tmp_path / "out"
     code = main(["extract", str(tmp_path / "a.md"), "--out", str(out), "--pipeline", "typed",
                  "--format", "json"])
@@ -139,13 +139,17 @@ def test_cli_typed_pipeline(tmp_path: Any, monkeypatch: Any) -> None:
 
 
 def test_viewer_page_carries_the_ontology_and_loads_nothing(tmp_path: Any) -> None:
-    doc = SourceDocument("a.md", TEXT + " </script><b>x</b>")
+    doc = SourceDocument("a.md", TEXT + " </script><b>x</b> <!--<script>")
     onto = run_typed([doc], FakeClient([ENTITIES, PAIRS, *NAMED]), progress=lambda _: None).ontology
     page = to_html(onto, "데모 <1>")
     assert "<title>데모 &lt;1&gt;</title>" in page
     start = page.index('id="data">') + len('id="data">')
-    data = json.loads(page[start : page.index("</script>", start)])
+    payload = page[start : page.index("</script>", start)]
+    assert "<" not in payload  # nothing in the data can end or reopen the script element
+    data = json.loads(payload)
     assert data["title"] == "데모 <1>"
+    assert "edit" not in data  # a page written as a file cannot be corrected
+    assert 'id="space"' in page and "function setSpace(" in page  # the 2D and 3D switch
     assert [e["name"] for e in data["entities"]][:1] == ["국세청"]
     assert data["relationships"][1]["factuality"] == "negated"
     assert "http://" not in page and "https://" not in page.replace("https://example.org", "")

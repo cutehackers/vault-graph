@@ -130,6 +130,7 @@ ontology-extract extract docs/ --pipeline typed --format json --out out/
 
 ```bash
 ontology-extract view out/ontology.json --open        # out/ontology.html을 만들고 브라우저로 연다
+ontology-extract view other/schema.ttl --open          # Turtle 등 RDF 파일도 연다(아래 "Turtle 파일 열기")
 ontology-extract extract docs/ --pipeline typed --format json html --out out/   # 추출하면서 함께 만든다
 ```
 
@@ -143,9 +144,84 @@ ontology-extract extract docs/ --pipeline typed --format json html --out out/   
 
 조작: 끌어서 이동, 휠로 확대, 엔티티를 끌어서 옮기기, 엔티티를 두 번 눌러 주변만 보기, `/`로 검색(이름, 다른 표기, 관계 이름, 근거 문장), `f`로 전체 보기, `Esc`로 선택 해제. 오른쪽 위 버튼으로 그래프를 PNG로 저장하고 밝은 화면과 어두운 화면을 바꾼다.
 
+그래프는 2D로 열린다. 오른쪽 위의 `2D`/`3D` 버튼이나 `d` 키로 3D와 2D를 바로 바꾼다. 고른 쪽은 브라우저가 기억해서 다음에 열 때도 그대로다. 3D에서는 빈 곳을 끌면 그래프가 돌고, Shift와 함께 끌면 옮겨진다. 가까운 엔티티는 크고 밝게, 먼 엔티티는 작고 흐리게 보인다. 겹쳐 보이는 엔티티를 누르면 앞에 있는 것이 골라진다. 선택, 검색, 필터, 점검 항목 넘기기, 보정은 두 화면에서 똑같이 된다.
+
+파일로 만든 뷰어는 읽기 전용이다. 고치려면 `ontology-extract review`로 연다(아래 "쓰면서 고치는 사이클").
+
+### Turtle 파일 열기
+
+`view`에 `.json`이 아닌 파일을 주면 RDF 파일로 읽는다(`rdf` extra의 rdflib가 필요하다). 형식은 확장자로 고른다. `.ttl`은 Turtle, `.nt`는 N-Triples, `.rdf`와 `.owl`은 RDF/XML, `.jsonld`는 JSON-LD다. 모르는 확장자는 Turtle로 읽는다. 뷰어 화면은 네트워크에서 아무것도 받지 않으므로 파일은 화면이 아니라 이 명령이 읽는다.
+
+이 패키지가 쓴 `ontology.ttl`은 쓴 내용대로 돌아온다. typed 결과는 엔티티와 그 종류, 다른 표기, 판정이 돌아오고, 관계와 그 사실성, 판정, 근거 문장이 돌아온다. 근거 문장마다 나온 문서와 위치, 원문 확인 여부가 함께 돌아온다. 같은 두 엔티티와 같은 이름에 사실성만 다른 관계 두 줄도 따로 돌아온다. 사람이 고쳤다는 표시(`corrected`)는 Turtle에 쓰지 않으므로 돌아오지 않는다. concepts 결과는 엔티티, 설명, 다른 표기, 관계가 돌아온다.
+
+다른 곳에서 만든 RDF 파일은 아래 규칙으로 읽는다.
+
+| 파일에 있는 것 | 뷰어에서 |
+| --- | --- |
+| 두 IRI를 잇는 트리플 | 관계. 이름은 속성의 `rdfs:label`이고 없으면 IRI의 끝부분이다. `rdfs:subClassOf`도 관계로 보인다. |
+| `owl:ObjectProperty`의 domain과 range | domain 클래스에서 range 클래스로 가는 관계. `schema:domainIncludes`/`rangeIncludes`도 읽는다. domain이나 range가 여럿이면 어느 쌍이 맞는지 파일에 없으므로 모든 쌍을 `review`로 넣는다. |
+| 클래스, 개체 | 엔티티. 이름은 `rdfs:label`이고 없으면 IRI의 끝부분이다. `rdfs:comment`는 설명, `skos:altLabel`과 `schema:alternateName`은 다른 표기다. |
+| 개체의 `rdf:type` | 엔티티 종류. 그 클래스가 다른 관계에도 나오면 엔티티로도 보이고 개체와 `type` 관계로 이어진다. 다른 것의 타입으로만 쓰인 클래스는 종류로만 보인다. |
+| `rdf:Statement` | 관계. 붙어 있는 `factuality`, `decision`을 읽고, `evidence` 노드마다 `quote`, `source`, `verified`를 읽는다. 주어, 속성, 목적어 중 하나가 없거나 값인 것은 건너뛴다. |
+
+읽지 않는 것: 문자열과 숫자 값(`ex:age 3` 같은 트리플), 이름 없는 노드(blank node), `owl:Restriction` 같은 OWL 공리, `owl:imports`로 가리킨 다른 파일. 이 패키지가 쓴 Turtle에서도 엔티티의 근거 문장과 concepts 결과의 속성 목록은 돌아오지 않는다. 엔티티의 근거 문장은 Turtle에 쓰지 않고, 속성은 값이 문자열인 트리플이기 때문이다. 고친 내용을 잃지 않으려면 `ontology.json`을 원본으로 두고 Turtle은 내보내는 용도로 쓴다.
+
+근거 문장이 하나도 없는 파일에서는 "근거 문장이 없는 관계" 점검을 하지 않는다. Turtle 파일로 연 화면은 읽기 전용이다. `review`는 `ontology.json`이 있는 출력 폴더만 연다.
+
+움직임은 무엇이 바뀌었는지 눈으로 따라가게 하는 데만 쓴다. 고른 것 외의 엔티티는 서서히 흐려지고, 고른 관계 위로 점이 주어에서 목적어 쪽으로 흐르고, 상세 패널은 옆에서 들어온다. 시스템 설정에서 "동작 줄이기"를 켜면 모두 꺼진다. 처음 화면이 2D인 이유는 3D에서 엔티티가 서로 가리고 이름과 화살표 방향을 읽기 어려워지기 때문이다. 고치는 작업은 2D에서 하고, 전체 모양을 둘러볼 때 3D로 바꾸는 쓰임을 생각했다. 3D도 외부 라이브러리 없이 같은 캔버스에 원근을 계산해 그린다.
+
 "본체와 떨어진 묶음"은 가장 큰 묶음과 이어지지 않는 엔티티들이다. 주제가 다른 문서를 함께 추출하면 문서마다 묶음이 따로 생기므로 이 수가 크게 나온다. 그때는 문서 필터로 한 문서만 놓고 본다.
 
 엔티티 1,500개까지는 표가 모두 보이고 그 이상은 앞의 1,500줄만 보인다. 그래프는 엔티티 139개, 관계 92줄인 결과로 확인했다. 수천 개짜리 결과에서는 확인하지 않았다.
+
+## 쓰면서 고치는 사이클
+
+추출기를 쓰는 동안 기록이 쌓이고, 사람이 고친 것이 다음 추출에 다시 적용된다. 순서는 네 단계다.
+
+```bash
+# 1. 두 모델로 추출한다. 두 번째 모델은 환경 변수로 한 번 정해 두면 매번 함께 돈다.
+export ONTOLOGY_SHADOW_MODEL=Qwen3.5-27B-Q4_K_M
+ontology-extract extract docs/ --pipeline typed --model gemma-4-31B-it-Q4_K_M --out out/
+
+# 2. 브라우저에서 보고 고친다. 고칠 때마다 바로 저장된다. Ctrl-C로 끝낸다.
+ontology-extract review out/
+
+# 3. 기록을 본다.
+ontology-extract history out/
+
+# 4. 문서가 바뀌었거나 모델, 지시문을 바꿨으면 다시 추출한다. 2에서 고친 것이 다시 적용된다.
+ontology-extract extract docs/ --pipeline typed --model gemma-4-31B-it-Q4_K_M --out out/
+```
+
+**두 모델.** `--model`이 주 모델이고 `--shadow-model`(기본값 `$ONTOLOGY_SHADOW_MODEL`)이 두 번째 모델이다. 주 모델을 다 돌린 뒤 두 번째 모델을 돌린다. `ontology.json`과 뷰어는 주 모델의 결과다. 두 번째 모델의 결과는 `out/extracted/`에 따로 남고 기록에만 쓰인다. 두 번째 모델을 정하지 않으면 주 모델만 돌고 그렇다고 한 줄 알린다. 두 번째 모델이 실패하면 주 모델의 결과는 그대로 저장된다. 모델 두 개가 메모리에 함께 올라가지 않는 기기에서는 아래 "llama-server 실행 예"의 모델을 바꿔 올리는 방식을 쓴다.
+
+**보정.** `review`는 뷰어에 고치는 기능을 켜서 이 컴퓨터에서만 접속되는 주소(`127.0.0.1`)로 연다.
+
+| 대상 | 할 수 있는 것 |
+| --- | --- |
+| 관계 | 맞음(`Y`), 틀림(`N`), 고치기(관계 이름, 사실성, 방향) |
+| 엔티티 | 종류 바꾸기, 이름 고치기, 다른 엔티티와 합치기, 관계 더하기(근거 문장을 고른다), 엔티티 아님 |
+
+점검 항목을 하나씩 넘겨 보는 중에 맞음이나 틀림을 누르면 다음 항목으로 넘어간다. 고친 것은 왼쪽 "보정 기록"에 쌓이고 `×`로 되돌린다. 틀림으로 표시한 관계와 엔티티 아님으로 표시한 엔티티는 `ontology.json`에서 빠진다. 사람이 맞다고 했거나 고쳤거나 더한 관계는 `accepted`가 되고 `corrected`에 `confirmed`, `changed`, `added`가 적힌다.
+
+**보정이 다음 추출에 쓰이는 방식.** 보정은 `out/corrections.jsonl`에 한 줄씩 쌓인다. 각 줄은 대상을 내용으로 가리킨다. 엔티티는 이름이나 다른 표기로, 관계는 양 끝과 이름과 사실성으로 가리킨다. 그래서 다시 추출한 결과에도, 다른 모델의 결과에도 같은 보정이 적용된다. `extract`는 시작할 때 이 파일을 읽고, 읽지 못하는 줄이 있으면 추출을 시작하지 않고 알린다. 추출이 끝나면 주 모델의 새 결과에 순서대로 적용한다. 새 결과에 해당하는 것이 없는 보정은 건너뛴다. 종류를 고치면 그 엔티티가 낀 관계의 종류 확인(`kinds_fit`)을 다시 한다. 여러 출력 폴더가 보정을 함께 쓰게 하려면 `extract`와 `review`에 같은 `--corrections 파일`을 준다.
+
+같은 엔티티의 종류를 다시 고르면 앞서 고른 줄은 지워지고 마지막에 고른 것만 남는다. 잘못 골랐다가 바로잡은 것이 모델의 오답으로 두 번 세어지지 않게 하기 위해서다. 보정을 되돌릴 때, 뒤의 보정이 그 보정 덕분에 대상을 찾고 있으면 되돌리지 않고 알린다. 예를 들어 이름을 고친 뒤 새 이름으로 종류를 고쳤다면 종류 보정을 먼저 되돌려야 한다. `extract`는 이번에 돌리지 않은 모델의 예전 결과를 `out/extracted/`에서 지운다. 남겨 두면 기록에서 이번 모델인 것처럼 비교되기 때문이다.
+
+보정은 추출이 끝난 결과에 적용된다. 모델에 주는 지시문은 바뀌지 않는다. 그래서 보정한 엔티티와 관계는 다음에도 바로잡히지만, 보정하지 않은 다른 엔티티와 관계를 모델이 더 잘 찾게 되지는 않는다. 그쪽은 기록을 보고 지시문이나 모델을 바꿔서 올린다(`eval/experiments/GUIDE.md`).
+
+**기록.** `out/history.jsonl`에 `extract`가 끝날 때 한 줄, 보정을 한 `review` 세션마다 한 줄이 붙는다. `review`의 줄은 고칠 때마다 최신 값으로 바뀐다. `history` 명령이 표로 보여 준다.
+
+| 값 | 뜻 |
+| --- | --- |
+| `entities`, `relations`, `relations_accepted` | 그 모델이 보정 전에 낸 엔티티 수, 관계 수, 코드 확인을 통과한 관계 수 |
+| `judged.relations.right` | 사람이 맞다고 한 관계 가운데 이 모델이 낸 것. 고친 결과나 더한 관계를 이 모델이 처음부터 냈을 때도 센다 |
+| `judged.relations.wrong` | 사람이 틀렸다고 했거나 고친 관계 가운데 이 모델이 낸 것 |
+| `judged.relations.missed` | 사람이 맞다고 했거나 더한 관계 가운데 이 모델이 내지 않은 것 |
+| `judged.entities` | 종류 바꾸기, 합치기, 엔티티 아님에 대해 같은 방식으로 센 것 |
+| `agreement` | 두 모델이 같은 엔티티와 관계를 얼마나 냈는지. 맞고 틀림은 따지지 않는다 |
+
+`right / (right + wrong)`는 사람이 판정한 것 안에서의 정밀도다. 사람은 주 모델의 결과를 보고 판정하므로, 두 번째 모델만 낸 관계는 판정되지 않는다. 두 모델을 공정하게 비교하려면 주 모델을 바꿔 가며 보정한다.
 
 ## CLI
 
@@ -162,6 +238,13 @@ ontology-extract export out/ontology.json --out out/ontology.ttl --namespace htt
 # ontology.json을 브라우저로 보는 HTML로 만들기
 ontology-extract view out/ontology.json --open
 
+# Turtle 등 RDF 파일을 브라우저로 보는 HTML로 만들기
+ontology-extract view other/schema.ttl --open
+
+# 출력 폴더를 브라우저에서 보고 고치기, 쌓인 기록 보기
+ontology-extract review out/
+ontology-extract history out/
+
 # 승인된 항목만 JSON으로 내보내기
 ontology-extract export out/ontology.json --accepted-only --format json --out out/accepted.json
 ```
@@ -172,6 +255,8 @@ ontology-extract export out/ontology.json --accepted-only --format json --out ou
 | --- | --- | --- |
 | `--base-url` | `$LLAMA_BASE_URL` 또는 `http://127.0.0.1:8080/v1` | llama-server 주소 |
 | `--model` | `local` | 요청에 넣는 모델 이름. llama-server는 모델 하나만 띄우면 이 값을 무시한다. |
+| `--shadow-model` | `$ONTOLOGY_SHADOW_MODEL` | 같은 문서를 함께 추출할 두 번째 모델. 결과와 비교가 기록에 남는다. `--shadow-base-url`로 다른 서버를 가리킬 수 있다. |
+| `--corrections` | `OUT/corrections.jsonl` | 다시 적용할 보정 파일 |
 | `--api-key-env` | `LLAMA_API_KEY` | `llama-server --api-key`를 쓸 때 키를 읽을 환경 변수 이름 |
 | `--max-chars` | `30000` | 이 길이 이하 문서는 통째로 추출한다. 더 길면 청크 최대 글자 수다. |
 | `--context-chars` | `80000` | 나눈 문서가 이 길이 이하면 요청마다 문서 전체를 함께 보낸다. |
@@ -213,6 +298,11 @@ ontology-extract export out/ontology.json --accepted-only --format json --out ou
 - `out/ontology.html`: `--format html`을 주었을 때. 위의 뷰어다.
 - `out/report.json`: 승인된 엔티티와 관계 수, 청크 수, 실패 목록(단계 포함), 캐시 적중 수, 모델, 프롬프트 버전, 걸린 시간, 모델 호출 수, 토큰 수
 - `out/cache/`: 청크별 원본 응답
+- `out/extracted/모델.json`: 각 모델이 보정 전에 낸 결과. `ontology.json`은 주 모델의 이 파일에 보정을 적용한 것이다.
+- `out/corrections.jsonl`: `review`에서 사람이 고친 것
+- `out/history.jsonl`: 추출과 보정이 끝날 때마다 붙는 기록
+
+`review`는 고칠 때마다 `ontology.json`을 다시 쓴다. 폴더에 `ontology.html`이나 `ontology.ttl`이 있으면 함께 다시 쓴다. `ontology.ttl`의 접두어가 기본값이 아니면 `review --namespace`로 같은 값을 준다.
 
 ## Python API
 
@@ -230,6 +320,12 @@ print(to_turtle(report.ontology, "https://example.org/onto#"))
 
 ```bash
 llama-server -m $HOME/llm/models/Qwen3.5-27B-Q4_K_M.gguf -c 65536 -fa on --parallel 1 --port 8080 --jinja
+```
+
+모델 두 개를 함께 돌릴 때는 모델 파일이 있는 폴더를 주고 띄운다. 서버가 요청의 모델 이름(파일 이름에서 `.gguf`를 뺀 것)을 보고 모델을 올린다. `--models-max 1`이면 한 번에 하나만 올리고 다른 모델 요청이 오면 바꿔 올린다. 36GB 기기에서 Gemma 4 31B와 Qwen3.5-27B를 이렇게 돌렸다.
+
+```bash
+llama-server --models-dir $HOME/llm/models --models-max 1 -c 16384 -fa on --parallel 1 --port 8080 --jinja
 ```
 
 `-c`는 `--parallel` 슬롯끼리 나눠 쓴다. 추출기는 시작할 때 슬롯 하나의 컨텍스트 크기를 읽고, 응답 토큰과 프롬프트 몫 4000 토큰을 뺀 나머지에 문서가 들어가게 청크 크기를 낮춘다(토큰 하나를 1.5자로 잡는다. 한국어 실측은 약 2.2자다). `-c 65536`이면 문서 약 86,000자까지 한 요청에 들어간다. 9B(`Qwen3.5-9B-Q4_K_M.gguf`)는 약 3배 빠르지만 긴 문서에서 관계를 거의 찾지 못해 권하지 않는다.

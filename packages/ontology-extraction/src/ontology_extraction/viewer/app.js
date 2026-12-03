@@ -10,8 +10,8 @@ function showView(view) {
   $("tEntities").classList.toggle("open", view === "entities");
   $("tRelations").classList.toggle("open", view === "relations");
   canvas.style.visibility = view === "graph" ? "visible" : "hidden";
-  $("hud").hidden = view !== "graph";
-  $("empty").hidden = visibleNodes.length > 0 || view !== "graph";
+  $("hud").hidden = $("space").hidden = view !== "graph";
+  renderEmpty();
   renderTables();
   requestDraw();
 }
@@ -34,6 +34,7 @@ function renderHeader() {
     stat("관계", EDGES.length),
     stat("승인", share),
     ...(DOCUMENTS.length ? [stat("문서", DOCUMENTS.length)] : []),
+    ...(canEdit() ? [stat("보정", (DATA.corrections || []).length)] : []),
   );
 }
 
@@ -82,6 +83,41 @@ $("theme").onclick = () => {
   setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
 };
 
+// ---------- 2D or 3D ----------
+
+const SPACE_KEY = "onto-space";
+
+/** Flat unless the user picked 3D earlier. */
+function initialSpace() {
+  try {
+    return localStorage.getItem(SPACE_KEY) === "3d";
+  } catch (error) {
+    return false;
+  }
+}
+
+function showSpace() {
+  const button = $("space");
+  button.textContent = space.on ? "3D" : "2D";
+  button.classList.toggle("on", space.on);
+  button.title = space.on
+    ? "지금 3D. 누르면 2D로 (d). 끌어서 돌리고 Shift와 함께 끌어서 옮긴다."
+    : "지금 2D. 누르면 3D로 (d)";
+}
+
+function toggleSpace() {
+  setSpace(!space.on);
+  showSpace();
+  if (space.on) toast("끌어서 돌리기 · Shift와 함께 끌어서 옮기기 · d로 2D");
+  try {
+    localStorage.setItem(SPACE_KEY, space.on ? "3d" : "2d");
+  } catch (error) {
+    // The choice just will not be remembered.
+  }
+}
+
+$("space").onclick = toggleSpace;
+
 // ---------- Save the graph as an image ----------
 
 $("png").onclick = () => {
@@ -100,8 +136,17 @@ $("png").onclick = () => {
 // ---------- Keyboard ----------
 
 window.addEventListener("keydown", (event) => {
-  if (event.target === searchInput) return; // the search box handles its own keys
+  const typing = event.target instanceof Element && event.target.closest("input, select, textarea");
+  if (typing) return; // not a shortcut
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  const edge = canEdit() && isEdge(state.selected) ? state.selected : null;
   switch (event.key) {
+    case "y":
+      if (edge) confirmRelation(edge);
+      break;
+    case "n":
+      if (edge) rejectRelation(edge);
+      break;
     case "/":
       event.preventDefault();
       searchInput.focus();
@@ -122,16 +167,35 @@ window.addEventListener("keydown", (event) => {
     case "f":
       fitView();
       break;
+    case "d":
+      if (state.view === "graph") toggleSpace();
+      break;
   }
 });
 
 // ---------- Start ----------
 
+/** Redraw every part of the page from the model: at start-up and after each correction. */
+function refreshAll() {
+  applyFilters();
+  renderHeader();
+  renderIssues();
+  renderCorrections();
+  renderFilters();
+  renderBanner();
+  renderDetail();
+  renderTables();
+  renderEmpty();
+  requestDraw();
+}
+
 document.documentElement.dataset.theme = initialTheme();
+document.body.classList.toggle("editing", canEdit());
 applyFilters();
+space.on = initialSpace();
+space.amount = space.on ? 1 : 0;
+showSpace();
 startGraph();
-renderHeader();
 renderLegend();
-renderIssues();
-renderFilters();
+refreshAll();
 showView("graph");

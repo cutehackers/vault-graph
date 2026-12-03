@@ -12,67 +12,18 @@ Usage: python eval/experiments/shadow.py BASE/ontology.json CANDIDATE/ontology.j
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 from pathlib import Path
 
 import history
 
-from ontology_extraction.merge import name_key
 from ontology_extraction.models import MergedOntology
+from ontology_extraction.record import compare
 
 SHADOW = history.HISTORY.with_name("shadow.jsonl")
 
 
 def load(path: Path) -> MergedOntology:
     return MergedOntology.model_validate_json(path.read_text(encoding="utf-8"))
-
-
-def compare(base: MergedOntology, cand: MergedOntology) -> dict:
-    """Counts of shared and one-sided entities and relations. Entities match by any shared name."""
-    keys = {name_key(n): e.name for e in base.entities for n in (e.name, *e.aliases)}
-    same = {}  # candidate entity name -> base entity name
-    for e in cand.entities:
-        hit = next((keys[k] for n in (e.name, *e.aliases) if (k := name_key(n)) in keys), None)
-        if hit is not None:
-            same[e.name] = hit
-    shared_entities = len(set(same.values()))
-    kinds = {e.name: e.kind for e in base.entities}
-    kind_same = sum(kinds[same[e.name]] == e.kind for e in cand.entities if e.name in same)
-
-    base_pairs: dict[frozenset[str], list[tuple[str, str, str]]] = {}
-    for r in base.relationships:
-        base_pairs.setdefault(frozenset((r.source, r.target)), []).append(
-            (r.source, r.predicate, r.target)
-        )
-    pair = strict = 0
-    renamed: Counter[str] = Counter()
-    for r in cand.relationships:
-        a, b = same.get(r.source), same.get(r.target)
-        there = base_pairs.get(frozenset((a, b))) if a and b else None
-        if not there:
-            continue
-        pair += 1
-        if (a, r.predicate, b) in there:
-            strict += 1
-        elif all(p != r.predicate for _, p, _ in there):
-            renamed[f"{there[0][1]} > {r.predicate}"] += 1
-    return {
-        "entities": {
-            "base": len(base.entities),
-            "candidate": len(cand.entities),
-            "shared": shared_entities,
-            "kind_same": kind_same,
-        },
-        "relations": {
-            "base": len(base.relationships),
-            "candidate": len(cand.relationships),
-            "same_pair": pair,
-            "same_pair_name_direction": strict,
-            "accepted_base": sum(r.decision == "accepted" for r in base.relationships),
-            "accepted_candidate": sum(r.decision == "accepted" for r in cand.relationships),
-        },
-        "renamed": dict(renamed.most_common(10)),
-    }
 
 
 def main() -> None:
