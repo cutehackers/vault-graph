@@ -176,11 +176,10 @@ def append_history(out: Path, row: dict[str, Any]) -> None:
 def put_session_row(out: Path, row: dict[str, Any]) -> None:
     """Add a review session's line, in place of the line that session wrote before.
 
-    The last line is that session's when it carries the same `session` value.
+    Other lines may have been added since (the second model finishing), so the session's
+    earlier line is looked for by its `session` value, not taken to be the last one.
     """
-    rows = load_history(out)
-    if rows and rows[-1].get("session") == row["session"]:
-        rows.pop()
+    rows = [r for r in load_history(out) if r.get("session") != row["session"]]
     text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in [*rows, row])
     files.write_text(out / HISTORY, text)
 

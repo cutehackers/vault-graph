@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import time
 from collections import Counter
@@ -392,11 +393,17 @@ def candidates(kind_x: str, kind_y: str) -> list[str]:
 
 # --- Stage 1 and 2: entities ---------------------------------------------------------------
 
+# Where downloaded model files are kept, next to the GGUF files llama-server reads.
+MODELS_DIR = Path(os.environ.get("ONTO_MODELS_DIR", "~/llm/models")).expanduser()
+
 _gliner_models: dict[str, Any] = {}
 
 
 def _gliner(name: str) -> Any:
     if name not in _gliner_models:
+        # GLiNER also fetches the model it is built on, through the same library. The folder
+        # has to be named before that library is first loaded, or it uses its own default.
+        os.environ.setdefault("HF_HUB_CACHE", str(MODELS_DIR))
         try:
             from gliner import GLiNER
         except ImportError as e:  # pragma: no cover - depends on the environment
@@ -404,7 +411,7 @@ def _gliner(name: str) -> Any:
                 "the gliner entity finder needs GLiNER: "
                 "pip install 'nolemy-ontology-extraction[gliner]'"
             ) from e
-        _gliner_models[name] = GLiNER.from_pretrained(name)
+        _gliner_models[name] = GLiNER.from_pretrained(name, cache_dir=MODELS_DIR)
     return _gliner_models[name]
 
 
