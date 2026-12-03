@@ -78,6 +78,22 @@ uv tool install --python 3.12 git+https://github.com/cutehackers/vault-graph.git
 모든 옵션, Codex 설정, MCP 등록 방법은 [docs/INSTALL.md](docs/INSTALL.md) 문서를
 보세요(영어).
 
+### 온톨로지 뷰어 (`onto`)
+
+`onto`는 이 저장소에 함께 있는 별도 도구다. 스펙 같은 문서를 로컬 `llama-server` 모델로 읽어 엔티티와 관계를 뽑고, 브라우저 뷰어로 열어 고칠 수 있게 한다. 이 저장소를 내려받은 폴더에서 설치한다.
+
+```bash
+uv tool install --python 3.12 -e "packages/ontology-extraction[rdf,kiwi]"
+```
+
+설치한 뒤에는 어느 프로젝트 폴더에서든 쓴다.
+
+```bash
+onto open docs/spec.md
+```
+
+설정과 모든 명령은 [packages/ontology-extraction/README.md](packages/ontology-extraction/README.md)에 있다.
+
 ## 빠른 시작
 
 설치 명령이 setup 단계까지 이미 실행합니다. `vg` 명령만 따로 설치했을 때만 직접

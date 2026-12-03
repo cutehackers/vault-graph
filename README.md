@@ -36,6 +36,25 @@ uv tool install --python 3.12 git+https://github.com/cutehackers/vault-graph.git
 For every option, Codex setup, and MCP registration, see
 [docs/INSTALL.md](docs/INSTALL.md).
 
+### Ontology viewer (`onto`)
+
+`onto` is a separate tool in this repository. It reads a spec or other documents with a local
+`llama-server` model, extracts entities and relationships, and opens them in a browser viewer
+where you can correct them. Install it from a checkout of this repository:
+
+```bash
+uv tool install --python 3.12 -e "packages/ontology-extraction[rdf,kiwi]"
+```
+
+Then, in any project folder:
+
+```bash
+onto open docs/spec.md
+```
+
+For settings and every command, see
+[packages/ontology-extraction/README.md](packages/ontology-extraction/README.md).
+
 ## Quick Start
 
 The install command already ran setup. Run it yourself only after installing
