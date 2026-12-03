@@ -278,7 +278,9 @@ def test_review_server_refuses_an_undo_others_depend_on_and_odd_requests(
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}"
     try:
-        post = lambda body, token=session.token: call(f"{url}/corrections", "POST", token, body)
+        def post(body: Any, token: str = session.token) -> tuple[int, Any]:
+            return call(f"{url}/corrections", "POST", token, body)
+
         status, body = post({"action": "rename", "entity": "세무서", "value": "세무서 2"})
         rename = json.loads(body)["corrections"][0]["id"]
         assert post({"action": "set_kind", "entity": "세무서 2", "value": "장소"})[0] == 200
