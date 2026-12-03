@@ -20,7 +20,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from . import files
-from .merge import name_key
+from .merge import name_key, name_keys
 from .models import Evidence, MergedEntity, MergedOntology, MergedRelationship
 from .typed import kinds_fit
 
@@ -157,7 +157,7 @@ class _Editor:
     def _entity(self, name: str | None) -> MergedEntity | None:
         key = name_key(name or "")
         for entity in self.onto.entities:
-            if key in {name_key(n) for n in (entity.name, *entity.aliases)}:
+            if key in name_keys(entity):
                 return entity
         return None
 

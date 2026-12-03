@@ -52,6 +52,7 @@ async function takeBack(id) {
 function showCorrected(data, nextKey) {
   const stepping = Boolean(state.issue) && state.issueCursor >= 0;
   const cursor = state.issueCursor;
+  ripples.length = 0; // they point at the items of the model that is being replaced
   buildModel(data);
   rebindState(nextKey);
   if (stepping) moveOnInIssue(cursor);
@@ -75,15 +76,6 @@ function moveOnInIssue(cursor) {
 }
 
 // ---------- Form parts ----------
-
-const tripleOf = (edge) => ({
-  source: edge.source.name,
-  predicate: edge.predicate,
-  target: edge.target.name,
-  factuality: edge.factuality || null,
-});
-const tripleKey = (triple) =>
-  `e:${[triple.source, triple.predicate, triple.target, triple.factuality || ""].join("\u0000")}`;
 
 const field = (label, control) => h("label", { class: "field" }, h("span", {}, label), control);
 const actionButton = (label, tone, onClick, key) =>
@@ -144,7 +136,6 @@ function relationForm(edge) {
 
 function edgeActions(edge) {
   if (!canEdit()) return null;
-  const relation = tripleOf(edge);
   const editor = h("div", { class: "editor", hidden: true });
   const toggle = () => {
     if (editor.hidden) editor.replaceChildren(...relationForm(edge).filter(Boolean));
@@ -181,7 +172,7 @@ function renameForm(node) {
   const save = () => {
     const value = name.value.trim();
     if (!value || value === node.name) return toast("바뀐 것이 없습니다");
-    correct({ action: "rename", entity: node.name, value }, `n:${value}`);
+    correct({ action: "rename", entity: node.name, value }, nodeKey(value));
   };
   return [field("이름", name), h("div", { class: "sub" }, "지금 이름은 다른 표기로 남습니다."), saveButton(save)];
 }
@@ -191,7 +182,7 @@ function mergeForm(node) {
   const save = () => {
     const into = nodeNamed(other.value.trim());
     if (!into || into === node) return toast("합칠 엔티티를 목록에서 골라 주세요");
-    correct({ action: "merge", entity: node.name, value: into.name }, `n:${into.name}`);
+    correct({ action: "merge", entity: node.name, value: into.name }, nodeKey(into.name));
   };
   return [
     field("합칠 곳", other),

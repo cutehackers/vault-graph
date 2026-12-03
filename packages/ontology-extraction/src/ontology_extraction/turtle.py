@@ -174,10 +174,11 @@ def _evidence(g: Any, said: dict[str, list[Any]]) -> list[Evidence]:
     return sorted(evidence, key=lambda ev: (ev.document, ev.chunk, ev.quote))
 
 
-def _decision(values: list[Any], default: Decision) -> Decision:
-    """A decision as the file gives it. A word this package does not use means "review"."""
+def _decision(values: list[Any]) -> Decision:
+    """A decision as the file gives it: accepted when it gives none. A word this package does
+    not use means "review"."""
     if not values:
-        return default
+        return "accepted"
     return "accepted" if str(values[0]) == "accepted" else "review"
 
 
@@ -212,10 +213,8 @@ def read_rdf(path: Path) -> MergedOntology:
         reason = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
         raise ValueError(f"{path} is not a readable RDF file: {reason}") from e
     vocabulary = (str(RDF), str(RDFS), str(OWL))
-    includes = {
-        "domain": [RDFS.domain, URIRef("https://schema.org/domainIncludes"), URIRef("http://schema.org/domainIncludes")],
-        "range": [RDFS.range, URIRef("https://schema.org/rangeIncludes"), URIRef("http://schema.org/rangeIncludes")],
-    }
+    domain_of = [RDFS.domain, URIRef("https://schema.org/domainIncludes"), URIRef("http://schema.org/domainIncludes")]
+    range_of = [RDFS.range, URIRef("https://schema.org/rangeIncludes"), URIRef("http://schema.org/rangeIncludes")]
     alternate = [URIRef("https://schema.org/alternateName"), URIRef("http://schema.org/alternateName"), SKOS.altLabel]
     property_types = (OWL.ObjectProperty, OWL.DatatypeProperty, OWL.AnnotationProperty, RDF.Property)
     properties = {s for t in property_types for s in g.subjects(RDF.type, t)}
@@ -237,7 +236,7 @@ def read_rdf(path: Path) -> MergedOntology:
         said = _said(g, statement)
         factuality = str(said["factuality"][0]) if said.get("factuality") else None
         lines[(s, p, o, factuality)] = {
-            "decision": _decision(said.get("decision", []), "accepted"),
+            "decision": _decision(said.get("decision", [])),
             "evidence": _evidence(g, said),
         }
     stated = {key[:3] for key in lines}
@@ -245,15 +244,19 @@ def read_rdf(path: Path) -> MergedOntology:
         plain = is_thing(s) and is_thing(o) and (p == RDFS.subClassOf or not str(p).startswith(vocabulary))
         if plain and p not in alternate and (s, p, o) not in stated:
             lines[(s, p, o, None)] = {"decision": "accepted"}
+    crossed: set[Line] = set()  # lines the file does not state: every domain with every range
     for p in g.subjects(RDF.type, OWL.ObjectProperty):
-        domains = [d for name in includes["domain"] for d in g.objects(p, name) if is_thing(d)]
-        ranges = [r for name in includes["range"] for r in g.objects(p, name) if is_thing(r)]
+        domains = [d for name in domain_of for d in g.objects(p, name) if is_thing(d)]
+        ranges = [r for name in range_of for r in g.objects(p, name) if is_thing(r)]
         # With several domains or ranges the file does not say which go together.
         decision = "accepted" if len(domains) == len(ranges) == 1 else "review"
         for d in domains:
             for r in ranges:
-                if (d, p, r) not in stated:
-                    lines.setdefault((d, p, r, None), {"decision": decision})
+                key = (d, p, r, None)
+                if (d, p, r) not in stated and key not in lines:
+                    lines[key] = {"decision": decision}
+                    if decision == "review":
+                        crossed.add(key)
     # A class that is an entity in its own right is also linked to its instances.
     related = {end for s, _, o, _ in lines for end in (s, o)}
     for s, o in g.subject_objects(RDF.type):
@@ -267,12 +270,14 @@ def read_rdf(path: Path) -> MergedOntology:
     }
     only_kinds = set(g.objects(None, RDF.type)) - ends
     names: dict[Any, str] = {}
+    taken: set[str] = set()
     entities = []
     for node in sorted(ends | (declared - only_kinds), key=str):
         # Two things with one label are told apart by their local name, then by their IRI.
-        taken = set(names.values())
-        choices = (label(node), f"{label(node)} ({_local(node)})", str(node))
+        own = label(node)
+        choices = (own, f"{own} ({_local(node)})", str(node))
         name = names[node] = next(choice for choice in choices if choice not in taken)
+        taken.add(name)
         kinds = [t for t in g.objects(node, RDF.type) if is_thing(t)]
         entities.append(
             MergedEntity(
@@ -280,7 +285,7 @@ def read_rdf(path: Path) -> MergedOntology:
                 aliases=sorted({str(a) for p in alternate for a in g.objects(node, p)}),
                 description=str(g.value(node, RDFS.comment) or ""),
                 kind=label(min(kinds, key=str)) if kinds else None,
-                decision=_decision(_said(g, node).get("decision", []), "accepted"),
+                decision=_decision(_said(g, node).get("decision", [])),
             )
         )
     relationships = [
@@ -288,7 +293,7 @@ def read_rdf(path: Path) -> MergedOntology:
         for (s, p, o, factuality), said in sorted(lines.items(), key=lambda item: [str(part) for part in item[0]])
         if s != o
     ]
-    ambiguous = sum(r.decision == "review" and not r.evidence and r.factuality is None for r in relationships)
+    ambiguous = sum(s != o for s, _, o, _ in crossed)
     warnings = (
         [f"{ambiguous} relationships pair every domain of a property with every range of it"]
         if ambiguous else []

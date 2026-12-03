@@ -191,6 +191,7 @@ function resizeCanvas() {
 }
 
 const toWorld = (px, py) => [(px - camera.x) / camera.scale, (py - camera.y) / camera.scale];
+const toScreen = (x, y) => [x * camera.scale + camera.x, y * camera.scale + camera.y];
 
 function moveCameraTo(goal, animate = true, duration = 420) {
   if (!animate || calm) {
@@ -215,18 +216,7 @@ function moveCameraTo(goal, animate = true, duration = 420) {
 // Flat, that is its own `x`, `y`. In 3D the graph is turned about its middle and seen in
 // perspective: `k` is how much nearer things grow and `fog` how much farther things dim.
 
-/** Turn a point of the graph by the current yaw and pitch. */
-function turn(x, y, z, amount = space.amount) {
-  const [yaw, pitch] = [space.yaw * amount, space.pitch * amount];
-  const depth = -x * Math.sin(yaw) + z * Math.cos(yaw);
-  return [
-    x * Math.cos(yaw) + z * Math.sin(yaw),
-    y * Math.cos(pitch) - depth * Math.sin(pitch),
-    y * Math.sin(pitch) + depth * Math.cos(pitch),
-  ];
-}
-
-/** The opposite of turn(): a move on the screen as a move in the graph. */
+/** The opposite of the turn in project(): a move on the screen as a move in the graph. */
 function turnBack(x, y, z) {
   const [yaw, pitch] = [space.yaw * space.amount, space.pitch * space.amount];
   const depth = -y * Math.sin(pitch) + z * Math.cos(pitch);
@@ -250,17 +240,25 @@ function project(amount = space.amount) {
   let reach = 1; // how far the farthest node is from the middle
   for (const node of NODES) reach = Math.max(reach, Math.hypot(node.x, node.y, node.z));
   const eye = reach * 2.4 + 300; // how far the viewer stands from the middle of the graph
+  // Turn the graph by the yaw, then by the pitch.
+  const [yaw, pitch] = [space.yaw * amount, space.pitch * amount];
+  const [sinYaw, cosYaw, sinPitch, cosPitch] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
   for (const node of NODES) {
-    const [x, y, depth] = turn(node.x, node.y, node.z * amount, amount);
+    const z = node.z * amount;
+    const back = -node.x * sinYaw + z * cosYaw;
+    const depth = node.y * sinPitch + back * cosPitch;
     node.depth = depth; // toward the viewer is positive
     node.k = eye / (eye - depth);
-    node.sx = x * node.k;
-    node.sy = y * node.k;
+    node.sx = (node.x * cosYaw + z * sinYaw) * node.k;
+    node.sy = (node.y * cosPitch - back * sinPitch) * node.k;
     node.fog = 1 - 0.5 * amount * (0.5 - depth / (2 * reach));
   }
 }
 
 const drawnRadius = (node) => nodeRadius(node) * node.k;
+/** The node the pointer is on and the selected one are drawn a little larger. */
+const isActive = (node) => node === state.selected || node === state.hovered;
+const poppedRadius = (node) => drawnRadius(node) * (1 + 0.14 * node.pop);
 
 /** Switch between the flat and the deep graph. */
 function setSpace(on) {
@@ -308,8 +306,7 @@ function inView(nodes) {
   const right = freeWidth();
   project();
   return nodes.every((node) => {
-    const x = node.sx * camera.scale + camera.x;
-    const y = node.sy * camera.scale + camera.y;
+    const [x, y] = toScreen(node.sx, node.sy);
     return x > 20 && x < right - 20 && y > 20 && y < height - 20;
   });
 }
@@ -358,7 +355,7 @@ function stepMotion(focus) {
     if (waiting) moving = true;
     node.shown = eased(node.shown, waiting ? 0 : 1, 7);
     node.lit = eased(node.lit, !focus || focus.nodes.has(node) ? 1 : 0, 12);
-    node.pop = eased(node.pop, node === state.selected || node === state.hovered ? 1 : 0, 14);
+    node.pop = eased(node.pop, isActive(node) ? 1 : 0, 14);
   }
   for (const edge of visibleEdges) {
     edge.lit = eased(edge.lit, !focus || focus.edges.has(edge) ? 1 : 0, 12);
@@ -366,6 +363,11 @@ function stepMotion(focus) {
 }
 
 // ---------- Drawing ----------
+
+function circlePath(x, y, radius) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+}
 
 /** A faint grid of dots that moves with the camera, so panning and zooming can be felt. */
 function drawBackdrop() {
@@ -436,7 +438,7 @@ const DASHES = { warn: [6, 4], info: [2, 4] };
 
 function drawEdge(edge, focus) {
   const scale = camera.scale;
-  const tone = edgeTone(edge);
+  const tone = edge.tone;
   const inFocus = Boolean(focus && focus.edges.has(edge));
   const control = controlPoint(edge);
   const color = toneColor(tone);
@@ -448,12 +450,13 @@ function drawEdge(edge, focus) {
   ctx.globalAlpha = (0.07 + (bright - 0.07) * edge.lit) * shown * fog;
   ctx.strokeStyle = ctx.fillStyle = color;
   ctx.lineWidth = ((inFocus ? 1.9 : tone === "ok" ? 1.1 : 1.5) / Math.sqrt(scale)) * near;
-  ctx.setLineDash((DASHES[tone] || []).map((length) => length / scale));
+  const dash = DASHES[tone];
+  if (dash) ctx.setLineDash(dash.map((length) => length / scale));
   ctx.beginPath();
   ctx.moveTo(edge.source.sx, edge.source.sy);
   ctx.quadraticCurveTo(control.x, control.y, edge.target.sx, edge.target.sy);
   ctx.stroke();
-  ctx.setLineDash([]);
+  if (dash) ctx.setLineDash([]);
 
   // Arrowhead, stopping at the rim of the target node.
   const dx = edge.target.sx - control.x;
@@ -473,7 +476,7 @@ function drawEdge(edge, focus) {
 
 /** A dot that travels along the edges in focus, from the source to the target. */
 function drawFlow(focus) {
-  if (calm || !focus || focus.edges.size > 60) return;
+  if (calm || !focus || !focus.edges.size || focus.edges.size > 60) return;
   moving = true;
   const radius = 2.4 / Math.sqrt(camera.scale);
   for (const edge of visibleEdges) {
@@ -481,9 +484,8 @@ function drawFlow(focus) {
     const trip = (clock / FLOW_MS + edge.index * 0.137) % 1;
     const point = pointOnCurve(edge, controlPoint(edge), 0.12 + trip * 0.76);
     ctx.globalAlpha = Math.sin(trip * Math.PI) * edge.lit;
-    ctx.fillStyle = edgeTone(edge) === "ok" ? colors.accent : toneColor(edgeTone(edge));
-    ctx.beginPath();
-    ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = edge.tone === "ok" ? colors.accent : toneColor(edge.tone);
+    circlePath(point.x, point.y, radius);
     ctx.fill();
   }
 }
@@ -503,16 +505,15 @@ function drawRipples() {
     ctx.globalAlpha = (1 - t) * 0.55;
     ctx.strokeStyle = colors.accent;
     ctx.lineWidth = 1.6 / Math.sqrt(camera.scale);
-    ctx.beginPath();
-    ctx.arc(at.x, at.y, from + spread * 30, 0, Math.PI * 2);
+    circlePath(at.x, at.y, from + spread * 30);
     ctx.stroke();
   }
 }
 
-/** Whether a point of the graph is on the canvas, or within `margin` pixels of it. */
-function onScreen(x, y, margin = 80) {
-  const px = x * camera.scale + camera.x;
-  const py = y * camera.scale + camera.y;
+/** Whether a point of the graph is on the canvas, or within a label's reach of it. */
+function onScreen(x, y) {
+  const margin = 80;
+  const [px, py] = toScreen(x, y);
   return px > -margin && px < width + margin && py > -margin && py < height + margin;
 }
 
@@ -521,7 +522,7 @@ function drawEdgeLabel(edge, size) {
   const middle = pointOnCurve(edge, controlPoint(edge), 0.5);
   if (!onScreen(middle.x, middle.y)) return;
   const text = edge.factuality === "negated" ? `≠ ${edge.predicate}` : edge.predicate;
-  const tone = edgeTone(edge);
+  const tone = edge.tone;
   const boxWidth = ctx.measureText(text).width + 8 / scale;
   ctx.globalAlpha = 0.92;
   ctx.fillStyle = colors.bg;
@@ -567,22 +568,18 @@ function drawHalo(node, radius, color, alpha) {
   glow.addColorStop(1, "rgba(0,0,0,0)");
   ctx.globalAlpha = alpha * 0.3 * node.pop;
   ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(node.sx, node.sy, reach, 0, Math.PI * 2);
+  circlePath(node.sx, node.sy, reach);
   ctx.fill();
 }
 
 function drawNode(node) {
   const thin = Math.sqrt(camera.scale);
-  const radius = drawnRadius(node) * (0.5 + 0.5 * node.shown) * (1 + 0.14 * node.pop);
+  const radius = poppedRadius(node) * (0.5 + 0.5 * node.shown);
   const color = kindColor(kindOf(node));
   // A node in focus stays bright however far back it is.
   const fog = node.pop > 0 ? 1 : node.fog;
   const alpha = (0.12 + 0.88 * node.lit) * node.shown * fog;
-  const circle = (r) => {
-    ctx.beginPath();
-    ctx.arc(node.sx, node.sy, r, 0, Math.PI * 2);
-  };
+  const circle = (r) => circlePath(node.sx, node.sy, r);
 
   if (node.pop > 0) drawHalo(node, radius, color, alpha);
   ctx.globalAlpha = alpha;
@@ -629,7 +626,6 @@ function labelThreshold() {
 
 function drawNodeLabels(nodes) {
   const scale = camera.scale;
-  const isActive = (node) => node === state.selected || node === state.hovered;
   // Stay about 11px on screen when zoomed out and grow a little when zoomed in.
   const size = (scale < 0.75 ? 11 : Math.min(13.5, 11 + (scale - 0.75) * 4)) / scale;
   const taken = []; // boxes of the names already drawn
@@ -647,7 +643,7 @@ function drawNodeLabels(nodes) {
   for (const node of nodes) {
     const text = node.name.length > 26 ? `${node.name.slice(0, 25)}…` : node.name;
     const half = ctx.measureText(text).width / 2;
-    const top = node.sy + drawnRadius(node) * (1 + 0.14 * node.pop) + 4 / scale + 3 * node.pop;
+    const top = node.sy + poppedRadius(node) + 4 / scale + 3 * node.pop;
     const box = [node.sx - half, top, node.sx + half, top + size * 1.2];
     const overlaps = taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
     if (overlaps && !isActive(node)) continue;
@@ -685,7 +681,7 @@ function drawGraph() {
     if (node.shown < 0.6) continue; // its name comes once the node itself is there
     const inSmallFocus = focus && focus.nodes.has(node) && focus.nodes.size <= 80;
     const wellConnected = !focus && node.degree >= threshold;
-    const wanted = inSmallFocus || wellConnected || node === state.selected || node === state.hovered;
+    const wanted = inSmallFocus || wellConnected || isActive(node);
     if (wanted && onScreen(node.sx, node.sy)) named.push(node);
   }
   drawNodeLabels(named);
@@ -733,6 +729,12 @@ function itemAt(px, py) {
   const reach = 6 / camera.scale;
   for (const edge of visibleEdges) {
     const control = controlPoint(edge);
+    // The curve stays inside the box around its two ends and its control point.
+    const { source, target } = edge;
+    if (
+      x < Math.min(source.sx, control.x, target.sx) - reach || x > Math.max(source.sx, control.x, target.sx) + reach ||
+      y < Math.min(source.sy, control.y, target.sy) - reach || y > Math.max(source.sy, control.y, target.sy) + reach
+    ) continue;
     for (let t = 0.08; t <= 0.92; t += 0.07) {
       const point = pointOnCurve(edge, control, t);
       const distance = Math.hypot(point.x - x, point.y - y);
@@ -758,7 +760,7 @@ canvas.addEventListener("pointerdown", (event) => {
     lastX: event.offsetX,
     lastY: event.offsetY,
     item,
-    node: isEdge(item) ? null : item,
+    node: isEdge(item) ? null : item, // the node being dragged, if the press is on one
     dragged: false,
   };
 });
@@ -791,7 +793,7 @@ canvas.addEventListener("pointermove", (event) => {
     node.y += move[1];
     if (space.on) node.z += move[2];
     node.held = true;
-    heat = Math.max(heat, 0.12);
+    reheat(0.12);
   } else if (space.on && !event.shiftKey) {
     // 3D: dragging the background turns the graph. Shift and drag moves it instead.
     space.yaw += stepX * 0.006;

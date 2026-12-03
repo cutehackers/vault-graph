@@ -49,28 +49,36 @@ function renderLegend() {
   );
 }
 
+// ---------- Choices the browser keeps ----------
+// Storage can be blocked: then nothing was picked earlier and a choice is not remembered.
+
+function remembered(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (error) {
+    return null;
+  }
+}
+
+function remember(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    // Not remembered.
+  }
+}
+
 // ---------- Theme ----------
 
 const THEME_KEY = "onto-theme";
 
-/** The theme the user picked earlier, or the system setting. Storage can be blocked. */
-function initialTheme() {
-  try {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved) return saved;
-  } catch (error) {
-    // No storage: fall through to the system setting.
-  }
-  return matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-}
+/** The theme the user picked earlier, or the system setting. */
+const initialTheme = () =>
+  remembered(THEME_KEY) || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  try {
-    localStorage.setItem(THEME_KEY, theme);
-  } catch (error) {
-    // The choice just will not be remembered.
-  }
+  remember(THEME_KEY, theme);
   // Colours drawn on the canvas and written into inline styles are read from the theme.
   readColors();
   renderFilters();
@@ -88,13 +96,7 @@ $("theme").onclick = () => {
 const SPACE_KEY = "onto-space";
 
 /** Flat unless the user picked 3D earlier. */
-function initialSpace() {
-  try {
-    return localStorage.getItem(SPACE_KEY) === "3d";
-  } catch (error) {
-    return false;
-  }
-}
+const initialSpace = () => remembered(SPACE_KEY) === "3d";
 
 function showSpace() {
   const button = $("space");
@@ -109,11 +111,7 @@ function toggleSpace() {
   setSpace(!space.on);
   showSpace();
   if (space.on) toast("끌어서 돌리기 · Shift와 함께 끌어서 옮기기 · d로 2D");
-  try {
-    localStorage.setItem(SPACE_KEY, space.on ? "3d" : "2d");
-  } catch (error) {
-    // The choice just will not be remembered.
-  }
+  remember(SPACE_KEY, space.on ? "3d" : "2d");
 }
 
 $("space").onclick = toggleSpace;
@@ -190,7 +188,6 @@ function refreshAll() {
 }
 
 document.documentElement.dataset.theme = initialTheme();
-document.body.classList.toggle("editing", canEdit());
 applyFilters();
 space.on = initialSpace();
 space.amount = space.on ? 1 : 0;

@@ -39,20 +39,18 @@ function select(item, reveal = true) {
   requestDraw();
   if (!item || !reveal) return;
   const around = isEdge(item) ? [item.source, item.target] : [item, ...neighboursOf(item)];
-  if (!around.every((node) => visibleNodes.includes(node))) {
+  if (!around.every((node) => visibleNodeSet.has(node))) {
     // A filter hides it: drop the filters rather than show nothing.
     clearFilters();
     filtersChanged();
-    renderBanner();
   }
   fitView(around, 150);
 }
 
 function toggleNeighbourhood(node) {
   const open = state.neighbourhood && state.neighbourhood.centre === node;
-  state.neighbourhood = open ? null : { centre: node, nodes: new Set([node, ...neighboursOf(node)]) };
+  state.neighbourhood = open ? null : neighbourhoodOf(node);
   filtersChanged();
-  renderBanner();
   renderDetail();
   fitView();
 }
@@ -119,7 +117,7 @@ function relationRow(edge, self) {
   return h(
     "button",
     { class: "rel", on: { click: () => select(edge) } },
-    toneDot(edgeTone(edge)),
+    toneDot(edge.tone),
     parts,
     h("span", { class: "f" }, hedge),
   );
@@ -171,7 +169,7 @@ function renderNodeDetail(node, head, body) {
 }
 
 function renderEdgeDetail(edge, head, body) {
-  const tone = edgeTone(edge);
+  const tone = edge.tone;
   const factualityTone = edge.factuality === "negated" ? "bad" : edge.factuality === "asserted" ? "" : "info";
   const supportText = { stated: "원문이 직접 말함", implied: "원문에서 따라 나옴" }[edge.support];
   add(
@@ -244,7 +242,7 @@ function toggleIssue(issue) {
   requestDraw();
   if (!state.issue) return;
   const nodes = issue.kind === "node" ? issue.items : issue.items.flatMap((edge) => [edge.source, edge.target]);
-  fitView(nodes.filter((node) => visibleNodes.includes(node)), 90);
+  fitView(nodes.filter((node) => visibleNodeSet.has(node)), 90);
 }
 
 /** Open the next (or previous) item of the highlighted issue. */
@@ -271,12 +269,9 @@ function renderIssues() {
   for (const issue of ISSUES) {
     add(
       box,
-      h(
-        "button",
+      sideRow(
         { class: `row${state.issue === issue ? " on" : ""}`, title: issue.why, on: { click: () => toggleIssue(issue) } },
-        toneDot(issue.tone),
-        h("span", { class: "t" }, issue.label),
-        h("span", { class: "n" }, issue.items.length),
+        toneDot(issue.tone), issue.label, issue.items.length,
       ),
     );
   }
@@ -307,12 +302,17 @@ $("bannerPrev").onclick = () => stepIssue(-1);
 $("bannerNext").onclick = () => stepIssue(1);
 $("bannerX").onclick = leaveFocus;
 
+/** One row of a sidebar list: a mark in front (or none), a label, and a count. */
+const sideRow = (props, mark, label, count) =>
+  h("button", props, mark, h("span", { class: "t" }, label), h("span", { class: "n" }, count));
+
 // ---------- Sidebar: filters ----------
 
 /** Something in the filters changed: recompute what is visible and redraw what shows it. */
 function filtersChanged() {
   applyFilters();
   renderFilters();
+  renderBanner(); // it names the neighbourhood the graph is narrowed to
   renderTables();
   renderEmpty();
   requestDraw();
@@ -350,15 +350,12 @@ function renderKinds() {
     const count = NODES.filter((node) => kindOf(node) === kind).length;
     add(
       box,
-      h(
-        "button",
+      sideRow(
         {
           class: `row${state.hiddenKinds.has(kind) ? " off" : ""}`,
           on: { click: (event) => toggleKind(kind, event.altKey || event.metaKey) },
         },
-        h("span", { class: "dot", style: `background:${kindColor(kind)}` }),
-        h("span", { class: "t" }, kind),
-        h("span", { class: "n" }, count),
+        h("span", { class: "dot", style: `background:${kindColor(kind)}` }), kind, count,
       ),
     );
   }
@@ -377,12 +374,7 @@ function renderPredicates() {
     };
     add(
       box,
-      h(
-        "button",
-        { class: `row${state.predicate === predicate ? " on" : ""}`, on: { click: pick } },
-        h("span", { class: "t" }, predicate),
-        h("span", { class: "n" }, count),
-      ),
+      sideRow({ class: `row${state.predicate === predicate ? " on" : ""}`, on: { click: pick } }, null, predicate, count),
     );
   }
 }
@@ -433,12 +425,12 @@ const ENTITY_COLUMNS = [
 ];
 
 const RELATION_COLUMNS = [
-  { key: "tone", title: "판정", value: (edge) => TONE_RANK[edgeTone(edge)], cell: (edge) => decisionChip(edge, edgeTone(edge)) },
+  { key: "tone", title: "판정", value: (edge) => TONE_RANK[edge.tone], cell: (edge) => decisionChip(edge, edge.tone) },
   { key: "source", title: "주어", value: (edge) => edge.source.name },
   { key: "predicate", title: "관계", value: (edge) => edge.predicate, cell: (edge) => h("span", { style: "color:var(--accent)" }, edge.predicate) },
   { key: "target", title: "목적어", value: (edge) => edge.target.name },
   { key: "factuality", title: "사실성", value: (edge) => FACTUALITY[edge.factuality] || "" },
-  { key: "issue", title: "점검", value: (edge) => issueLabels(edge).join(", "), cell: (edge) => issueChips(edge, edgeTone(edge) === "bad" ? "bad" : "warn") },
+  { key: "issue", title: "점검", value: (edge) => issueLabels(edge).join(", "), cell: (edge) => issueChips(edge, edge.tone === "bad" ? "bad" : "warn") },
   { key: "quote", title: "근거 문장", value: (edge) => edge.evidence?.[0]?.quote || "", css: "q" },
 ];
 
@@ -480,7 +472,7 @@ function renderTable(boxId, name, columns, rows) {
 /** Rebuild the table that is on screen. A highlighted issue narrows it to that issue's items. */
 function renderTables() {
   const narrowed = (items, kind) =>
-    state.issue && state.issue.kind === kind ? items.filter((item) => state.issue.items.includes(item)) : items;
+    state.issue && state.issue.kind === kind ? items.filter((item) => item.flags.has(state.issue.id)) : items;
   if (state.view === "entities") renderTable("tEntities", "entities", ENTITY_COLUMNS, narrowed(visibleNodes, "node"));
   if (state.view === "relations") renderTable("tRelations", "relations", RELATION_COLUMNS, narrowed(visibleEdges, "edge"));
 }
@@ -516,7 +508,7 @@ function findMatches(query) {
 
 function matchRow(item, index) {
   const label = isEdge(item)
-    ? [toneDot(edgeTone(item)), `${item.source.name} `, h("span", { style: "color:var(--accent)" }, item.predicate), ` ${item.target.name}`]
+    ? [toneDot(item.tone), `${item.source.name} `, h("span", { style: "color:var(--accent)" }, item.predicate), ` ${item.target.name}`]
     : [kindDot(item), item.name];
   // mousedown, not click: the input's blur would close the list before a click arrives.
   const open = (event) => {
