@@ -146,6 +146,9 @@ class Evidence(BaseModel):
 # "accepted": every check passed, safe to use without a person looking at it.
 # "review": kept, but a check failed; a person should confirm it against the quote.
 Decision = Literal["accepted", "review"]
+# "confirmed": a person said it is right; "changed": a person edited it; "added": a person
+# put it in. What a person rejected is not in the ontology at all.
+Corrected = Literal["confirmed", "changed", "added"]
 
 
 class MergedProperty(BaseModel):
@@ -166,6 +169,8 @@ class MergedEntity(BaseModel):
     # Checks run in code, by name, and the decision they lead to. See `reliability.py`.
     checks: dict[str, bool] = {}
     decision: Decision = "review"
+    # What a person did to it in the viewer, if anything. See `corrections.py`.
+    corrected: Corrected | None = None
 
 
 class MergedRelationship(BaseModel):
@@ -189,6 +194,7 @@ class MergedRelationship(BaseModel):
     factuality: str | None = None
     checks: dict[str, bool] = {}
     decision: Decision = "review"
+    corrected: Corrected | None = None
     evidence: list[Evidence] = []
 
 

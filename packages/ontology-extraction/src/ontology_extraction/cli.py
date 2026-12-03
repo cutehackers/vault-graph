@@ -1,4 +1,4 @@
-"""Command line entry point: `ontology-extract {health,extract,eval,audit,export}`."""
+"""Command line entry point: `ontology-extract {health,extract,review,history,view,export,eval,audit}`."""
 
 from __future__ import annotations
 
@@ -10,26 +10,33 @@ import time
 import webbrowser
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
+from . import corrections as fixes
+from . import record, review
 from .chunking import SourceDocument, load_documents
 from .evaluation import DocScore, Tally, audit, load_facts, load_gold, score, summarize
 from .extract import PROMPT_VERSION, ChunkCache, ExtractionConfig, run_pipeline
 from .llm import LlamaServerClient, LlmError
-from .models import MergedOntology
+from .models import ExtractionReport, MergedOntology
 from .reliability import accepted_only
 from .schema import load_schema
-from .turtle import to_turtle
+from .turtle import read_rdf, to_turtle
 from .typed import PassageCache, TypedConfig, run_typed
 from .viewer import to_html
 
 DEFAULT_BASE_URL = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
 DEFAULT_NAMESPACE = "https://example.org/onto#"
+# The second model `extract` runs beside the main one. Set it once and every run uses it.
+DEFAULT_SHADOW_MODEL = os.environ.get("ONTOLOGY_SHADOW_MODEL")
 
 
-def _client(args: argparse.Namespace) -> LlamaServerClient:
+def _client(
+    args: argparse.Namespace, model: str | None = None, base_url: str | None = None
+) -> LlamaServerClient:
     return LlamaServerClient(
-        base_url=args.base_url,
-        model=getattr(args, "model", "local"),
+        base_url=base_url or args.base_url,
+        model=model or str(getattr(args, "model", "local")),
         api_key=os.environ.get(getattr(args, "api_key_env", "LLAMA_API_KEY")) or None,
         timeout=getattr(args, "timeout", 600.0),
         thinking=getattr(args, "thinking", False),
@@ -79,30 +86,14 @@ def cmd_health(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_extract(args: argparse.Namespace) -> int:
-    try:
-        docs = load_documents(args.paths, args.glob)
-    except FileNotFoundError as e:
-        print(f"input not found: {e}", file=sys.stderr)
-        return 2
-    if not docs:
-        print("no documents matched", file=sys.stderr)
-        return 2
+def _extract_with(
+    args: argparse.Namespace, docs: list[SourceDocument], client: LlamaServerClient, out: Path
+) -> ExtractionReport:
+    """Run the chosen pipeline with one model.
 
-    client = _client(args)
-    try:
-        client.list_models()
-    except LlmError as e:
-        print(f"llama-server unreachable: {e}", file=sys.stderr)
-        return 2
-
-    try:
-        config = _config(args, client, concurrency=args.concurrency)
-    except ValueError as e:
-        print(str(e), file=sys.stderr)
-        return 2
-    out: Path = args.out
-    out.mkdir(parents=True, exist_ok=True)
+    Raises ValueError when the server's context window is too small and RuntimeError when an
+    optional package is missing.
+    """
     if args.pipeline == "typed":
         typed = TypedConfig(
             max_chars=args.passage_chars,
@@ -114,37 +105,147 @@ def cmd_extract(args: argparse.Namespace) -> int:
             max_retries=args.retries,
         )
         passages = None if args.no_cache else PassageCache(out / "cache", client.model, typed)
-        try:
-            report = run_typed(docs, client, typed, passages)
-        except RuntimeError as e:  # a missing optional package
-            print(str(e), file=sys.stderr)
-            return 2
-    else:
-        cache = None if args.no_cache else ChunkCache(out / "cache", client.model, config)
-        report = run_pipeline(docs, client, config, cache)
+        return run_typed(docs, client, typed, passages)
+    config = _config(args, client, concurrency=args.concurrency)
+    cache = None if args.no_cache else ChunkCache(out / "cache", client.model, config)
+    return run_pipeline(docs, client, config, cache)
 
-    onto = report.ontology
-    (out / "ontology.json").write_text(onto.model_dump_json(indent=2), encoding="utf-8")
+
+def _extract_all(
+    args: argparse.Namespace, docs: list[SourceDocument], out: Path
+) -> list[ExtractionReport] | None:
+    """Run the main model, then the second one if there is one. None when the main run cannot
+    start. A second model that cannot run is reported and left out."""
+    models = [(args.model, args.base_url)]
+    shadow = (args.shadow_model, args.shadow_base_url or args.base_url)
+    if args.shadow_model and shadow != models[0]:
+        if record.slug(args.shadow_model) == record.slug(args.model):
+            # Saved outputs and the cache are kept by model name.
+            print("the second model needs a name of its own: it is left out", file=sys.stderr)
+        else:
+            models.append(shadow)
+    reports: list[ExtractionReport] = []
+    for model, base_url in models:
+        client = _client(args, model, base_url)
+        try:
+            client.list_models()
+            report = _extract_with(args, docs, client, out)
+        except (LlmError, ValueError, RuntimeError) as e:
+            print(f"{model}: {e}", file=sys.stderr)
+            if not reports:
+                return None
+            continue
+        record.save_extracted(out, client.model, report.ontology)
+        reports.append(report)
+    return reports
+
+
+def _corrections_path(args: argparse.Namespace, out: Path) -> Path:
+    return Path(args.corrections) if args.corrections else out / record.CORRECTIONS
+
+
+def cmd_extract(args: argparse.Namespace) -> int:
+    try:
+        docs = load_documents(args.paths, args.glob)
+    except FileNotFoundError as e:
+        print(f"input not found: {e}", file=sys.stderr)
+        return 2
+    if not docs:
+        print("no documents matched", file=sys.stderr)
+        return 2
+    out: Path = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    try:  # before the long run, so a broken line is not found out after it
+        made = fixes.load(_corrections_path(args, out))
+    except (OSError, ValueError) as e:
+        print(f"cannot read the corrections: {e}", file=sys.stderr)
+        return 2
+
+    reports = _extract_all(args, docs, out)
+    if reports is None:
+        return 2
+    report = reports[0]
+    record.keep_extracted(out, [r.model for r in reports])
+
+    # What a person corrected before is applied again to the main model's new output.
+    onto, outcomes = fixes.apply(report.ontology, made)
+    record.write_ontology(out, onto, set(args.format), args.namespace, out.resolve().name)
     (out / "report.json").write_text(
         report.model_dump_json(indent=2, exclude={"ontology"}), encoding="utf-8"
     )
-    if "ttl" in args.format:
-        (out / "ontology.ttl").write_text(to_turtle(onto, args.namespace), encoding="utf-8")
-    if "html" in args.format:
-        (out / "ontology.html").write_text(to_html(onto, out.resolve().name), encoding="utf-8")
+    outputs = {record.slug(r.model): r.ontology for r in reports}
+    row = record.run_row("extract", outputs, made, reports)
+    record.append_history(out, row)
 
     print(
         f"{report.documents} documents, {report.chunks_total} chunks "
         f"({report.chunks_cached} cached, {len(report.failures)} failed) -> "
-        f"{len(onto.entities)} entities ({report.entities_accepted} accepted), "
-        f"{len(onto.relationships)} relationships ({report.relationships_accepted} accepted), "
+        f"{len(onto.entities)} entities, {len(onto.relationships)} relationships "
+        f"({sum(r.decision == 'accepted' for r in onto.relationships)} accepted), "
         f"{len(onto.warnings)} warnings, {report.llm_calls} model calls, "
         f"{report.seconds:.0f}s. Output: {out}"
     )
-    for f in report.failures:
+    if made:
+        used = sum(outcome != "absent" for outcome in outcomes.values())
+        print(f"corrections: {used} of {len(made)} matched this extraction")
+    _print_second_model(reports, row["agreement"])
+    failures = [f for r in reports for f in r.failures]
+    for f in failures:
         kept = " (earlier stages kept)" if f.partial else ""
         print(f"  {f.document}#{f.chunk} {f.stage} failed{kept}: {f.error}", file=sys.stderr)
-    return 1 if report.failures else 0
+    return 1 if failures else 0
+
+
+def _print_second_model(reports: list[ExtractionReport], agreement: dict[str, Any] | None) -> None:
+    if agreement is None:
+        print("one model only: set --shadow-model or ONTOLOGY_SHADOW_MODEL to run a second one")
+        return
+    second, ents, rels = reports[1], agreement["entities"], agreement["relations"]
+    print(
+        f"second model {second.model}: {ents['candidate']} entities ({ents['shared']} shared), "
+        f"{rels['candidate']} relationships ({rels['same_pair_name_direction']} the same), "
+        f"{second.seconds:.0f}s"
+    )
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    out: Path = args.out
+    try:
+        session = review.Session(out, _corrections_path(args, out), args.namespace)
+    except (OSError, ValueError) as e:
+        print(f"cannot read the extraction in {out}: {e}", file=sys.stderr)
+        return 2
+    try:
+        review.serve(session, args.port, not args.no_open)
+    except OSError as e:
+        print(f"cannot listen on port {args.port}: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _judged(counts: dict[str, int]) -> str:
+    ruled = counts["right"] + counts["wrong"]
+    share = f" ({counts['right'] / ruled:.0%})" if ruled else ""
+    return f"{counts['right']}/{ruled}{share}, missed {counts['missed']}"
+
+
+def cmd_history(args: argparse.Namespace) -> int:
+    rows = record.load_history(args.out)
+    if not rows:
+        print(f"no history in {args.out}", file=sys.stderr)
+        return 2
+    print("time | event | model | entities | relations (accepted) | "
+          "entities right/judged | relations right/judged | same as main")
+    for row in rows:
+        same = row["agreement"]["relations"]["same_pair_name_direction"] if row["agreement"] else ""
+        for i, m in enumerate(row["models"]):
+            print(
+                f"{row['time'][:16]} | {row['event']} | {m['model']} | {m['entities']} | "
+                f"{m['relations']} ({m['relations_accepted']}) | "
+                f"{_judged(m['judged']['entities'])} | {_judged(m['judged']['relations'])} | "
+                f"{same if i else ''}"
+            )
+    return 0
 
 
 def cmd_export(args: argparse.Namespace) -> int:
@@ -169,8 +270,11 @@ def cmd_export(args: argparse.Namespace) -> int:
 def cmd_view(args: argparse.Namespace) -> int:
     source = Path(args.ontology)
     try:
-        onto = MergedOntology.model_validate_json(source.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
+        if source.suffix == ".json":
+            onto = MergedOntology.model_validate_json(source.read_text(encoding="utf-8"))
+        else:
+            onto = read_rdf(source)  # Turtle and the other RDF formats
+    except (OSError, ValueError, RuntimeError) as e:
         print(f"cannot read {source}: {e}", file=sys.stderr)
         return 2
     out = Path(args.out) if args.out else source.with_suffix(".html")
@@ -403,6 +507,12 @@ def build_parser() -> argparse.ArgumentParser:
                        default=["json", "ttl"])
     p_ext.add_argument("--namespace", default=DEFAULT_NAMESPACE)
     p_ext.add_argument("--no-cache", action="store_true")
+    p_ext.add_argument("--shadow-model", default=DEFAULT_SHADOW_MODEL,
+                       help="a second model to run on the same documents; its output and how "
+                            "it compares are recorded (default: $ONTOLOGY_SHADOW_MODEL)")
+    p_ext.add_argument("--shadow-base-url", help="default: the same server as the main model")
+    p_ext.add_argument("--corrections",
+                       help="corrections to apply again (default: OUT/corrections.jsonl)")
     p_ext.add_argument("--verbose", action="store_true",
                        help="report every finished stage of a chunk")
     p_ext.set_defaults(func=cmd_extract)
@@ -435,7 +545,24 @@ def build_parser() -> argparse.ArgumentParser:
                        help="with --accepted-only, keep the model-written descriptions")
     p_exp.set_defaults(func=cmd_export)
 
-    p_view = sub.add_parser("view", help="write ontology.json as one HTML page to look at")
+    p_rev = sub.add_parser(
+        "review", help="open an output folder in the browser and save what you correct"
+    )
+    p_rev.add_argument("out", type=Path, help="the folder `extract` wrote")
+    p_rev.add_argument("--corrections", help="default: OUT/corrections.jsonl")
+    p_rev.add_argument("--port", type=int, default=8377)
+    p_rev.add_argument("--no-open", action="store_true", help="do not open the browser")
+    p_rev.add_argument("--namespace", default=DEFAULT_NAMESPACE,
+                       help="for ontology.ttl, when the folder has one")
+    p_rev.set_defaults(func=cmd_review)
+
+    p_hist = sub.add_parser("history", help="show what each run and review session recorded")
+    p_hist.add_argument("out", type=Path)
+    p_hist.set_defaults(func=cmd_history)
+
+    p_view = sub.add_parser(
+        "view", help="write ontology.json or an RDF file (.ttl and others) as one HTML page"
+    )
     p_view.add_argument("ontology")
     p_view.add_argument("--out", help="default: next to the input, with .html")
     p_view.add_argument("--title", help="default: the name of the folder holding the input")
