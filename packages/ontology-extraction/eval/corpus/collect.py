@@ -353,7 +353,10 @@ def main() -> None:
     args = parser.parse_args()
     store = Store(args.out, Path(__file__).parent / "manifest.jsonl", args.batch)
     rng = random.Random(SEED + args.batch)
-    q = lambda chars: int(chars * args.scale)
+
+    def q(chars: int) -> int:
+        return int(chars * args.scale)
+
     if args.only == "korea-kr":
         print("ko korea-kr", korea_kr(store, q(45000), rng), "chars", flush=True)
         return

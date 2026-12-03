@@ -20,4 +20,8 @@ jobs:
       - name: Type check
         run: uv run --python 3.12 mypy src tests packages/text-embeddings/src packages/vector-search/src packages/vector-index/src
       - name: Test
-        run: uv run --python 3.12 --all-packages --all-extras pytest -q tests packages/*/tests
+        run: uv run --python 3.12 --all-packages --all-extras pytest -q tests packages/graph-document/tests packages/graph-search/tests packages/text-embeddings/tests packages/vector-index/tests packages/vector-search/tests
+      # This package is not a workspace member: it has its own lock file and optional extras.
+      - name: Test ontology-extraction
+        working-directory: packages/ontology-extraction
+        run: uv run --python 3.12 --extra dev pytest -q
