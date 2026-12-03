@@ -33,6 +33,11 @@ MIN_QUOTE_SHARE = 0.6
 MIN_QUOTE_CHARS = 12
 
 
+def name_keys(entity: MergedEntity) -> set[str]:
+    """The key of every name an entity goes by: its name and its aliases."""
+    return {name_key(n) for n in (entity.name, *entity.aliases)}
+
+
 def name_key(name: str) -> str:
     """Comparison key: `Purchase Order`, `purchase_order`, `PurchaseOrder` all match."""
     return _SEPARATORS.sub("", name).casefold()

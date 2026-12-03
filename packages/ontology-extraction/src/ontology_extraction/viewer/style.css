@@ -259,10 +259,6 @@ header {
   border-color: var(--line-2);
 }
 
-.icon[hidden] {
-  display: none;
-}
-
 .icon.word {
   font-size: 11px;
   font-weight: 700;

@@ -40,15 +40,6 @@ class Refused(Exception):
     """A request that is well formed but cannot be done as things stand."""
 
 
-def _main_model(out: Path) -> str:
-    """The model whose output the person looks at: the one `report.json` names."""
-    try:
-        model = json.loads((out / "report.json").read_text(encoding="utf-8"))["model"]
-    except (OSError, ValueError, KeyError):
-        return "model"
-    return record.slug(str(model))
-
-
 class Session:
     """One output folder being corrected."""
 
@@ -61,26 +52,26 @@ class Session:
         self.id = secrets.token_hex(4)  # marks this session's line in the history
         self.lock = threading.Lock()
         self.extracted = self._extracted()
+        self.typed = is_typed(self.extracted)
 
     def _extracted(self) -> MergedOntology:
         """What the main model extracted. A folder from before corrections existed has only
         `ontology.json`, which is then taken as the extraction and saved as such."""
+        main = record.main_model(self.out)
         outputs = record.load_extracted(self.out)
-        main = _main_model(self.out)
         if main in outputs:
             return outputs[main]
-        onto = MergedOntology.model_validate_json(
-            (self.out / "ontology.json").read_text(encoding="utf-8")
-        )
+        onto = record.read_ontology(self.out / "ontology.json")
         record.save_extracted(self.out, main, onto)
         return onto
 
-    def _corrected(self) -> tuple[MergedOntology, dict[str, Any]]:
+    def _corrected(
+        self, made: list[fixes.Correction]
+    ) -> tuple[MergedOntology, dict[str, Any]]:
         """The ontology with the corrections applied, and what the page needs besides it:
         the corrections made and what the editing controls offer."""
-        made = fixes.load(self.corrections_path)
         onto, outcomes = fixes.apply(self.extracted, made)
-        typed = is_typed(onto)
+        typed = self.typed
         extra = {
             "corrections": [
                 {**c.model_dump(exclude_none=True), "outcome": outcomes[c.id]} for c in made
@@ -96,12 +87,12 @@ class Session:
 
     def page(self) -> str:
         with self.lock:
-            onto, extra = self._corrected()
+            onto, extra = self._corrected(fixes.load(self.corrections_path))
         return to_html(onto, self.title, extra)
 
     def add(self, payload: dict[str, Any]) -> dict[str, Any]:
         correction = fixes.Correction.model_validate(payload)
-        if is_typed(self.extracted):
+        if self.typed:
             _check_typed(correction)
         with self.lock:
             fixes.append(self.corrections_path, correction)
@@ -119,23 +110,17 @@ class Session:
     def _saved(self) -> dict[str, Any]:
         """Write the corrected ontology over the files that are already there and bring this
         session's line in the history up to date. Returns what the page shows from now on."""
-        onto, extra = self._corrected()
+        made = fixes.load(self.corrections_path)
+        onto, extra = self._corrected(made)
         formats = {f for f in ("ttl", "html") if (self.out / f"ontology.{f}").exists()}
         record.write_ontology(self.out, onto, formats, self.namespace, self.title)
         try:
-            self._record()
-        except (OSError, ValueError, KeyError) as e:
+            row = record.run_row("review", record.load_extracted(self.out), made)
+            record.put_session_row(self.out, row | {"session": self.id})
+        except (OSError, ValueError) as e:
             # The correction is saved. Only the history line is missing.
             print(f"history not updated: {e}", file=sys.stderr)
         return {"title": self.title, **onto.model_dump(), **extra}
-
-    def _record(self) -> None:
-        made = fixes.load(self.corrections_path)
-        outputs = record.load_extracted(self.out)
-        main = _main_model(self.out)
-        ordered = {main: outputs.pop(main), **outputs}
-        row = record.run_row("review", ordered, made) | {"session": self.id}
-        record.put_session_row(self.out, row)
 
 
 def _check_typed(correction: fixes.Correction) -> None:

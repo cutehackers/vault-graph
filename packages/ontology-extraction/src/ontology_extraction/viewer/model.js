@@ -74,16 +74,24 @@ const neighboursOf = (node) => [
   ...node.outgoing.map((edge) => edge.target),
   ...node.incoming.map((edge) => edge.source),
 ];
+/** A node with its neighbours: what the graph shows when it is narrowed to that node. */
+const neighbourhoodOf = (node) => ({ centre: node, nodes: new Set([node, ...neighboursOf(node)]) });
 const documentsOf = (item) => [...new Set((item.evidence || []).map((ev) => ev.document))];
 // What a person has ruled on is settled and no longer listed as something to check.
 const unruled = (items) => items.filter((item) => !item.corrected);
 
 /** Names that stay the same across a rebuild, so a selection can be found again. */
-const edgeKey = (edge) =>
-  [edge.source.name, edge.predicate, edge.target.name, edge.factuality || ""].join("\u0000");
-const itemKey = (item) => (isEdge(item) ? `e:${edgeKey(item)}` : `n:${item.name}`);
-const findByKey = (key) =>
-  NODES.find((node) => `n:${node.name}` === key) || EDGES.find((edge) => `e:${edgeKey(edge)}` === key);
+const tripleOf = (edge) => ({
+  source: edge.source.name,
+  predicate: edge.predicate,
+  target: edge.target.name,
+  factuality: edge.factuality || null,
+});
+const tripleKey = (triple) =>
+  `e:${[triple.source, triple.predicate, triple.target, triple.factuality || ""].join("\u0000")}`;
+const nodeKey = (name) => `n:${name}`;
+const itemKey = (item) => (isEdge(item) ? tripleKey(tripleOf(item)) : nodeKey(item.name));
+const findByKey = (key) => [...NODES, ...EDGES].find((item) => itemKey(item) === key);
 
 /** Nodes for the entities. A node that was there before keeps its place on screen. */
 function buildNodes(entities, before) {
@@ -302,6 +310,7 @@ function buildModel(data) {
   findGroups();
   groupEdgesByPair();
   findIssues();
+  for (const edge of EDGES) edge.tone = edgeTone(edge); // read on every frame, so kept
 }
 
 // ---------- State ----------
@@ -324,6 +333,7 @@ const state = {
 // What the filters leave visible. Rebuilt by applyFilters().
 let visibleNodes = [];
 let visibleEdges = [];
+let visibleNodeSet = new Set();
 let visibleEdgeSet = new Set();
 
 const edgeFilterOn = () =>
@@ -351,6 +361,7 @@ function applyFilters() {
   const touched = new Set(visibleEdges.flatMap((edge) => [edge.source, edge.target]));
   // With an edge filter on, nodes that no remaining edge touches would only be noise.
   visibleNodes = NODES.filter((node) => nodePasses(node) && (!edgeFilterOn() || touched.has(node)));
+  visibleNodeSet = new Set(visibleNodes);
 }
 
 function clearFilters() {
@@ -368,7 +379,7 @@ function rebindState(selectedKey) {
   state.hovered = null;
   state.issue = (state.issue && ISSUES.find((issue) => issue.id === state.issue.id)) || null;
   const centre = state.neighbourhood && findByKey(itemKey(state.neighbourhood.centre));
-  state.neighbourhood = centre ? { centre, nodes: new Set([centre, ...neighboursOf(centre)]) } : null;
+  state.neighbourhood = centre ? neighbourhoodOf(centre) : null;
   // A filter on something the rebuild removed would hide everything, with no row left to undo it.
   if (!EDGES.some((edge) => edge.predicate === state.predicate)) state.predicate = null;
   if (!EDGES.some((edge) => (edge.factuality || "asserted") === state.factuality)) state.factuality = "all";

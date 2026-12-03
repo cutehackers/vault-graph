@@ -29,6 +29,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 OUTPUT_ROOT = Path(".vg") / "ontology"  # inside the project the command is run in
+DEFAULT_BASE_URL = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
+# The second model that runs beside the main one. Set it once and every run uses it.
+DEFAULT_SHADOW_MODEL = os.environ.get("ONTOLOGY_SHADOW_MODEL")
 
 
 def settings_path() -> Path:
@@ -39,9 +42,9 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid")  # a misspelt key is reported, not ignored
 
     model: str = "local"
-    shadow_model: str | None = os.environ.get("ONTOLOGY_SHADOW_MODEL")
+    shadow_model: str | None = DEFAULT_SHADOW_MODEL
     pipeline: Literal["concepts", "typed"] = "typed"
-    base_url: str = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
+    base_url: str = DEFAULT_BASE_URL
     options: list[str] = []
     server: list[str] = []
     server_start_seconds: float = 120

@@ -22,17 +22,16 @@ from .chunking import SourceDocument, load_documents
 from .evaluation import DocScore, Tally, audit, load_facts, load_gold, score, summarize
 from .extract import PROMPT_VERSION, ChunkCache, ExtractionConfig, run_pipeline
 from .llm import LlamaServerClient, LlmError
-from .models import ExtractionReport, MergedOntology
+from .models import ExtractionReport
 from .reliability import accepted_only
 from .schema import load_schema
 from .turtle import read_rdf, to_turtle
 from .typed import PassageCache, TypedConfig, run_typed
 from .viewer import to_html
 
-DEFAULT_BASE_URL = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
+DEFAULT_BASE_URL = launch.DEFAULT_BASE_URL
 DEFAULT_NAMESPACE = "https://example.org/onto#"
-# The second model `extract` runs beside the main one. Set it once and every run uses it.
-DEFAULT_SHADOW_MODEL = os.environ.get("ONTOLOGY_SHADOW_MODEL")
+DEFAULT_SHADOW_MODEL = launch.DEFAULT_SHADOW_MODEL
 
 
 def _client(
@@ -115,6 +114,25 @@ def _extract_with(
     return run_pipeline(docs, client, config, cache)
 
 
+def _own_name(second: str, main: str) -> bool:
+    """Whether the second model can be kept beside the main one. Saved outputs and the cache
+    are kept by model name."""
+    if record.slug(second) != record.slug(main):
+        return True
+    print("the second model needs a name of its own: it is left out", file=sys.stderr)
+    return False
+
+
+def _record_run(
+    out: Path, reports: list[ExtractionReport], made: list[fixes.Correction]
+) -> dict[str, Any]:
+    """Add an extraction's line to the history. `reports` holds the main model's first."""
+    outputs = {record.slug(r.model): r.ontology for r in reports}
+    row = record.run_row("extract", outputs, made, reports)
+    record.append_history(out, row)
+    return row
+
+
 def _extract_all(
     args: argparse.Namespace, docs: list[SourceDocument], out: Path
 ) -> list[ExtractionReport] | None:
@@ -122,12 +140,8 @@ def _extract_all(
     start. A second model that cannot run is reported and left out."""
     models = [(args.model, args.base_url)]
     shadow = (args.shadow_model, args.shadow_base_url or args.base_url)
-    if args.shadow_model and shadow != models[0]:
-        if record.slug(args.shadow_model) == record.slug(args.model):
-            # Saved outputs and the cache are kept by model name.
-            print("the second model needs a name of its own: it is left out", file=sys.stderr)
-        else:
-            models.append(shadow)
+    if args.shadow_model and shadow != models[0] and _own_name(args.shadow_model, args.model):
+        models.append(shadow)
     reports: list[ExtractionReport] = []
     for model, base_url in models:
         client = _client(args, model, base_url)
@@ -165,9 +179,12 @@ def cmd_extract(args: argparse.Namespace) -> int:
     return code
 
 
-def _extract(args: argparse.Namespace) -> tuple[int, list[ExtractionReport]]:
+def _extract(
+    args: argparse.Namespace, second_follows: bool = False
+) -> tuple[int, list[ExtractionReport]]:
     """Extract, apply the corrections, and write the output folder. Returns the exit code and
-    what each model reported: nothing when no output was written."""
+    what each model reported: nothing when no output was written. `second_follows` says the
+    caller runs the second model afterwards."""
     docs = _documents(args)
     if docs is None:
         return 2, []
@@ -191,9 +208,7 @@ def _extract(args: argparse.Namespace) -> tuple[int, list[ExtractionReport]]:
     (out / "report.json").write_text(
         report.model_dump_json(indent=2, exclude={"ontology"}), encoding="utf-8"
     )
-    outputs = {record.slug(r.model): r.ontology for r in reports}
-    row = record.run_row("extract", outputs, made, reports)
-    record.append_history(out, row)
+    row = _record_run(out, reports, made)
 
     print(
         f"{report.documents} documents, {report.chunks_total} chunks "
@@ -206,7 +221,7 @@ def _extract(args: argparse.Namespace) -> tuple[int, list[ExtractionReport]]:
     if made:
         used = sum(outcome != "absent" for outcome in outcomes.values())
         print(f"corrections: {used} of {len(made)} matched this extraction")
-    if getattr(args, "second_model_follows", False):
+    if second_follows:
         print("the second model runs while the page is open")
     else:
         _print_second_model(reports, row["agreement"])
@@ -232,7 +247,6 @@ def cmd_open(args: argparse.Namespace) -> int:
         "--model", settings.model, "--base-url", settings.base_url, *settings.options,
     ])
     run.shadow_model = None  # the main model first; the second one follows below
-    run.second_model_follows = bool(settings.shadow_model)
 
     def answers() -> bool:
         try:
@@ -243,7 +257,7 @@ def cmd_open(args: argparse.Namespace) -> int:
 
     try:
         with launch.model_server(settings, answers):
-            code, reports = _extract(run)
+            code, reports = _extract(run, second_follows=bool(settings.shadow_model))
             if not reports:
                 return code
             session = review.Session(out, _corrections_path(run, out), run.namespace)
@@ -268,8 +282,7 @@ def _run_second_model(
 ) -> None:
     """What `extract` does for the second model, done while the page is open: keep its output
     and add the line to the history that compares the two."""
-    if record.slug(str(settings.shadow_model)) == record.slug(main.model):
-        print("the second model needs a name of its own: it is left out", file=sys.stderr)
+    if not _own_name(str(settings.shadow_model), main.model):
         return
     client = _client(run, settings.shadow_model)
     docs = load_documents(run.paths, run.glob)
@@ -282,9 +295,7 @@ def _run_second_model(
         record.save_extracted(session.out, client.model, report.ontology)
         made = fixes.load(session.corrections_path)
         reports = [main, report]
-        outputs = {record.slug(r.model): r.ontology for r in reports}
-        row = record.run_row("extract", outputs, made, reports)
-        record.append_history(session.out, row)
+        row = _record_run(session.out, reports, made)
     _print_second_model(reports, row["agreement"])
 
 
@@ -341,7 +352,7 @@ def cmd_history(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
-    onto = MergedOntology.model_validate_json(Path(args.ontology).read_text(encoding="utf-8"))
+    onto = record.read_ontology(Path(args.ontology))
     if args.accepted_only:
         onto = accepted_only(onto, keep_descriptions=args.keep_descriptions)
     if args.format == "json":
@@ -363,7 +374,7 @@ def cmd_view(args: argparse.Namespace) -> int:
     source = Path(args.ontology)
     try:
         if source.suffix == ".json":
-            onto = MergedOntology.model_validate_json(source.read_text(encoding="utf-8"))
+            onto = record.read_ontology(source)
         else:
             onto = read_rdf(source)  # Turtle and the other RDF formats
     except (OSError, ValueError, RuntimeError) as e:

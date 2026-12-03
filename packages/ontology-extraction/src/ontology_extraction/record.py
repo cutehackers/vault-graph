@@ -24,7 +24,7 @@ from typing import Any
 
 from . import corrections as fixes
 from . import files
-from .merge import name_key
+from .merge import name_key, name_keys
 from .models import ExtractionReport, MergedOntology
 from .turtle import to_turtle
 from .viewer import to_html
@@ -43,6 +43,19 @@ def write_ontology(
         files.write_text(out / "ontology.ttl", to_turtle(onto, namespace))
     if "html" in formats:
         files.write_text(out / "ontology.html", to_html(onto, title))
+
+
+def read_ontology(path: Path) -> MergedOntology:
+    return MergedOntology.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def main_model(out: Path) -> str:
+    """The model whose output the person looks at: the one `report.json` names."""
+    try:
+        model = json.loads((out / "report.json").read_text(encoding="utf-8"))["model"]
+    except (OSError, ValueError, KeyError):
+        return "model"
+    return slug(str(model))
 
 
 def slug(model: str) -> str:
@@ -68,11 +81,11 @@ def keep_extracted(out: Path, models: Sequence[str]) -> None:
 
 
 def load_extracted(out: Path) -> dict[str, MergedOntology]:
-    """Every model's saved output, by file name without the extension."""
-    files = sorted((out / EXTRACTED).glob("*.json"))
-    return {
-        f.stem: MergedOntology.model_validate_json(f.read_text(encoding="utf-8")) for f in files
-    }
+    """Every model's saved output, by file name without the extension. The main model's
+    comes first."""
+    found = {path.stem: read_ontology(path) for path in sorted((out / EXTRACTED).glob("*.json"))}
+    main = main_model(out)
+    return {main: found.pop(main), **found} if main in found else found
 
 
 def compare(base: MergedOntology, cand: MergedOntology) -> dict[str, Any]:
@@ -80,7 +93,7 @@ def compare(base: MergedOntology, cand: MergedOntology) -> dict[str, Any]:
 
     Nothing is scored as right or wrong: this is how far two outputs agree.
     """
-    keys = {name_key(n): e.name for e in base.entities for n in (e.name, *e.aliases)}
+    keys = {key: e.name for e in base.entities for key in name_keys(e)}
     same: dict[str, str] = {}  # candidate entity name -> base entity name
     for e in cand.entities:
         hit = next((keys[k] for n in (e.name, *e.aliases) if (k := name_key(n)) in keys), None)
