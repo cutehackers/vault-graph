@@ -589,23 +589,25 @@ Status: left open after the 2026-11-19 dry run
 
 ## CLI And Operations
 
-### `vg search` And `vg status --verbose` Are Slow From The Terminal
+### `vg search` From The Terminal Still Takes About 4 s
 
-Status: open, not fixed.
+Status: open. The largest cause is fixed.
 
-Measured on 2026-12-04: `vg search` from the terminal takes about 10 s and
-`vg status --verbose` (or `--format json`) about 5 s. Plain `vg status` skips
-the index check and takes about 1 s.
+Measured on 2026-12-04 on an index of 43,000 chunks and 103,000 vectors:
+`vg search` from the terminal went from about 10 s to about 3.7 s.
 
-Cause: every `vg` process counts the stale vectors over the whole index again
-(`operation/readiness/search_readiness_service.py`). The MCP server keeps that
-count in memory for as long as the index does not change. A CLI process starts
-with nothing in memory, so it cannot reuse the count. The read-only rule
-forbids a read command from writing the count to disk.
+Fixed: every `vg search` process counted the stale vectors over the whole
+index again (about 7 s). The indexing run now counts once after it publishes
+and saves the result in the Data Home `cache/search-readiness.json` with the
+state of the store files. A search reads that file and uses it only while the
+store files are unchanged (0.14 s). A search still writes nothing. Reading the
+vector list is also about twice as fast.
 
-A fix must keep that rule: a search or status call writes nothing to the index
-or the settings. Session start is not affected: `vg hook session-start` does
-not compute this count.
+Left: a terminal search still loads the embedding model and the reranker
+model, and reads every vector of the collection, in each process. The MCP
+server keeps all three in memory, so the MCP `search` tool is not affected.
+`vg status --verbose` and `--format json` still take about 5 s because they
+check the whole index. Plain `vg status` takes about 1 s.
 
 ### Reset Index Command
 
