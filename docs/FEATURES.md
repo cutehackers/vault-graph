@@ -351,7 +351,8 @@ about half a second (measured 0.45 s). It only looks for changed files of the
 linked Vaults and then starts one detached `vg index` that brings them in,
 with embeddings, after the hook ends. Only one such process runs at a time. A
 file changed outside Vault Graph, such as a page you edited by hand or a saved
-session, reaches recall and search when that background run ends. A page
+session, reaches recall and search when that background run ends. Until then
+the bundle names the new pages in one line under `## 가져오는 방법`. A page
 written by `remember` or accepted with `vg review` is indexed by the command
 that wrote it. Exit code 3 means recall is not possible, for example because
 the index is missing.

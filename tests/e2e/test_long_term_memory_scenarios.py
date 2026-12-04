@@ -29,7 +29,13 @@ from typing import Any
 
 import pytest
 
-from vault_graph.context.pack.recall import BLOCK_B_TITLE, BLOCK_C_TITLE, estimate_recall_tokens
+from vault_graph.context.pack.recall import (
+    BLOCK_B_TITLE,
+    BLOCK_C_TITLE,
+    BLOCK_D_TITLE,
+    L3_BLOCK_TITLE,
+    estimate_recall_tokens,
+)
 from vault_graph.context.pack.recall_pins import PIN_BLOCK_TITLE
 
 BUILDER_ENV = "VAULT_BUILDER_ROOT"
@@ -86,10 +92,11 @@ def test_a1_pinned_memory_comes_first_in_session_start_recall(world: MemoryWorld
     assert list(blocks)[0] == PIN_BLOCK_TITLE
     assert "Never push to main without review" in blocks[PIN_BLOCK_TITLE]
     assert f"team:{pin}" in blocks[PIN_BLOCK_TITLE]
-    assert "Never push to main without review" not in blocks[BLOCK_B_TITLE]
-    assert pin not in blocks[BLOCK_B_TITLE]
+    below_pins = memory_listing(text)
+    assert "Never push to main without review" not in below_pins
+    assert pin not in below_pins
     # The project pages are newer than the pinned page and still come after it.
-    assert f"proj:{newer[-1]}" in blocks[BLOCK_B_TITLE]
+    assert f"proj:{newer[-1]}" in below_pins
     assert estimate_recall_tokens(text) <= 1500
     assert len(text) <= 9000
     assert estimate_recall_tokens(blocks[PIN_BLOCK_TITLE]) <= 400
@@ -215,7 +222,7 @@ NAVIGATION_TYPES = ("index", "log", "map", "overview")
 
 
 def test_a2_stated_memory_shows_in_the_next_session_without_vg_index(world: MemoryWorld) -> None:
-    """F1 and F3: the next session start indexes the new page itself and lists memories, not navigation pages."""
+    """F1 and F3: the next session start names the new page, its background index brings the page in."""
     world.install("proj", role="project")
     world.install("team", role="team")
     world.builder("set-default-write", "--project", PROJECT_ID, "--vault", "proj")
@@ -241,15 +248,25 @@ def test_a2_stated_memory_shows_in_the_next_session_without_vg_index(world: Memo
     assert result.returncode == 0, result.stderr
     assert "warning" not in result.stderr, result.stderr
     assert elapsed < 20, elapsed
-    block_b = recall_blocks(result.stdout)[BLOCK_B_TITLE]
-    assert f"proj:{path}" in block_b
-    assert "Tag every release with a signed tag" in block_b
-    listed = [line for line in block_b.splitlines() if line.startswith("- [m:")]
-    assert listed
-    for line in listed:
-        assert line.split("] ", 1)[1].split(" · ", 1)[0] not in NAVIGATION_TYPES, line
+    # The MCP server of this test ends right after the write, so its background index never finishes.
+    # The first session start still names the new page, and its own background index brings it in.
+    opening = recall_blocks(result.stdout)[BLOCK_D_TITLE]
+    assert "색인하는 중" in opening and f"proj:{path}" in opening, opening
+    shown = ""
+    deadline = time.monotonic() + 120
+    while f"proj:{path}" not in shown and time.monotonic() < deadline:
+        time.sleep(2)
+        shown = memory_listing(world.recall("f1-later-session"))
+    # A new decision shows in the project summary, and the list below holds only what the summary lacks.
+    assert f"proj:{path}" in shown
+    assert "Tag every release with a signed tag" in shown
+    assert [line for line in shown.splitlines() if line.startswith("- [m:")]
+    block_b = recall_blocks(world.recall("f1-last-session")).get(BLOCK_B_TITLE, "")
+    for line in block_b.splitlines():
+        if line.startswith("- [m:"):
+            assert line.split("] ", 1)[1].split(" · ", 1)[0] not in NAVIGATION_TYPES, line
     for navigation in ("wiki/index.md", "wiki/log.md", "wiki/maps/", "wiki/overview.md"):
-        assert navigation not in block_b, block_b
+        assert navigation not in shown, shown
     assert path in world.search_paths("narwhalite tag", cwd=world.project)
 
 
@@ -667,6 +684,12 @@ def recall_blocks(text: str) -> dict[str, str]:
         if current is not None:
             blocks[current] += line
     return blocks
+
+
+def memory_listing(text: str) -> str:
+    """The project summary and the memory list: every page session-start recall shows below the pins."""
+    blocks = recall_blocks(text)
+    return blocks.get(L3_BLOCK_TITLE, "") + blocks.get(BLOCK_B_TITLE, "")
 
 
 def listed_blocks(text: str) -> dict[str, str]:

@@ -199,6 +199,7 @@ def session_start(
         ports=ports,
         index_failures=failure_lines,
         facts_line=facts_recall_line(state),
+        pending_pages=refresh.pending_pages,
     )
     for warning in bundle.warnings:
         typer.echo(f"{COMMAND}: warning: {warning}", err=True)

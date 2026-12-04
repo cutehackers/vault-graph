@@ -947,6 +947,26 @@ def test_facts_line_follows_how_to_open_in_block_d() -> None:
     assert lines[2].startswith("- 승인을 기다리는 추론 제안")
 
 
+def test_pending_pages_are_named_in_block_d_and_the_rest_is_counted() -> None:
+    pages = [f"main:wiki/decisions/new-{number}.md" for number in range(1, 6)]
+
+    text = recall(
+        CWD,
+        source="startup",
+        session_id="s-1",
+        max_tokens=1500,
+        max_chars=DEFAULT_RECALL_MAX_CHARS,
+        ports=ports(BASE_DOCS),
+        now=NOW,
+        pending_pages=pages,
+    ).text
+
+    assert section(text, "## 가져오는 방법")[1] == (
+        "- 새 페이지 5개를 색인하는 중이라 위 목록에 아직 없다: main:wiki/decisions/new-1.md, "
+        "main:wiki/decisions/new-2.md, main:wiki/decisions/new-3.md 외 2개. 곧 MCP 도구 `search`로 찾을 수 있다."
+    )
+
+
 def test_facts_line_is_not_in_the_notice_only_output() -> None:
     usage = FakeUsage()
     _recall_with_facts_line(ports(BASE_DOCS, usage=usage))
