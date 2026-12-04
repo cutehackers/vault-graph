@@ -5,8 +5,11 @@ from __future__ import annotations
 import re
 from datetime import timedelta
 
+import pytest
+
 from tests.test_recall_l3_section import DECISION_BODY, failing_ports
 from tests.test_session_recall import NOW, FakeUsage, day, doc, ports, run
+from vault_graph.context.pack import recall as recall_module
 from vault_graph.context.pack.recall import (
     DEFAULT_RECALL_MAX_CHARS,
     DEFAULT_RECALL_MAX_TOKENS,
@@ -85,7 +88,9 @@ def test_every_block_stays_inside_its_budget_when_all_are_crowded() -> None:
     assert re.fullmatch(r"- \d+개 생략", found[L3_BLOCK_TITLE].strip().splitlines()[-1])
 
 
-def test_without_block_l3_block_b_takes_its_room_and_the_other_blocks_stay() -> None:
+def test_without_block_l3_block_b_takes_its_room_and_the_other_blocks_stay(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Five lines fit beside block L3, so the list limit is lifted to see block B grow.
+    monkeypatch.setattr(recall_module, "BLOCK_B_MAX_ITEMS", 100)
     documents, _ = crowded()
     decision_ids = {document.document_id for document in documents if document.path.startswith("wiki/decisions/")}
 

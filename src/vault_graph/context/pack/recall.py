@@ -70,6 +70,9 @@ NOTICE_STATUSES = ("superseded", "deprecated", "retired")
 FALLBACK_NOTICE_DAYS = 14
 # Starting values per spec 4.2.3; adjust after measurement.
 CATEGORY_CAPS: Mapping[str, int] = {"question": 8, "decision": 10, "change": 8}
+# Of 6,712 listed memories only 24 were opened (usage log, 2026-12-04), so the list stays short.
+# The rest is reached by prompt recall and the search tools.
+BLOCK_B_MAX_ITEMS = 5
 STATUS_MARKS: Mapping[str, str] = {"inferred": "추정", "contested": "논쟁 중"}
 # Navigation pages that every Vault publish rewrites. They are not memories, so block B leaves
 # them out by page type, whatever the Vault role (결정15). Block A still shows them when pinned.
@@ -717,6 +720,8 @@ def _block_b_items(library: _Library) -> tuple[_Entry, ...]:
     counts: dict[str, int] = {}
     selected: list[_Entry] = []
     for entry in ordered:
+        if len(selected) == BLOCK_B_MAX_ITEMS:
+            break
         if counts.get(entry.category, 0) < CATEGORY_CAPS[entry.category]:
             counts[entry.category] = counts.get(entry.category, 0) + 1
             selected.append(entry)
@@ -858,7 +863,7 @@ def _how_to_open(library: _Library) -> str:
     else:
         prefix = " 경로 앞 이름이 vault_id다. vault_id:" if library.many_vaults else " vault_id:"
         ids = ", ".join(library.vault_ids)
-    return f"- 본문은 MCP 리소스 `vault://{{vault_id}}/pages/{{path}}`로 연다(path의 `/`는 `%2F`).{prefix} {ids}"
+    return f"- 본문은 MCP 도구 `recall`에 줄 앞의 id를 `ids`로 넘겨 연다.{prefix} {ids}"
 
 
 def _failure_lines(index_failures: Mapping[str, str], vault_ids: Sequence[str]) -> list[str]:
