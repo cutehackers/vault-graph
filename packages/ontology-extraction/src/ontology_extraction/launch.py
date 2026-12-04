@@ -78,12 +78,30 @@ def data_root(settings: Settings) -> Path:
 
 
 def project_root(first_input: Path) -> Path:
-    """The git repository that holds the document, or the folder the command runs in."""
+    """The git repository that holds the document, or the folder the command runs in. A git
+    worktree counts as the repository it was made from, so its results join that one's."""
     start = first_input if first_input.is_dir() else first_input.parent
     for folder in (start, *start.parents):
         if (folder / ".git").exists():
-            return folder
+            return _main_worktree(folder)
     return Path.cwd().resolve()
+
+
+def _main_worktree(folder: Path) -> Path:
+    """In a linked worktree `.git` is a file, `gitdir: <repo>/.git/worktrees/<name>`, and that
+    folder's `commondir` points to `<repo>/.git`. Anything else is its own repository."""
+    marker = folder / ".git"
+    if not marker.is_file():
+        return folder
+    text = marker.read_text(encoding="utf-8").strip()
+    if not text.startswith("gitdir:"):
+        return folder
+    gitdir = (folder / text.removeprefix("gitdir:").strip()).resolve()
+    commondir = gitdir / "commondir"
+    if not commondir.is_file():  # a submodule: its own project
+        return folder
+    common = (gitdir / commondir.read_text(encoding="utf-8").strip()).resolve()
+    return common.parent if common.name == ".git" else folder
 
 
 def default_out(first_input: str, settings: Settings) -> Path:
