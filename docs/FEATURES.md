@@ -43,7 +43,7 @@ step with exactly one match decides. Recall, the MCP tools, and `vg search`
 without a Vault option use the Vaults linked to that project. Outside a project
 they use the active registered Vault.
 
-A Vault must also be registered in the Data Home (`vg setup` or `vg vault add`)
+A Vault must also be registered in the Data Home (`vg setup`)
 before Vault Graph indexes or searches it. `vg review` is the exception: it
 also reads linked Vaults that are not registered.
 
@@ -55,7 +55,7 @@ also reads linked Vaults that are not registered.
 | Refine | `vg review`, `vg dream on\|off\|at\|status\|run`, `vg facts on\|off\|status\|worker\|backfill` | `list_memory_candidates`, `mark_candidates_reviewed`, prompt `curate_memory` |
 | Recall | `vg hook session-start`, `vg hook prompt`, `vg search`, `vg trace` | `recall`, `search`, `explore_project`, `trace` |
 | Concept dictionary | `vg concepts propose\|extract\|report\|query\|path\|explain` | - |
-| Operating | `vg init`, `vg setup`, `vg index`, `vg status`, `vg serve --mcp`, `vg vault add\|list`, `vg mcp register\|unregister`, `vg embedding list\|use`, `vg reranker use\|off` | resources `vault://...` |
+| Operating | `vg setup`, `vg index`, `vg status`, `vg serve --mcp`, `vg mcp register\|unregister`, `vg embedding list\|use`, `vg reranker use\|off` | resources `vault://...` |
 
 The MCP server has 12 tools: `search`, `trace`, `recall`, `explore_project`,
 `list_memory_candidates`, `mark_candidates_reviewed`, `remember`,
@@ -467,10 +467,8 @@ one JSON file per Vault under `concepts/graphs/` in the Data Home.
 | Command | What it does |
 | --- | --- |
 | `vg setup` | Registers every Vault in `vault-map.json` (or one with `--vault`), creates the Data Home, indexes, and with `--mcp` registers the MCP server for `--agent claude` or `codex`. `--no-index` skips indexing. `--dry-run` writes nothing. |
-| `vg init --vault PATH` | Creates the Data Home with one Vault. |
-| `vg vault add ID --path PATH`, `vg vault list` | Registers a Vault, lists registered Vaults. |
 | `vg index` | Builds or refreshes the index. `--vault-id ID`, `--all-vaults`, `--full`, `--dry-run`, `--no-vector`, `--graph-backend`. Only changed files are read unless `--full`. |
-| `vg status` | Reports Vaults, index freshness, backend health, the project's default write Vault, and the recall usage line. `--format json`. |
+| `vg status` | Reports Vaults, index freshness, backend health, the project's default write Vault, and the recall usage line. `--format json`. It also lists each index, model, or MCP registration problem with the one command that fixes it. |
 | `vg serve --mcp` | Starts the local stdio MCP server. Agent MCP configs written by `vg mcp register` run this command. |
 | `vg mcp register`, `vg mcp unregister` | Adds or removes the `vault-graph` server in an agent MCP config file. |
 | `vg embedding list`, `vg embedding use NAME` | Shows or selects the embedding model. `use` downloads it if missing. |
@@ -541,7 +539,8 @@ name them.
 
 - CLI: `ask`, `context`, `related`, `projection-audit`, `watch`, `code`,
   `harness`, `project`, `serve --http`, `concepts pilot`, `session migrate`,
-  and `mcp config`. `decision-trace` is now `trace`.
+  `mcp config`, `init`, and `vault`. `decision-trace` is now `trace`. `vg setup`
+  creates the Data Home and registers Vaults, and `vg status` lists them.
 - MCP tools: `ask_vault`, `build_context_pack`, `check_index_status`,
   `explain_result`, `find_related`, `get_recent_changes`, and
   `get_open_questions`. `search_vault` is now `search`,

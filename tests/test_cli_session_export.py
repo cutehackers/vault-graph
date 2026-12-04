@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters.session_export_files import location_warnings
 
@@ -167,7 +168,7 @@ def test_out_inside_registered_vault_writes_nothing(tmp_path: Path, claude_home:
     vault = tmp_path / "vault"
     vault.mkdir()
     graph_home = tmp_path / "graph-home"
-    assert runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(graph_home)]).exit_code == 0
+    init_graph_home(vault, graph_home)
 
     result = _export(tmp_path, "--agent", "claude-code", "--out", str(vault / "exports"), "--all")
 

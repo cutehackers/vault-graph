@@ -30,7 +30,7 @@ _MODELS_DIR_OPTION = typer.Option(
     None, "--models-dir", help="Folder for model files. Defaults to the current folder in the settings file."
 )
 
-_NOT_INITIALIZED = "graph_home_not_initialized: run `vg init --vault PATH --graph-home PATH` first"
+_NOT_INITIALIZED = "graph_home_not_initialized: run `vg setup --vault PATH --graph-home PATH` first"
 _NEXT_STEP = (
     "next: `vg embedding use` does not re-embed anything. The next `vg index`, or the background index at the "
     "next agent session start, re-embeds every chunk with the new model. Until then, search in each Vault "

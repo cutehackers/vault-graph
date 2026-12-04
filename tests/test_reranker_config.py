@@ -17,6 +17,7 @@ from typing import Any, cast
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.errors import CatalogError
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters.rerank_presets import (
@@ -78,8 +79,7 @@ def home(tmp_path: Path) -> Path:
     (vault_root / "wiki").mkdir(parents=True)
     (vault_root / "wiki" / "page.md").write_text("# Page\n", encoding="utf-8")
     path = tmp_path / "graph-home"
-    result = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(path)])
-    assert result.exit_code == 0, result.output
+    init_graph_home(vault_root, path)
     return path
 
 
@@ -416,7 +416,7 @@ def test_cli_search_reads_the_settings_file_and_warns_when_broken(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nGraphRAG evidence\n")
     graph_home = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home)]).exit_code == 0
+    init_graph_home(vault_root, graph_home)
     assert runner.invoke(app, ["index", "--graph-home", str(graph_home)]).exit_code == 0
 
     def search_codes() -> list[str]:

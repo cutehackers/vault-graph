@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli import hook_commands
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters import fact_worker
@@ -77,8 +78,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(fact_worker, "_WORKER_SCRIPT", SLOW_WORKER)
     graph_home = home / ".vault-graph"
-    init = runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(graph_home)])
-    assert init.exit_code == 0, init.output
+    init_graph_home(vault, graph_home)
     return {
         "map": vault_map,
         "vault": vault,

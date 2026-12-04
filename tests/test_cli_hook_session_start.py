@@ -25,6 +25,7 @@ import pytest
 from typer.testing import CliRunner, Result
 
 from tests.conftest import FakeLlamaHealth
+from tests.helpers import add_vault, init_graph_home
 from tests.test_cli_setup import _deterministic_text_embeddings
 from vault_graph.context.pack import recall as recall_module
 from vault_graph.context.pack.recall import estimate_recall_tokens, memory_item_id
@@ -151,8 +152,8 @@ def invoke(*arguments: str) -> Result:
 @pytest.fixture
 def graph_home(base: Path) -> Path:
     home = base / "graph-home"
-    invoke("init", "--vault", str(base / "vaults" / "main"), "--vault-id", "main", "--graph-home", str(home))
-    invoke("vault", "add", "other", "--path", str(base / "vaults" / "other"), "--graph-home", str(home))
+    init_graph_home(base / "vaults" / "main", home, vault_id="main")
+    add_vault(home, "other", base / "vaults" / "other")
     reindex(home)
     return home
 
@@ -455,7 +456,7 @@ def test_registered_but_unindexed_vault_hands_off_with_all_vaults_hint_and_start
     base: Path, real_catch_up: list[list[str]]
 ) -> None:
     home = base / "graph-home"
-    invoke("init", "--vault", str(base / "vaults" / "main"), "--vault-id", "main", "--graph-home", str(home))
+    init_graph_home(base / "vaults" / "main", home, vault_id="main")
 
     result = hook(home, base)
 
@@ -470,8 +471,8 @@ def test_partly_indexed_vaults_warn_with_all_vaults_hint_and_start_no_catch_up_f
     base: Path, real_catch_up: list[list[str]]
 ) -> None:
     home = base / "graph-home"
-    invoke("init", "--vault", str(base / "vaults" / "main"), "--vault-id", "main", "--graph-home", str(home))
-    invoke("vault", "add", "other", "--path", str(base / "vaults" / "other"), "--graph-home", str(home))
+    init_graph_home(base / "vaults" / "main", home, vault_id="main")
+    add_vault(home, "other", base / "vaults" / "other")
     invoke("index", "--vault-id", "main", "--graph-home", str(home))
 
     result = hook(home, base, repo="both")

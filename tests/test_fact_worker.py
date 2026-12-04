@@ -22,6 +22,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.conftest import FakeFactExtractor, FakeLlamaHealth
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters import fact_extractor_selection, fact_worker
 from vault_graph.interface.composition.adapters.concept_candidates import ConceptEmbedderLoader
@@ -652,8 +653,7 @@ def test_missing_part_or_broken_job_is_closed(
 
 def initialized_home(tmp_path: Path, vault: Vault) -> Path:
     home = tmp_path / "state"
-    result = runner.invoke(app, ["init", "--vault", str(vault.root), "--graph-home", str(home)])
-    assert result.exit_code == 0, result.output
+    init_graph_home(vault.root, home)
     return home
 
 

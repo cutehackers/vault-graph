@@ -15,6 +15,7 @@ from typing import Any, cast
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters.text_embeddings import EMBEDDING_PRESETS
 from vault_graph.operation.scope.catalog_service import CatalogService
@@ -69,8 +70,7 @@ def vault_root(tmp_path: Path) -> Path:
 @pytest.fixture
 def home(tmp_path: Path, vault_root: Path) -> Path:
     path = tmp_path / "graph-home"
-    result = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(path)])
-    assert result.exit_code == 0, result.output
+    init_graph_home(vault_root, path)
     return path
 
 
@@ -256,8 +256,6 @@ def test_commands_require_an_initialized_graph_home(hub: FakeHub, tmp_path: Path
     result = runner.invoke(app, ["embedding", *command, "--graph-home", str(home)])
 
     assert result.exit_code != 0
-    assert "vg init" in result.output
+    assert "vg setup --vault PATH --graph-home PATH" in result.output
     assert not home.exists()
     assert hub.download_calls() == []
-
-

@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.conftest import FakeLlamaHealth
+from tests.helpers import init_graph_home
 from vault_graph.errors import CatalogError
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters.claude_dream_judge import ClaudeDreamJudge
@@ -52,8 +53,7 @@ def _init_graph_home(tmp_path: Path) -> Path:
     (vault / "wiki").mkdir(parents=True)
     (vault / "wiki" / "page.md").write_text("# Page\nBody\n", encoding="utf-8")
     graph_home = tmp_path / "graph-home"
-    result = runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(graph_home)])
-    assert result.exit_code == 0, result.output
+    init_graph_home(vault, graph_home)
     return graph_home
 
 

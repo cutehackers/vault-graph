@@ -17,6 +17,7 @@ from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
+from tests.helpers import init_graph_home
 from tests.test_mcp_tools import RecordingFactory, fake_services
 from tests.test_vector_indexer import SPEC
 from vault_graph.interface.cli.main import app
@@ -61,8 +62,7 @@ def indexed_home(tmp_path: Path, monkeypatch: MonkeyPatch) -> tuple[Path, Path]:
     vault_root = tmp_path / "vault"
     _write_page(vault_root, "wiki/page.md", "# Page\nStartup body about markdown.\n")
     graph_home = tmp_path / "state"
-    result = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home)])
-    assert result.exit_code == 0, result.output
+    init_graph_home(vault_root, graph_home)
     _index(graph_home)
     return vault_root, graph_home
 

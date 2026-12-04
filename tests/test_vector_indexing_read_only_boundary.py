@@ -2,6 +2,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.errors import ReadOnlyBoundaryError
 from vault_graph.interface.cli.main import app
 from vault_graph.operation.scope.catalog_service import CatalogService
@@ -14,7 +15,9 @@ def test_vector_graph_home_path_cannot_be_inside_vault_root(tmp_path: Path) -> N
     vault_root.mkdir()
     graph_home_path = vault_root / ".vault-graph"
 
-    result = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    result = runner.invoke(
+        app, ["setup", "--vault", str(vault_root), "--graph-home", str(graph_home_path), "--no-index"]
+    )
 
     assert result.exit_code != 0
     assert "Data Home must not be inside a registered Vault" in result.stdout
@@ -25,7 +28,9 @@ def test_graph_graph_home_path_cannot_be_inside_vault_root(tmp_path: Path) -> No
     vault_root.mkdir()
     graph_home_path = vault_root / ".vault-graph"
 
-    result = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    result = runner.invoke(
+        app, ["setup", "--vault", str(vault_root), "--graph-home", str(graph_home_path), "--no-index"]
+    )
 
     assert result.exit_code != 0
     assert "Data Home must not be inside a registered Vault" in result.stdout
@@ -36,7 +41,7 @@ def test_dry_run_does_not_create_vector_or_metadata_state(tmp_path: Path) -> Non
     (vault_root / "wiki").mkdir(parents=True)
     (vault_root / "wiki" / "page.md").write_text("# Page\nBody\n", encoding="utf-8")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path), "--dry-run"])
 

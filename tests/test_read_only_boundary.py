@@ -5,6 +5,7 @@ from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
+from tests.helpers import init_graph_home
 from tests.test_vector_indexer import SPEC
 from vault_graph.interface.cli.main import app
 
@@ -33,7 +34,7 @@ def test_index_commands_do_not_modify_vault_files(tmp_path: Path, monkeypatch: M
     (vault_root / "wiki" / "page.md").write_text("---\ntitle: Page\n---\n# Page\nBody\n", encoding="utf-8")
     graph_home_path = tmp_path / "state"
     runner = CliRunner()
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     before = file_bytes(vault_root)
 
     dry_run = runner.invoke(app, ["index", "--graph-home", str(graph_home_path), "--dry-run"])
@@ -50,7 +51,9 @@ def test_init_rejects_graph_home_path_inside_vault(tmp_path: Path) -> None:
     graph_home_path = vault_root / ".vault-graph"
     runner = CliRunner()
 
-    result = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    result = runner.invoke(
+        app, ["setup", "--vault", str(vault_root), "--graph-home", str(graph_home_path), "--no-index"]
+    )
 
     assert result.exit_code != 0
     assert "Vault Graph Data Home must not be inside a registered Vault" in result.stdout
@@ -95,7 +98,9 @@ def test_init_rejects_config_symlink_redirect_into_vault(tmp_path: Path) -> None
     (graph_home_path / "configs").symlink_to(vault_root / "docs", target_is_directory=True)
     runner = CliRunner()
 
-    result = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    result = runner.invoke(
+        app, ["setup", "--vault", str(vault_root), "--graph-home", str(graph_home_path), "--no-index"]
+    )
 
     assert result.exit_code != 0
     assert "Vault Graph write target must stay inside the Data Home" in result.stdout
@@ -107,7 +112,7 @@ def test_index_rejects_metadata_symlink_redirect_into_vault(tmp_path: Path) -> N
     (vault_root / "wiki" / "page.md").write_text("# Page\n", encoding="utf-8")
     graph_home_path = tmp_path / "state"
     runner = CliRunner()
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
     shutil.rmtree(graph_home_path / "projections" / "generations")
     (graph_home_path / "projections" / "generations").symlink_to(vault_root / "wiki", target_is_directory=True)
 
@@ -124,7 +129,7 @@ def test_status_with_graph_readiness_does_not_modify_vault_or_create_graph_state
     (vault_root / "wiki" / "page.md").write_text("# Page\nBody\n", encoding="utf-8")
     graph_home_path = tmp_path / "state"
     runner = CliRunner()
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     before = file_bytes(vault_root)
 
     result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])

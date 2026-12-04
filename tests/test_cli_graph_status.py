@@ -3,6 +3,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
+from tests.helpers import add_vault, init_graph_home
 from vault_graph.interface.cli.main import app
 from vault_graph.retrieval.graph.graph_contracts import current_graph_extraction_spec
 
@@ -13,7 +14,7 @@ def test_cli_status_reports_graph_readiness_without_creating_graph_state(tmp_pat
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
     spec = current_graph_extraction_spec()
@@ -32,7 +33,7 @@ def test_cli_status_json_reports_graph_readiness(tmp_path: Path) -> None:
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--format", "json"])
     spec = current_graph_extraction_spec()
@@ -55,7 +56,7 @@ def test_cli_status_rejects_unknown_format(tmp_path: Path) -> None:
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--format", "xml"])
 
@@ -69,18 +70,8 @@ def test_cli_status_all_vaults_uses_explicit_graph_scope(tmp_path: Path) -> None
     first.mkdir()
     second.mkdir()
     graph_home_path = tmp_path / "state"
-    assert (
-        runner.invoke(
-            app, ["init", "--vault-id", "first", "--vault", str(first), "--graph-home", str(graph_home_path)]
-        ).exit_code
-        == 0
-    )
-    assert (
-        runner.invoke(
-            app, ["vault", "add", "second", "--path", str(second), "--graph-home", str(graph_home_path)]
-        ).exit_code
-        == 0
-    )
+    init_graph_home(first, graph_home_path, vault_id="first")
+    add_vault(graph_home_path, "second", second)
 
     result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--all-vaults", "--format", "json"])
 

@@ -22,6 +22,7 @@ from vault_graph.interface.cli.hook_commands import hook_app
 from vault_graph.interface.cli.reranker_commands import reranker_app
 from vault_graph.interface.cli.review_commands import review_app
 from vault_graph.interface.cli.session_commands import session_app
+from vault_graph.interface.cli.status_problems import status_problems
 from vault_graph.interface.composition.adapters.text_embeddings import (
     FastEmbedTextEmbeddings,
     text_embeddings_for,
@@ -95,9 +96,7 @@ VAULT_MAP_OPTION_HELP = (
 )
 
 app = typer.Typer(no_args_is_help=True)
-vault_app = typer.Typer(no_args_is_help=True)
 mcp_app = typer.Typer(no_args_is_help=True)
-app.add_typer(vault_app, name="vault")
 app.add_typer(mcp_app, name="mcp")
 app.add_typer(hook_app, name="hook")
 app.add_typer(embedding_app, name="embedding")
@@ -233,45 +232,6 @@ def _text_embeddings(config: CatalogService) -> FastEmbedTextEmbeddings:
 
 def _search_text_embeddings(config: CatalogService) -> FastEmbedTextEmbeddings:
     return text_embeddings_for(config, local_files_only=True)
-
-
-@app.command()
-def init(
-    vault: Path = typer.Option(..., "--vault", help="Vault repository root."),
-    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
-    vault_id: str = typer.Option("default", "--vault-id", help="Registered Vault ID."),
-) -> None:
-    descriptor = _exit_on_domain_error(lambda: GraphHomeResolver().initialize(state, vault_roots=(vault,)))
-    config = CatalogService(graph_home_path=descriptor.root_path)
-    catalog = _exit_on_domain_error(lambda: config.create_default_catalog(vault_root=vault, vault_id=vault_id))
-    typer.echo(f"initialized vault_id: {catalog.active_vault_id}")
-    typer.echo(f"graph_home: {config.graph_home_path}")
-
-
-@vault_app.command("add")
-def vault_add(
-    vault_id: str,
-    path: Path = typer.Option(..., "--path", help="Vault repository root."),
-    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
-) -> None:
-    config, catalog = _exit_on_domain_error(lambda: _catalog(state))
-    entries = list(catalog.entries())
-    entries.append(_exit_on_domain_error(lambda: VaultCatalogEntry.from_root(vault_id=vault_id, root_path=path)))
-    updated = _exit_on_domain_error(
-        lambda: VaultCatalog.from_entries(entries=entries, active_vault_id=catalog.active_vault_id)
-    )
-    _exit_on_domain_error(lambda: config.save_catalog(updated))
-    typer.echo(f"added vault_id: {vault_id}")
-
-
-@vault_app.command("list")
-def vault_list(
-    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
-) -> None:
-    _, catalog = _exit_on_domain_error(lambda: _catalog(state))
-    for entry in catalog.entries():
-        active = " active" if entry.vault_id == catalog.active_vault_id else ""
-        typer.echo(f"{entry.vault_id}{active} {entry.root_path}")
 
 
 @mcp_app.command("register")
@@ -827,6 +787,9 @@ def status(
             map_opening.vault_map.sharable_notices() if map_opening.vault_map else ()
         )
         payload["recall_usage"] = _recall_usage(config.graph_home_path).to_dict()
+        payload["problems"] = [
+            {"problem": finding.problem, "fix": finding.fix} for finding in status_problems(config.graph_home_path)
+        ]
         typer.echo(json.dumps(payload, sort_keys=True, indent=2))
         return
     typer.echo(f"graph_home: {config.graph_home_path}")
@@ -835,6 +798,11 @@ def status(
         f"recall_usage: sessions={usage.sessions} injected={usage.injected} fetched={usage.fetched} "
         f"used={usage.used} used_share={usage.used_share:.1%}"
     )
+    problems = status_problems(config.graph_home_path)
+    typer.echo(f"problems: {len(problems)}")
+    for finding in problems:
+        typer.echo(f"  problem: {finding.problem}")
+        typer.echo(f"  fix: {finding.fix}")
     typer.echo(f"active_generation_id: {active_generation.generation_id if active_generation is not None else None}")
     typer.echo(f"active_generation_path: {active_generation.root_path if active_generation is not None else None}")
     bundle_status = _projection_bundle_status(active_generation)

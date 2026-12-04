@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli import review_commands
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters.vault_review_cli import ReviewResolveOutcome
@@ -170,7 +171,7 @@ def test_accept_and_reject_with_a_stand_in_adapter_leave_every_vault_file_unchan
         encoding="utf-8",
     )
     graph_home = home / ".vault-graph"
-    assert runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(graph_home)]).exit_code == 0
+    init_graph_home(vault, graph_home)
     calls: list[tuple[str, str]] = []
     index_calls: list[tuple[str, ...]] = []
 

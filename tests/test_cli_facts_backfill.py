@@ -16,6 +16,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.conftest import FakeFactExtractor
+from tests.helpers import init_graph_home
 from tests.test_fact_backfill import (
     SESSIONS,
     FakeHelp,
@@ -137,8 +138,7 @@ def graph_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     graph_home = home / ".vault-graph"
-    init = runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(graph_home)])
-    assert init.exit_code == 0, init.output
+    init_graph_home(vault, graph_home)
     return graph_home
 
 

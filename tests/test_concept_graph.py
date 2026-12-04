@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli import concept_commands
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters.concept_phrases import ConceptPhrases, concept_phrases_path
@@ -179,8 +180,7 @@ def home(tmp_path: Path) -> tuple[Path, Path, Path]:
         encoding="utf-8",
     )
     graph_home = tmp_path / "home"
-    init = runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(graph_home), "--vault-id", "main"])
-    assert init.exit_code == 0, init.output
+    init_graph_home(vault, graph_home, vault_id="main")
     document = tmp_path / "spec.md"
     document.write_text("# Spec\n\nVault는 Source of Truth다.\n", encoding="utf-8")
     return vault, graph_home, document

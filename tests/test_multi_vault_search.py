@@ -4,6 +4,7 @@ from pathlib import Path
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import add_vault, init_graph_home
 from tests.test_cli_search import _deterministic_text_embeddings, write_page
 from vault_graph.interface.cli.main import app
 
@@ -18,8 +19,8 @@ def test_all_vault_search_keeps_identical_paths_separate(tmp_path: Path, monkeyp
     write_page(first, "wiki/same.md", "# Same\nGraphRAG from first\n")
     write_page(second, "wiki/same.md", "# Same\nGraphRAG from second\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault-id", "first", "--vault", str(first), "--graph-home", str(graph_home_path)])
-    runner.invoke(app, ["vault", "add", "second", "--path", str(second), "--graph-home", str(graph_home_path)])
+    init_graph_home(first, graph_home_path, vault_id="first")
+    add_vault(graph_home_path, "second", second)
     runner.invoke(app, ["index", "--graph-home", str(graph_home_path), "--all-vaults"])
 
     result = runner.invoke(
@@ -44,8 +45,8 @@ def test_single_vault_search_does_not_leak_other_vault_results(tmp_path: Path, m
     write_page(first, "wiki/same.md", "# Same\nGraphRAG from first\n")
     write_page(second, "wiki/same.md", "# Same\nGraphRAG from second\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault-id", "first", "--vault", str(first), "--graph-home", str(graph_home_path)])
-    runner.invoke(app, ["vault", "add", "second", "--path", str(second), "--graph-home", str(graph_home_path)])
+    init_graph_home(first, graph_home_path, vault_id="first")
+    add_vault(graph_home_path, "second", second)
     runner.invoke(app, ["index", "--graph-home", str(graph_home_path), "--all-vaults"])
 
     result = runner.invoke(

@@ -76,7 +76,7 @@ _JUDGE_OPTION = typer.Option(
 
 _RUN_AT_ARGUMENT = typer.Argument(..., help="Local time of the daily scheduled run, HH:MM (00:00-23:59).")
 
-_NOT_INITIALIZED = "graph_home_not_initialized: run `vg init --vault PATH --graph-home PATH` first"
+_NOT_INITIALIZED = "graph_home_not_initialized: run `vg setup --vault PATH --graph-home PATH` first"
 _SOURCE_LABELS = {"default": "default (no file)", "file": "file", "broken": "broken"}
 
 

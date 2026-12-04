@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_cli_hook_session_start import (  # noqa: F401 - pytest fixtures used by name
     base,
     catch_up,
@@ -102,7 +103,7 @@ def test_vg_index_records_a_vector_failure_and_clears_it_on_success(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     home = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(home), "--vault-id", "main"])
+    init_graph_home(vault_root, home, vault_id="main")
     monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", _deterministic_text_embeddings)
     with monkeypatch.context() as patch:
         patch.setattr("vault_graph.indexing.vector_index_adapter._manifest_for_scopes", _raise_manifest_error)
@@ -122,7 +123,7 @@ def test_vg_index_no_vector_indexes_metadata_and_keeps_the_failure_record(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     home = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(home), "--vault-id", "main"])
+    init_graph_home(vault_root, home, vault_id="main")
     monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", _deterministic_text_embeddings)
     assert runner.invoke(app, ["index", "--graph-home", str(home)]).exit_code == 0
     record_vector_failure(home, "main", SQL_ERROR, now=datetime.now(UTC))
@@ -197,7 +198,7 @@ def test_vg_index_no_vector_reports_a_failed_vector_drop_and_publishes_nothing(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     home = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(home), "--vault-id", "main"])
+    init_graph_home(vault_root, home, vault_id="main")
     monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", _deterministic_text_embeddings)
     assert runner.invoke(app, ["index", "--graph-home", str(home)]).exit_code == 0
     first = ProjectionGenerationManager(home).active_layout()

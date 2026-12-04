@@ -5,6 +5,7 @@ from typing import Any
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_graph_retrieval_service import relationship_with_type, typed_entity
 from tests.test_graph_store_contract import make_entity
 from vault_graph.interface.cli.main import app
@@ -105,12 +106,11 @@ def test_cli_decision_trace_real_factory_does_not_create_missing_state_files(tmp
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    init_result = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     before = state_tree(graph_home_path)
 
     result = runner.invoke(app, ["trace", "--graph-home", str(graph_home_path), "GraphRAG"])
 
-    assert init_result.exit_code == 0
     assert result.exit_code == 0
     assert "warning: graph_missing [default]" in result.stdout
     assert state_tree(graph_home_path) == before

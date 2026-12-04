@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli import review_commands
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters.vault_review_cli import ReviewResolveOutcome
@@ -214,8 +215,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     )
     # Only the team Vault is registered in the Graph Home. The personal Vault is linked but not registered.
     graph_home = home / ".vault-graph"
-    init = runner.invoke(app, ["init", "--vault", str(team), "--graph-home", str(graph_home), "--vault-id", "team"])
-    assert init.exit_code == 0, init.output
+    init_graph_home(team, graph_home, vault_id="team")
     cli = FakeReviewCli()
     index = FakeIndexStart()
     monkeypatch.setattr(review_commands, "VaultReviewCli", cli)

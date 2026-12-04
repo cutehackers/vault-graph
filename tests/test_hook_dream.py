@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters import dream_worker
 from vault_graph.interface.composition.adapters.dream_worker import DREAM_WORKER_LOCK, DreamProposal, DreamRun
@@ -72,8 +73,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(dream_worker, "_WORKER_SCRIPT", SLOW_WORKER)
     graph_home = home / ".vault-graph"
-    init = runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(graph_home)])
-    assert init.exit_code == 0, init.output
+    init_graph_home(vault, graph_home)
     # Fact extraction is on by default and would start its own worker. These tests are about dreaming only.
     save_facts_settings(
         facts_settings_path(graph_home),

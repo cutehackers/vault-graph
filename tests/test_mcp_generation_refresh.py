@@ -16,6 +16,7 @@ from typing import Any, cast
 
 import pytest
 
+from tests.helpers import init_graph_home
 from tests.test_mcp_tool_serialization import make_search_response
 from tests.test_mcp_tools import RecordingFactory, RecordingRetrievalService, fake_services
 from vault_graph.interface.mcp.mcp_errors import McpProtocolError
@@ -177,15 +178,11 @@ def test_factory_reads_the_active_generation_id(tmp_path: Path) -> None:
 
 
 def test_factory_records_the_generation_its_services_were_opened_on(tmp_path: Path) -> None:
-    from typer.testing import CliRunner
-
-    from vault_graph.interface.cli.main import app
 
     vault_root = tmp_path / "vault"
     (vault_root / "wiki").mkdir(parents=True)
     graph_home = tmp_path / "state"
-    result = CliRunner().invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home)])
-    assert result.exit_code == 0, result.output
+    init_graph_home(vault_root, graph_home)
     factory = McpServiceFactory(graph_home_path=graph_home)
 
     services = factory.open_read_only()

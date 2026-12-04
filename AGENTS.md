@@ -80,7 +80,7 @@ or adapter outside them without a decision in `docs/DECISIONS.md`.
    `search`, `explore_project`, and `trace`, and the CLI `vg search` and
    `vg trace`.
 
-The concept dictionary (`vg concepts`) and the operating commands (`init`, `setup`, `index`, `status`, `serve --mcp`, `vault`, `mcp`, `embedding`,
+The concept dictionary (`vg concepts`) and the operating commands (`setup`, `index`, `status`, `serve --mcp`, `mcp`, `embedding`,
 `reranker`) support the loops. `docs/FEATURES.md` lists the full surface and
 what was removed on 2026-12-04.
 

@@ -29,7 +29,7 @@ session 문항은 `mode: evidence`이고 정답은 `expected_exchanges`(user 제
 저장소 루트에서 실행한다. `<G>`는 새로 만드는 임시 Graph Home이다(기본 `~/.vault-graph`는 쓰지 않는다).
 
 ```sh
-uv run --python 3.12 --all-packages --all-extras vg init --vault tests/fixtures/eval_layer2/vault --vault-id eval2 --graph-home <G>
+uv run --python 3.12 --all-packages --all-extras vg setup --vault tests/fixtures/eval_layer2/vault --vault-id eval2 --graph-home <G> --no-index
 uv run --python 3.12 --all-packages --all-extras vg index --graph-home <G>
 uv run --python 3.12 --all-packages --all-extras python -m tests.benchmarks.evaluate_search \
   --questions tests/fixtures/eval_layer2/questions.json --graph-home <G> --vault-id eval2 --out-dir <out dir> [--split dev|test]

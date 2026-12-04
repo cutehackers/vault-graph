@@ -17,6 +17,7 @@ from tests.benchmarks import evaluate_search as tool
 from tests.benchmarks import measure_session_recall as session_tool
 from tests.benchmarks.measure_memory_recall import PageRef
 from tests.benchmarks.measure_session_recall import ExchangeLocation
+from tests.helpers import init_graph_home
 from tests.test_cli_vector_indexing import _ConfiguredDeterministicTextEmbeddings, _deterministic_text_embeddings
 from tests.test_vector_indexer import SPEC
 from vault_graph.interface.cli.main import app
@@ -297,7 +298,7 @@ def _mini_graph_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[P
         (vault / path).write_text(body, encoding="utf-8")
     home = tmp_path / "home"
     runner = CliRunner()
-    assert runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(home)]).exit_code == 0
+    init_graph_home(vault, home)
     monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", _deterministic_text_embeddings)
     assert runner.invoke(app, ["index", "--graph-home", str(home)]).exit_code == 0
     monkeypatch.setattr(

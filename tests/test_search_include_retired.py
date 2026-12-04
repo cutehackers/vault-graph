@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 from tests.fakes.in_memory_keyword_index import InMemoryKeywordIndex
 from tests.fakes.search_readiness import ready_report
+from tests.helpers import init_graph_home
 from tests.test_mcp_tool_serialization import make_search_response
 from tests.test_mcp_tools import RecordingRetrievalService, fake_factory, fake_services
 from tests.test_sqlite_metadata_store import make_chunk, make_document
@@ -171,7 +172,7 @@ def test_cli_search_include_retired_flag_shows_retired_page(tmp_path: Path, monk
     )
     graph_home = tmp_path / "state"
     runner = CliRunner()
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home)])
+    init_graph_home(vault_root, graph_home)
     runner.invoke(app, ["index", "--graph-home", str(graph_home)])
 
     default = runner.invoke(app, ["search", "--graph-home", str(graph_home), "--format", "json", "GraphRAG"])

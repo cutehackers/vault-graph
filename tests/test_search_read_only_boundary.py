@@ -3,6 +3,7 @@ from pathlib import Path
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli.main import app
 
 runner = CliRunner()
@@ -18,7 +19,7 @@ def test_search_missing_indexes_does_not_create_metadata_or_vector_state(tmp_pat
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["search", "--graph-home", str(graph_home_path), "Body"])
 
@@ -39,7 +40,7 @@ def test_successful_search_does_not_mutate_existing_state_or_vault(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nGraphRAG evidence\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
     before_vault = _tree_snapshot(vault_root)
     before_state = _tree_snapshot(graph_home_path)

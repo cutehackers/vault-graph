@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 
 from tests import test_mcp_tool_read_only_boundary as mcp_read_only
 from tests import test_read_only_boundary as read_only
-from vault_graph.interface.cli.main import app
+from tests.helpers import init_graph_home
 from vault_graph.interface.composition.adapters.vault_publish_cli import VaultPublishCli
 from vault_graph.interface.mcp.mcp_server import McpServerConfig, create_mcp_server
 
@@ -49,7 +49,7 @@ def test_mcp_server_registers_the_memory_write_tools_as_the_only_new_tools(tmp_p
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
 
     registered = create_mcp_server(McpServerConfig(graph_home_path=graph_home_path))
 
@@ -64,5 +64,3 @@ def test_mcp_server_registers_the_memory_write_tools_as_the_only_new_tools(tmp_p
         "supersede_claim",
         "restore_memory",
     )
-
-

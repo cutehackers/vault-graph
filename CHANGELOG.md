@@ -6,11 +6,13 @@ commit history, and `docs/PATCH_LOG.md`. Dates are the tag dates.
 ## Unreleased
 
 - BREAKING: Vault Graph now has one goal: Claude does not miss a decision, rule, or correction that was already made. Everything outside the three loops (capture, refine, recall) was removed.
-- BREAKING: removed the CLI commands `ask`, `context`, `related`, `projection-audit`, `watch`, `code`, `harness`, `project`, `serve --http`, `doctor`, `concepts pilot`, `session migrate`, and `mcp config`. `vg decision-trace` is now `vg trace`. `vg serve` starts only the stdio MCP server.
+- BREAKING: removed the CLI commands `ask`, `context`, `related`, `projection-audit`, `watch`, `code`, `harness`, `project`, `serve --http`, `doctor`, `concepts pilot`, `session migrate`, `mcp config`, `init`, and `vault`. `vg decision-trace` is now `vg trace`. `vg setup` creates the Data Home and registers Vaults (`--no-index` skips indexing), and `vg status` lists the registered Vaults. `vg serve` starts only the stdio MCP server.
 - BREAKING: the MCP server has 12 tools instead of 19. Removed `ask_vault`, `build_context_pack`, `check_index_status`, `explain_result`, `find_related`, `get_recent_changes`, and `get_open_questions`. Renamed `search_vault` to `search`, `get_decision_trace` to `trace`, and `summarize_project_memory` to `recall`. Update any agent instructions that name the old tools.
 - BREAKING: removed the HTTP server and its REST API, and the `fastapi`, `uvicorn`, and `watchfiles` dependencies.
 - BREAKING: removed code repository registration and the code index. `explore_project` reads the git repository of `cwd` directly and no longer takes `repository_id`.
 - BREAKING: the `auto` fact extractor is gone. Fact extraction and dream judging now use a local `llama-server` with Gemma 4 (`$HOME/llm/models/gemma-4-31B-it-Q4_K_M.gguf`) by default. Claude runs only when you choose it with `vg facts on --extractor claude` or `vg dream on --judge claude`. When the local server does not answer, the job fails and nothing is sent to Claude. A `configs/facts.json` that names `auto` reads as `llama-server`.
+- `vg status` now lists each index, model, or MCP registration problem with the one command that fixes it. This replaces `vg doctor`.
+- `vg setup --vault PATH --vault-id ID` adds a Vault to a Data Home that already has others. This replaces `vg init` and `vg vault add`.
 - `vg review accept` and `vg review reject` take several IDs or `--all`. `--all-vaults` reads the proposals of every registered Vault in one run. Session-start recall and the `proposed` result of the memory tools point to `vg review`.
 - `recall` takes `ids` and returns the full text of those memories. An id is the `m:...` label in front of each recalled memory line.
 - Session-start recall lists the five newest memories instead of filling its budget. The rest is reached through prompt recall, `recall`, and `search`.

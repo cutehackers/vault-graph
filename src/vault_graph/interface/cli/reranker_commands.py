@@ -32,7 +32,7 @@ reranker_app = typer.Typer(no_args_is_help=True)
 _GRAPH_HOME_OPTION = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path.")
 _NAME_ARGUMENT = typer.Argument(..., help=f"Rerank model name: {', '.join(RERANK_PRESETS)}.")
 
-_NOT_INITIALIZED = "graph_home_not_initialized: run `vg init --vault PATH --graph-home PATH` first"
+_NOT_INITIALIZED = "graph_home_not_initialized: run `vg setup --vault PATH --graph-home PATH` first"
 
 
 @reranker_app.command("use")

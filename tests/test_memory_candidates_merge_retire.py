@@ -21,6 +21,7 @@ import pytest
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.context.memory.memory_candidates import (
     COMPARISON_PAGE_LIMIT,
     DEFAULT_MERGE_SIMILARITY,
@@ -529,12 +530,9 @@ def project(tmp_path: Path, monkeypatch: MonkeyPatch) -> _Project:
 
     graph_home = tmp_path / "state"
     home = str(graph_home)
-    for command in (
-        ["init", "--vault-id", "demo-vault", "--vault", str(vault), "--graph-home", home],
-        ["index", "--graph-home", home],
-    ):
-        result = runner.invoke(app, command)
-        assert result.exit_code == 0, (command, result.output)
+    init_graph_home(vault, graph_home, vault_id="demo-vault")
+    result = runner.invoke(app, ["index", "--graph-home", home])
+    assert result.exit_code == 0, result.output
 
     usage = graph_home / "usage"
     usage.mkdir()

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_cli_vector_indexing import _ConfiguredDeterministicTextEmbeddings
 from tests.test_vector_indexer import SPEC
 from vault_graph.interface.cli.main import app
@@ -78,7 +79,7 @@ def test_vg_index_prints_the_model_limit_warning_for_session_windows(
     shutil.copytree(SESSIONS, vault / "raw" / "sessions")
     home = tmp_path / "home"
     runner = CliRunner()
-    assert runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(home)]).exit_code == 0
+    init_graph_home(vault, home)
     monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", lambda _: _LongCounting(SPEC))
 
     result = runner.invoke(app, ["index", "--graph-home", str(home)])
