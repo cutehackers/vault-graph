@@ -9,13 +9,19 @@ The settings are one TOML file, written once and used from every project:
     base_url = "http://127.0.0.1:8080/v1"
     options = ["--trim", "kiwi"]              # optional: more `extract` options
     server = ["llama-server", "--models-dir", "~/llm/models", "--port", "8080", "--jinja"]
+    data_dir = "~/onto-data"                  # optional: where results go
 
 `server` is the command that starts llama-server. It is used only when nothing answers at
 `base_url`, and a server started this way is stopped when the command ends.
+
+Results go outside the project, one folder per project under the data folder:
+`<data folder>/projects/<project name>-<hash of its path>/<document name>`. The project is
+the git repository that holds the first document, or the folder the command runs in.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import tempfile
@@ -28,7 +34,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-OUTPUT_ROOT = Path(".vg") / "ontology"  # inside the project the command is run in
 DEFAULT_BASE_URL = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:8080/v1")
 # The second model that runs beside the main one. Set it once and every run uses it.
 DEFAULT_SHADOW_MODEL = os.environ.get("ONTOLOGY_SHADOW_MODEL")
@@ -48,6 +53,7 @@ class Settings(BaseModel):
     options: list[str] = []
     server: list[str] = []
     server_start_seconds: float = 120
+    data_dir: str | None = None
 
 
 def load_settings(path: Path | None = None) -> Settings:
@@ -61,10 +67,33 @@ def load_settings(path: Path | None = None) -> Settings:
         raise ValueError(f"{path}: {e}") from e
 
 
-def default_out(first_input: str) -> Path:
-    """`.vg/ontology/<name>`: named after the first document or folder given."""
+def data_root(settings: Settings) -> Path:
+    """`ONTO_DATA_DIR`, else `data_dir` from the settings, else `$XDG_DATA_HOME/onto`
+    (`~/.local/share/onto` when that is not set)."""
+    chosen = os.environ.get("ONTO_DATA_DIR") or settings.data_dir
+    if chosen:
+        return Path(chosen).expanduser()
+    xdg = os.environ.get("XDG_DATA_HOME")
+    return (Path(xdg) if xdg else Path.home() / ".local" / "share") / "onto"
+
+
+def project_root(first_input: Path) -> Path:
+    """The git repository that holds the document, or the folder the command runs in."""
+    start = first_input if first_input.is_dir() else first_input.parent
+    for folder in (start, *start.parents):
+        if (folder / ".git").exists():
+            return folder
+    return Path.cwd().resolve()
+
+
+def default_out(first_input: str, settings: Settings) -> Path:
+    """`<data folder>/projects/<project>-<hash>/<name>`: named after the first document or
+    folder given. The hash keeps two projects with the same folder name apart."""
     path = Path(first_input).resolve()
-    return OUTPUT_ROOT / (path.name if path.is_dir() else path.stem)
+    project = project_root(path)
+    digest = hashlib.sha256(str(project).encode("utf-8")).hexdigest()[:8]
+    name = path.name if path.is_dir() else path.stem
+    return data_root(settings) / "projects" / f"{project.name}-{digest}" / name
 
 
 @contextmanager
