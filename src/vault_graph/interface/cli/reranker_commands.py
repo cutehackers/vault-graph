@@ -40,7 +40,10 @@ def use_model(
     name: str = _NAME_ARGUMENT,
     state: Path = _GRAPH_HOME_OPTION,
 ) -> None:
-    """Download the model into the embedding model folder if missing, then turn reranking on."""
+    """Turn reranking on with a model, downloading it first when it is missing.
+
+    The model goes into the embedding model folder.
+    """
     preset = RERANK_PRESETS.get(name)
     if preset is None:
         typer.echo(f"unknown reranker model {name!r}; available: {', '.join(RERANK_PRESETS)}")

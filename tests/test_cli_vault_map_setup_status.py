@@ -129,7 +129,7 @@ def test_status_shows_map_location_version_and_unregistered_vaults(base: Path) -
     graph_home = _initialized_home(base)
     before = _tree(graph_home)
 
-    text = runner.invoke(app, ["status", "--graph-home", str(graph_home), "--vault-map", str(vault_map)])
+    text = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home), "--vault-map", str(vault_map)])
     as_json = runner.invoke(
         app, ["status", "--graph-home", str(graph_home), "--vault-map", str(vault_map), "--format", "json"]
     )
@@ -156,8 +156,10 @@ def test_status_reports_missing_and_invalid_map(base: Path) -> None:
     graph_home = _initialized_home(base)
     broken = render_fixture("vault-map-broken.json", base)
 
-    missing = runner.invoke(app, ["status", "--graph-home", str(graph_home), "--vault-map", str(base / "none.json")])
-    invalid = runner.invoke(app, ["status", "--graph-home", str(graph_home), "--vault-map", str(broken)])
+    missing = runner.invoke(
+        app, ["status", "--verbose", "--graph-home", str(graph_home), "--vault-map", str(base / "none.json")]
+    )
+    invalid = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home), "--vault-map", str(broken)])
 
     assert missing.exit_code == 0, missing.output
     assert "vault_map_state: missing" in missing.stdout
@@ -196,7 +198,7 @@ def test_status_shows_default_write_vault_per_project_and_field_warnings(base: P
     vault_map = _map_with_defaults(base)
     graph_home = _initialized_home(base)
 
-    text = runner.invoke(app, ["status", "--graph-home", str(graph_home), "--vault-map", str(vault_map)])
+    text = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home), "--vault-map", str(vault_map)])
     as_json = runner.invoke(
         app, ["status", "--graph-home", str(graph_home), "--vault-map", str(vault_map), "--format", "json"]
     )

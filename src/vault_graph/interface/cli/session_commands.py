@@ -73,7 +73,10 @@ def export(
     state: Path = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
 ) -> None:
-    """Copy agent session files and write normalized session files to a folder outside every Vault."""
+    """Copy agent session files to a folder outside every Vault.
+
+    Normalized session files are written next to the copies.
+    """
     if agent not in SESSION_EXPORT_AGENTS:
         _fail(f"unsupported_agent: {agent}. Choose one of {', '.join(SESSION_EXPORT_AGENTS)}", code=2)
     if agent == "codex":

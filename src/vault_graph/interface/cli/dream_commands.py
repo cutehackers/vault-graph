@@ -82,7 +82,9 @@ _SOURCE_LABELS = {"default": "default (no file)", "file": "file", "broken": "bro
 
 @dream_app.command("on")
 def turn_on(judge: str | None = _JUDGE_OPTION, state: Path = _GRAPH_HOME_OPTION) -> None:
-    """Turn dreaming on: after a captured session and daily at `run_at`, propose memories for review.
+    """Turn dreaming on: propose memories for review after sessions and once a day.
+
+    A run starts after a captured session and daily at `run_at`.
 
     The judge is the local llama-server unless `--judge claude` is given or was saved before.
     """
@@ -103,7 +105,10 @@ def turn_on(judge: str | None = _JUDGE_OPTION, state: Path = _GRAPH_HOME_OPTION)
 
 @dream_app.command("off")
 def turn_off(state: Path = _GRAPH_HOME_OPTION) -> None:
-    """Turn dreaming off and remove the daily schedule. Proposals already in a Vault review queue stay there."""
+    """Turn dreaming off and remove the daily schedule.
+
+    Proposals already in a Vault review queue stay there.
+    """
     settings_path, _ = _save(state, lambda saved: replace(saved, enabled=False))
     typer.echo("dream: off")
     typer.echo(f"dream_settings: {settings_path}")
@@ -147,7 +152,10 @@ def scheduled(state: Path = _GRAPH_HOME_OPTION) -> None:
 
 @dream_app.command("status")
 def status(state: Path = _GRAPH_HOME_OPTION) -> None:
-    """Show whether dreaming is on, its judge (llama-server or claude), its model and its limits."""
+    """Show whether dreaming is on, its judge, its model and its limits.
+
+    The judge is llama-server or claude.
+    """
     try:
         catalog_service = _catalog_service(state)
     except VaultGraphError as exc:

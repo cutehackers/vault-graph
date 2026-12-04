@@ -61,7 +61,7 @@ backfill_app = typer.Typer(no_args_is_help=True)
 facts_app.add_typer(
     backfill_app,
     name="backfill",
-    help="Extract facts with llama-server for every Vault session part that has none or only v1 facts.",
+    help="Extract facts for the saved sessions that have none yet, once or every night.",
 )
 
 # Module-level option values keep ruff B008 satisfied without a per-file ignore.
@@ -124,7 +124,10 @@ def turn_on(extractor: str | None = _EXTRACTOR_OPTION, state: Path = _GRAPH_HOME
 
 @facts_app.command("off")
 def turn_off(state: Path = _GRAPH_HOME_OPTION) -> None:
-    """Turn session fact extraction off. Keeps the chosen extractor; a broken file is replaced."""
+    """Turn session fact extraction off.
+
+    Keeps the chosen extractor; a broken file is replaced.
+    """
     try:
         catalog_service = _catalog_service(state)
         settings_path = facts_settings_path(catalog_service.graph_home_path)
@@ -141,7 +144,7 @@ def turn_off(state: Path = _GRAPH_HOME_OPTION) -> None:
 
 @facts_app.command("status")
 def status(state: Path = _GRAPH_HOME_OPTION) -> None:
-    """Show whether fact extraction is on, the extractor, the job queue and recorded failures."""
+    """Show whether fact extraction is on, its extractor, its queue and its failures."""
     try:
         catalog_service = _catalog_service(state)
     except VaultGraphError as exc:
@@ -169,7 +172,10 @@ def status(state: Path = _GRAPH_HOME_OPTION) -> None:
 def worker(
     state: Path = _GRAPH_HOME_OPTION, cache_dir: Path | None = _CACHE_DIR_OPTION, lock_fd: int | None = _LOCK_FD_OPTION
 ) -> None:
-    """Process the fact job queue until it is empty. Only one worker runs at a time."""
+    """Process the fact job queue until it is empty.
+
+    Only one worker runs at a time.
+    """
     try:
         catalog_service = _catalog_service(state)
     except VaultGraphError as exc:
@@ -205,7 +211,10 @@ def backfill_run(
     retry_skipped: bool = _RETRY_SKIPPED_OPTION,
     state: Path = _GRAPH_HOME_OPTION,
 ) -> None:
-    """Run the backfill once now, at any hour. Starts llama-server when it does not answer and stops it after."""
+    """Run the backfill once now, at any hour.
+
+    Starts llama-server when it does not answer and stops it after.
+    """
     _backfill(state, vault=vault, dry_run=dry_run, retry_skipped=retry_skipped, scheduled=False)
 
 
@@ -219,7 +228,7 @@ def backfill_scheduled(state: Path = _GRAPH_HOME_OPTION) -> None:
 def backfill_on(
     at: str | None = _AT_OPTION, until: str | None = _UNTIL_OPTION, state: Path = _GRAPH_HOME_OPTION
 ) -> None:
-    """Save the nightly window and install the job that runs the backfill at its start each day."""
+    """Save the nightly window and install the job that runs the backfill each day."""
     for name, value in (("--at", at), ("--until", until)):
         if value is not None and not is_valid_run_at(value):
             typer.echo(f"facts backfill: {name} must be HH:MM from 00:00 to 23:59, got {value!r}")
@@ -249,7 +258,10 @@ def backfill_on(
 
 @backfill_app.command("off")
 def backfill_off(state: Path = _GRAPH_HOME_OPTION) -> None:
-    """Remove the nightly backfill job. The window settings and the state file stay."""
+    """Remove the nightly backfill job.
+
+    The window settings and the state file stay.
+    """
     try:
         catalog_service = _catalog_service(state)
     except VaultGraphError as exc:
@@ -267,7 +279,10 @@ def backfill_off(state: Path = _GRAPH_HOME_OPTION) -> None:
 
 @backfill_app.command("status")
 def backfill_status(state: Path = _GRAPH_HOME_OPTION) -> None:
-    """Show the job, the window, the parts left per Vault, the state file, blocked Vaults and the last run."""
+    """Show the nightly job, its window, what is left per Vault and the last run.
+
+    Also shows the state file and blocked Vaults.
+    """
     try:
         catalog_service = _catalog_service(state)
     except VaultGraphError as exc:

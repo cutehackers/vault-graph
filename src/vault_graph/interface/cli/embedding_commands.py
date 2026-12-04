@@ -43,7 +43,10 @@ def list_models(
     state: Path = _GRAPH_HOME_OPTION,
     output_format: str = _FORMAT_OPTION,
 ) -> None:
-    """Show the recommended model, the alternatives, and which one is selected. Never downloads."""
+    """Show the recommended model, the alternatives and the selected one.
+
+    Never downloads.
+    """
     if output_format not in {"text", "json"}:
         typer.echo("unsupported_format")
         raise typer.Exit(1)
@@ -93,7 +96,7 @@ def use_model(
     models_dir: Path | None = _MODELS_DIR_OPTION,
     state: Path = _GRAPH_HOME_OPTION,
 ) -> None:
-    """Download the model if the folder does not have it, then save it as the selected model."""
+    """Select an embedding model, downloading it first when it is missing."""
     preset = EMBEDDING_PRESETS.get(name)
     if preset is None:
         typer.echo(f"unknown embedding model {name!r}; available: {', '.join(_preset_names())}")

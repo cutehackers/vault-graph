@@ -16,7 +16,7 @@ def test_cli_status_reports_graph_readiness_without_creating_graph_state(tmp_pat
     graph_home_path = tmp_path / "state"
     init_graph_home(vault_root, graph_home_path)
 
-    result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
+    result = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home_path)])
     spec = current_graph_extraction_spec()
 
     assert result.exit_code == 0

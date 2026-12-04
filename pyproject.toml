@@ -47,7 +47,7 @@ dev = [
 ]
 
 [project.scripts]
-vg = "vault_graph.interface.cli.main:app"
+vg = "vault_graph.interface.cli.entry:main"
 
 [project.urls]
 Homepage = "https://github.com/cutehackers/vault-graph"

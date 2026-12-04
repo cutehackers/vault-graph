@@ -125,7 +125,7 @@ def test_cli_status_reports_vector_fields(tmp_path: Path) -> None:
     graph_home_path = tmp_path / "state"
     init_graph_home(vault_root, graph_home_path)
 
-    result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
+    result = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home_path)])
 
     assert result.exit_code == 0
     assert "vector_ok:" in result.stdout
@@ -145,8 +145,8 @@ def test_cli_status_supports_vault_scope_flags(tmp_path: Path) -> None:
     init_graph_home(first, graph_home_path, vault_id="first")
     add_vault(graph_home_path, "second", second)
 
-    one = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--vault-id", "second"])
-    all_vaults = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--all-vaults"])
+    one = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home_path), "--vault-id", "second"])
+    all_vaults = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home_path), "--all-vaults"])
 
     assert one.exit_code == 0
     assert "vector_status_scope: second:" in one.stdout

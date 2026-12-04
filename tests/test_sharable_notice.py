@@ -138,7 +138,9 @@ def _status(base: Path, map_path: Path, *extra: str) -> str:
     (vault / "wiki").mkdir(parents=True, exist_ok=True)
     home = base / "home"
     init_graph_home(vault, home, vault_id="personal")
-    result = runner.invoke(app, ["status", "--graph-home", str(home), "--vault-map", str(map_path), *extra])
+    result = runner.invoke(
+        app, ["status", "--verbose", "--graph-home", str(home), "--vault-map", str(map_path), *extra]
+    )
     assert result.exit_code == 0, result.output
     return result.stdout
 
