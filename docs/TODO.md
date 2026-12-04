@@ -589,6 +589,24 @@ Status: left open after the 2026-11-19 dry run
 
 ## CLI And Operations
 
+### `vg search` And `vg status --verbose` Are Slow From The Terminal
+
+Status: open, not fixed.
+
+Measured on 2026-12-04: `vg search` from the terminal takes about 10 s and
+`vg status --verbose` (or `--format json`) about 5 s. Plain `vg status` skips
+the index check and takes about 1 s.
+
+Cause: every `vg` process counts the stale vectors over the whole index again
+(`operation/readiness/search_readiness_service.py`). The MCP server keeps that
+count in memory for as long as the index does not change. A CLI process starts
+with nothing in memory, so it cannot reuse the count. The read-only rule
+forbids a read command from writing the count to disk.
+
+A fix must keep that rule: a search or status call writes nothing to the index
+or the settings. Session start is not affected: `vg hook session-start` does
+not compute this count.
+
 ### Reset Index Command
 
 Status: future ergonomic CLI.
