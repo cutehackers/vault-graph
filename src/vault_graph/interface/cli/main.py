@@ -47,7 +47,12 @@ from vault_graph.interface.composition.read_only_service_factory import VectorIn
 from vault_graph.interface.composition.vault_labels import label_fields
 from vault_graph.operation.integration.vault_map import VAULT_MAP_ENV, VaultMapOpening, open_vault_map, vault_map_path
 from vault_graph.operation.readiness.graph_readiness_service import ReadOnlyGraphReadiness
-from vault_graph.operation.readiness.search_readiness_service import ReadOnlySearchReadiness
+from vault_graph.operation.readiness.search_readiness_service import (
+    SAVED_SCOPE_RESULTS,
+    ReadOnlySearchReadiness,
+    SavedScopeResults,
+    sqlite_files_signature,
+)
 from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.operation.scope.graph_home import GraphHomeResolver
 from vault_graph.operation.scope.vault_catalog import QueryScope, VaultCatalog, VaultCatalogEntry
@@ -252,6 +257,11 @@ def _read_only_search_components(
                     vector_store=vector_store,
                     text_embeddings=text_embeddings,
                 ),
+                # A `vg search` process reuses the counts the last indexing run saved for this index.
+                store_signature=lambda: sqlite_files_signature(
+                    (config.metadata_path, config.vector_path / "chroma.sqlite3")
+                ),
+                saved_results=SavedScopeResults(config.graph_home_path / SAVED_SCOPE_RESULTS),
             ),
             graph_candidate_provider=graph_candidate_provider,
             context_expander=ContextExpander(metadata_store=metadata_store),
