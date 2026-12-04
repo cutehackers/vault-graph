@@ -807,3 +807,82 @@ def test_an_accept_passes_the_given_reason(world: World) -> None:
 
     assert result.exit_code == 0, result.output
     assert world.cli.calls[0]["resolution"] == "사용자가 확인함"
+
+
+# --- Batch accept and reject, and every registered Vault -------------------------------------
+
+
+def test_accept_takes_several_ids_and_reports_the_count(world: World) -> None:
+    proposal(world.team, "p1", NEW_PAGE_DRAFT)
+    proposal(world.team, "p2", UPDATE_DRAFT)
+
+    result = world.run("accept", "p1", "p2")
+
+    assert result.exit_code == 0, result.output
+    assert [call["path"] for call in world.cli.calls] == ["scratch/review/p1.md", "scratch/review/p2.md"]
+    assert "review: accepted=2 failed=0" in result.output
+    assert len(world.index.calls) == 1
+
+
+def test_accept_all_accepts_every_pending_proposal_of_the_linked_vaults(world: World) -> None:
+    proposal(world.team, "p1", NEW_PAGE_DRAFT)
+    proposal(world.personal, "p2", UPDATE_DRAFT)
+    proposal(world.team, "done", NEW_PAGE_DRAFT, status="rejected", resolution="Not true.")
+
+    result = world.run("accept", "--all")
+
+    assert result.exit_code == 0, result.output
+    assert sorted(str(call["vault"]) for call in world.cli.calls) == ["personal-vault", "team-vault"]
+    assert {call["status"] for call in world.cli.calls} == {"accepted"}
+
+
+def test_reject_all_can_be_limited_to_one_vault(world: World) -> None:
+    proposal(world.team, "p1", NEW_PAGE_DRAFT)
+    proposal(world.personal, "p2", UPDATE_DRAFT)
+
+    result = world.run("reject", "--all", "--vault", "personal-vault", "--reason", "낡음")
+
+    assert result.exit_code == 0, result.output
+    assert [(call["vault"], call["status"], call["resolution"]) for call in world.cli.calls] == [
+        ("personal-vault", "rejected", "낡음")
+    ]
+
+
+def test_ids_and_all_together_or_neither_is_refused(world: World) -> None:
+    proposal(world.team, "p1", NEW_PAGE_DRAFT)
+
+    both = world.run("accept", "p1", "--all")
+    neither = world.run("accept")
+
+    assert both.exit_code == 1 and "IDs or --all, not both" in both.output
+    assert neither.exit_code == 1 and "pass one or more IDs, or --all" in neither.output
+    assert world.cli.calls == []
+
+
+def test_one_failed_accept_in_a_batch_does_not_stop_the_rest(world: World) -> None:
+    proposal(world.team, "p1", NEW_PAGE_DRAFT)
+    proposal(world.team, "p2", UPDATE_DRAFT)
+    world.cli.outcomes["scratch/review/p1.md"] = ReviewResolveOutcome("error", reason="broken")
+
+    result = world.run("accept", "--all")
+
+    assert result.exit_code == 1
+    assert len(world.cli.calls) == 2
+    assert "review: accepted=1 failed=1" in result.output
+
+
+def test_all_vaults_reads_the_registered_vaults_from_any_folder(world: World, tmp_path: Path) -> None:
+    proposal(world.team, "p1", NEW_PAGE_DRAFT)
+    proposal(world.personal, "p2", UPDATE_DRAFT)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+
+    listed = world.run("list", "--all-vaults", cwd=elsewhere)
+    accepted = world.run("accept", "--all", "--all-vaults", cwd=elsewhere)
+
+    # Only the team Vault is registered, under the id "team".
+    assert listed.exit_code == 0, listed.output
+    assert "[team] p1" in listed.output and "p2" not in listed.output
+    assert accepted.exit_code == 0, accepted.output
+    assert [(call["vault"], call["path"]) for call in world.cli.calls] == [("team-vault", "scratch/review/p1.md")]
+    assert world.index.calls and world.index.calls[0][1] == ("team",)
