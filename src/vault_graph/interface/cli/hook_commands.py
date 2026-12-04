@@ -3,15 +3,15 @@
 
 session-start: exit code 0 means handled (stdout may be empty). Exit code 3 means recall is not
 possible and the hook should use ``recall.sh``. Any other code is an unexpected error. Stdout is
-written only after recall finished, so a failure never leaves partial output. Before recall it
-indexes changed files of the linked Vaults, metadata only, within ``--refresh-budget`` seconds
-(``recall_index_refresh``). A failed refresh is a warning, never a hook failure. Block D gets one
-cleanup backlog line when L1 notes or uncited session exchanges wait (``CandidateBacklogCounter``,
-time-limited). The hook never cleans up.
+written only after recall finished, so a failure never leaves partial output. The hook never
+indexes: before recall it only looks for changed files of the linked Vaults within
+``--refresh-budget`` seconds (``recall_index_refresh``) and recall reads the index as it is. A
+scan that fails is a warning, never a hook failure. The hook never cleans up and does not count
+the cleanup backlog: ``vg status`` shows it.
 
-Right after the change scan, before the refresh writes anything, the hook starts one detached
-catch-up process, so a hook killed later by its launcher still leaves it running. The process waits
-until the hook's refresh is done (or the hook is gone), then runs a normal ``vg index`` (with
+Right after the change scan the hook starts one detached catch-up process, so a hook killed later
+by its launcher still leaves it running. The process waits until the hook lets it go (or the hook
+is gone), then runs a normal ``vg index`` (with
 embeddings) for Vaults with changed files, and for the other linked Vaults only when their vectors
 are stale or missing. A catch-up that was killed is therefore run again at the next session start.
 When none of the linked Vaults has an index, as at the first session start after install, the
@@ -44,7 +44,7 @@ initialized, the hook also starts the detached dream worker for the hook's ``cwd
 is taken. The worker decides whether a run is due. The hook never waits for it and never judges anything itself.
 
 With ``VAULT_GRAPH_FACTS_CHILD=1`` (the Claude session the fact extractor or the dream judge runs) both hooks print
-nothing and exit 0 without calling the launcher, the refresh or recall (spec 2026-11-16 D17, I9, F11).
+nothing and exit 0 without calling the launcher, the change scan or recall (spec 2026-11-16 D17, I9, F11).
 """
 
 from __future__ import annotations
@@ -55,7 +55,6 @@ import os
 import select
 import subprocess
 import sys
-from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -84,7 +83,6 @@ from vault_graph.interface.composition.adapters import llama_health
 from vault_graph.interface.composition.adapters.fact_queue import enqueue_fact_job
 from vault_graph.interface.composition.adapters.session_capture_runner import capture_hook
 from vault_graph.interface.composition.adapters.vault_capture_cli import LAUNCHER_NAME, CaptureOutcome
-from vault_graph.interface.composition.memory_candidate_sources import CandidateBacklogCounter
 from vault_graph.interface.composition.read_only_service_factory import ReadOnlyServiceFactory
 from vault_graph.interface.composition.recall_index_refresh import (
     DEFAULT_REFRESH_BUDGET_S,
@@ -106,7 +104,7 @@ DEFAULT_CAPTURE_TIMEOUT_S = 20.0
 CATCH_UP_LOG = Path("logs") / "session-start-index.log"
 CATCH_UP_PID = Path("logs") / "session-start-index.pid"
 CATCH_UP_LOCK = Path("logs") / "session-start-index.lock"
-# Longest wait of the catch-up for the hook's refresh. The hook launcher stops the hook at 20 s.
+# Longest wait of the catch-up for the hook's change scan. The hook launcher stops the hook at 20 s.
 _GATE_TIMEOUT_S = 60.0
 _CATCH_UP_LOG_MAX_BYTES = 1_000_000
 _CATCH_UP_SCRIPT = "from vault_graph.interface.cli.hook_commands import run_catch_up_index; run_catch_up_index()"
@@ -152,14 +150,13 @@ def session_start(
         DEFAULT_REFRESH_BUDGET_S,
         "--refresh-budget",
         min=0.0,
-        help="Seconds to bring the linked Vaults' metadata index up to date before recall. 0 skips it.",
+        help="Seconds to look for changed files of the linked Vaults. 0 skips the scan and the background index.",
     ),
 ) -> None:
     """Print the session start memory bundle for the SessionStart hook JSON on stdin.
 
-    Before recall, changed files of the linked, indexed Vaults are indexed (metadata only, no
-    embeddings). A refresh that fails or runs out of time prints one warning and recall reads the
-    existing index.
+    Memory is printed from the index as it is. Changed files of the linked Vaults are only found
+    here: a background `vg index` brings them in, so they show from the next prompt or session.
     """
 
     if _facts_child():
@@ -185,18 +182,13 @@ def session_start(
                 cwd, ports=ports, graph_home_path=state, budget_s=refresh_budget, on_scanned=start_catch_up
             )
         finally:
-            # The refresh is done, so the catch-up may take the projection lock now.
+            # The scan is done, so the catch-up may start indexing now.
             for handle in catch_ups:
                 handle.release()
         if refresh.warning:
             typer.echo(f"{COMMAND}: warning: {refresh.warning}", err=True)
-        if refresh.status == "refreshed":
-            # The ports read the generation that was active when they opened. Read the new one.
-            ports = factory.open_session_recall(vault_map_path=map_path)
     except RecallUnavailable as exc:
         _handoff(str(exc))
-    # Only counts the cleanup backlog for one block D line. Cleanup itself is `curate_memory` (spec 2026-11-05 §4.4.4).
-    ports = replace(ports, backlog=CandidateBacklogCounter(graph_home=state, vault_map_path=map_path))
     failure_lines = _vector_failure_lines(state)
     bundle = recall(
         cwd,
@@ -294,7 +286,7 @@ def start_catch_up_index(
     information: the lock alone decides whether a catch-up runs.
 
     The process waits to start indexing until the returned ``CatchUp`` is released or this process
-    ends, so its ``vg index`` never takes the projection lock before the hook's own refresh.
+    ends, so its ``vg index`` starts only after the hook's change scan is done.
     """
 
     if not index_vault_ids and not check_vault_ids and not first_vault_ids:

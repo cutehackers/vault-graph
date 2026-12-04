@@ -34,7 +34,7 @@ from vault_graph.interface.cli import hook_commands
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters.auto_memory_reader import memory_folder_key
 from vault_graph.interface.composition.local_index_service_factory import LocalIndexServiceBundle
-from vault_graph.interface.composition.recall_index_refresh import vectors_need_catch_up
+from vault_graph.interface.composition.recall_index_refresh import refresh_recall_index, vectors_need_catch_up
 from vault_graph.operation.scope.facts_settings import (
     LOCAL_FACTS_ENDPOINT,
     FactsSettings,
@@ -107,7 +107,7 @@ def catch_up(monkeypatch: pytest.MonkeyPatch) -> CatchUps:
 
 @pytest.fixture(autouse=True)
 def claude_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Claude Code config folder of the test, so the cleanup backlog never reads the real L1 folders."""
+    """Claude Code config folder of the test, so nothing reads the real L1 folders."""
     folder = tmp_path.resolve() / "claude"
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(folder))
     return folder
@@ -225,14 +225,28 @@ def test_block_b_lines_follow_the_contract(base: Path, graph_home: Path) -> None
     # Without the issue page five pages can be listed, so the list limit hides none of them.
     (base / "vaults" / "main" / "wiki" / "issues" / "open-budget.md").unlink()
     reindex(graph_home)
-    lines = section(hook(graph_home, base).stdout, "## 기억 목록")
+    result = hook(graph_home, base)
+    lines = section(result.stdout, "## 기억 목록")
 
     pattern = re.compile(r"^- \[m:[0-9a-f]{8}\] \S+ · \d{4}-\d{2}-\d{2} · .+ · .+ \(wiki/\S+\.md, ~\d+t\)$")
     assert lines and all(pattern.match(line) for line in lines), lines
     text = "\n".join(lines)
-    for absent in ("Old choice", "Stale choice", "Dropped choice", "Beta flow", "Raw source", "Other vault decision"):
+    # "Use SQLite" is a current decision: the project summary shows it, so the list does not repeat it.
+    for absent in (
+        "Old choice",
+        "Stale choice",
+        "Dropped choice",
+        "Beta flow",
+        "Raw source",
+        "Other vault decision",
+        "Use SQLite",
+    ):
         assert absent not in text
-    assert lines[0].startswith(f"- [{memory_item_id('main', 'wiki/decisions/use-sqlite.md')}] decision · {day(1)} · ")
+    assert section(result.stdout, "## 프로젝트 요약") == [
+        "### 현재 결정",
+        f"- [{memory_item_id('main', 'wiki/decisions/use-sqlite.md')}] Use SQLite "
+        f"(wiki/decisions/use-sqlite.md, {day(1)})",
+    ]
     assert any("inferred(추정)" in line for line in lines)
     assert any("contested(논쟁 중)" in line for line in lines)
     assert any("] 기타 · " in line and "Untyped note" in line for line in lines)
@@ -246,9 +260,13 @@ def test_run_appends_one_injected_event_per_item_and_changes_nothing_else(base: 
     result = hook(graph_home, base)
 
     printed = re.findall(r"\[(m:[0-9a-f]{8})\]", result.stdout)
+    summarized = re.findall(r"\[(m:[0-9a-f]{8})\]", "\n".join(section(result.stdout, "## 프로젝트 요약")))
     events = usage_events(graph_home)
     assert [event["item_id"] for event in events] == printed
     assert {event["event"] for event in events} == {"injected"}
+    # Pages of the project summary are logged as block "S", the listed ones as block "B".
+    assert summarized and len(set(printed)) == len(printed)
+    assert [event["block"] for event in events] == ["S"] * len(summarized) + ["B"] * (len(printed) - len(summarized))
     assert tree(base / "vaults") == vault_before
     assert tree(graph_home, skip="usage") == home_before
 
@@ -399,8 +417,10 @@ def test_several_vaults_prefix_paths_with_vault_ids(base: Path, graph_home: Path
     result = hook(graph_home, base, repo="both")
 
     assert result.exit_code == 0
-    assert "(other:wiki/decisions/other-decision.md, ~" in result.stdout
-    assert "(main:wiki/decisions/use-sqlite.md, ~" in result.stdout
+    summary = "\n".join(section(result.stdout, "## 프로젝트 요약"))
+    assert f"(other:wiki/decisions/other-decision.md, {day(0)})" in summary
+    assert f"(main:wiki/decisions/use-sqlite.md, {day(1)})" in summary
+    assert "(main:wiki/concepts/guessed-rule.md, ~" in "\n".join(section(result.stdout, "## 기억 목록"))
 
 
 def assert_handoff(result: Result, home: Path) -> None:
@@ -543,9 +563,12 @@ def test_yaml_true_pin_in_another_vault_is_printed_first_and_not_repeated(base: 
         f"- [{memory_item_id('other', 'wiki/rules/team-rule.md')}] rule · Team rule (other:wiki/rules/team-rule.md)",
         "  Summary of Team rule",
     ]
-    block_b = "\n".join(section(result.stdout, "## 기억 목록"))
-    assert "Team rule" not in block_b
-    assert "Quoted rule" in block_b
+    # The quoted pin is a regular rule page: the project summary shows it, once.
+    assert result.stdout.count("Team rule (") == 1
+    assert [line for line in result.stdout.splitlines() if "Quoted rule" in line] == [
+        f"- [{memory_item_id('main', 'wiki/rules/quoted.md')}] Quoted rule (main:wiki/rules/quoted.md, {day(0)})"
+    ]
+    assert "Quoted rule" in "\n".join(section(result.stdout, "## 프로젝트 요약"))
     assert estimate_recall_tokens(result.stdout) <= 1500
     assert len(result.stdout) <= 9000
 
@@ -586,8 +609,8 @@ def test_pending_memory_proposals_of_the_vault_are_counted(base: Path, graph_hom
     assert "- 승인을 기다리는 추론 제안: main 2개." in section(result.stdout, "## 가져오는 방법")[2]
 
 
-def test_l1_notes_waiting_for_cleanup_give_one_backlog_line_and_change_no_file(base: Path, graph_home: Path) -> None:
-    """Spec 2026-11-05 §4.4.6, A-26: the count is the one ``list_memory_candidates`` gives. The hook only counts."""
+def test_l1_notes_waiting_for_cleanup_print_no_backlog_line_and_change_no_file(base: Path, graph_home: Path) -> None:
+    """The hook does not count the cleanup backlog: `vg status` shows it."""
     from vault_graph.interface.composition.memory_candidate_sources import memory_candidate_package
 
     folder = l1_folder(base, "alpha")
@@ -603,22 +626,10 @@ def test_l1_notes_waiting_for_cleanup_give_one_backlog_line_and_change_no_file(b
 
     assert result.exit_code == 0, result.output
     assert package.count("l1_note") == 2
-    expected = (
-        f"- 정리 대기: L1 노트 2개, 근거로 쓰이지 않은 세션 교환 {package.count('session_exchange')}개. "
-        '정리하려면 "기억 정리해"라고 말하세요.'
-    )
-    assert section(result.stdout, "## 가져오는 방법")[-1] == expected
-    assert result.stdout.count("정리 대기") == 1
+    assert "정리 대기" not in result.stdout
     assert hook_warnings(result) == []
     assert tree(base / "vaults") == vaults_before
     assert tree(folder) == l1_before
-
-
-def test_no_backlog_line_without_candidates(base: Path, graph_home: Path) -> None:
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "정리 대기" not in result.stdout
 
 
 def test_missing_l1_folder_gives_no_warning(base: Path, graph_home: Path) -> None:
@@ -631,7 +642,7 @@ def test_missing_l1_folder_gives_no_warning(base: Path, graph_home: Path) -> Non
     assert "L1 memory folder" not in result.stderr
 
 
-def test_unreadable_l1_folder_leaves_the_l1_count_out_with_one_warning(base: Path, graph_home: Path) -> None:
+def test_unreadable_l1_folder_gives_no_warning_because_the_hook_does_not_read_it(base: Path, graph_home: Path) -> None:
     folder = l1_folder(base, "alpha")
     folder.chmod(0)
     try:
@@ -640,10 +651,8 @@ def test_unreadable_l1_folder_leaves_the_l1_count_out_with_one_warning(base: Pat
         folder.chmod(0o755)
 
     assert result.exit_code == 0, result.output
-    assert "L1 노트" not in result.stdout
-    warnings = [line for line in result.stderr.splitlines() if "L1 memory folder" in line]
-    assert len(warnings) == 1
-    assert "cannot be read" in warnings[0]
+    assert "## 기억 목록" in result.stdout
+    assert hook_warnings(result) == []
 
 
 def test_unknown_memory_schema_warns_once_on_stderr(base: Path, graph_home: Path) -> None:
@@ -654,7 +663,8 @@ def test_unknown_memory_schema_warns_once_on_stderr(base: Path, graph_home: Path
 
     assert result.exit_code == 0, result.output
     assert "## 고정 기억" not in result.stdout
-    assert "Future rule" in "\n".join(section(result.stdout, "## 기억 목록"))
+    # A regular rule page: the project summary shows it.
+    assert "Future rule" in "\n".join(section(result.stdout, "## 프로젝트 요약"))
     assert len(hook_warnings(result)) == 1
     assert "vault-memory/v9" in result.stderr
 
@@ -683,11 +693,13 @@ def test_several_vaults_use_map_names_in_locations(base: Path, graph_home: Path)
 
     assert result.exit_code == 0, result.output
     assert "(team-wiki:wiki/rules/team-rule.md)" in section(result.stdout, "## 고정 기억")[0]
-    assert "(team-wiki:wiki/decisions/other-decision.md, ~" in result.stdout
-    assert "(personal-notes:wiki/decisions/use-sqlite.md, ~" in result.stdout
+    summary = "\n".join(section(result.stdout, "## 프로젝트 요약"))
+    assert f"(team-wiki:wiki/decisions/other-decision.md, {day(0)})" in summary
+    assert f"(personal-notes:wiki/decisions/use-sqlite.md, {day(1)})" in summary
+    assert "(personal-notes:wiki/concepts/guessed-rule.md, ~" in "\n".join(section(result.stdout, "## 기억 목록"))
 
 
-# Index refresh before recall (F1) -------------------------------------------------------------
+# Change scan before recall: the hook never indexes, a background `vg index` does -----------------
 
 
 def active_generation(home: Path) -> str:
@@ -698,7 +710,9 @@ def generations(home: Path) -> set[str]:
     return {path.name for path in (home / "projections" / "generations").iterdir()}
 
 
-def test_page_written_after_the_last_index_is_recalled_without_vg_index(base: Path, graph_home: Path) -> None:
+def test_page_written_after_the_last_index_is_recalled_only_after_vg_index(
+    base: Path, graph_home: Path, catch_up: CatchUps
+) -> None:
     write_page(
         base / "vaults" / "main",
         "wiki/decisions/use-uv.md",
@@ -711,36 +725,71 @@ def test_page_written_after_the_last_index_is_recalled_without_vg_index(base: Pa
     result = hook(graph_home, base)
 
     assert result.exit_code == 0, result.output
-    assert section(result.stdout, "## 기억 목록")[0].startswith(
-        f"- [{memory_item_id('main', 'wiki/decisions/use-uv.md')}] decision · {day(0)} · active · Use uv run"
-    )
-    assert active_generation(graph_home) != before
+    assert "Use uv run" not in result.stdout
+    assert "Use SQLite" in result.stdout
+    assert hook_warnings(result) == []
+    # The background `vg index` is asked to bring the Vault in.
+    assert catch_up == [(graph_home, ("main",), ())]
+    assert active_generation(graph_home) == before
     assert tree(base / "vaults") == vaults_before
 
+    reindex(graph_home)
+    after_index = hook(graph_home, base)
 
-def test_refresh_reads_metadata_only_and_never_embeds(
+    assert (
+        f"- [{memory_item_id('main', 'wiki/decisions/use-uv.md')}] Use uv run (wiki/decisions/use-uv.md, {day(0)})"
+        in section(after_index.stdout, "## 프로젝트 요약")
+    )
+    assert catch_up[1:] == [(graph_home, (), ("main",))]
+
+
+def test_changed_files_publish_no_generation_and_leave_no_staged_folder(base: Path, graph_home: Path) -> None:
+    fresh_note(base)
+    (base / "vaults" / "main" / "wiki" / "notes" / "untyped-note.md").unlink()
+    before = active_generation(graph_home)
+    staged_before = generations(graph_home)
+    home_before = tree(graph_home)
+
+    result = hook(graph_home, base)
+
+    assert result.exit_code == 0, result.output
+    assert hook_warnings(result) == []
+    assert active_generation(graph_home) == before
+    assert generations(graph_home) == staged_before
+    assert not (graph_home / "logs" / "quick-refresh-times.json").exists()
+    assert tree(graph_home, skip="usage") == home_before
+
+
+def test_change_scan_never_indexes_stages_or_embeds(
     base: Path, graph_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fail(*args: object, **kwargs: object) -> None:
-        raise AssertionError("the session start refresh must not embed")
+        raise AssertionError("session start must only scan: no indexing, no staging, no embedding")
 
     monkeypatch.setattr(
         "vault_graph.interface.composition.adapters.text_embeddings.FastEmbedTextEmbeddings.__init__", fail
     )
     monkeypatch.setattr("vault_graph.indexing.vector_index_adapter.VectorIndexer._embedding_batches", fail)
     monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", fail)
-    write_page(
-        base / "vaults" / "main", "wiki/notes/fresh.md", f'type: note\nstatus: active\nupdated: "{day(0)}"\n', "Fresh"
+    monkeypatch.setattr("vault_graph.indexing.ingestion.vault_loader.VaultLoader.load_documents", fail)
+    monkeypatch.setattr("vault_graph.indexing.ingestion.vault_loader.VaultLoader.load_path", fail)
+    monkeypatch.setattr("vault_graph.indexing.metadata_indexer.MetadataIndexer.apply", fail)
+    monkeypatch.setattr("vault_graph.indexing.index_service.IndexService.run_apply", fail)
+    monkeypatch.setattr(
+        "vault_graph.indexing.publication.projection_generation.ProjectionGenerationManager.stage", fail
     )
+    monkeypatch.setattr(LocalIndexServiceBundle, "commit_projection", fail)
+    fresh_note(base)
 
     result = hook(graph_home, base)
 
     assert result.exit_code == 0, result.output
-    assert "Fresh" in "\n".join(section(result.stdout, "## 기억 목록"))
+    assert "## 기억 목록" in result.stdout
+    assert "Fresh" not in result.stdout
     assert hook_warnings(result) == []
 
 
-def test_deleted_page_leaves_recall_and_a_later_vg_index_still_works(base: Path, graph_home: Path) -> None:
+def test_deleted_page_leaves_recall_after_vg_index(base: Path, graph_home: Path, catch_up: CatchUps) -> None:
     (base / "vaults" / "main" / "wiki" / "decisions" / "use-sqlite.md").unlink()
 
     result = hook(graph_home, base)
@@ -748,12 +797,15 @@ def test_deleted_page_leaves_recall_and_a_later_vg_index_still_works(base: Path,
     after_index = hook(graph_home, base)
 
     assert result.exit_code == 0, result.output
-    assert "Use SQLite" not in result.stdout
+    # This session start still reads the index as it is. The background `vg index` is asked to catch up.
+    assert "Use SQLite" in result.stdout
     assert hook_warnings(result) == []
-    assert section(after_index.stdout, "## 기억 목록") == section(result.stdout, "## 기억 목록")
+    assert catch_up[0] == (graph_home, ("main",), ())
+    assert after_index.exit_code == 0, after_index.output
+    assert "Use SQLite" not in after_index.stdout
 
 
-def test_only_vaults_linked_to_the_folder_are_refreshed(base: Path, graph_home: Path) -> None:
+def test_only_vaults_linked_to_the_folder_are_scanned(base: Path, graph_home: Path, catch_up: CatchUps) -> None:
     write_page(
         base / "vaults" / "other",
         "wiki/decisions/team-choice.md",
@@ -763,24 +815,23 @@ def test_only_vaults_linked_to_the_folder_are_refreshed(base: Path, graph_home: 
     before = active_generation(graph_home)
 
     alpha = hook(graph_home, base)
-    unchanged = active_generation(graph_home)
     both = hook(graph_home, base, repo="both")
 
-    assert unchanged == before
+    assert active_generation(graph_home) == before
     assert "Team choice" not in alpha.stdout
-    assert "Team choice" in both.stdout
+    assert "Team choice" not in both.stdout
+    # `alpha` links only `main`, so the change in `other` is found by the `both` session start.
+    assert catch_up == [(graph_home, (), ("main",)), (graph_home, ("other",), ("main",))]
 
 
-def test_failed_refresh_warns_and_recalls_from_the_existing_index(
-    base: Path, graph_home: Path, monkeypatch: pytest.MonkeyPatch
+def test_failed_change_scan_warns_and_recalls_from_the_existing_index(
+    base: Path, graph_home: Path, catch_up: CatchUps, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def explode(*args: object, **kwargs: object) -> None:
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr("vault_graph.indexing.metadata_indexer.MetadataIndexer.apply_paths", explode)
-    write_page(
-        base / "vaults" / "main", "wiki/notes/fresh.md", f'type: note\nstatus: active\nupdated: "{day(0)}"\n', "Fresh"
-    )
+    monkeypatch.setattr("vault_graph.interface.composition.recall_index_refresh.scan_changes", explode)
+    fresh_note(base)
     before = active_generation(graph_home)
     staged_before = generations(graph_home)
 
@@ -789,13 +840,15 @@ def test_failed_refresh_warns_and_recalls_from_the_existing_index(
     assert result.exit_code == 0, result.output
     assert "Use SQLite" in result.stdout
     assert "Fresh" not in result.stdout
-    assert "disk full" in result.stderr
-    assert len(hook_warnings(result)) == 1
+    assert hook_warnings(result) == [
+        "vg hook session-start: warning: Change scan failed: RuntimeError: disk full. Recall uses the existing index."
+    ]
     assert active_generation(graph_home) == before
     assert generations(graph_home) == staged_before
+    assert catch_up == []
 
 
-def test_zero_refresh_budget_skips_the_refresh(base: Path, graph_home: Path) -> None:
+def test_zero_refresh_budget_skips_the_change_scan(base: Path, graph_home: Path) -> None:
     write_page(
         base / "vaults" / "main", "wiki/notes/fresh.md", f'type: note\nstatus: active\nupdated: "{day(0)}"\n', "Fresh"
     )
@@ -808,27 +861,7 @@ def test_zero_refresh_budget_skips_the_refresh(base: Path, graph_home: Path) -> 
     assert active_generation(graph_home) == before
 
 
-def test_refresh_past_its_time_limit_publishes_nothing(
-    base: Path, graph_home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    ticks = iter(range(0, 1000, 10))
-    monkeypatch.setattr("vault_graph.interface.composition.recall_index_refresh.monotonic", lambda: float(next(ticks)))
-    write_page(
-        base / "vaults" / "main", "wiki/notes/fresh.md", f'type: note\nstatus: active\nupdated: "{day(0)}"\n', "Fresh"
-    )
-    before = active_generation(graph_home)
-    staged_before = generations(graph_home)
-
-    result = hook(graph_home, base, extra=("--refresh-budget", "15"))
-
-    assert result.exit_code == 0, result.output
-    assert "Fresh" not in result.stdout
-    assert "time limit" in result.stderr
-    assert active_generation(graph_home) == before
-    assert generations(graph_home) == staged_before
-
-
-# Vector catch-up after session start and bounded refresh (re-audit 발견1, 발견3, 발견8, 발견10) ----
+# Background catch-up started by the change scan (re-audit 발견1, 발견3, 발견10) --------------------
 
 
 def fresh_note(base: Path, name: str = "fresh", vault: str = "main") -> None:
@@ -863,7 +896,29 @@ def test_changed_vault_gets_a_catch_up_index_started_before_recall_is_printed(
     assert catch_up == [(graph_home, ("main", "other"), ())]
     # Started right after the change scan, so a hook killed later still leaves it running.
     assert result.stdout.startswith("<catch-up started>")
-    assert "Fresh" in result.stdout
+    assert "Fresh" not in result.stdout
+    assert hook_warnings(result) == []
+
+
+def test_change_scan_reports_changed_vaults_as_queued_without_a_warning(base: Path, graph_home: Path) -> None:
+    fresh_note(base)
+    (base / "vaults" / "main" / "wiki" / "notes" / "untyped-note.md").unlink()
+    scanned: list[tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = []
+
+    changed = refresh_recall_index(
+        graph_home_path=graph_home,
+        vault_ids=("main", "other"),
+        budget_s=30.0,
+        on_scanned=lambda *vaults: scanned.append(vaults),
+    )
+    reindex(graph_home)
+    unchanged = refresh_recall_index(graph_home_path=graph_home, vault_ids=("main", "other"), budget_s=30.0)
+
+    assert (changed.status, changed.changed, changed.deleted) == ("queued", 1, 1)
+    assert changed.catch_up_vault_ids == ("main",)
+    assert changed.warning is None
+    assert scanned == [(("main",), ("other",), ())]
+    assert (unchanged.status, unchanged.warning, unchanged.catch_up_vault_ids) == ("unchanged", None, ())
 
 
 def test_unchanged_linked_vaults_get_a_vector_check_only(base: Path, graph_home: Path, catch_up: CatchUps) -> None:
@@ -883,16 +938,15 @@ def test_no_change_still_starts_a_vector_check_so_a_killed_catch_up_is_retried(
     assert catch_up == [(graph_home, (), ("main", "other"))]
 
 
-def test_the_hook_releases_the_catch_up_after_the_refresh(
+def test_the_hook_releases_the_catch_up_after_the_scan_and_before_recall(
     base: Path, graph_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    released: list[bool] = []
     events: list[str] = []
-    real_commit = LocalIndexServiceBundle.commit_projection
+    real_recall = recall_module.recall
 
-    def commit(self: LocalIndexServiceBundle, report: object = None) -> None:
-        events.append("published")
-        real_commit(self, report)  # type: ignore[arg-type]
+    class Handle:
+        def release(self) -> None:
+            events.append("released")
 
     def record(
         graph_home: Path,
@@ -901,73 +955,30 @@ def test_the_hook_releases_the_catch_up_after_the_refresh(
         first_vault_ids: tuple[str, ...] = (),
     ) -> object:
         events.append("started")
-        return _RecordedCatchUp(released)
+        return Handle()
 
-    monkeypatch.setattr(LocalIndexServiceBundle, "commit_projection", commit)
+    def recording_recall(*args: object, **kwargs: object) -> object:
+        events.append("recall")
+        return real_recall(*args, **kwargs)  # type: ignore[arg-type]
+
     monkeypatch.setattr("vault_graph.interface.cli.hook_commands.start_catch_up_index", record)
+    monkeypatch.setattr("vault_graph.interface.cli.hook_commands.recall", recording_recall)
     fresh_note(base)
 
     result = hook(graph_home, base)
 
     assert result.exit_code == 0, result.output
-    assert events == ["started", "published"]
-    assert released == [True]
+    assert events == ["started", "released", "recall"]
 
 
-def test_quick_refresh_reads_only_the_changed_files(
-    base: Path, graph_home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def no_walk(*args: object, **kwargs: object) -> None:
-        raise AssertionError("the quick refresh must not parse the whole Vault")
-
-    monkeypatch.setattr("vault_graph.indexing.ingestion.vault_loader.VaultLoader.load_documents", no_walk)
-    fresh_note(base)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Fresh" in "\n".join(section(result.stdout, "## 기억 목록"))
-    assert hook_warnings(result) == []
-
-
-def test_too_many_changed_files_skip_the_quick_refresh_and_leave_no_staged_folder(
+def test_change_scan_past_its_time_limit_warns_once_and_asks_the_catch_up_for_every_linked_vault(
     base: Path,
     graph_home: Path,
     catch_up: CatchUps,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("vault_graph.interface.composition.recall_index_refresh.MAX_QUICK_REFRESH_FILES", 2)
-    for name in ("one", "two", "three"):
-        fresh_note(base, name)
-    before = active_generation(graph_home)
-    staged_before = generations(graph_home)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Three" not in result.stdout
-    assert len(hook_warnings(result)) == 1
-    assert "3 changed files" in result.stderr
-    assert active_generation(graph_home) == before
-    assert generations(graph_home) == staged_before
-    assert catch_up == [(graph_home, ("main",), ())]
-
-
-def test_time_limit_inside_the_change_scan_stops_before_staging(
-    base: Path,
-    graph_home: Path,
-    catch_up: CatchUps,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def no_staging(*args: object, **kwargs: object) -> None:
-        raise AssertionError("a refresh past its time limit must not stage a generation")
-
-    clock = iter(range(0, 100000))
-    monkeypatch.setattr("vault_graph.interface.composition.recall_index_refresh.monotonic", lambda: float(next(clock)))
-    monkeypatch.setattr(
-        "vault_graph.indexing.publication.projection_generation.ProjectionBundlePublisher.stage_from_active",
-        no_staging,
-    )
+    # The scan reads the real clock, so a limit counted from long ago is over at the first file.
+    monkeypatch.setattr("vault_graph.interface.composition.recall_index_refresh.monotonic", lambda: -1e9)
     fresh_note(base)
     before = active_generation(graph_home)
     staged_before = generations(graph_home)
@@ -975,11 +986,34 @@ def test_time_limit_inside_the_change_scan_stops_before_staging(
     result = hook(graph_home, base, repo="both", extra=("--refresh-budget", "3"))
 
     assert result.exit_code == 0, result.output
-    assert "time limit" in result.stderr
+    assert "Use SQLite" in result.stdout
+    assert "Fresh" not in result.stdout
+    assert hook_warnings(result) == [
+        "vg hook session-start: warning: Change scan skipped: the 3 s time limit was reached. "
+        "`vg index` runs in the background. Recall uses the existing index."
+    ]
     assert active_generation(graph_home) == before
     assert generations(graph_home) == staged_before
     # The scan did not finish, so every linked Vault gets the catch-up index.
     assert catch_up == [(graph_home, ("main", "other"), ())]
+
+
+def test_session_start_change_scan_module_reads_and_writes_no_store_itself() -> None:
+    source = (
+        Path(__file__).resolve().parents[1] / "src/vault_graph/interface/composition/recall_index_refresh.py"
+    ).read_text(encoding="utf-8")
+
+    for call in (
+        ".list_document_states(",
+        ".list_document_chunks(",
+        ".document_state(",
+        "export_manifest(",
+        "apply_vector_revision(",
+        "apply_metadata_revision(",
+        "stage_from_active(",
+        "commit_projection(",
+    ):
+        assert call not in source
 
 
 def test_zero_refresh_budget_starts_no_catch_up_index(base: Path, graph_home: Path, catch_up: CatchUps) -> None:
@@ -988,38 +1022,6 @@ def test_zero_refresh_budget_starts_no_catch_up_index(base: Path, graph_home: Pa
     hook(graph_home, base, extra=("--refresh-budget", "0"))
 
     assert catch_up == []
-
-
-def test_busy_projection_lock_skips_the_quick_refresh_after_a_short_wait(
-    base: Path,
-    graph_home: Path,
-    catch_up: CatchUps,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from vault_graph.indexing.publication.projection_generation import ProjectionPublishBusyError
-
-    waits: list[float | None] = []
-
-    def busy(self: object, *, full: bool = False, lock_timeout: float | None = None) -> None:
-        waits.append(lock_timeout)
-        raise ProjectionPublishBusyError("another vg index is publishing")
-
-    monkeypatch.setattr(
-        "vault_graph.indexing.publication.projection_generation.ProjectionBundlePublisher.stage_from_active", busy
-    )
-    fresh_note(base)
-    before = active_generation(graph_home)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Use SQLite" in result.stdout
-    assert len(hook_warnings(result)) == 1
-    assert "Index refresh skipped" in result.stderr
-    assert "another vg index" in result.stderr
-    assert waits and waits[0] is not None and 0 < waits[0] <= 1.0
-    assert active_generation(graph_home) == before
-    assert catch_up == [(graph_home, ("main",), ())]
 
 
 # The detached catch-up process and its lock ----------------------------------------------------
@@ -1218,16 +1220,6 @@ def test_vectors_need_no_catch_up_after_vg_index(graph_home: Path, deterministic
     assert vectors_need_catch_up(graph_home, "main") is False
 
 
-def test_vectors_need_a_catch_up_after_a_quick_refresh(base: Path, graph_home: Path, deterministic_check: None) -> None:
-    fresh_note(base)
-    assert hook(graph_home, base).exit_code == 0
-
-    assert vectors_need_catch_up(graph_home, "main") is True
-    assert vectors_need_catch_up(graph_home, "other") is False
-    reindex(graph_home)
-    assert vectors_need_catch_up(graph_home, "main") is False
-
-
 def test_vectors_need_a_catch_up_when_the_vector_store_is_missing(graph_home: Path, deterministic_check: None) -> None:
     layout = json.loads((graph_home / "projections" / "active.json").read_text(encoding="utf-8"))
     shutil.rmtree(graph_home / layout["generation_path"] / "vector")
@@ -1237,147 +1229,6 @@ def test_vectors_need_a_catch_up_when_the_vector_store_is_missing(graph_home: Pa
 
 def test_vector_check_on_an_unknown_vault_says_no(graph_home: Path, deterministic_check: None) -> None:
     assert vectors_need_catch_up(graph_home, "missing") is False
-
-
-# Quick refresh cost bound (re-audit 발견8) ----------------------------------------------------
-
-QUICK_REFRESH_TIMES = Path("logs") / "quick-refresh-times.json"
-
-
-def test_large_indexed_vault_skips_the_quick_refresh_before_staging(
-    base: Path, graph_home: Path, catch_up: CatchUps, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("vault_graph.interface.composition.recall_index_refresh.MAX_QUICK_REFRESH_DOCUMENTS", 2)
-    fresh_note(base)
-    before = active_generation(graph_home)
-    staged_before = generations(graph_home)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Use SQLite" in result.stdout
-    assert "Fresh" not in result.stdout
-    assert len(hook_warnings(result)) == 1
-    assert "Index refresh skipped" in result.stderr
-    assert "indexed documents" in result.stderr
-    assert active_generation(graph_home) == before
-    assert generations(graph_home) == staged_before
-    assert catch_up == [(graph_home, ("main",), ())]
-
-
-def test_quick_refresh_records_its_duration_per_vault_set(base: Path, graph_home: Path) -> None:
-    fresh_note(base)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    times = json.loads((graph_home / QUICK_REFRESH_TIMES).read_text(encoding="utf-8"))
-    (record,) = times["main"]["runs"]
-    assert 0 < record["seconds"] < 60
-    assert record["documents"] > 0
-    assert "recorded_at" in record
-
-
-def _record_quick_refreshes(graph_home: Path, key: str, *runs: tuple[float, timedelta], documents: int = 5) -> None:
-    """Write ``(seconds, age)`` runs, oldest first, in the record format the hook writes."""
-    from datetime import UTC, datetime
-
-    path = graph_home / QUICK_REFRESH_TIMES
-    path.parent.mkdir(parents=True, exist_ok=True)
-    records = [
-        {"seconds": seconds, "documents": documents, "recorded_at": (datetime.now(UTC) - age).isoformat()}
-        for seconds, age in runs
-    ]
-    path.write_text(json.dumps({key: {"runs": records}}), encoding="utf-8")
-
-
-def test_one_slow_quick_refresh_does_not_turn_the_next_one_off(base: Path, graph_home: Path) -> None:
-    """발견12: the first run after ``vg setup`` took 11 s once and turned the refresh off for a day."""
-    _record_quick_refreshes(graph_home, "main", (30.0, timedelta(minutes=5)))
-    fresh_note(base)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Fresh" in "\n".join(section(result.stdout, "## 기억 목록"))
-    assert hook_warnings(result) == []
-    runs = json.loads((graph_home / QUICK_REFRESH_TIMES).read_text(encoding="utf-8"))["main"]["runs"]
-    assert [run["seconds"] for run in runs][0] == 30.0
-    assert len(runs) == 2
-
-
-def test_a_record_in_the_old_single_run_format_counts_as_one_run(base: Path, graph_home: Path) -> None:
-    from datetime import UTC, datetime
-
-    path = graph_home / QUICK_REFRESH_TIMES
-    path.parent.mkdir(parents=True, exist_ok=True)
-    old = {"seconds": 11.0, "documents": 5, "recorded_at": datetime.now(UTC).isoformat()}
-    path.write_text(json.dumps({"main": old}), encoding="utf-8")
-    fresh_note(base)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Fresh" in "\n".join(section(result.stdout, "## 기억 목록"))
-    assert len(json.loads(path.read_text(encoding="utf-8"))["main"]["runs"]) == 2
-
-
-def test_two_slow_quick_refreshes_in_a_row_skip_the_next_one_before_staging(
-    base: Path, graph_home: Path, catch_up: CatchUps
-) -> None:
-    _record_quick_refreshes(graph_home, "main", (30.0, timedelta(minutes=9)), (20.0, timedelta(minutes=5)))
-    fresh_note(base)
-    before = active_generation(graph_home)
-    staged_before = generations(graph_home)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Fresh" not in result.stdout
-    assert len(hook_warnings(result)) == 1
-    assert "last two quick refreshes" in result.stderr
-    assert active_generation(graph_home) == before
-    assert generations(graph_home) == staged_before
-    assert catch_up == [(graph_home, ("main",), ())]
-
-
-def test_a_fast_run_after_a_slow_one_keeps_the_refresh_on(base: Path, graph_home: Path) -> None:
-    _record_quick_refreshes(graph_home, "main", (30.0, timedelta(minutes=9)), (0.5, timedelta(minutes=5)))
-    fresh_note(base)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Fresh" in "\n".join(section(result.stdout, "## 기억 목록"))
-    runs = json.loads((graph_home / QUICK_REFRESH_TIMES).read_text(encoding="utf-8"))["main"]["runs"]
-    assert len(runs) == 2
-    assert runs[0]["seconds"] == 0.5
-
-
-def test_old_slow_records_are_ignored_so_the_quick_refresh_is_tried_again(base: Path, graph_home: Path) -> None:
-    _record_quick_refreshes(graph_home, "main", (30.0, timedelta(days=3)), (30.0, timedelta(days=2)))
-    fresh_note(base)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Fresh" in "\n".join(section(result.stdout, "## 기억 목록"))
-    assert hook_warnings(result) == []
-    runs = json.loads((graph_home / QUICK_REFRESH_TIMES).read_text(encoding="utf-8"))["main"]["runs"]
-    assert runs[-1]["seconds"] < 30.0
-
-
-def test_an_unreadable_duration_record_does_not_block_the_quick_refresh(base: Path, graph_home: Path) -> None:
-    path = graph_home / QUICK_REFRESH_TIMES
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("{not json", encoding="utf-8")
-    fresh_note(base)
-
-    result = hook(graph_home, base)
-
-    assert result.exit_code == 0, result.output
-    assert "Fresh" in "\n".join(section(result.stdout, "## 기억 목록"))
-    assert hook_warnings(result) == []
 
 
 def test_untagged_page_of_a_shared_vault_that_is_not_sharable_is_searchable_but_not_recalled(
@@ -1402,25 +1253,10 @@ def test_untagged_page_of_a_shared_vault_that_is_not_sharable_is_searchable_but_
     assert "wiki/decisions/use-sqlite.md" in search.stdout
 
 
-def test_quick_refresh_drops_keep_the_vector_manifest_table_in_step(base: Path, graph_home: Path) -> None:
-    """Spec 2026-11-05 §4.3.1: vectors dropped by the session start refresh go through the manifest table."""
-    from vault_graph.interface.composition.local_index_service_factory import manifest_tracked
-    from vault_graph.operation.scope.catalog_service import CatalogService
-    from vault_graph.storage.local.chroma_vector_store import ChromaVectorStore
-
-    (base / "vaults" / "main" / "wiki" / "decisions" / "use-sqlite.md").unlink()
-    assert hook(graph_home, base).exit_code == 0
-
-    vector_path = CatalogService(graph_home_path=graph_home).vector_path
-    store = manifest_tracked(ChromaVectorStore(vector_path, initialize=False), vector_path)
-    read = store.manifest_rows(("main",))  # type: ignore[attr-defined]
-    assert read.warnings == ()
-
-
-def test_only_vg_index_runs_memory_scan_not_the_session_start_refresh(
+def test_only_vg_index_runs_memory_scan_not_the_session_start_hook(
     base: Path, graph_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The quick refresh has a 5 s budget, so it publishes without the Vault subprocess (spec 2026-11-05 §4.4.5)."""
+    """The hook only scans for changes, so it never runs the Vault subprocess (spec 2026-11-05 §4.4.5)."""
     from vault_graph.interface.composition import local_index_service_factory
 
     calls: list[object] = []

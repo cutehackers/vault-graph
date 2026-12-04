@@ -13,11 +13,37 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_metadata_indexer_paths import catalog_for, rows, write
 from vault_graph.indexing import metadata_indexer
 from vault_graph.indexing.ingestion.vault_loader import VaultLoader
 from vault_graph.indexing.metadata_indexer import MetadataIndexer
+from vault_graph.operation.scope.vault_catalog import VaultCatalog, VaultCatalogEntry
 from vault_graph.storage.local.sqlite_metadata_store import SQLiteMetadataStore
+
+
+def write(root: Path, relative: str, body: str) -> None:
+    target = root / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(body, encoding="utf-8")
+
+
+def catalog_for(root: Path) -> VaultCatalog:
+    return VaultCatalog.from_entries(
+        entries=[VaultCatalogEntry.from_root(vault_id="main", root_path=root)], active_vault_id="main"
+    )
+
+
+def rows(store: SQLiteMetadataStore) -> tuple[object, ...]:
+    """Documents and chunks without the per-run revision and time columns."""
+    with store.connect_for_tests() as connection:
+        documents = connection.execute(
+            "SELECT vault_id, path, document_id, content_hash, raw_sha256, provenance_family_id, is_tombstoned "
+            "FROM documents ORDER BY vault_id, path"
+        ).fetchall()
+        chunks = connection.execute(
+            "SELECT vault_id, chunk_id, path, content_hash FROM chunks ORDER BY vault_id, chunk_id"
+        ).fetchall()
+        keyword = connection.execute("SELECT vault_id, chunk_id, path FROM keyword_rows ORDER BY chunk_id").fetchall()
+    return tuple(tuple(row) for row in documents), tuple(tuple(row) for row in chunks), tuple(map(tuple, keyword))
 
 
 @pytest.fixture

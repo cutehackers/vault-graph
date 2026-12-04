@@ -104,11 +104,16 @@ def test_without_block_l3_block_b_takes_its_room_and_the_other_blocks_stay(monke
     for title in ("## 고정 기억", "## 변경 알림", "## 가져오는 방법"):
         assert missing[title] == shown[title]
     b_with, b_without = (
-        [line for line in found["## 기억 목록"].splitlines() if line and not line.endswith("개 생략")]
-        for found in (shown, missing)
+        [line for line in found["## 기억 목록"].splitlines() if line.startswith("- [m:")] for found in (shown, missing)
     )
     assert len(b_without) > len(b_with)
-    assert b_without[: len(b_with)] == b_with
+    # The pages block L3 showed are listed in block B when block L3 is missing.
+    summarized = set(re.findall(r"\[m:[0-9a-f]{8}\]", shown[L3_BLOCK_TITLE]))
+    listed_with, listed_without = (
+        set(re.findall(r"\[m:[0-9a-f]{8}\]", "".join(lines))) for lines in (b_with, b_without)
+    )
+    assert summarized and not summarized & listed_with
+    assert summarized & listed_without
 
 
 def test_usage_history_does_not_change_blocks_a_l3_and_b() -> None:

@@ -1,6 +1,6 @@
 """Read the cleanup bundle inputs and call the M10 rule (spec 2026-11-05 §4.4.4, §4.4.12, §4.4.13-2).
 
-``memory_candidate_package`` is the one entry for the session start backlog line (task #34) and
+``memory_candidate_package`` is the one entry for the cleanup backlog count `vg status` shows (task #34) and
 the MCP tool ``list_memory_candidates`` (task #36), so both count the same candidates. It reads,
 and never writes:
 
@@ -87,7 +87,7 @@ COMPARISON_QUERY_WORDS = 64
 VERIFY_SEARCH_LIMIT = 5
 SESSION_CHUNKER_VERSIONS = frozenset({SESSION_EXCHANGE_V1_VERSION, SESSION_EXCHANGE_V2_VERSION})
 NO_PROJECT_REASON = "프로젝트를 찾지 못함"
-# The kinds the session start backlog line counts (spec 2026-11-05 §4.4.6).
+# The kinds the cleanup backlog count holds (spec 2026-11-05 §4.4.6).
 BACKLOG_KINDS: tuple[CandidateKind, ...] = ("l1_note", "session_exchange")
 
 _CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
@@ -173,7 +173,7 @@ def memory_candidate_package(
     ``skip_keys`` are left out like recorded keys, before the cut to ``limit``. The dream worker passes the
     candidates it already judged, so each run sees new ones (spec 2026-11-19 C2). Nothing is recorded.
 
-    ``kinds`` keeps only those kinds and skips reading what the others need (the backlog line asks
+    ``kinds`` keeps only those kinds and skips reading what the others need (the backlog count asks
     for ``l1_note`` and ``session_exchange`` only, so it embeds nothing and opens no search).
     A folder the map does not link to a project gives an empty bundle and ``NO_PROJECT_REASON``.
     ``with_comparison=False`` gives the same candidates without comparison material and never opens
@@ -311,7 +311,7 @@ def memory_candidate_package(
 
 
 class CandidateBacklogCounter:
-    """The session start backlog count (spec 2026-11-05 §4.4.6): L1 notes and session exchanges,
+    """The cleanup backlog count `vg status` shows (spec 2026-11-05 §4.4.6): L1 notes and session exchanges,
     counted by ``memory_candidate_package`` like ``list_memory_candidates``, without comparison material.
 
     It never searches, embeds or writes. ``l1_notes`` is None when the L1 folder is missing or unreadable.

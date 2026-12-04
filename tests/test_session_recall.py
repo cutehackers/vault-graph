@@ -191,13 +191,13 @@ def test_block_b_lines_carry_every_field_and_skip_closed_or_foreign_documents() 
     line_pattern = re.compile(r"^- \[m:[0-9a-f]{8}\] \S+ · \d{4}-\d{2}-\d{2} · .+ · .+ \(wiki/\S+\.md, ~\d+t\)$")
     assert lines and all(line_pattern.match(line) for line in lines), lines
     joined = "\n".join(lines)
-    for title in ("Old choice", "Stale choice", "Dropped choice", "Beta flow", "Raw source"):
+    # "Use SQLite" is a current decision: the project summary shows it, so the list does not.
+    for title in ("Old choice", "Stale choice", "Dropped choice", "Beta flow", "Raw source", "Use SQLite"):
         assert title not in joined
     assert lines[0] == (
-        f"- [{memory_item_id('main', 'wiki/decisions/use-sqlite.md')}] decision · {day(1)} · active · "
-        "Use SQLite (wiki/decisions/use-sqlite.md, ~42t)"
+        f"- [{memory_item_id('main', 'wiki/concepts/guess.md')}] concept · {day(3)} · inferred(추정) · "
+        "Guessed rule (wiki/concepts/guess.md, ~42t)"
     )
-    assert any("inferred(추정) · Guessed rule" in line for line in lines)
     assert any("contested(논쟁 중) · Argued rule" in line for line in lines)
     assert any("] 기타 · " in line and "Untyped note" in line for line in lines)
     assert any("Alpha flow" in line for line in lines)
@@ -223,22 +223,21 @@ def test_several_vaults_prefix_paths_with_the_vault_id() -> None:
 
     bundle = run(ports((*BASE_DOCS, other), vault_ids=("main", "other")))
 
-    assert "(other:wiki/decisions/other.md, ~42t)" in bundle.text
-    assert "(main:wiki/decisions/use-sqlite.md, ~42t)" in bundle.text
+    assert f"(other:wiki/decisions/other.md, {day(0)})" in "\n".join(section(bundle.text, "## 프로젝트 요약"))
+    assert "(main:wiki/concepts/guess.md, ~42t)" in "\n".join(section(bundle.text, "## 기억 목록"))
     assert "main, other" in section(bundle.text, "## 가져오는 방법")[0]
 
 
 def test_block_b_stops_at_the_five_newest_memories() -> None:
     documents = tuple(
-        doc(f"wiki/decisions/d{i}.md", title=f"D{i}", type="decision", updated=day(i)) for i in reversed(range(7))
+        doc(f"wiki/notes/n{i}.md", title=f"N{i}", type="concept", updated=day(i)) for i in reversed(range(7))
     )
 
     lines = section(run(ports(documents), max_tokens=100_000).text, "## 기억 목록")
 
     assert BLOCK_B_MAX_ITEMS == 5
     assert lines == [
-        f"- [{memory_item_id('main', f'wiki/decisions/d{i}.md')}] decision · {day(i)} · - · "
-        f"D{i} (wiki/decisions/d{i}.md, ~42t)"
+        f"- [{memory_item_id('main', f'wiki/notes/n{i}.md')}] concept · {day(i)} · - · N{i} (wiki/notes/n{i}.md, ~42t)"
         for i in range(5)
     ]
 
@@ -246,9 +245,10 @@ def test_block_b_stops_at_the_five_newest_memories() -> None:
 def test_type_caps_limit_questions_decisions_and_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     # The list limit of 5 stops before any type cap, so it is lifted to see the caps.
     monkeypatch.setattr(recall_module, "BLOCK_B_MAX_ITEMS", 100)
+    # The project summary shows at most 10 issues and 10 decisions, so 30 of each leave more than a cap for the list.
     documents = (
-        *(doc(f"wiki/issues/q{i}.md", title=f"Q{i}", type="issue", status="open", updated=day(i)) for i in range(12)),
-        *(doc(f"wiki/decisions/d{i}.md", title=f"D{i}", type="decision", updated=day(i)) for i in range(12)),
+        *(doc(f"wiki/issues/q{i}.md", title=f"Q{i}", type="issue", status="open", updated=day(i)) for i in range(30)),
+        *(doc(f"wiki/decisions/d{i}.md", title=f"D{i}", type="decision", updated=day(i)) for i in range(30)),
         *(doc(f"wiki/notes/n{i}.md", title=f"N{i}", type="concept", updated=day(i)) for i in range(12)),
     )
 
@@ -269,7 +269,13 @@ def test_injected_events_match_printed_items() -> None:
     assert all(event["event"] == "injected" for event in usage.events)
     assert {event["session_id"] for event in usage.events} == {"s-1"}
     assert {event["project"] for event in usage.events} == {"alpha"}
-    assert {event["block"] for event in usage.events} == {"B"}
+    summarized = re.findall(r"\[(m:[0-9a-f]{8})\]", "\n".join(section(bundle.text, "## 프로젝트 요약")))
+    listed = re.findall(r"\[(m:[0-9a-f]{8})\]", "\n".join(section(bundle.text, "## 기억 목록")))
+    assert summarized and listed
+    assert [(event["block"], event["item_id"]) for event in usage.events] == [
+        *(("S", item_id) for item_id in summarized),
+        *(("B", item_id) for item_id in listed),
+    ]
     assert bundle.injected_count == len(printed)
 
 
@@ -397,8 +403,13 @@ def test_small_token_limit_shortens_block_b_and_counts_omitted_items(monkeypatch
     lines = section(bundle.text, "## 기억 목록")
     match = re.fullmatch(r"- (\d+)개 생략", lines[-1])
     assert match is not None
-    # 10 decisions (cap) + 8 questions + 8 changes are selected before the budget cut.
-    assert len(lines) - 1 + int(match.group(1)) == 26
+    # The project summary takes some decisions and questions first. Of the pages it does not show,
+    # decisions up to the cap of 10, 8 questions and 8 changes are selected before the budget cut.
+    summary = "\n".join(section(bundle.text, "## 프로젝트 요약"))
+    decisions_left = 11 - summary.count("(wiki/decisions/")
+    questions_left = 8 - summary.count("(wiki/issues/")
+    assert decisions_left < 11 or questions_left < 8
+    assert len(lines) - 1 + int(match.group(1)) == min(decisions_left, 10) + questions_left + 8
     assert section(bundle.text, "## 변경 알림")
     assert section(bundle.text, "## 가져오는 방법")
 
@@ -679,7 +690,8 @@ def test_kind_falls_back_to_type_without_memory_kind() -> None:
 
 
 def test_quoted_true_is_not_a_pin_and_stays_in_block_b() -> None:
-    page = pinned("wiki/rules/quoted.md", title="Quoted pin", pin="true", updated=day(0))
+    # Not a rule, so the project summary does not take the page out of block B.
+    page = pinned("wiki/rules/quoted.md", title="Quoted pin", pin="true", memory_kind=None, updated=day(0))
 
     bundle = run(ports((*BASE_DOCS, page)))
 
@@ -735,7 +747,10 @@ def test_block_a_over_400_tokens_is_cut_from_the_end_and_block_b_keeps_its_room(
 
 
 def test_unknown_memory_schema_is_a_regular_page_with_one_warning() -> None:
-    page = pinned("wiki/rules/future.md", title="Future pin", memory_schema="vault-memory/v9", updated=day(0))
+    # Not a rule, so the project summary does not take the page out of block B.
+    page = pinned(
+        "wiki/rules/future.md", title="Future pin", memory_schema="vault-memory/v9", memory_kind=None, updated=day(0)
+    )
 
     bundle = run(ports((*BASE_DOCS, page)))
 
@@ -805,8 +820,10 @@ def test_several_vaults_use_the_vault_name_in_every_location() -> None:
     bundle = run(ports((*BASE_DOCS, other, team), vault_ids=("main", "other"), vault_names={"other": "team-wiki"}))
 
     assert "(team-wiki:wiki/rules/team-rule.md)" in section(bundle.text, "## 고정 기억")[0]
-    assert "(team-wiki:wiki/decisions/other.md, ~42t)" in bundle.text
-    assert "(main:wiki/decisions/use-sqlite.md, ~42t)" in bundle.text
+    summary = "\n".join(section(bundle.text, "## 프로젝트 요약"))
+    assert f"(team-wiki:wiki/decisions/other.md, {day(0)})" in summary
+    assert f"(main:wiki/decisions/use-sqlite.md, {day(1)})" in summary
+    assert "(main:wiki/concepts/guess.md, ~42t)" in "\n".join(_block_b(bundle))
     assert section(bundle.text, "## 가져오는 방법")[0].endswith(
         "경로 앞은 Vault 이름이다. 이름=vault_id: main, team-wiki=other"
     )

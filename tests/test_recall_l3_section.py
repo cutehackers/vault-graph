@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from tests.test_session_recall import CWD, NOW, FakeDocuments, FakeProposals, FakeScope, FakeUsage, day, doc, ports, run
 from tests.test_session_recall import section as block_lines
@@ -12,6 +14,7 @@ from vault_graph.context.pack.recall import (
     L3_BLOCK_TITLE,
     RecallPorts,
     RecallScope,
+    memory_item_id,
     recall,
 )
 from vault_graph.indexing.ingestion.document_normalizer import DocumentSnapshot
@@ -32,6 +35,11 @@ DOCS = (RELEASE, BUDGET, RUFF, NOTE)
 BODIES = {RELEASE.document_id: DECISION_BODY}
 
 
+def item(document: DocumentSnapshot) -> str:
+    """The id a summary or list line starts with, in brackets."""
+    return f"[{memory_item_id(document.vault_id, document.path)}]"
+
+
 def headings(text: str) -> list[str]:
     return [line for line in text.splitlines() if line.startswith("## ")]
 
@@ -44,7 +52,7 @@ def test_pinned_page_is_shown_in_block_a_and_not_repeated_in_block_l3() -> None:
     assert "Run ruff" in "\n".join(block_lines(bundle.text, "## 고정 기억"))
     assert block_lines(bundle.text, L3_BLOCK_TITLE) == [
         "### 현재 결정",
-        f"- Release cadence (wiki/decisions/release.md, {day(1)})",
+        f"- {item(RELEASE)} Release cadence (wiki/decisions/release.md, {day(1)})",
         "  - Releases ship every Tuesday.",
     ]
 
@@ -57,12 +65,12 @@ def test_block_l3_comes_after_block_a_and_before_block_b_with_its_three_lists() 
     assert headings(bundle.text) == ["## 고정 기억", L3_BLOCK_TITLE, "## 기억 목록", "## 가져오는 방법"]
     assert block_lines(bundle.text, L3_BLOCK_TITLE) == [
         "### 열린 일",
-        f"- Budget question (wiki/issues/budget.md, {day(2)})",
+        f"- {item(BUDGET)} Budget question (wiki/issues/budget.md, {day(2)})",
         "### 현재 결정",
-        f"- Release cadence (wiki/decisions/release.md, {day(1)})",
+        f"- {item(RELEASE)} Release cadence (wiki/decisions/release.md, {day(1)})",
         "  - Releases ship every Tuesday.",
         "### 교정·규칙",
-        f"- Run ruff (wiki/notes/run-ruff.md, {day(3)})",
+        f"- {item(RUFF)} Run ruff (wiki/notes/run-ruff.md, {day(3)})",
     ]
 
 
@@ -90,7 +98,7 @@ def test_block_l3_shows_the_same_list_as_project_l3_list() -> None:
         body_reader=lambda vault_id, document_id: BODIES.get(document_id, ""),
     )
 
-    listed = [line.removeprefix("- ").split(" (")[0] for line in lines if line.startswith("- ")]
+    listed = [re.sub(r"^- \[m:[0-9a-f]{8}\] ", "", line).split(" (")[0] for line in lines if line.startswith("- ")]
     assert listed == [
         entry.title
         for entries in (expected.open_work, expected.decisions, expected.corrections_and_rules)
@@ -171,11 +179,88 @@ def test_resume_prints_no_block_l3() -> None:
     assert run(ports(DOCS, bodies=BODIES), source="resume").text == ""
 
 
-def test_block_l3_is_not_logged_as_injected_items() -> None:
+def test_block_l3_pages_are_logged_as_injected_items_of_block_s() -> None:
     usage = FakeUsage()
 
-    run(ports(DOCS, usage=usage, bodies=BODIES))
+    bundle = run(ports(DOCS, usage=usage, bodies=BODIES))
 
-    assert {event["block"] for event in usage.events} == {"B"}
+    assert [(event["block"], f"[{event['item_id']}]") for event in usage.events] == [
+        ("S", item(BUDGET)),
+        ("S", item(RELEASE)),
+        ("S", item(RUFF)),
+        ("B", item(NOTE)),
+    ]
+    assert bundle.injected_count == 4
 
 
+def test_block_b_does_not_repeat_the_pages_block_l3_shows() -> None:
+    bundle = run(ports(DOCS, bodies=BODIES))
+
+    assert block_lines(bundle.text, "## 기억 목록") == [
+        f"- {item(NOTE)} concept · {day(4)} · - · Plain note (wiki/notes/plain.md, ~42t)"
+    ]
+    for document in DOCS:
+        assert bundle.text.count(item(document)) == 1
+
+
+def test_only_summarized_pages_print_no_block_b() -> None:
+    bundle = run(ports((RELEASE, BUDGET, RUFF), bodies=BODIES))
+
+    assert headings(bundle.text) == [L3_BLOCK_TITLE, "## 가져오는 방법"]
+
+
+def test_page_in_two_l3_lists_is_printed_once_in_the_earlier_list() -> None:
+    both = doc("wiki/decisions/lint.md", title="Lint first", type="decision", tags=["rule"], updated=day(0))
+    usage = FakeUsage()
+
+    bundle = run(ports((both, RUFF), usage=usage))
+
+    assert block_lines(bundle.text, L3_BLOCK_TITLE) == [
+        "### 현재 결정",
+        f"- {item(both)} Lint first (wiki/decisions/lint.md, {day(0)})",
+        "### 교정·규칙",
+        f"- {item(RUFF)} Run ruff (wiki/notes/run-ruff.md, {day(3)})",
+    ]
+    assert [f"[{event['item_id']}]" for event in usage.events] == [item(both), item(RUFF)]
+
+
+def test_page_block_l3_drops_for_its_budget_is_listed_in_block_b() -> None:
+    long_title = " ".join(f"word{index}" for index in range(40))
+    decisions = tuple(
+        doc(f"wiki/decisions/d{index}.md", title=f"D{index} {long_title}", type="decision", updated=day(index))
+        for index in range(10)
+    )
+
+    bundle = run(ports(decisions))
+
+    summarized = [line for line in block_lines(bundle.text, L3_BLOCK_TITLE) if line.startswith("- [m:")]
+    listed = block_lines(bundle.text, "## 기억 목록")
+    assert 0 < len(summarized) < 10
+    assert listed and listed[0].startswith(f"- {item(decisions[len(summarized)])} decision · ")
+    for document in decisions:
+        assert bundle.text.count(item(document)) <= 1
+
+
+def test_page_shown_only_in_block_l3_gets_a_change_notice_after_it_is_superseded() -> None:
+    usage = FakeUsage()
+    first = run(ports(DOCS, usage=usage, bodies=BODIES), now=NOW - timedelta(hours=2))
+    assert item(RELEASE) not in "\n".join(block_lines(first.text, "## 기억 목록"))
+    assert [event["block"] for event in usage.events if f"[{event['item_id']}]" == item(RELEASE)] == ["S"]
+    replaced = doc(
+        RELEASE.path,
+        title="Release cadence",
+        type="decision",
+        status="superseded",
+        superseded_by=["decisions/release-v2"],
+        updated=day(0),
+        content_hash="h2",
+    )
+    replacement = doc("wiki/decisions/release-v2.md", title="Release cadence v2", type="decision", updated=day(0))
+
+    second = run(ports((replaced, replacement, BUDGET, RUFF, NOTE), usage=usage))
+    third = run(ports((replaced, replacement, BUDGET, RUFF, NOTE), usage=usage), now=NOW + timedelta(hours=1))
+
+    assert block_lines(second.text, "## 변경 알림") == [
+        f"- {item(RELEASE)} Release cadence → Release cadence v2 ({day(0)})"
+    ]
+    assert "## 변경 알림" not in third.text

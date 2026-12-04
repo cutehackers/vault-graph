@@ -18,10 +18,9 @@ from vault_graph.storage.interfaces.metadata_store import MetadataStore
 
 @dataclass(frozen=True)
 class ChangeScan:
-    """``changes`` maps each Vault id to (changed paths, deleted paths). ``documents`` counts indexed files."""
+    """``changes`` maps each Vault id to (changed paths, deleted paths)."""
 
     changes: dict[str, tuple[set[str], set[str]]]
-    documents: int
 
 
 def scan_changes(
@@ -32,10 +31,9 @@ def scan_changes(
     deadline: float,
     clock: Callable[[], float] = monotonic,
 ) -> ChangeScan | None:
-    """Changed and deleted paths per Vault and the indexed document count. None when time ran out."""
+    """Changed and deleted paths per Vault. None when time ran out."""
     states = metadata_store.list_document_states(vault_ids)
     changes: dict[str, tuple[set[str], set[str]]] = {}
-    documents = 0
     for vault_id in vault_ids:
         entry = catalog.resolve(vault_id)
         known = {
@@ -64,8 +62,7 @@ def scan_changes(
                     changed.add(relative)
         deleted = {path for path, state in known.items() if path not in seen and not state.is_tombstoned}
         changes[vault_id] = (changed, deleted)
-        documents += sum(1 for state in known.values() if not state.is_tombstoned)
-    return ChangeScan(changes=changes, documents=documents)
+    return ChangeScan(changes=changes)
 
 
 def _in_scopes(path: str, content_scopes: tuple[str, ...]) -> bool:

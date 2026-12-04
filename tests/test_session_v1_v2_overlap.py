@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from tests.test_metadata_indexer_paths import catalog_for
+from tests.test_metadata_precheck import catalog_for
 from vault_graph.indexing.ingestion.document_normalizer import DocumentNormalizer, NormalizedDocument
 from vault_graph.indexing.ingestion.session_group import (
     exchange_ranges,
