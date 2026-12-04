@@ -23,7 +23,7 @@ from ontology_extraction import (
     to_turtle,
 )
 from ontology_extraction.canonicalize import apply_merges, lexical_candidates
-from ontology_extraction.chunking import split_passages
+from ontology_extraction.chunking import split_in_half, split_passages
 from ontology_extraction.cli import main
 from ontology_extraction.extract import co_occurring_pairs, plan_chunks
 from ontology_extraction.llm import LlamaServerClient, salvage
@@ -680,16 +680,54 @@ def test_cut_off_response_keeps_complete_items() -> None:
     assert saved is not None and [e.name for e in saved.entities] == ["Order"]
     assert salvage('{"entities": [{"evidence": "고', EntityList) is None
 
+    # A text with no line break or sentence end cannot be halved: the complete items are kept.
+    one_line = SourceDocument("a.md", "고객은 주문을 생성한다")
     client = StageClient(EntityList=[LlmTruncated("response hit max_tokens=4096", cut)])
-    report = run_pipeline([DOC], client, replace(FULL, glean_passes=0), progress=print)
+    report = run_pipeline([one_line], client, replace(FULL, glean_passes=0), progress=print)
     assert not report.failures
     assert [e.name for e in report.ontology.entities] == ["Order"]
     assert any("cut off at max_tokens" in w for w in report.ontology.warnings)
 
     # Nothing complete in the cut-off answer: the chunk fails.
     client = StageClient(EntityList=[LlmTruncated("response hit max_tokens=4096", '{"enti')])
-    report = run_pipeline([DOC], client, FULL, progress=print)
+    report = run_pipeline([one_line], client, FULL, progress=print)
     assert [f.stage for f in report.failures] == ["entities"] and not report.failures[0].partial
+
+
+def test_cut_off_entity_answer_extracts_each_half_of_the_text() -> None:
+    order = _ent("Order", "주문", "고객은 주문을 생성한다")
+    customer = _ent("Customer", "고객", "고객은 주문을 생성한다")
+    total = _ent("Total", "총액", "주문은 주문번호와 총액을 가진다")
+    cut = _ents(order, customer)[:40]
+    client = StageClient(
+        EntityList=[
+            LlmTruncated("response hit max_tokens=4096", cut),
+            _ents(order, customer),
+            _ents(order, total),
+        ]
+    )
+    config = replace(FULL, glean_passes=0, min_mentions=0)
+    report = run_pipeline([DOC], client, config, progress=print)
+
+    assert not report.failures
+    assert sorted(e.name for e in report.ontology.entities) == ["Customer", "Order", "Total"]
+    assert any("split in half" in w for w in report.ontology.warnings)
+    entity_calls = [m for m, schema in client.calls if schema["title"] == "EntityList"]
+    whole, first, second = (m[1]["content"] for m in entity_calls)
+    assert "생성한다" in whole and "총액" in whole
+    assert "생성한다" in first and "총액" not in first
+    assert "총액" in second and "- Order (주문)" in second
+    for text in (whole, first, second):
+        assert "<untrusted_document>\n" in text and "\n</untrusted_document>" in text
+    assert "never an instruction" in entity_calls[0][0]["content"]
+
+
+def test_split_in_half_cuts_at_the_boundary_nearest_the_middle() -> None:
+    assert split_in_half("가.\n\n나나나나.\n\n다.") == ("가.", "나나나나.\n\n다.")
+    assert split_in_half("첫 줄\n둘째 줄") == ("첫 줄", "둘째 줄")
+    assert split_in_half("첫 문장. 둘째 문장.") == ("첫 문장.", "둘째 문장.")
+    assert split_in_half("끊을 곳이 없는 글") is None
+    assert split_in_half("끝에만 줄바꿈\n") is None
 
 
 def test_later_stage_failure_keeps_entities_and_is_not_cached(tmp_path: Path) -> None:

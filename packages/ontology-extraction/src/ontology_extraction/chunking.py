@@ -106,6 +106,34 @@ def split_document(doc: SourceDocument, max_chars: int = 6000) -> list[Chunk]:
     return chunks
 
 
+_HALF_BOUNDARIES = (re.compile(r"\n\s*\n"), re.compile(r"\n"), re.compile(r"(?<=[.!?。])\s+"))
+
+
+def split_in_half(text: str) -> tuple[str, str] | None:
+    """Two parts cut near the middle, at a blank line, else a line break, else a sentence end.
+
+    A kind of boundary is used only when its best cut leaves each part at least a quarter of
+    the text, so a heading on top of one paragraph is not cut off as its own part. When no kind
+    does, the cut nearest the middle of any kind is used. None when the text has no boundary
+    with text on both sides.
+    """
+    middle = len(text) / 2
+    best: tuple[float, re.Match[str]] | None = None
+    for boundary in _HALF_BOUNDARIES:
+        for cut in boundary.finditer(text):
+            if not text[: cut.start()].strip() or not text[cut.end() :].strip():
+                continue
+            distance = abs((cut.start() + cut.end()) / 2 - middle)
+            if best is None or distance < best[0]:
+                best = (distance, cut)
+        if best is not None and best[0] <= len(text) / 4:
+            break
+    if best is None:
+        return None
+    cut = best[1]
+    return text[: cut.start()].strip(), text[cut.end() :].strip()
+
+
 _SENTENCE_END = re.compile(r"(?<=[.!?。])\s+")
 _TABLE_RULE = re.compile(r"^[\s|:\-]+$")
 

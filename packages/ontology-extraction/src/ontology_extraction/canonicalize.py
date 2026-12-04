@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from .llm import JsonCompleter, ask_model
+from .llm import UNTRUSTED_NOTE, JsonCompleter, ask_model
 from .merge import SUPPORT_RANK, name_key
 from .models import (
     MergedEntity,
@@ -37,7 +37,7 @@ You are a domain ontology engineer. Entities were extracted separately from seve
 of one company, so one domain concept may appear under two names. You decide which entities \
 are the same concept. Two entities are the same only when one ontology class should stand for \
 both. A part, a kind, a container, a tool or a neighbour of a concept is a different entity.
-"""
+""" + UNTRUSTED_NOTE
 
 CHECK_TASK = """\
 For each numbered pair, decide how A relates to B:

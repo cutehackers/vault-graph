@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel
 
 from .chunking import split_passages
-from .llm import JsonCompleter, LlmError, ask_model
+from .llm import UNTRUSTED_NOTE, JsonCompleter, LlmError, ask_model, wrap_untrusted
 from .merge import loose
 from .models import MergedEntity, MergedOntology, MergedRelationship
 
@@ -40,16 +40,14 @@ DESCRIPTION_CHARS = 160
 RECHECK_SYSTEM = """\
 You read one passage from a document and identify which listed concepts a stated relationship \
 connects. Answer only from the passage.
-"""
+""" + UNTRUSTED_NOTE
 
 RECHECK_TASK = """\
 Concepts that appear in or near the passage:
 {entities}
 
 Passage:
-\"\"\"
 {passage}
-\"\"\"
 
 The passage may state a relationship whose predicate is "{predicate}" (subject {predicate} object).
 Pick the subject and the object from the concept ids above. Similar concepts are different \
@@ -135,7 +133,7 @@ def rederive(
     names = candidates(rel, passage, entities)
     task = RECHECK_TASK.format(
         entities="\n".join(_entity_line(entities[n]) for n in names),
-        passage=passage,
+        passage=wrap_untrusted(passage),
         predicate=rel.predicate,
         none=NONE,
     )

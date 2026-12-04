@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ValidationError, model_validator
 
-from .llm import JsonCompleter, LlmError, ask_model
+from .llm import UNTRUSTED_NOTE, JsonCompleter, LlmError, ask_model, wrap_untrusted
 from .merge import loose
 from .models import MergedEntity, MergedOntology, MergedRelationship
 from .recheck import DESCRIPTION_CHARS, NONE, passage_window
@@ -211,7 +211,7 @@ def load_schema(source: str) -> RelationSchema:
 KIND_SYSTEM = """\
 You classify the concepts of a domain ontology by what kind of thing each one is. Use only the \
 definition given for each concept.
-"""
+""" + UNTRUSTED_NOTE
 
 KIND_TASK = """\
 Kinds:
@@ -321,13 +321,11 @@ def fits_domain_range(
 PREDICATE_SYSTEM = """\
 You read one passage from a document and say how it relates two named concepts. Answer only \
 from the passage.
-"""
+""" + UNTRUSTED_NOTE
 
 PREDICATE_TASK = """\
 Passage:
-\"\"\"
 {passage}
-\"\"\"
 
 Two concepts:
 {entities}
@@ -384,7 +382,7 @@ def rederive_predicate(
         if not any(term in shown for term in terms):
             return False
     task = PREDICATE_TASK.format(
-        passage=passage,
+        passage=wrap_untrusted(passage),
         entities="\n".join(_entity_line(entities[n]) for n in ends),
         relations=schema.lines(),
         none=NONE,
