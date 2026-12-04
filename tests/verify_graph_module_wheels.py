@@ -101,7 +101,7 @@ assert callable(GraphDocumentServiceFactory) and callable(cli_app)
 for removed in ('vault_graph.app', 'vault_graph.cli', 'vault_graph.projection', 'vault_graph.vault_adapter'):
     assert importlib.util.find_spec(removed) is None, f'{removed} must not be installed'
 entrypoint = next(iter(importlib.metadata.distribution('vault-graph').entry_points.select(name='vg')))
-assert entrypoint.value == 'vault_graph.interface.cli.main:app'
+assert entrypoint.value == 'vault_graph.interface.cli.entry:main'
 from vault_graph.retrieval.graph.projection import VaultGraphProjectionAdapter
 from vault_graph.retrieval.graph.projection.rustworkx_projection import RustworkxGraphProjection
 from vault_graph.retrieval.graph.projection.graph_projection import GraphProjectionInput, GraphProjectionNode

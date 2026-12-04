@@ -149,7 +149,9 @@ def review(
     vault_map: Path | None = _VAULT_MAP_OPTION,
     all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
-    """Read the memory proposals of the project's linked Vaults and accept or reject them.
+    """Read the memories waiting for approval and accept or reject them.
+
+    The proposals are read from the Vaults linked to the project of the current folder.
 
     Every proposal goes through here, whoever made it: an inferred `remember`, a dream run, or
     `vg concepts`. With --all-vaults the proposals of every registered Vault are read in one run.
@@ -177,7 +179,10 @@ def list_proposals(
     vault_map: Path | None = _VAULT_MAP_OPTION,
     all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
-    """List pending proposals, accepts that were never published, and the count of other review items."""
+    """List the proposals waiting for approval.
+
+    Also lists accepts that were never published, and the count of other review items.
+    """
     _echo_list(_open_queue(_options(ctx, cwd, state, vault_map, all_vaults)))
 
 
@@ -191,7 +196,7 @@ def show(
     vault_map: Path | None = _VAULT_MAP_OPTION,
     all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
-    """Show one proposal: its Vault, target page, summary, the text it changes and its evidence."""
+    """Show one proposal: its Vault, target page, summary, changed text and evidence."""
     queue = _open_queue(_options(ctx, cwd, state, vault_map, all_vaults))
     _echo_proposal(_find(queue, review_id, vault))
 
@@ -208,7 +213,10 @@ def accept(
     vault_map: Path | None = _VAULT_MAP_OPTION,
     all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
-    """Accept proposals by ID, or every pending one with --all. The Vault publishes each, then its index starts."""
+    """Accept proposals by ID, or every pending one with --all.
+
+    The Vault publishes each, then its index starts.
+    """
     resolution = reason.strip() or DEFAULT_ACCEPT_REASON
     queue = _open_queue(_options(ctx, cwd, state, vault_map, all_vaults))
     proposals = _chosen(queue, review_ids, every, vault)
@@ -231,7 +239,10 @@ def reject(
     vault_map: Path | None = _VAULT_MAP_OPTION,
     all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
-    """Reject proposals by ID, or every pending one with --all. Nothing is published."""
+    """Reject proposals by ID, or every pending one with --all.
+
+    Nothing is published.
+    """
     if not reason.strip():
         raise typer.BadParameter("A reject needs a reason that is not blank.", param_hint="--reason")
     queue = _open_queue(_options(ctx, cwd, state, vault_map, all_vaults))

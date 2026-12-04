@@ -16,7 +16,7 @@ def test_cli_status_exposes_vector_fields(tmp_path: Path) -> None:
     graph_home_path = tmp_path / "state"
     init_graph_home(vault_root, graph_home_path)
 
-    result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
+    result = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home_path)])
 
     assert result.exit_code == 0
     assert "metadata_ok:" in result.stdout
@@ -68,3 +68,57 @@ def test_command_surface_is_exactly_the_three_loops() -> None:
         found[name] = tuple(sorted(getattr(command, "commands", ())))
 
     assert found == EXPECTED_COMMANDS
+
+
+HELP_PANELS = {
+    "Memory": {"review", "search", "trace", "status"},
+    "Setup and settings": {"setup", "facts", "dream", "embedding", "reranker", "concepts"},
+    "Run by hooks and agents": {"hook", "serve", "mcp", "index", "session"},
+}
+
+
+def _first_help_line(command: object) -> str:
+    lines = (getattr(command, "help", None) or "").strip().splitlines()
+    return lines[0].strip() if lines else ""
+
+
+def _visible_commands(group: object, prefix: str = "") -> dict[str, object]:
+    found: dict[str, object] = {}
+    for name, command in getattr(group, "commands", {}).items():
+        if getattr(command, "hidden", False):
+            continue
+        found[f"{prefix}{name}"] = command
+        found.update(_visible_commands(command, f"{prefix}{name} "))
+    return found
+
+
+def test_every_visible_command_has_a_help_line() -> None:
+    import typer
+
+    commands = _visible_commands(typer.main.get_command(app))
+
+    assert set(EXPECTED_COMMANDS) <= set(commands)
+    assert [name for name, command in commands.items() if not _first_help_line(command)] == []
+
+
+def test_every_top_level_command_is_in_one_of_the_three_help_panels() -> None:
+    import typer
+
+    root = typer.main.get_command(app)
+    panels: dict[str, set[str]] = {}
+    for name, command in getattr(root, "commands", {}).items():
+        panels.setdefault(str(getattr(command, "rich_help_panel", None)), set()).add(name)
+
+    assert panels == HELP_PANELS
+
+
+def test_help_starts_with_what_vg_is_and_prints_the_panels_in_order() -> None:
+    result = runner.invoke(app, ["--help"], env={"COLUMNS": "200", "TERM": "dumb"})
+    output = ANSI_ESCAPE.sub("", result.output)
+
+    assert result.exit_code == 0
+    assert "Long-term memory for Claude Code" in output
+    assert "vg setup" in output and "vg review" in output
+    positions = [output.index(f" {panel} ") for panel in HELP_PANELS]
+    assert positions == sorted(positions)
+    assert output.index(" review ") < output.index(" search ") < output.index(" setup ") < output.index(" hook ")

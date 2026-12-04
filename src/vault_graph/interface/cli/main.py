@@ -5,9 +5,10 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
+from typer.core import TyperGroup
 
 from vault_graph.context.pack.recall_usage import RecallUsageSummary, recall_usage_summary
 from vault_graph.errors import VaultGraphError
@@ -23,6 +24,7 @@ from vault_graph.interface.cli.reranker_commands import reranker_app
 from vault_graph.interface.cli.review_commands import review_app
 from vault_graph.interface.cli.session_commands import session_app
 from vault_graph.interface.cli.status_problems import status_problems
+from vault_graph.interface.cli.status_waiting import status_waiting
 from vault_graph.interface.composition.adapters.text_embeddings import (
     FastEmbedTextEmbeddings,
     text_embeddings_for,
@@ -95,17 +97,83 @@ VAULT_MAP_OPTION_HELP = (
     "when CLAUDE_CONFIG_DIR is set, then $HOME/.claude/vault-builder/vault-map.json."
 )
 
-app = typer.Typer(no_args_is_help=True)
+APP_HELP = """Long-term memory for Claude Code: it keeps the decisions, rules and corrections Claude already made.
+
+After `vg setup` it works by itself through Claude Code hooks.
+The one thing you do regularly is `vg review`: accept or reject the memories it proposes.
+"""
+# The three panels of `vg --help`, in the order they are printed. Every top-level command is in one of them.
+PANEL_MEMORY = "Memory"
+PANEL_SETTINGS = "Setup and settings"
+PANEL_AUTOMATION = "Run by hooks and agents"
+
+# The order of `vg --help`. Typer prints a panel where its first command appears in this list.
+COMMAND_ORDER = (
+    *("review", "search", "trace", "status"),
+    *("setup", "facts", "dream", "embedding", "reranker", "concepts"),
+    *("hook", "serve", "mcp", "index", "session"),
+)
+
+
+class _OrderedGroup(TyperGroup):
+    """Lists the commands in ``COMMAND_ORDER``. A command missing from it comes last."""
+
+    def list_commands(self, ctx: Any) -> list[str]:  # Any: Typer's own click Context type is private
+        rank = {name: position for position, name in enumerate(COMMAND_ORDER)}
+        return sorted(super().list_commands(ctx), key=lambda name: rank.get(name, len(rank)))
+
+
+app = typer.Typer(no_args_is_help=True, help=APP_HELP, cls=_OrderedGroup)
 mcp_app = typer.Typer(no_args_is_help=True)
-app.add_typer(mcp_app, name="mcp")
-app.add_typer(hook_app, name="hook")
-app.add_typer(embedding_app, name="embedding")
-app.add_typer(facts_app, name="facts")
-app.add_typer(dream_app, name="dream")
-app.add_typer(reranker_app, name="reranker")
-app.add_typer(review_app, name="review")
-app.add_typer(concepts_app, name="concepts")
-app.add_typer(session_app, name="session")
+app.add_typer(review_app, name="review", rich_help_panel=PANEL_MEMORY)
+app.add_typer(
+    facts_app,
+    name="facts",
+    rich_help_panel=PANEL_SETTINGS,
+    help="Turn extracting facts from saved sessions on or off.",
+)
+app.add_typer(
+    dream_app,
+    name="dream",
+    rich_help_panel=PANEL_SETTINGS,
+    help="Turn dreaming on or off: memory proposals made from sessions.",
+)
+app.add_typer(
+    embedding_app,
+    name="embedding",
+    rich_help_panel=PANEL_SETTINGS,
+    help="Choose the embedding model that search by meaning uses.",
+)
+app.add_typer(
+    reranker_app,
+    name="reranker",
+    rich_help_panel=PANEL_SETTINGS,
+    help="Turn the model that reorders search results on or off.",
+)
+app.add_typer(
+    concepts_app,
+    name="concepts",
+    rich_help_panel=PANEL_SETTINGS,
+    help="Build and read the graph of concepts and their relations.",
+)
+app.add_typer(
+    hook_app,
+    name="hook",
+    rich_help_panel=PANEL_AUTOMATION,
+    help="What Claude Code hooks call to recall memories and save sessions.",
+)
+app.add_typer(
+    mcp_app,
+    name="mcp",
+    rich_help_panel=PANEL_AUTOMATION,
+    help="Add or remove the vault-graph MCP server in an agent's config.",
+)
+app.add_typer(
+    session_app,
+    name="session",
+    rich_help_panel=PANEL_AUTOMATION,
+    help="Copy agent session files to a folder outside every Vault.",
+)
 
 
 def _catalog(state: Path) -> tuple[CatalogService, VaultCatalog]:
@@ -241,6 +309,7 @@ def mcp_register(
     config_path: Path = typer.Option(..., "--config-path", help="Explicit agent MCP config file path."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Report changes without writing config."),
 ) -> None:
+    """Add the vault-graph MCP server to an agent's MCP config file."""
     from vault_graph.operation.integration.mcp.mcp_config_registration import (
         McpAgent,
         McpConfigRegistrar,
@@ -274,6 +343,7 @@ def mcp_unregister(
     ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Report changes without writing config."),
 ) -> None:
+    """Remove the vault-graph MCP server from an agent's MCP config file."""
     from vault_graph.operation.integration.mcp.mcp_config_registration import (
         McpAgent,
         McpConfigRegistrar,
@@ -299,7 +369,7 @@ def mcp_unregister(
         typer.echo(f"backup_path: {report.backup_path}")
 
 
-@app.command()
+@app.command(rich_help_panel=PANEL_SETTINGS)
 def setup(
     vault: Path | None = typer.Option(
         None, "--vault", help="Vault repository root. When omitted, every Vault in vault-map.json is set up."
@@ -321,6 +391,7 @@ def setup(
         ),
     ),
 ) -> None:
+    """Register Vaults, build the index, connect Claude Code. Run once."""
     from vault_graph.operation.integration.mcp.mcp_config_registration import McpAgent
     from vault_graph.operation.runtime.setup_service import SetupRequest, SetupService
 
@@ -448,7 +519,7 @@ def _echo_setup_report(report: SetupReport) -> None:
         raise typer.Exit(report.index_report.exit_code)
 
 
-@app.command()
+@app.command(rich_help_panel=PANEL_AUTOMATION)
 def index(
     state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
     vault_id: str | None = typer.Option(None, "--vault-id", help="Index one registered Vault ID."),
@@ -462,6 +533,7 @@ def index(
         help="Index metadata and graph only. Vectors of removed chunks are dropped; no embeddings are built.",
     ),
 ) -> None:
+    """Rebuild the search index. Setup and the hooks run it for you."""
     if all_vaults and vault_id:
         typer.echo("Use either --vault-id or --all-vaults, not both.")
         raise typer.Exit(1)
@@ -584,7 +656,7 @@ def _record_vector_outcome(graph_home: Path, report: IndexRunReport) -> None:
             typer.echo(f"warning: cannot update the vector failure record: {exc}")
 
 
-@app.command()
+@app.command(rich_help_panel=PANEL_MEMORY)
 def search(
     query: str = typer.Argument(..., help="Search query text."),
     state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
@@ -625,6 +697,7 @@ def search(
         help="With a date range, return only results in the range instead of filling the rest with other results.",
     ),
 ) -> None:
+    """Search this project's memories and notes, with each source."""
     if all_vaults and vault_id:
         typer.echo("Use either --vault-id or --all-vaults, not both.")
         raise typer.Exit(1)
@@ -701,7 +774,7 @@ def _search_date_range(*, since: str | None, until: str | None, when: str | None
         raise typer.Exit(2) from exc
 
 
-@app.command()
+@app.command(rich_help_panel=PANEL_MEMORY)
 def trace(
     topic: str = typer.Argument(..., help="Decision entity, topic, path, alias, or entity ID."),
     state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
@@ -715,6 +788,7 @@ def trace(
     limit: int = typer.Option(10, "--limit", help="Maximum trace steps."),
     output_format: str = typer.Option("text", "--format", help="Output format: text or json."),
 ) -> None:
+    """Show how a decision came about, with the evidence for each step."""
     if all_vaults and vault_id:
         typer.echo("Use either --vault-id or --all-vaults, not both.")
         raise typer.Exit(1)
@@ -747,14 +821,22 @@ def trace(
         _render_decision_trace_response(response)
 
 
-@app.command()
+@app.command(rich_help_panel=PANEL_MEMORY)
 def status(
     state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
     vault_id: str | None = typer.Option(None, "--vault-id", help="Report one registered Vault ID."),
     all_vaults: bool = typer.Option(False, "--all-vaults", help="Report all enabled registered Vaults."),
     output_format: str = typer.Option("text", "--format", help="Output format: text or json."),
     vault_map: Path | None = typer.Option(None, "--vault-map", help=VAULT_MAP_OPTION_HELP),
+    verbose: bool = typer.Option(
+        False, "--verbose", "-v", help="Also print every index, model and vault-map detail line."
+    ),
 ) -> None:
+    """Show problems with their fix, and what waits for you.
+
+    The short form reads no index, so it answers at once. `--verbose` and `--format json` also check
+    the whole index (vectors, graph), which takes a few seconds on a large Vault.
+    """
     if all_vaults and vault_id:
         typer.echo("Use either --vault-id or --all-vaults, not both.")
         raise typer.Exit(1)
@@ -771,14 +853,25 @@ def status(
         scope = _exit_on_domain_error(lambda: catalog.scope_for_vault_ids([selected_vault_id]))
     else:
         scope = _exit_on_domain_error(catalog.default_scope)
+    detailed = verbose or output_format == "json"
     try:
-        report = service.status(scope=scope)
+        report = service.status(scope=scope) if detailed else None
     finally:
         service.close()
     active_generation = _exit_on_domain_error(
         lambda: ProjectionGenerationManager(config.graph_home_path).active_layout()
     )
+    # Proposals are counted in every enabled Vault, like the Vault list below, not only in the selected scope:
+    # a proposal waits for the person whichever Vault is active.
+    waiting = status_waiting(
+        graph_home=config.graph_home_path,
+        catalog=catalog,
+        vault_ids=tuple(entry.vault_id for entry in catalog.entries() if entry.enabled),
+        cwd=Path.cwd(),
+        map_opening=map_opening,
+    )
     if output_format == "json":
+        assert report is not None
         payload = _status_report_json(report, config=config, selected_scope=scope)
         payload["vault_map"] = _vault_map_status(map_opening, catalog)
         payload["vault_map_default_write_vaults"] = _vault_map_default_write_vaults(map_opening)
@@ -790,6 +883,9 @@ def status(
         payload["problems"] = [
             {"problem": finding.problem, "fix": finding.fix} for finding in status_problems(config.graph_home_path)
         ]
+        payload["waiting"] = [item.to_dict() for item in waiting.items]
+        payload["waiting_skipped"] = list(waiting.skipped)
+        payload["waiting_unknown"] = waiting.unknown
         typer.echo(json.dumps(payload, sort_keys=True, indent=2))
         return
     typer.echo(f"graph_home: {config.graph_home_path}")
@@ -803,6 +899,22 @@ def status(
     for finding in problems:
         typer.echo(f"  problem: {finding.problem}")
         typer.echo(f"  fix: {finding.fix}")
+    for line in waiting.lines():
+        typer.echo(line)
+    # Vault map lines that ask for an action show in the short form too.
+    map_status = _vault_map_status(map_opening, catalog)
+    if map_status["warning"] is not None:
+        typer.echo(f"vault_map_warning: {map_status['warning']}")
+    for unregistered in cast(list[dict[str, str]], map_status["unregistered_vaults"]):
+        typer.echo(f"vault_map_unregistered_vault: {unregistered['name']} {unregistered['path']}")
+    for warning in map_opening.vault_map.warnings if map_opening.vault_map else ():
+        typer.echo(f"vault_map_field_warning: {warning}")
+    # Vaults linked to several projects without `sharable` (spec 2026-11-05 §4.4.2).
+    for notice in map_opening.vault_map.sharable_notices() if map_opening.vault_map else ():
+        typer.echo(f"vault_map_sharable_notice: {notice}")
+    if report is None:
+        typer.echo("details: run `vg status --verbose`")
+        return
     typer.echo(f"active_generation_id: {active_generation.generation_id if active_generation is not None else None}")
     typer.echo(f"active_generation_path: {active_generation.root_path if active_generation is not None else None}")
     bundle_status = _projection_bundle_status(active_generation)
@@ -853,21 +965,11 @@ def status(
     for row in graph.scope_readiness:
         typer.echo(f"graph_scope: {row.actual_scope} {row.freshness} {row.last_graph_revision}")
     typer.echo(f"graph_recovery_hint: {graph.recovery_hint}")
-    map_status = _vault_map_status(map_opening, catalog)
     typer.echo(f"vault_map_path: {map_status['path']}")
     typer.echo(f"vault_map_state: {map_status['state']}")
     typer.echo(f"vault_map_version: {map_status['version']}")
-    if map_status["warning"] is not None:
-        typer.echo(f"vault_map_warning: {map_status['warning']}")
-    for unregistered in cast(list[dict[str, str]], map_status["unregistered_vaults"]):
-        typer.echo(f"vault_map_unregistered_vault: {unregistered['name']} {unregistered['path']}")
     for default_row in _vault_map_default_write_vaults(map_opening):
         typer.echo(f"vault_map_default_write_vault: {default_row['project']} {default_row['vault']}")
-    for warning in map_opening.vault_map.warnings if map_opening.vault_map else ():
-        typer.echo(f"vault_map_field_warning: {warning}")
-    # Vaults linked to several projects without `sharable` (spec 2026-11-05 §4.4.2).
-    for notice in map_opening.vault_map.sharable_notices() if map_opening.vault_map else ():
-        typer.echo(f"vault_map_sharable_notice: {notice}")
 
 
 def _recall_usage(graph_home: Path) -> RecallUsageSummary:
@@ -897,12 +999,15 @@ def _vault_map_status(opening: VaultMapOpening, catalog: VaultCatalog) -> dict[s
     }
 
 
-@app.command()
+@app.command(rich_help_panel=PANEL_AUTOMATION)
 def serve(
     state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
     mcp: bool = typer.Option(False, "--mcp", help="Start the local stdio MCP server."),
 ) -> None:
-    """Start the local stdio MCP server. Agent MCP configs written by `vg mcp register` run this command."""
+    """Start the local MCP server that agents talk to.
+
+    Agent MCP configs written by `vg mcp register` run this command.
+    """
     if not mcp:
         typer.echo("select the server transport: --mcp", err=True)
         raise typer.Exit(1)

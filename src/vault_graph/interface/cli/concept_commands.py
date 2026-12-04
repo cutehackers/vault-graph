@@ -97,7 +97,10 @@ def propose(
     state: Path = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
 ) -> None:
-    """Propose new concepts and aliases from phrases seen in enough parts. Review them with `vg review`."""
+    """Propose new concepts and aliases from phrases seen in enough parts.
+
+    Review them with `vg review`.
+    """
     graph_home = _graph_home(state)
     target = _resolve_vault(graph_home, vault, vault_map)
     if not _propose(graph_home, target, _concept_loader(graph_home), min_parts):
@@ -114,7 +117,9 @@ def extract(
     state: Path = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
 ) -> None:
-    """Read documents with `onto` and the local model, and add what it finds to the Vault's concept graph.
+    """Read documents with the local model and add what it finds to the concept graph.
+
+    The documents are read with `onto`, and the graph is the one of the chosen Vault.
 
     Concepts the dictionary does not have yet go to the new phrase list. Nothing is written to the Vault:
     run `vg concepts propose` to turn them into proposals, then `vg review` to accept them.
@@ -167,7 +172,10 @@ def extract(
 def report(
     vault: str = _VAULT_OPTION, state: Path = _GRAPH_HOME_OPTION, vault_map: Path | None = _VAULT_MAP_OPTION
 ) -> None:
-    """Summarize the concept graph: sizes, most connected concepts, gaps. No model runs."""
+    """Summarize the concept graph: sizes, most connected concepts, gaps.
+
+    No model runs.
+    """
     graph_home = _graph_home(state)
     target = _resolve_vault(graph_home, vault, vault_map)
     extraction = ConceptGraphStore(graph_home).read(target.root)
@@ -182,7 +190,10 @@ def query(
     state: Path = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
 ) -> None:
-    """List the concepts whose name contains TERM, with their pages and relations. No model runs."""
+    """List the concepts whose name contains TERM, with their pages and relations.
+
+    No model runs.
+    """
     for line in query_lines(_open_graph(state, vault, vault_map), term):
         typer.echo(line)
 
@@ -195,7 +206,10 @@ def path(
     state: Path = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
 ) -> None:
-    """Show the shortest chain of relations between two concepts. No model runs."""
+    """Show the shortest chain of relations between two concepts.
+
+    No model runs.
+    """
     for line in path_lines(_open_graph(state, vault, vault_map), start, end):
         typer.echo(line)
 
@@ -207,7 +221,10 @@ def explain(
     state: Path = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
 ) -> None:
-    """Show one concept: its names, page, and every relation with the quote that states it. No model runs."""
+    """Show one concept: its names, its page and its relations, each with its quote.
+
+    No model runs.
+    """
     for line in explain_lines(_open_graph(state, vault, vault_map), name):
         typer.echo(line)
 

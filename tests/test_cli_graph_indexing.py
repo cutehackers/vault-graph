@@ -109,7 +109,7 @@ def test_cli_index_graph_failure_returns_nonzero_and_records_status(
     init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
-    status_text = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
+    status_text = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home_path)])
     status_json = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--format", "json"])
 
     assert result.exit_code == 1

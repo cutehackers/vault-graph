@@ -32,7 +32,7 @@ def test_cli_status_all_vaults_lists_every_registered_vault(tmp_path: Path) -> N
     init_graph_home(first, graph_home_path)
     add_vault(graph_home_path, "work", second)
 
-    result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--all-vaults"])
+    result = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home_path), "--all-vaults"])
 
     assert result.exit_code == 0
     assert "active_vault_id: default" in result.stdout
@@ -87,7 +87,7 @@ def test_cli_status_reports_paths_and_schema_health(tmp_path: Path) -> None:
     graph_home_path = tmp_path / "state"
     init_graph_home(vault_root, graph_home_path)
 
-    result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
+    result = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home_path)])
 
     assert result.exit_code == 0
     assert f"graph_home: {graph_home_path.resolve()}" in result.stdout
@@ -104,7 +104,7 @@ def test_cli_status_reports_schema_incompatible_sqlite_file(tmp_path: Path) -> N
     metadata_path.parent.mkdir(parents=True)
     metadata_path.write_text("not sqlite", encoding="utf-8")
 
-    result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
+    result = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home_path)])
 
     assert result.exit_code == 0
     assert "metadata_ok: False" in result.stdout

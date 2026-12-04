@@ -214,7 +214,7 @@ def test_read_paths_do_not_remove_collections(tmp_path: Path, monkeypatch: pytes
     )
 
     search = runner.invoke(app, ["search", "--graph-home", str(graph_home), "Body"])
-    status = runner.invoke(app, ["status", "--graph-home", str(graph_home)])
+    status = runner.invoke(app, ["status", "--verbose", "--graph-home", str(graph_home)])
     hook = runner.invoke(
         app,
         ["hook", "session-start", "--graph-home", str(graph_home), "--vault-map", str(vault_map)],
