@@ -35,7 +35,7 @@ caller finds exchanges on the page's topic (an evidence-mode search) and passes 
 The rule keeps the later ones, newest first, at most ``VERIFY_EXCHANGES_PER_PAGE`` per page. "Later" comes from
 the exchange start time and the page frontmatter ``updated`` (then ``created``, then the evidence date), never
 from a model. The kind is built only when ``kinds`` names it: it is not in ``CANDIDATE_KINDS``, so the manual
-cleanup bundle, the backlog line and the MCP tool never see it. Only the dream worker asks for it. An exchange
+cleanup bundle, the backlog count and the MCP tool never see it. Only the dream worker asks for it. An exchange
 whose ``session:`` key is recorded was already handled as a session exchange candidate and is left out.
 
 Brief (§4.4.7, rule 4): one candidate when the brief rule says the brief needs an update. Its key is
@@ -302,8 +302,8 @@ def build_memory_candidates(
     L1 notes are ordered by path, session exchanges by signal, merge pairs by similarity and retire
     pages by signal. ``kinds`` keeps only those kinds; None keeps all. Comparison material is looked
     up only for the candidates returned. ``with_comparison=False`` never calls ``similar_pages`` and
-    leaves every ``comparison`` empty: the candidates and their order stay the same (the session start
-    backlog line only counts them).
+    leaves every ``comparison`` empty: the candidates and their order stay the same (the cleanup
+    backlog count only counts them).
     """
     wanted: frozenset[AnyCandidateKind] = frozenset(CANDIDATE_KINDS if kinds is None else kinds)
     pages = tuple(memory_pages)

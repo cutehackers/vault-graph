@@ -79,8 +79,8 @@ class LocalIndexServiceBundle:
     projection_committed: bool = False
     # Present for writable runs. Pruned to the published generation's vectors (spec 4.3.5).
     embedding_cache: CachedTextEmbeddings | None = None
-    # Only `vg index` (and the session start catch-up, which runs it) sets this. The session
-    # start quick refresh, MCP background index and watch publish without the Vault subprocess.
+    # Only `vg index` (and the session start catch-up, which runs it) sets this. The MCP
+    # background index and watch publish without the Vault subprocess.
     scan_auto_memory: bool = False
 
     def commit_projection(self, report: IndexRunReport | None = None) -> ProjectionCommitResult:

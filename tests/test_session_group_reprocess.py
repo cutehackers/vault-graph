@@ -12,7 +12,7 @@ import pytest
 
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
 from tests.fakes.in_memory_vector_store import InMemoryVectorStore
-from tests.test_metadata_indexer_paths import catalog_for
+from tests.test_metadata_precheck import catalog_for
 from tests.test_session_v1_v2_overlap import (
     KEPT_V1_PART1_EXCHANGE,
     NOTE_PATH,

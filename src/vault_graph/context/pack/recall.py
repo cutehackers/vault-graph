@@ -3,8 +3,8 @@
 ``recall`` reads only document metadata through injected ports. It never searches and never
 opens embeddings or a vector store. Blocks print in order A (pinned memory, ``recall_pins``),
 L3 (project summary), B (memory list), C (change notices), D (how to open a page and, on startup,
-how many inferred facts wait in the Vault review queues, F11, the cleanup backlog line,
-``recall_backlog``, the brief update line, spec 2026-11-05 §4.4.7, and one line per linked Vault whose
+how many inferred facts wait in the Vault review queues, F11, the brief update line, spec
+2026-11-05 §4.4.7, and one line per linked Vault whose
 index keeps failing, spec 2026-11-11 §4.4.1). Block A takes current in-scope pages
 with ``pin: true`` from every linked Vault, has its own 400-token budget, and its pages are not
 repeated in block B (spec 2026-11-02 V4, 결정14).
@@ -12,8 +12,10 @@ repeated in block B (spec 2026-11-02 V4, 결정14).
 Block L3 (spec 2026-11-05 §4.4.6, §4.4.7) is the start of the project brief
 (``wiki/projects/<project>.md``, ``type: project``) and the L3 list from ``project_l3_list``, the
 function ``summarize_project_memory`` uses too. It has its own 500-token budget. When it cannot be
-built (no brief and an empty list, or an error) it is left out and block B gets its room. Block B
-does not depend on block L3: it lists the same pages either way, only its length changes.
+built (no brief and an empty list, or an error) it is left out and block B gets its room. Each
+summary line starts with the page's item id, so the page opens the same way as a listed one. Block B
+leaves out the pages block L3 shows, so no page is printed twice. The cleanup backlog is not counted
+here: reading every session took up to 1.5 s per session start. ``vg status`` shows it.
 Excerpts leave out ``superseded`` claim rows (``without_superseded_claims``).
 
 The usage log port stores plain JSON objects. ``injected`` events from one run share the same
@@ -36,12 +38,7 @@ from vault_graph.context.memory.issue_memory import EXCLUDED_STATUSES as CLOSED_
 from vault_graph.context.memory.issue_memory import ISSUE_TYPES
 from vault_graph.context.memory.project_memory import STALE_STATUSES, L3Entry, ProjectL3List, project_l3_list
 from vault_graph.context.memory.project_scope import UNMAPPED_VAULT_SCOPE, VaultProjectScope, page_in_project
-from vault_graph.context.pack.recall_backlog import (
-    BACKLOG_BUDGET_S,
-    BacklogCounter,
-    backlog_lines,
-    brief_staleness_line,
-)
+from vault_graph.context.pack.recall_backlog import brief_staleness_line
 from vault_graph.context.pack.recall_pins import (
     PIN_BLOCK_MAX_TOKENS,
     PinBlock,
@@ -150,8 +147,6 @@ class RecallPorts:
     documents: RecallDocumentReader
     usage: UsageLogPort
     proposals: ProposalCounter | None = None
-    backlog: BacklogCounter | None = None
-    backlog_budget_s: float = BACKLOG_BUDGET_S
 
 
 @dataclass(frozen=True)
@@ -258,32 +253,32 @@ def recall(
     else:
         pins = _block_a(library, max_tokens=min(PIN_BLOCK_MAX_TOKENS, max_tokens))
         l3_max_tokens, l3_max_chars = _block_share(L3_BLOCK_MAX_TOKENS, max_tokens=max_tokens, max_chars=max_chars)
-        project_summary = _block_l3(
+        in_block_a = frozenset(pin.item_id for pin in pins.shown)
+        project_summary, summarized = _block_l3(
             library,
             ports.documents,
             scope,
             warnings,
-            in_block_a=frozenset(pin.item_id for pin in pins.shown),
+            in_block_a=in_block_a,
             max_tokens=l3_max_tokens,
             max_chars=l3_max_chars,
         )
-        items = _block_b_items(library)
+        # A page the summary already shows is not listed again.
+        items = _block_b_items(library, shown_above=frozenset(entry.item_id for entry in summarized))
         if not items and not notices and not pins.text and not project_summary:
             return _handoff("No memory to recall for this project.", warnings)
-        alert, backlog = backlog_lines(ports.backlog, cwd, warnings, budget_s=ports.backlog_budget_s)
-        backlog.extend(_brief_lines(ports.documents, indexed, scope, warnings))
         layout = _layout(
             library,
             pins=pins,
             project_summary=project_summary,
+            summarized=summarized,
             notices=notices,
             items=items,
             full=True,
             max_tokens=max_tokens,
             max_chars=max_chars,
             proposals=_pending_proposals(ports.proposals, indexed, warnings),
-            backlog=backlog,
-            alert=alert,
+            brief=_brief_lines(ports.documents, indexed, scope, warnings),
             failures=_failure_lines(index_failures or {}, scope.vault_ids),
             facts_line=facts_line,
         )
@@ -471,7 +466,9 @@ def _target_path(target: str) -> str:
 
 # Usage history -------------------------------------------------------------------------------
 
-_LISTED_BLOCKS = frozenset({"A", "B"})
+# "S" is the project summary. Its pages are recorded like the listed ones, so a later change to
+# one of them is reported in block C and its use in the session is measured.
+_LISTED_BLOCKS = frozenset({"A", "B", "S"})
 
 
 @dataclass(frozen=True)
@@ -587,8 +584,10 @@ def _block_l3(
     in_block_a: frozenset[str],
     max_tokens: int,
     max_chars: int,
-) -> str:
-    """Block L3 text, or "" when there is no brief and no list. An error leaves the block out with a warning.
+) -> tuple[str, tuple[_Entry, ...]]:
+    """Block L3 text and the pages it shows, or "" when there is no brief and no list.
+
+    An error leaves the block out with a warning.
 
     Pages that block A shows are not repeated: block A already prints them with their summary.
 
@@ -606,7 +605,7 @@ def _block_l3(
         brief = _brief_line(library, scope.project_id)
     except Exception as exc:
         warnings.append(_one_line(f"Project summary was left out of recall: {exc}"))
-        return ""
+        return "", ()
     warnings.extend(listing.warnings)
     listing = replace(
         listing,
@@ -659,21 +658,29 @@ def _brief_line(library: _Library, project_id: str | None) -> str | None:
     return None
 
 
-def _l3_text(library: _Library, brief: str | None, listing: ProjectL3List, *, max_tokens: int, max_chars: int) -> str:
-    """Render block L3, dropping list pages to fit: always from the longest list, ties the later list."""
-    lists = [
-        [_l3_entry_lines(library, entry) for entry in entries]
-        for entries in (listing.open_work, listing.decisions, listing.corrections_and_rules)
-    ]
+def _l3_text(
+    library: _Library, brief: str | None, listing: ProjectL3List, *, max_tokens: int, max_chars: int
+) -> tuple[str, tuple[_Entry, ...]]:
+    """Render block L3, dropping list pages to fit: always from the longest list, ties the later list.
+
+    A page that two lists hold (a decision that is also a rule) is printed once, in the earlier list.
+    Returns the text and the pages it shows.
+    """
+    seen: set[tuple[str, str]] = set()
+    lists: list[list[L3Entry]] = []
+    for entries in (listing.open_work, listing.decisions, listing.corrections_and_rules):
+        kept = [entry for entry in entries if (entry.vault_id, entry.path) not in seen]
+        seen.update((entry.vault_id, entry.path) for entry in kept)
+        lists.append(kept)
     if brief is None and not any(lists):
-        return ""
+        return "", ()
     omitted = 0
 
     def render() -> str:
         lines = [brief] if brief is not None else []
         for title, entries in zip(L3_LIST_TITLES, lists, strict=True):
             if entries:
-                lines.extend([title, *(line for entry in entries for line in entry)])
+                lines.extend([title, *(line for entry in entries for line in _l3_entry_lines(library, entry))])
         if omitted:
             lines.append(f"- {omitted}개 생략")
         return _block(L3_BLOCK_TITLE, lines)
@@ -687,7 +694,10 @@ def _l3_text(library: _Library, brief: str | None, listing: ProjectL3List, *, ma
         lists[longest].pop()
         omitted += 1
         text = render()
-    return text if fits(text) else ""
+    if not fits(text):
+        return "", ()
+    found = (library.by_path(entry.vault_id, entry.path) for entries in lists for entry in entries)
+    return text, tuple(entry for entry in found if entry is not None)
 
 
 def _l3_entry_lines(library: _Library, entry: L3Entry) -> list[str]:
@@ -697,11 +707,14 @@ def _l3_entry_lines(library: _Library, entry: L3Entry) -> list[str]:
         f"  - {row.claim}" + (f" ({STATUS_MARKS[row.status]})" if row.status in STATUS_MARKS else "")
         for row in entry.claims[:L3_CLAIMS_PER_PAGE]
     ]
-    return [f"- {entry.title} ({location}, {entry.day})", *claims]
+    item_id = f"[{found.item_id}] " if found is not None else ""
+    return [f"- {item_id}{entry.title} ({location}, {entry.day})", *claims]
 
 
-def _block_b_items(library: _Library) -> tuple[_Entry, ...]:
+def _block_b_items(library: _Library, *, shown_above: frozenset[str] = frozenset()) -> tuple[_Entry, ...]:
     """Newest ``updated`` first across every linked Vault, ties by (Vault name, path). Usage is not read.
+
+    ``shown_above`` holds the item ids the project summary already prints. They are not listed again.
 
     The Vault name is the map name, or the Vault id without one. The id breaks any remaining tie.
 
@@ -712,7 +725,10 @@ def _block_b_items(library: _Library) -> tuple[_Entry, ...]:
         (
             entry
             for entry in library.scoped()
-            if entry.is_current and not entry.pinned and entry.type.casefold() not in NAVIGATION_PAGE_TYPES
+            if entry.is_current
+            and not entry.pinned
+            and entry.item_id not in shown_above
+            and entry.type.casefold() not in NAVIGATION_PAGE_TYPES
         ),
         key=lambda e: (library.label(e.vault_id), e.path, e.vault_id),
     )
@@ -745,8 +761,8 @@ def _layout(
     max_chars: int,
     proposals: Mapping[str, int] | None = None,
     project_summary: str = "",
-    backlog: Sequence[str] = (),
-    alert: Sequence[str] = (),
+    summarized: tuple[_Entry, ...] = (),
+    brief: Sequence[str] = (),
     failures: Sequence[str] = (),
     facts_line: str | None = None,
 ) -> _Layout:
@@ -766,7 +782,7 @@ def _layout(
                 *([facts_line] if facts_line else []),
                 *failures,
                 *_proposal_lines(library, proposals or {}),
-                *backlog,
+                *brief,
             ],
         )
         if full
@@ -788,8 +804,7 @@ def _layout(
     item_lines = [_item_line(library, entry) for entry in items]
 
     def render(shown_items: int, shown_notices: int) -> str:
-        # An overdue cleanup backlog line comes before every block (spec 2026-11-11 §4.3.3).
-        blocks: list[str] = ["".join(line + "\n" for line in alert)] if alert else []
+        blocks: list[str] = []
         if pins is not None and pins.text:
             blocks.append(pins.text)
         if project_summary:
@@ -821,6 +836,7 @@ def _layout(
     pinned_shown = tuple(("A", library.by_id(pin.item_id)) for pin in pins.shown) if pins is not None else ()
     shown = (
         tuple((block, entry) for block, entry in pinned_shown if entry is not None)
+        + tuple(("S", entry) for entry in summarized)
         + tuple(("B", entry) for entry in items[:shown_items])
         + tuple(("C", notice.entry) for notice in notices[:shown_notices])
     )

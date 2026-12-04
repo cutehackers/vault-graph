@@ -83,8 +83,6 @@ class _Loaded:
     """Documents read in one run, after provenance families and session group rules."""
 
     normalized: tuple[NormalizedDocument, ...]
-    # Keys whose file is gone.
-    gone: tuple[Key, ...]
     # Size and mtime of each file read, taken before the read.
     read_stats: dict[Key, tuple[int, int]]
     # Session group warning lines (spec 2026-11-05 §4.2.13, §6).
@@ -158,67 +156,6 @@ class MetadataIndexer:
         self._record_stats(built.read_stats, built.lineages, removed=plan.deleted_paths)
         return plan
 
-    def apply_paths(
-        self,
-        *,
-        scope: QueryScope,
-        changed_paths: tuple[tuple[str, str], ...],
-        deleted_paths: tuple[tuple[str, str], ...],
-    ) -> MetadataRevisionPlan:
-        """Index only the listed ``(vault_id, path)`` files, so the cost follows the list, not the Vault.
-
-        A listed changed file that is gone is deleted. Paths outside ``scope`` are ignored.
-
-        Provenance families need every member, so the listed files are read together with their
-        family: the pages they name in a provenance field (``supersedes`` and so on), and the pages
-        that shared an indexed family with them. Without that, a new page that supersedes an
-        unlisted one splits the family until the next whole-Vault ``apply`` and search shows both
-        (2026-11-03 발견13). Family members whose result is the same are reported unchanged.
-        """
-        index_revision = f"metadata-{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
-        loaded = self._load_with_families(
-            scope, sorted(key for key in set(changed_paths) if _key_in_scope(vault_id=key[0], path=key[1], scope=scope))
-        )
-        normalized, gone, read_stats = loaded.normalized, loaded.gone, loaded.read_stats
-        changed: list[tuple[str, str]] = []
-        unchanged: list[tuple[str, str]] = []
-        for item in normalized:
-            key = (item.document.vault_id, item.document.path)
-            current = self._metadata_store.document_state(*key)
-            if current.document_id is None or self._changed(current=current, item=item):
-                changed.append(key)
-            else:
-                unchanged.append(key)
-        deleted = sorted(
-            key
-            for key in set(deleted_paths) | set(gone)
-            if _key_in_scope(vault_id=key[0], path=key[1], scope=scope)
-            and (state := self._metadata_store.document_state(*key)).document_id is not None
-            and not state.is_tombstoned
-        )
-        changed_keys = set(changed)
-        changed_items = [item for item in normalized if (item.document.vault_id, item.document.path) in changed_keys]
-        self._metadata_store.apply_metadata_revision(
-            index_revision=index_revision,
-            documents=[item.document for item in changed_items],
-            chunks=[chunk for item in changed_items for chunk in item.chunks],
-            tombstones=deleted,
-        )
-        self._record_stats(
-            read_stats,
-            {(item.document.vault_id, item.document.path): _item_lineage(item) for item in normalized},
-            removed=tuple(deleted),
-        )
-        return MetadataRevisionPlan(
-            index_revision=index_revision,
-            mode="paths",
-            vault_ids=scope.vault_ids,
-            changed_paths=tuple(sorted(changed)),
-            unchanged_paths=tuple(sorted(unchanged)),
-            deleted_paths=tuple(deleted),
-            warnings=_plan_warnings(loaded),
-        )
-
     def _build_plan(self, *, scope: QueryScope, full: bool) -> _Plan:
         index_revision = f"metadata-{datetime.now(UTC).strftime('%Y%m%d%H%M%S%f')}"
         current_by_key = {
@@ -239,8 +176,8 @@ class MetadataIndexer:
             }
         else:
             # Spec 2026-11-05 §4.3.3: read only files whose size, mtime or index code changed, plus
-            # the provenance family and session group of each, so both stay whole (§4.2.13, as
-            # apply_paths does). Skipped files join a group through their stored group key.
+            # the provenance family and session group of each, so both stay whole (§4.2.13).
+            # Skipped files join a group through their stored group key.
             recorded = stat_store.list_source_stats(scope.vault_ids)
             for key, (size, mtime_ns) in on_disk.items():
                 state = current_by_key.get(key)
@@ -308,7 +245,6 @@ class MetadataIndexer:
         every v1 exchange and warn (§6), and the file's stored rows stay.
         """
         loaded: list[NormalizedDocument] = []
-        gone: list[Key] = []
         read_stats: dict[Key, tuple[int, int]] = {}
         ranges: dict[Key, ExchangeRanges] = {}
         incomplete: dict[Key, list[str]] = {}
@@ -335,9 +271,7 @@ class MetadataIndexer:
                 continue
             linked: list[Key] = []
             group_ids: list[Key] = []
-            if document is None:
-                gone.append((vault_id, path))
-            else:
+            if document is not None:
                 if stat is not None:
                     read_stats[(vault_id, path)] = (stat.st_size, stat.st_mtime_ns)
                 item = self._normalizer.normalize(document)
@@ -369,7 +303,7 @@ class MetadataIndexer:
         normalized, warnings = reprocess_session_groups(
             assign_provenance_families(tuple(loaded)), ranges, incomplete_groups=incomplete
         )
-        return _Loaded(normalized=normalized, gone=tuple(gone), read_stats=read_stats, warnings=warnings)
+        return _Loaded(normalized=normalized, read_stats=read_stats, warnings=warnings)
 
     def _record_stats(
         self,
@@ -400,7 +334,7 @@ class MetadataIndexer:
                 normalized.append(self._normalizer.normalize(loaded))
                 _add_ranges(ranges, loaded)
         documents, warnings = reprocess_session_groups(assign_provenance_families(tuple(normalized)), ranges)
-        return _Loaded(normalized=documents, gone=(), read_stats={}, warnings=warnings)
+        return _Loaded(normalized=documents, read_stats={}, warnings=warnings)
 
     def _changed(self, *, current: DocumentState, item: NormalizedDocument) -> bool:
         """Whether ``item`` differs from its stored row, chunks of a session file included.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,14 +16,13 @@ from tests.test_memory_candidates_merge_retire import (  # noqa: F401  (pytest f
     _write,
     project,
 )
-from tests.test_recall_backlog import FakeCounter
 from tests.test_recall_budget import blocks, check_limits, crowded
 from tests.test_session_recall import doc, ports, run
 from vault_graph.context.memory.brief import BriefStaleness, project_brief_staleness
 from vault_graph.context.memory.memory_candidates import CandidateKind, MemoryCandidate, build_memory_candidates
 from vault_graph.context.memory.project_scope import FixedVaultProjectScope
 from vault_graph.context.pack.recall import recall
-from vault_graph.context.pack.recall_backlog import MemoryBacklog, brief_staleness_line
+from vault_graph.context.pack.recall_backlog import brief_staleness_line
 from vault_graph.indexing.ingestion.document_normalizer import DocumentSnapshot
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.memory_candidate_sources import memory_candidate_package
@@ -89,17 +87,15 @@ def test_recall_without_a_project_has_no_brief_line() -> None:
     assert "brief 갱신 필요" not in bundle.text
 
 
-def test_line_follows_the_cleanup_line_and_blocks_c_and_d_stay_inside_180_tokens() -> None:
+def test_line_is_last_in_block_d_and_blocks_c_and_d_stay_inside_180_tokens() -> None:
     documents, bodies = crowded()
-    counter = FakeCounter(MemoryBacklog(l1_notes=12, session_exchanges=40))
 
-    bundle = run(replace(ports(documents, bodies=bodies, proposals={"main": 3}), backlog=counter))
+    bundle = run(ports(documents, bodies=bodies, proposals={"main": 3}))
 
     found = check_limits(bundle)
     block_d = found[D_TITLE].splitlines()
-    cleanup = next(index for index, line in enumerate(block_d) if line.startswith("- 정리 대기"))
-    brief = next(index for index, line in enumerate(block_d) if line.startswith("- brief 갱신 필요"))
-    assert cleanup < brief
+    assert block_d[-1].startswith("- brief 갱신 필요")
+    assert "정리 대기" not in bundle.text
 
 
 def test_recall_reads_no_brief_body() -> None:

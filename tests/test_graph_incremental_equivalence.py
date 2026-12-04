@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_metadata_indexer_paths import catalog_for
+from tests.test_metadata_precheck import catalog_for
 from tests.test_session_v1_v2_overlap import V2_PART3_PATH, session_vault, v2_part3_text, write
 from vault_graph.indexing.extraction.entity_extractor import DeterministicEntityExtractor
 from vault_graph.indexing.graph_indexer import GraphIndexApplyResult, GraphIndexPlanReport
