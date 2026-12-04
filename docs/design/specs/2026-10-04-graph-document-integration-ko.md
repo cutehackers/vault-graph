@@ -31,14 +31,14 @@ CLI/MCP/HTTP 응답은 vault_graph의 책임이다. graph_document는 문서와 
 
 | 현재 위치 | 확인한 역할 | 재사용과 필요한 변경 |
 | --- | --- | --- |
-| [entity_extractor.py](../../../src/vault_graph/extraction/entity_extractor.py) | 문서·태그·제목·링크·frontmatter에서 항목 추출 | 규칙과 fixture를 활용한다. Vault 경로 해결과 입력 타입은 어댑터에 남긴다. |
-| [relationship_extractor.py](../../../src/vault_graph/extraction/relationship_extractor.py) | mentions와 typed 관계 생성 | 규칙별 관계 생성·중복 처리를 활용하되 confidence·status는 legacy 정책이다. |
-| [graph_source_store.py](../../../src/vault_graph/extraction/graph_source_store.py) | chunk와 document 공급, 범위 기반 참조 해결 | 기존 공급자로 일반 Document를 만든다. 코어 runtime에서 가져오지 않는다. |
+| [entity_extractor.py](../../../src/vault_graph/indexing/extraction/entity_extractor.py) | 문서·태그·제목·링크·frontmatter에서 항목 추출 | 규칙과 fixture를 활용한다. Vault 경로 해결과 입력 타입은 어댑터에 남긴다. |
+| [relationship_extractor.py](../../../src/vault_graph/indexing/extraction/relationship_extractor.py) | mentions와 typed 관계 생성 | 규칙별 관계 생성·중복 처리를 활용하되 confidence·status는 legacy 정책이다. |
+| [graph_source_store.py](../../../src/vault_graph/indexing/extraction/graph_source_store.py) | chunk와 document 공급, 범위 기반 참조 해결 | 기존 공급자로 일반 Document를 만든다. 코어 runtime에서 가져오지 않는다. |
 | [graph_indexer.py](../../../src/vault_graph/indexing/graph_indexer.py) | desired 상태·안정 ID·근거·변경·tombstone 계획 후 apply | 기여 집계·차이 계산과 fixture를 활용한다. collection CAS와 문서별 교체는 새 계약이다. |
 | [graph_store.py](../../../src/vault_graph/storage/interfaces/graph_store.py) | 기존 저장·검색 Protocol | 공개 계약을 그대로 이동하지 않는다. per-Vault scope를 변환한다. |
 | [sqlite_graph_store.py](../../../src/vault_graph/storage/local/sqlite_graph_store.py) | sqlite-graph-v2, reconcile 계획의 단일 transaction 적용 | transaction·FK·read-only·오류 처리 패턴을 활용한다. 새 DB 스키마는 별도다. |
-| [graph_retrieval_service.py](../../../src/vault_graph/app/graph_retrieval_service.py) | 범위·시작점·관계 수집·근거 검증·투영 결과 조립 | 기존 서비스 계약과 출력 정책을 유지한다. 기능별 단계 전환 후 어댑터로 연결한다. |
-| [index_service.py](../../../src/vault_graph/app/index_service.py) | MetadataGraphSourceStore와 추출기를 GraphIndexer에 주입 | 통합 factory와 색인 orchestration을 변경하는 지점이다. |
+| [graph_retrieval_service.py](../../../src/vault_graph/retrieval/graph/graph_retrieval_service.py) | 범위·시작점·관계 수집·근거 검증·투영 결과 조립 | 기존 서비스 계약과 출력 정책을 유지한다. 기능별 단계 전환 후 어댑터로 연결한다. |
+| [index_service.py](../../../src/vault_graph/indexing/index_service.py) | MetadataGraphSourceStore와 추출기를 GraphIndexer에 주입 | 통합 factory와 색인 orchestration을 변경하는 지점이다. |
 
 현재 extractors는 chunk 기준이고, 새 저장 갱신은 document 기준이다.
 모든 chunk를 모은 한 문서를 한 contribution으로 변환해야 한다. 한 chunk만 받아 나머지 근거를 지우면 안 된다.

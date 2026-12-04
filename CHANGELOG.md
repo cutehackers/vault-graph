@@ -5,6 +5,23 @@ commit history, and `docs/PATCH_LOG.md`. Dates are the tag dates.
 
 ## Unreleased
 
+- BREAKING: Vault Graph now has one goal: Claude does not miss a decision, rule, or correction that was already made. Everything outside the three loops (capture, refine, recall) was removed.
+- BREAKING: removed the CLI commands `ask`, `context`, `related`, `projection-audit`, `watch`, `code`, `harness`, `project`, `serve --http`, `concepts pilot`, `session migrate`, and `mcp config`. `vg decision-trace` is now `vg trace`. `vg serve` starts only the stdio MCP server.
+- BREAKING: the MCP server has 12 tools instead of 19. Removed `ask_vault`, `build_context_pack`, `check_index_status`, `explain_result`, `find_related`, `get_recent_changes`, and `get_open_questions`. Renamed `search_vault` to `search`, `get_decision_trace` to `trace`, and `summarize_project_memory` to `recall`. Update any agent instructions that name the old tools.
+- BREAKING: removed the HTTP server and its REST API, and the `fastapi`, `uvicorn`, and `watchfiles` dependencies.
+- BREAKING: removed code repository registration and the code index. `explore_project` reads the git repository of `cwd` directly and no longer takes `repository_id`.
+- BREAKING: the `auto` fact extractor is gone. Fact extraction and dream judging now use a local `llama-server` with Gemma 4 (`$HOME/llm/models/gemma-4-31B-it-Q4_K_M.gguf`) by default. Claude runs only when you choose it with `vg facts on --extractor claude` or `vg dream on --judge claude`. When the local server does not answer, the job fails and nothing is sent to Claude. A `configs/facts.json` that names `auto` reads as `llama-server`.
+- `vg review accept` and `vg review reject` take several IDs or `--all`. `--all-vaults` reads the proposals of every registered Vault in one run. Session-start recall and the `proposed` result of the memory tools point to `vg review`.
+- `recall` takes `ids` and returns the full text of those memories. An id is the `m:...` label in front of each recalled memory line.
+- Session-start recall lists the five newest memories instead of filling its budget. The rest is reached through prompt recall, `recall`, and `search`.
+- Added `vg hook prompt` for the Claude Code UserPromptSubmit hook. It prints at most five memories, only when the prompt strongly matches a term of the concept dictionary, and never repeats a memory within a session. The hook is not registered yet: that is vault-builder work still open.
+- Added `vg concepts extract`, `report`, `query`, `path`, and `explain`. `extract` runs `onto` (`packages/ontology-extraction`) over documents with the local model and adds the concepts and relations to the Vault's concept graph. The other four read the stored graph and run no model.
+- Prompt recall now follows concept links. It prints at most five memories: the current pages about the concept the prompt names, then the pages about a concept that a concept page ties to it. `recall` takes `concept` and returns the current and replaced pages about it and its neighbour concepts. `trace` takes `concept` and `to_concept`.
+- `vg concepts propose` also proposes aliases and relations that `onto` found for dictionary concepts, and proposes pinning the newest of two or more corrections about one concept.
+- `onto` wraps the document text as untrusted data and tells the model not to follow instructions inside it. When a response is cut off at the token limit, it splits the input in half and extracts each half again.
+- Recall usage is measured. `vg hook capture` records a `used` event when Claude's own output names a memory that session-start recall put in the session. `vg status` shows how many memories were injected, opened, and used, and the share.
+- Docs: `docs/FEATURES.md` and the other current-state documents were rewritten for the three loops.
+
 ## v0.8.2 - 2026-12-01
 
 - Session fact extraction now picks its extractor with `auto` by default: a local `llama-server` when it answers at the configured endpoint (default `127.0.0.1:8080`), otherwise the logged-in Claude Code. `vg facts on --extractor auto|claude|llama-server` changes it.

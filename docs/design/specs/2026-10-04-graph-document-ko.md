@@ -6,7 +6,7 @@
 - Intent Status: Hardened for design scope — 사용자 답변으로 규칙 추출 기본값과 의미 추출 대안 설계 범위를 확인했다.
 - Independent Design Review: Passed on 2026-10-04 — 별도 리뷰 에이전트 재검토, 설계 제출 범위만 검증
 - Source: 현재 사용자 요청과 앞선 문서 그래프 모듈 분리 논의
-- Product specification: [SPEC §11](../../SPEC.md#11-independent-graph-document-design-proposal)
+- Product specification: [SPEC §11](../../SPEC.md#82-independent-graph-document-design-proposal)
 - Supporting design: [기존 Vault Graph 연동](2026-10-04-graph-document-integration-ko.md)
 - Related contract: [graph_search](2026-10-03-graph-search-ko.md). 별개 부모 계약이며 기존 계약을 변경하지 않는다.
 - Decision records: [사용자가 확인한 범위](../../DECISIONS.md#2026-10-04---separate-graph-document-with-rule-based-defaults). 상세 설계 선택은 §13의 제안 기록으로 유지한다.

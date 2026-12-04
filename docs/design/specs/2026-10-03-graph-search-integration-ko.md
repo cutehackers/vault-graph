@@ -4,7 +4,7 @@
 - Status: Proposed — 기존 응답을 유지하기 위한 연동 제안
 - Created: 2026-10-03
 - Parent Contract: [GS-20261003](2026-10-03-graph-search-ko.md)
-- Product specification: [SPEC §10](../../SPEC.md#10-independent-graph-search-design-proposal)
+- Product specification: [SPEC §10](../../SPEC.md#81-independent-graph-search-design-proposal)
 - Scope: 기존 문서 그래프 투영의 대체 지점과 호환성 검증
 
 이 문서는 부모 계약의 보조 설계다. 별도의 부모 계약이나 승인된 구현 계획이

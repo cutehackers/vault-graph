@@ -10,7 +10,7 @@
 <text x="340.0" y="95" text-anchor="middle" font-size="13" fill="#59636e">added to the session</text>
 <rect x="690" y="52" width="180" height="56" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
 <text x="780.0" y="76" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2328">During work</text>
-<text x="780.0" y="95" text-anchor="middle" font-size="13" fill="#59636e">search_vault, ask_vault</text>
+<text x="780.0" y="95" text-anchor="middle" font-size="13" fill="#59636e">search, recall</text>
 <path d="M210,80 L248,80" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#a)"/>
 <rect x="30" y="144" width="840" height="60" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
 <text x="450.0" y="170" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Index of the linked Vaults</text>

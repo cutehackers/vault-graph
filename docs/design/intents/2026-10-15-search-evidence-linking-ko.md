@@ -22,12 +22,12 @@
 
 | 근거 | 확인한 내용 | 추출 시 보존할 조건 |
 |---|---|---|
-| [EvidenceResultAssembly](../../../src/vault_graph/retrieval/evidence_result_assembly.py) | 공통 후보의 `(vault_id, document_id, chunk_id)`로 MetadataStore 근거·청크를 조회한다. | 누락 카운터·경고·역할 필터·조회 순서 유지 |
-| [GraphRetrievalService](../../../src/vault_graph/app/graph_retrieval_service.py) | `_resolve_graph_evidence`가 근거를 조회한다. 관계의 모든 근거가 없을 때 `graph_evidence_missing` 경고를 생성한다. | 공통 조회가 호출자의 경고 정책까지 통합하지 않음 |
-| [GraphResourceService](../../../src/vault_graph/app/graph_resource_service.py) | 근거 키를 먼저 중복 제거하고 누락된 각 키에 `missing_evidence`를 생성한다. | 검색과 다른 경고 단위·순서를 유지 |
-| [ReadOnlyGraphReadiness](../../../src/vault_graph/app/graph_readiness_service.py) | 그래프 근거 해시·최신성 검사를 수행한다. | 공통 기능 추출을 이유로 새로운 해시 거부 정책을 추가하지 않음 |
-| [candidate_ranking](../../../src/vault_graph/retrieval/candidate_ranking.py) | 후보 통합 키는 `(vault_id, chunk_id)`이고 첫 document_id와 모든 신호를 유지한다. | 근거 키와 다르므로 이번 작업에서 통합 키를 바꾸지 않음 |
-| [GraphEvidenceRef](../../../src/vault_graph/graph/graph_contracts.py) | owner_kind·owner_vault_id·owner_id와 evidence_vault_id·document_id·chunk_id를 별도로 보관한다. | 소유 Vault와 근거 Vault를 같다고 가정하지 않음 |
+| [EvidenceResultAssembly](../../../src/vault_graph/retrieval/search/evidence_result_assembly.py) | 공통 후보의 `(vault_id, document_id, chunk_id)`로 MetadataStore 근거·청크를 조회한다. | 누락 카운터·경고·역할 필터·조회 순서 유지 |
+| [GraphRetrievalService](../../../src/vault_graph/retrieval/graph/graph_retrieval_service.py) | `_resolve_graph_evidence`가 근거를 조회한다. 관계의 모든 근거가 없을 때 `graph_evidence_missing` 경고를 생성한다. | 공통 조회가 호출자의 경고 정책까지 통합하지 않음 |
+| [GraphResourceService](../../../src/vault_graph/retrieval/graph/graph_resource_service.py) | 근거 키를 먼저 중복 제거하고 누락된 각 키에 `missing_evidence`를 생성한다. | 검색과 다른 경고 단위·순서를 유지 |
+| [ReadOnlyGraphReadiness](../../../src/vault_graph/operation/readiness/graph_readiness_service.py) | 그래프 근거 해시·최신성 검사를 수행한다. | 공통 기능 추출을 이유로 새로운 해시 거부 정책을 추가하지 않음 |
+| [candidate_ranking](../../../src/vault_graph/retrieval/search/candidate_ranking.py) | 후보 통합 키는 `(vault_id, chunk_id)`이고 첫 document_id와 모든 신호를 유지한다. | 근거 키와 다르므로 이번 작업에서 통합 키를 바꾸지 않음 |
+| [GraphEvidenceRef](../../../src/vault_graph/retrieval/graph/graph_contracts.py) | owner_kind·owner_vault_id·owner_id와 evidence_vault_id·document_id·chunk_id를 별도로 보관한다. | 소유 Vault와 근거 Vault를 같다고 가정하지 않음 |
 | [GraphStore](../../../src/vault_graph/storage/interfaces/graph_store.py) | 그래프 ID 조회는 있지만 문서·청크→소유 노드·관계 역조회 API는 없다. | 역조회는 기존 구현 완료로 표시하지 않음 |
 
 문서·청크 하나는 여러 노드·관계의 근거가 될 수 있고, 한 소유자는 여러 근거를 가질 수 있다. 원문 경로나 제목·이름·벡터 값으로 ID를 추측하지 않는다. MetadataStore가 현재 문서·청크 근거를 제공하며 독립 패키지는 Vault ID를 해석하지 않는다.

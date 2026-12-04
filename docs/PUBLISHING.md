@@ -19,7 +19,7 @@
 uv tool install --force --python 3.12 git+https://github.com/cutehackers/vault-graph.git@v0.8.2
 vg --help
 vg setup --help
-vg ask --help
+vg review --help
 ```
 
 ## Safety Model

@@ -2,7 +2,9 @@
 
 ## Project Boundary
 
-Vault Graph is a local long-term memory layer over Vault. It delivers what is
+Vault Graph is a local long-term memory layer over Vault. It has one goal:
+Claude does not miss a decision, rule, or correction that was already made, so
+the user does not make the same correction twice. It delivers what is
 valid now, distilled from captured work, with its state, date and source, and
 calls no LLM at query time. Its indexes are
 rebuildable derived data, not a durable knowledge source. Vault Graph never
@@ -37,7 +39,7 @@ validation. There are six such paths:
    agent that types `vg review accept` in a shell. The Vault command has the
    same limit.
 
-Search, indexing, watch, and recall never run write paths. Indexing may run
+Search, indexing, and recall never run write paths. Indexing may run
 read-only Vault commands such as `memory-scan --json` and `review list --json`
 and keep their results in Graph Home. Vault Graph never writes to `raw/` itself.
 
@@ -52,15 +54,43 @@ to remember, update, or retire.
 Dreaming (`vg dream`, off by default) is the one unattended judge. After a
 captured session, and on macOS once a day at `run_at` local time (default
 01:00, one launchd job that `vg dream on` installs and that runs every
-registered project in turn), it runs the logged-in Claude Code without tools, checks every
+registered project in turn), it runs a judge model, checks every
 quote against the cited exchange in code, and sends only `basis` `inferred`
 proposals through path 2. It never publishes, never changes `pin`, and never
 targets a pinned page or the project brief.
 
+Models: the dream judge and the session fact extractor use a local
+`llama-server` with Gemma 4 by default. Claude (the logged-in `claude -p`,
+without tools) runs only when the user chose it with
+`vg dream on --judge claude` or `vg facts on --extractor claude`. Nothing
+switches to Claude on its own, and no path sends a document to the Claude API.
+
+## Product Scope
+
+Every feature belongs to one of three loops. Do not add a command, MCP tool,
+or adapter outside them without a decision in `docs/DECISIONS.md`.
+
+1. Capture: `vg hook capture`, `vg session export`, and the MCP write tools
+   `remember`, `update_memory`, `retire_memory`, `supersede_claim`,
+   `restore_memory`, and `import_auto_memory`.
+2. Refine: `vg review` (the only approval path), the MCP tools
+   `list_memory_candidates` and `mark_candidates_reviewed`, the prompt
+   `curate_memory`, `vg dream`, and `vg facts`.
+3. Recall: `vg hook session-start`, `vg hook prompt`, the MCP tools `recall`,
+   `search`, `explore_project`, and `trace`, and the CLI `vg search` and
+   `vg trace`.
+
+The concept dictionary (`vg concepts`) and the operating commands (`doctor`,
+`init`, `setup`, `index`, `status`, `serve --mcp`, `vault`, `mcp`, `embedding`,
+`reranker`) support the loops. `docs/FEATURES.md` lists the full surface and
+what was removed on 2026-12-04.
+
 ## Source Documents
 
 - Read `docs/SPEC.md` before changing architecture, indexing, retrieval, graph,
-  or context-pack behavior.
+  or recall behavior.
+- Read `docs/FEATURES.md` for the current commands, MCP tools, and what each
+  one reads and writes.
 - Read `docs/ARCHITECTURE.md` for current source ownership, grouped paths,
   composition, and import compatibility before moving or adding modules.
 - Follow `docs/CONVENTIONS.md` for Python style and naming.

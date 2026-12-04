@@ -11,6 +11,18 @@ uv sync
 uv run --python 3.12 vg --help
 ```
 
+Run the tests and the CLI with every workspace package and extra:
+
+```bash
+uv run --all-packages --all-extras pytest -q tests
+uv run --all-packages --all-extras vg --help
+```
+
+The CLI surface is small on purpose. Every command belongs to capture, refine,
+or recall, or is an operating command. [FEATURES.md](FEATURES.md) lists the
+commands and MCP tools and what was removed. Do not add a command or MCP tool
+outside the three loops without a decision in [DECISIONS.md](DECISIONS.md).
+
 To put the checkout's `vg` on your `PATH` as an editable install:
 
 ```bash
@@ -39,6 +51,8 @@ The workspace includes five reusable packages with separate wheels and public AP
 - [`nolemy-vector-search`](../packages/vector-search/README.md) stores and searches already-computed vectors with opaque metadata. Chroma writes are optional; read-only SQLite access does not load its SDK.
 - [`nolemy-vector-index`](../packages/vector-index/README.md) plans and applies scope-bounded incremental indexing of prepared text. Complete snapshots and partial changes have distinct deletion semantics.
 
+A sixth package, [`nolemy-ontology-extraction`](../packages/ontology-extraction/README.md), provides the `onto` command. It is not a workspace member and not a dependency of `vault-graph`: it has its own `uv.lock`, and `vg concepts extract` runs the installed `onto` command as a separate process. It uses only a local `llama-server`. Install it with `uv tool install ./packages/ontology-extraction`.
+
 The optional `graph_document.search_bridge` connects a document snapshot to graph traversal and retains the same snapshot for evidence lookup. Vault-specific identity, scope, confidence, ranking, and MetadataStore access remain in the Vault adapters.
 
 For local development and distribution builds:
@@ -49,7 +63,7 @@ uv build --all-packages
 uv run --python 3.12 python tests/verify_graph_module_wheels.py
 ```
 
-The last command installs all six wheels outside the workspace and verifies standalone use, the graph bridge, the text-to-vector indexing pipeline, and Vault integration. These packages are local build artifacts until separately published. Vault Graph requires the five module distributions. Concrete providers are assembled in `vault_graph.interface.composition`. See the [vector module contract](design/specs/2026-10-06-vector-modules-ko.md).
+The last command installs all six wheels (`vault-graph` and the five modules) outside the workspace and verifies standalone use, the graph bridge, the text-to-vector indexing pipeline, and Vault integration. These packages are local build artifacts until separately published. Vault Graph requires the five module distributions. Concrete providers are assembled in `vault_graph.interface.composition`. See the [vector module contract](design/specs/2026-10-06-vector-modules-ko.md).
 
 To select the document graph backend for an existing Data Home:
 
