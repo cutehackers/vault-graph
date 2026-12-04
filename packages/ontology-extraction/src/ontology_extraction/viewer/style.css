@@ -98,6 +98,10 @@ header {
   padding: 0 18px;
   border-bottom: 1px solid var(--line);
   background: var(--panel);
+  /* The fade animation makes the header its own layer. Without this, the graph area that
+     comes after it draws over the search results and takes their clicks. */
+  position: relative;
+  z-index: 40;
 }
 
 .brand {
