@@ -240,7 +240,7 @@ def cmd_open(args: argparse.Namespace) -> int:
     except ValueError as e:
         print(f"cannot read the settings: {e}", file=sys.stderr)
         return 2
-    out = args.out or launch.default_out(args.paths[0])
+    out = args.out or launch.default_out(args.paths[0], settings)
     run = build_parser().parse_args([
         "extract", *args.paths, "--glob", args.glob, "--out", str(out),
         "--format", "json", "html", "--pipeline", settings.pipeline,
@@ -540,7 +540,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_open.add_argument("paths", nargs="+", help="files or directories")
     p_open.add_argument("--glob", default="**/*.md", help="file pattern inside directories")
     p_open.add_argument("--out", type=Path,
-                        help=f"default: {launch.OUTPUT_ROOT}/<name of the first path>")
+                        help="default: <data folder>/projects/<project>/<name of the first path>")
     p_open.add_argument("--port", type=int, default=0, help="default: any free port")
     p_open.add_argument("--no-open", action="store_true", help="do not open the browser")
     p_open.set_defaults(func=cmd_open)

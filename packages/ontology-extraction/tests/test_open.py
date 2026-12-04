@@ -17,16 +17,22 @@ def settings_file(tmp_path: Path, monkeypatch: Any, text: str) -> None:
     path = tmp_path / "config.toml"
     path.write_text(text, encoding="utf-8")
     monkeypatch.setenv("ONTO_CONFIG", str(path))
+    monkeypatch.setenv("ONTO_DATA_DIR", str(tmp_path / "data"))
 
 
-def test_open_extracts_into_the_project_and_runs_the_second_model_behind_the_page(
+def project_folder(project: Path) -> Path:
+    return launch.default_out(str(project / "x.md"), launch.Settings()).parent
+
+
+def test_open_extracts_into_the_data_folder_and_runs_the_second_model_behind_the_page(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     fake_clients(monkeypatch)
     settings_file(tmp_path, monkeypatch, 'model = "main"\nshadow_model = "second"\n')
     monkeypatch.chdir(tmp_path)
     (tmp_path / "spec.md").write_text(TEXT, encoding="utf-8")
-    out = tmp_path / ".vg" / "ontology" / "spec"
+    out = project_folder(tmp_path) / "spec"
+    assert out.parent.parent == tmp_path / "data" / "projects"
     served: list[Any] = []
 
     def serve(session: Any, port: int, open_browser: bool) -> None:
@@ -38,7 +44,8 @@ def test_open_extracts_into_the_project_and_runs_the_second_model_behind_the_pag
 
     monkeypatch.setattr("ontology_extraction.review.serve", serve)
     assert main(["open", "spec.md", "--no-open"]) == 0
-    assert served == [(Path(".vg/ontology/spec"), False)]
+    assert served == [(out, False)]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["config.toml", "data", "spec.md"]
     assert (out / "ontology.html").exists() and (out / "ontology.json").exists()
     assert sorted(record.load_extracted(out)) == ["main", "second"]
     rows = record.load_history(out)
@@ -52,18 +59,45 @@ def test_open_says_what_to_do_when_no_server_answers(tmp_path: Path, monkeypatch
     (tmp_path / "spec.md").write_text(TEXT, encoding="utf-8")
     assert main(["open", "spec.md", "--no-open"]) == 2
     assert "server = [...]" in capsys.readouterr().err
-    assert not (tmp_path / ".vg").exists()
+    assert not (tmp_path / "data").exists()
 
 
-def test_settings_and_output_folder(tmp_path: Path, monkeypatch: Any) -> None:
+def test_settings(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setenv("ONTO_CONFIG", str(tmp_path / "none.toml"))
     assert launch.load_settings().pipeline == "typed"  # no file: the defaults
     settings_file(tmp_path, monkeypatch, 'modle = "typo"\n')
     with pytest.raises(ValueError, match="modle"):
         launch.load_settings()
-    (tmp_path / "docs").mkdir()
-    assert launch.default_out(str(tmp_path / "docs")) == Path(".vg/ontology/docs")
-    assert launch.default_out("specs/login.v2.md") == Path(".vg/ontology/login.v2")
+
+
+def test_output_folder_is_per_project_under_the_data_folder(tmp_path: Path, monkeypatch: Any) -> None:
+    for name in ("ONTO_DATA_DIR", "XDG_DATA_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    settings = launch.Settings()
+    assert launch.data_root(settings) == tmp_path / "home" / ".local" / "share" / "onto"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    assert launch.data_root(settings) == tmp_path / "xdg" / "onto"
+    assert launch.data_root(launch.Settings(data_dir=str(tmp_path / "set"))) == tmp_path / "set"
+    monkeypatch.setenv("ONTO_DATA_DIR", str(tmp_path / "env"))
+    assert launch.data_root(launch.Settings(data_dir=str(tmp_path / "set"))) == tmp_path / "env"
+
+    # The project is the git repository that holds the document, wherever the command runs.
+    repo = tmp_path / "a" / "shop"
+    (repo / ".git").mkdir(parents=True)
+    (repo / "docs").mkdir()
+    monkeypatch.chdir(tmp_path)
+    out = launch.default_out(str(repo / "docs"), settings)
+    assert out.name == "docs" and out.parent.name.startswith("shop-")
+    assert out.parent.parent == tmp_path / "env" / "projects"
+    assert launch.default_out(str(repo / "docs" / "login.v2.md"), settings).parent == out.parent
+    # Two projects with the same folder name do not share a folder.
+    other = tmp_path / "b" / "shop"
+    (other / ".git").mkdir(parents=True)
+    assert project_folder(other) != out.parent
+    # Outside a git repository the folder the command runs in is the project.
+    monkeypatch.chdir(tmp_path / "b")
+    assert launch.default_out("spec.md", settings).parent.name.startswith("b-")
 
 
 def test_a_server_the_command_started_is_stopped_afterwards(tmp_path: Path) -> None:
