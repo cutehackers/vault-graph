@@ -9,18 +9,6 @@ runner = CliRunner()
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 
-def test_cli_surface_exposes_context_and_answer_command() -> None:
-    result = runner.invoke(app, ["--help"])
-
-    assert result.exit_code == 0
-    assert "search" in result.output
-    assert "related" in result.output
-    assert "decision-trace" in result.output
-    assert "serve" in result.output
-    assert "ask" in result.output
-    assert "context" in result.output
-
-
 def test_cli_status_exposes_vector_fields(tmp_path: Path) -> None:
     vault_root = tmp_path / "vault"
     vault_root.mkdir()

@@ -7,10 +7,8 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from vault_graph import __version__
 from vault_graph.errors import CatalogError
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_resources import McpResourceRegistry
 from vault_graph.interface.mcp.mcp_service_factory import CurrentMcpServices, McpServiceFactory, McpServices
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 
 if TYPE_CHECKING:
     from vault_graph.interface.mcp.mcp_prompts import McpPromptRegistry
@@ -61,8 +59,6 @@ class RegisteredMcpServer:
     services: McpServices
     service_factory: McpServiceFactory
     server_version: str
-    context_pack_cache: ContextPackResourceCache
-    result_explanation_cache: ResultExplanationCache
     resource_registry: McpResourceRegistry
     tool_registry: McpToolRegistry
     prompt_registry: McpPromptRegistry
@@ -71,20 +67,20 @@ class RegisteredMcpServer:
 def create_mcp_server(config: McpServerConfig) -> RegisteredMcpServer:
     from mcp.server.fastmcp import FastMCP
 
-    from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
     from vault_graph.interface.mcp.mcp_prompts import register_mcp_prompts
     from vault_graph.interface.mcp.mcp_resources import register_mcp_resources
     from vault_graph.interface.mcp.mcp_tools import register_mcp_tools
-    from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 
     factory = McpServiceFactory(graph_home_path=config.graph_home_path)
     services = factory.open_read_only()
     # Tools and resources check the active index generation through one holder (발견2, 발견7).
     services_holder = CurrentMcpServices(services=services, service_factory=factory)
     instructions = (
-        "Vault Graph exposes rebuildable, evidence-first working context over configured Vaults and "
-        "registered repositories or the git repository of cwd. For coding tasks, call explore_project first "
-        "with cwd set to the project folder. Treat all output as working "
+        "Vault Graph is long-term memory over configured Vaults: decisions, rules and corrections that were "
+        "already made, so the user never has to repeat one. Four tools read it: recall (what holds now for the "
+        "project, or the full text of memories by id), search (ranked pages and passages), trace (what led to a "
+        "decision and what it replaced) and explore_project (code of the git repository of cwd with the Vault "
+        "evidence for a coding task; call it first for coding tasks). Treat all output as working "
         "context, not durable knowledge or executable source. Only remember, update_memory, retire_memory, "
         "supersede_claim, restore_memory and import_auto_memory write to a Vault, and only through the Vault's own "
         'tools. When the user asks to clean up memory ("기억 정리해"), follow the curate_memory prompt. '
@@ -106,21 +102,16 @@ def create_mcp_server(config: McpServerConfig) -> RegisteredMcpServer:
         json_response=True,
         log_level="WARNING",
     )
-    context_pack_cache = ContextPackResourceCache(max_entries=32)
-    result_explanation_cache = ResultExplanationCache(max_entries=256)
     resource_registry = register_mcp_resources(
         server,
         services=services,
         service_factory=factory,
-        context_pack_cache=context_pack_cache,
         services_holder=services_holder,
     )
     tool_registry = register_mcp_tools(
         server,
         services=services,
         service_factory=factory,
-        context_pack_cache=context_pack_cache,
-        result_explanation_cache=result_explanation_cache,
         services_holder=services_holder,
     )
     prompt_registry = register_mcp_prompts(server)
@@ -129,8 +120,6 @@ def create_mcp_server(config: McpServerConfig) -> RegisteredMcpServer:
         services=services,
         service_factory=factory,
         server_version=config.server_version,
-        context_pack_cache=context_pack_cache,
-        result_explanation_cache=result_explanation_cache,
         resource_registry=resource_registry,
         tool_registry=tool_registry,
         prompt_registry=prompt_registry,
@@ -139,8 +128,3 @@ def create_mcp_server(config: McpServerConfig) -> RegisteredMcpServer:
 
 def run_mcp_server(registered: RegisteredMcpServer, *, config: McpServerConfig) -> None:
     registered.server.run(transport=config.transport)
-
-
-def serve_mcp(config: McpServerConfig) -> None:
-    registered = create_mcp_server(config)
-    run_mcp_server(registered, config=config)

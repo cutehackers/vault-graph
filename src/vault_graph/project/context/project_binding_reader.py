@@ -1,7 +1,6 @@
-"""Read Protocols for project-to-Vault links, owned by project context (M12).
+"""Read Protocol for project-to-Vault links, owned by project context (M12).
 
-Integration configuration (M17) implements them: ``project-bindings.json`` through
-``ProjectBindingReader`` and ``vault-map.json`` through ``VaultMapReader``.
+Integration configuration (M17) implements it: ``vault-map.json`` through ``VaultMapReader``.
 """
 
 from __future__ import annotations
@@ -9,18 +8,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, runtime_checkable
-
-from vault_graph.project.context.project_binding import ProjectBinding
-
-
-class ProjectBindingReader(Protocol):
-    """Read already-validated project bindings. Integration configuration implements it."""
-
-    def entries(self) -> tuple[ProjectBinding, ...]: ...
-
-    def resolve(self, repository_id: str) -> ProjectBinding:
-        """Return the binding or raise ``ValueError`` when the repository has none."""
-        ...
 
 
 @dataclass(frozen=True)
@@ -62,4 +49,4 @@ class VaultMapReader(Protocol):
     def vaults_for(self, cwd: Path) -> tuple[MappedVault, ...]: ...
 
 
-__all__ = ["MappedProjectMatch", "MappedVault", "ProjectBindingReader", "VaultMapReader"]
+__all__ = ["MappedProjectMatch", "MappedVault", "VaultMapReader"]

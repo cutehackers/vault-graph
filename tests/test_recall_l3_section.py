@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
-from pathlib import Path
-from typing import Any, cast
-
-import pytest
+from dataclasses import dataclass, field
 
 from tests.test_session_recall import CWD, NOW, FakeDocuments, FakeProposals, FakeScope, FakeUsage, day, doc, ports, run
 from tests.test_session_recall import section as block_lines
@@ -14,7 +10,6 @@ from vault_graph.context.memory.project_memory import project_l3_list
 from vault_graph.context.pack.recall import (
     DEFAULT_RECALL_MAX_CHARS,
     L3_BLOCK_TITLE,
-    L3_LIST_TITLES,
     RecallPorts,
     RecallScope,
     recall,
@@ -184,52 +179,3 @@ def test_block_l3_is_not_logged_as_injected_items() -> None:
     assert {event["block"] for event in usage.events} == {"B"}
 
 
-def test_recall_block_l3_and_mcp_summary_give_the_same_l3_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A-27 S9: block L3 and ``summarize_project_memory`` show the same ``project_l3_list`` result."""
-    from tests.test_decision_memory_service import FakeMetadataStore
-    from tests.test_mcp_tools import _registry, fake_factory, fake_services
-    from tests.test_project_memory_service import make_service
-    from tests.test_sqlite_metadata_store import make_chunk
-    from vault_graph.interface.composition.read_only_service_factory import metadata_body_reader
-    from vault_graph.interface.mcp.mcp_tools import SummarizeProjectMemoryInput
-    from vault_graph.operation.integration.vault_map import VAULT_MAP_ENV
-
-    monkeypatch.setenv(VAULT_MAP_ENV, str(tmp_path / "no-map.json"))
-    chunks = tuple(
-        make_chunk("main", item.document_id, item.path, text=BODIES.get(item.document_id, "Body")) for item in DOCS
-    )
-    store = FakeMetadataStore(DOCS, chunks)
-    factory = fake_factory()
-    factory.project_memory_service = make_service(tmp_path, documents=DOCS, metadata_store=store)  # type: ignore[assignment]
-    services = replace(fake_services(tmp_path), metadata_store=cast(Any, store))
-    outside = tmp_path / "outside"
-    outside.mkdir()
-
-    payload = (
-        _registry(services, factory).summarize_project_memory(SummarizeProjectMemoryInput(cwd=str(outside))).payload
-    )
-    body_text = metadata_body_reader(store)  # type: ignore[arg-type]
-    bundle = recall(
-        CWD,
-        source="startup",
-        session_id="s-1",
-        now=NOW,
-        ports=RecallPorts(
-            scope=FakeScope(RecallScope(project_id=None, vault_ids=("main",))),
-            documents=FakeDocuments(
-                {"main": DOCS}, bodies={item.document_id: body_text("main", item.document_id) for item in DOCS}
-            ),
-            usage=FakeUsage(),
-        ),
-    )
-
-    l3_list = payload["l3_list"]
-    assert isinstance(l3_list, dict)
-    from_mcp: list[str] = []
-    for key, title in zip(("open_work", "decisions", "corrections_and_rules"), L3_LIST_TITLES, strict=True):
-        from_mcp.append(title)
-        for entry in l3_list[key]:
-            from_mcp.append(f"- {entry['title']} ({entry['path']}, {entry['day']})")
-            from_mcp.extend(f"  - {row['claim']}" for row in entry["claims"])
-    assert block_lines(bundle.text, L3_BLOCK_TITLE) == from_mcp
-    assert [row["claim"] for row in l3_list["decisions"][0]["claims"]] == ["Releases ship every Tuesday."]

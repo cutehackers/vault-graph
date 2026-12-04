@@ -227,7 +227,7 @@ def test_retire_candidate_when_cited_code_is_gone() -> None:
     assert retire.kind == "retire"
     assert retire.location == "wiki/concepts/parser.md"
     assert retire.retire_signals == ("code_gone",)
-    assert retire.reasons == ("근거 코드가 등록 저장소에서 사라짐: src/app/gone.py",)
+    assert retire.reasons == ("근거 코드가 저장소에서 사라짐: src/app/gone.py",)
 
 
 def test_retire_candidate_when_only_injected_and_never_opened_for_90_days() -> None:
@@ -416,7 +416,7 @@ def test_code_references_are_backticked_repository_paths_with_an_optional_symbol
 
 
 def test_missing_code_counts_only_paths_that_look_like_projected_code() -> None:
-    projected = ProjectedCode({"src/app/kept.py": frozenset({"run", "app.kept.Parser.parse"})})
+    projected = ProjectedCode({"src/app/kept.py": frozenset()})
     references = (
         CodeReference("src/app/kept.py", "run"),
         CodeReference("src/app/kept.py", "Parser.parse"),
@@ -426,7 +426,7 @@ def test_missing_code_counts_only_paths_that_look_like_projected_code() -> None:
         CodeReference("src/app/notes.md"),  # suffix not in the projection
     )
 
-    assert missing_code_references(references, projected) == ("src/app/gone.py", "src/app/kept.py::gone_fn")
+    assert missing_code_references(references, projected) == ("src/app/gone.py",)
 
 
 # Composition: one entry over a real Graph Home --------------------------------------------------
@@ -478,6 +478,7 @@ def project(tmp_path: Path, monkeypatch: MonkeyPatch) -> _Project:
     repo = tmp_path / "repo"
     _write(repo, "src/app/kept.py", "def run() -> None:\n    pass\n")
     subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
 
     claude = tmp_path / "claude"
     memory = claude / "projects" / memory_folder_key(str(repo)) / "memory"
@@ -531,8 +532,6 @@ def project(tmp_path: Path, monkeypatch: MonkeyPatch) -> _Project:
     for command in (
         ["init", "--vault-id", "demo-vault", "--vault", str(vault), "--graph-home", home],
         ["index", "--graph-home", home],
-        ["code", "repository", "add", "demo", "--path", str(repo), "--language", "python", "--graph-home", home],
-        ["code", "index", "--graph-home", home],
     ):
         result = runner.invoke(app, command)
         assert result.exit_code == 0, (command, result.output)
@@ -581,7 +580,7 @@ def test_package_has_all_four_kinds_in_table_order_with_at_most_5_comparison_pag
     assert session.location.startswith("raw/sessions/claude-code/2026-11-01-")
     assert keys[1] == "merge:wiki/decisions/parser-a.md|wiki/decisions/parser-b.md"
     assert keys[2:4] == ["retire:wiki/concepts/parser-code.md", "retire:wiki/concepts/quiet.md"]
-    assert package.candidates[2].reasons == ("근거 코드가 등록 저장소에서 사라짐: src/app/gone.py",)
+    assert package.candidates[2].reasons == ("근거 코드가 저장소에서 사라짐: src/app/gone.py",)
     assert package.candidates[3].retire_signals == ("unused",)
     assert all(len(candidate.comparison) <= COMPARISON_PAGE_LIMIT for candidate in package.candidates)
 

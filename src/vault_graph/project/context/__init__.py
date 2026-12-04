@@ -17,7 +17,6 @@ if TYPE_CHECKING:
         MAX_PROJECT_BINDING_VAULT_IDS as MAX_PROJECT_BINDING_VAULT_IDS,
     )
     from vault_graph.project.context.project_binding import ProjectBinding as ProjectBinding
-    from vault_graph.project.context.project_binding_reader import ProjectBindingReader as ProjectBindingCatalog
     from vault_graph.project.context.project_context_models import (
         DEFAULT_PROJECT_CONTEXT_DEPTH as DEFAULT_PROJECT_CONTEXT_DEPTH,
     )
@@ -83,7 +82,6 @@ __all__ = [
     "PROJECT_CONTEXT_SCHEMA_VERSION",
     "ProjectAuthorityFreshness",
     "ProjectBinding",
-    "ProjectBindingCatalog",
     "ProjectContext",
     "ProjectContextBudget",
     "ProjectContextRequest",
@@ -97,7 +95,6 @@ __all__ = [
 ]
 
 _EXPORTS = {
-    "ProjectBindingCatalog": ("vault_graph.project.context.project_binding_reader", "ProjectBindingReader"),
     "MAX_PROJECT_BINDING_CONTENT_SCOPES": (
         "vault_graph.project.context.project_binding",
         "MAX_PROJECT_BINDING_CONTENT_SCOPES",

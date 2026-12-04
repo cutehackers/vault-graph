@@ -19,7 +19,6 @@ McpResourceKind = Literal[
     "timeline_recent",
     "context_current",
     "graph_entity",
-    "context_pack",
 ]
 
 _PATH_KINDS = {"document", "page"}
@@ -52,9 +51,6 @@ def parse_mcp_resource_uri(uri: str, *, catalog: VaultCatalog) -> McpResourceUri
         _raise_invalid_resource_uri("resource URI must not include query or fragment")
 
     path_parts = _path_parts(parsed.path)
-    if parsed.netloc == "context":
-        return _parse_context_uri(raw_uri=uri, path_parts=path_parts)
-
     entry = _resolve_enabled_vault(catalog=catalog, vault_id=parsed.netloc)
     kind, value = _parse_vault_resource(path_parts)
     if value is not None:
@@ -66,19 +62,6 @@ def parse_mcp_resource_uri(uri: str, *, catalog: VaultCatalog) -> McpResourceUri
         kind=kind,
         vault_id=entry.vault_id,
         value=value,
-    )
-
-
-def _parse_context_uri(*, raw_uri: str, path_parts: list[str]) -> McpResourceUri:
-    if len(path_parts) != 2 or path_parts[0] != "packs":
-        _raise_invalid_resource_uri("unsupported context resource URI")
-    pack_id = decode_resource_segment(path_parts[1], allow_slash=False)
-    return McpResourceUri(
-        raw_uri=raw_uri,
-        normalized_uri=f"vault://context/packs/{encode_resource_segment(pack_id)}",
-        kind="context_pack",
-        vault_id=None,
-        value=pack_id,
     )
 
 

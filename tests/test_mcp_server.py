@@ -47,18 +47,10 @@ def test_create_mcp_server_registers_resources_tools_prompts_and_explanation_cac
     registered = create_mcp_server(McpServerConfig(graph_home_path=graph_home_path))
 
     assert registered.resource_registry is not None
-    assert registered.result_explanation_cache.max_entries == 256
     assert registered.tool_registry.tool_names == (
-        "ask_vault",
-        "search_vault",
-        "build_context_pack",
-        "find_related",
-        "get_decision_trace",
-        "check_index_status",
-        "explain_result",
-        "summarize_project_memory",
-        "get_open_questions",
-        "get_recent_changes",
+        "search",
+        "trace",
+        "recall",
         "explore_project",
         "list_memory_candidates",
         "mark_candidates_reviewed",

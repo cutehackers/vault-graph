@@ -51,7 +51,6 @@ def test_search_and_ask_are_exposed_commands() -> None:
 
     assert result.exit_code == 0
     assert "search" in result.output
-    assert "ask" in result.output
 
 
 def test_embedding_models_dir_cannot_be_inside_vault_root(tmp_path: Path) -> None:

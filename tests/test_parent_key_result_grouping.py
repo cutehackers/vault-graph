@@ -10,7 +10,7 @@ from tests.fakes.search_readiness import ready_report
 from tests.test_sqlite_metadata_store import make_chunk, make_document
 from vault_graph.indexing.ingestion.document_models import SourceLocator
 from vault_graph.indexing.ingestion.document_normalizer import ChunkSnapshot, DocumentSnapshot
-from vault_graph.interface.mcp.mcp_tool_serialization import explanation_records_for_search
+from vault_graph.interface.mcp.mcp_tool_serialization import resource_links_for_search
 from vault_graph.interface.mcp.mcp_uri import parse_mcp_resource_uri
 from vault_graph.interface.mcp.metadata_resource_reader import MetadataResourceReader
 from vault_graph.operation.readiness.search_readiness import SearchReadinessReport
@@ -256,17 +256,6 @@ def test_windows_of_one_exchange_return_as_one_result_at_exchange_range(tmp_path
     assert [result.rank for result in response.results] == list(range(1, len(response.results) + 1))
 
 
-def test_grouped_window_count_is_in_result_explanation(tmp_path: Path) -> None:
-    response = keyword_search(tmp_path, "searchable exchange metadata frontmatter writer")
-
-    records = explanation_records_for_search(response)
-    session_record = next(record for record in records if ":ex-1:" in record.evidence[0].chunk_id)
-
-    assert any(
-        warning.code == "parent_grouped" and "3 windows" in warning.message for warning in session_record.warnings
-    )
-
-
 def test_general_document_chunks_group_per_document_at_best_chunk_location(tmp_path: Path) -> None:
     """Spec 2026-11-05 §10.2 원인3: a general document is one result that keeps its best chunk's location."""
     response = keyword_search(tmp_path, "Keyword search part explains ranked")
@@ -283,13 +272,15 @@ def test_general_document_chunks_group_per_document_at_best_chunk_location(tmp_p
 def test_mcp_document_resource_at_grouped_location_has_human_turn_and_answer(tmp_path: Path) -> None:
     """A-7 MCP check with constructed v2 windows. The real v2 chunker fixture (#21) is not used here."""
     response = keyword_search(tmp_path, "searchable exchange metadata frontmatter writer")
-    records = explanation_records_for_search(response)
-    session_record = next(record for record in records if ":ex-1:" in record.evidence[0].chunk_id)
-    document_link = next(link for link in session_record.resource_links if link["rel"] == "evidence")
+    document_link = next(
+        link
+        for link in resource_links_for_search(response)
+        if link.rel == "evidence" and link.chunk_id is not None and ":ex-1:" in link.chunk_id
+    )
 
     catalog = catalog_for(tmp_path)
     reader = MetadataResourceReader(catalog=catalog, metadata_store=SQLiteMetadataStore(tmp_path / "metadata.sqlite3"))
-    body = reader.read_document(parse_mcp_resource_uri(str(document_link["uri"]), catalog=catalog))
+    body = reader.read_document(parse_mcp_resource_uri(document_link.uri, catalog=catalog))
 
     assert HUMAN_TURN in body.text
     assert ANSWER_TURN in body.text

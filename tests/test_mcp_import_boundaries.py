@@ -19,7 +19,6 @@ for name in (
     'vault_graph.storage.local.chroma_vector_store',
     'vault_graph.retrieval.graph.projection.rustworkx_projection',
     'vault_graph.project.context.project_context_service',
-    'vault_graph.interface.composition.code_index_factory',
     'rustworkx',
 ):
     if name in sys.modules:
@@ -45,26 +44,6 @@ for name in (
     'fastembed',
     'huggingface_hub',
     'rustworkx',
-):
-    if name in sys.modules:
-        raise SystemExit(name)
-"""
-    completed = subprocess.run([sys.executable, "-c", code], check=False, capture_output=True, text=True)
-
-    assert completed.returncode == 0, completed.stderr or completed.stdout
-
-
-def test_result_explanation_module_import_is_mcp_free() -> None:
-    code = """
-import sys
-import vault_graph.retrieval.explanation.result_explanation
-for name in (
-    'mcp',
-    'mcp.server.fastmcp',
-    'chromadb',
-    'fastembed',
-    'mem0',
-    'memmachine',
 ):
     if name in sys.modules:
         raise SystemExit(name)
@@ -131,7 +110,6 @@ import vault_graph.context.memory.decision_memory
 import vault_graph.context.memory.issue_memory
 import vault_graph.context.memory.project_memory
 import vault_graph.context.memory.timeline_memory
-import vault_graph.operation.diagnostics.health_explorer
 for name in (
     'vault_graph.indexing.index_service',
     'vault_graph.indexing.metadata_indexer',

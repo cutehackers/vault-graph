@@ -150,27 +150,3 @@ def test_project_without_registered_vault_returns_empty_results_and_setup_warnin
     assert any("vg setup" in warning["message"] and "unregistered" in warning["message"] for warning in warnings)
     assert "results: 0" in text
     assert "vg setup" in text
-
-
-def test_context_in_a_project_folder_uses_the_project_vaults(
-    project: tuple[Path, Path], monkeypatch: MonkeyPatch
-) -> None:
-    graph_home, repo = project
-    monkeypatch.chdir(repo)
-
-    result = runner.invoke(app, ["context", "--graph-home", str(graph_home), "--format", "json", "GraphRAG"])
-
-    assert result.exit_code == 0, result.stdout
-    assert json.loads(result.stdout)["scope"]["requested"]["vault_ids"] == ["second", "third"]
-
-
-def test_ask_in_a_project_folder_uses_the_project_vaults(project: tuple[Path, Path], monkeypatch: MonkeyPatch) -> None:
-    graph_home, repo = project
-    monkeypatch.chdir(repo)
-
-    result = runner.invoke(app, ["ask", "--graph-home", str(graph_home), "--format", "json", "GraphRAG?"])
-
-    assert result.exit_code == 0, result.stdout
-    payload = json.loads(result.stdout)
-    assert {item["vault_id"] for item in payload["evidence"]} <= {"second", "third"}
-    assert payload["evidence"]

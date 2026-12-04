@@ -18,10 +18,8 @@ import pytest
 from vault_graph.interface.composition.adapters.temporary_draft_files import TemporaryDraftFiles
 from vault_graph.interface.composition.adapters.vault_page_reader import VaultPageFileReader
 from vault_graph.interface.composition.adapters.vault_publish_cli import VaultPublishCli
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
 from vault_graph.interface.mcp.mcp_tools import McpToolRegistry, RememberInput, RetireMemoryInput, UpdateMemoryInput
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 from vault_graph.operation.memory.memory_ports import WriteOutcome
 
 MEMORY_PACKAGE = Path(__file__).parents[1] / "src" / "vault_graph" / "operation" / "memory"
@@ -82,8 +80,6 @@ def test_three_write_tools_with_a_stand_in_writer_leave_vault_files_unchanged(
     registry = McpToolRegistry(
         services=cast(Any, None),
         service_factory=McpServiceFactory(graph_home_path=tmp_path / "state", vault_map_path=vault_map),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     before = sha256_by_file(vault)
 
@@ -142,8 +138,6 @@ def test_three_write_tools_with_basis_inferred_propose_and_leave_vault_files_unc
     registry = McpToolRegistry(
         services=cast(Any, None),
         service_factory=McpServiceFactory(graph_home_path=tmp_path / "state", vault_map_path=vault_map),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     before = sha256_by_file(vault)
 

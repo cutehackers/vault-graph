@@ -6,24 +6,19 @@ import asyncio
 import re
 
 from tests.test_mcp_prompts import RecordingPromptServer
-from vault_graph.interface.mcp.mcp_prompts import (
-    MCP_PROMPT_NAMES,
-    PHASE_5C_PROMPT_NAMES,
-    McpPromptRegistry,
-    register_mcp_prompts,
-)
+from vault_graph.interface.mcp.mcp_prompts import MCP_PROMPT_NAMES, McpPromptRegistry, register_mcp_prompts
 
 
 def _text(cwd: str | None = None) -> str:
     return McpPromptRegistry().render("curate_memory", {"cwd": cwd})
 
 
-def test_curate_memory_is_registered_after_the_phase_5c_prompts() -> None:
+def test_curate_memory_is_the_only_registered_prompt() -> None:
     server = RecordingPromptServer()
 
     registry = register_mcp_prompts(server)
 
-    assert MCP_PROMPT_NAMES == (*PHASE_5C_PROMPT_NAMES, "curate_memory")
+    assert MCP_PROMPT_NAMES == ("curate_memory",)
     assert registry.prompt_names == MCP_PROMPT_NAMES
     assert tuple(server.prompts) == MCP_PROMPT_NAMES
 
@@ -69,7 +64,7 @@ def test_step_3_says_how_to_cite_l1_notes_and_session_exchanges() -> None:
     assert "import_auto_memory" in step
     assert "raw/imports/" in step
     assert "<path> L<a>-L<b>" in step
-    assert 'search_vault(mode="evidence")' in step
+    assert 'search(mode="evidence")' in step
     assert "knowledge" in step
 
 

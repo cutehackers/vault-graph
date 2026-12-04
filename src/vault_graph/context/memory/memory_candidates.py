@@ -573,7 +573,7 @@ def _retire_candidates(
         gone = sorted(set(missing_code.get(page.key, ())))
         if gone:
             signals.append("code_gone")
-            reasons.append(f"근거 코드가 등록 저장소에서 사라짐: {', '.join(gone)}")
+            reasons.append(f"근거 코드가 저장소에서 사라짐: {', '.join(gone)}")
         count = injected.get(page.key, 0)
         if count:
             signals.append("unused")

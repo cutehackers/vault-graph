@@ -54,20 +54,12 @@ class ContextPackError(VaultGraphError):
     """Raised when context pack contracts are violated."""
 
 
-class AnswerError(VaultGraphError):
-    """Raised when answer planning, composition, or validation cannot safely complete."""
-
-
 class McpConfigError(VaultGraphError):
     """Raised when explicit MCP config rendering or registration cannot complete."""
 
 
 class SetupError(VaultGraphError):
     """Raised when one-command setup cannot proceed safely."""
-
-
-class HarnessGuidanceError(VaultGraphError):
-    """Raised when explicit coding-harness guidance cannot be changed safely."""
 
 
 class ResultExplanationError(VaultGraphError):

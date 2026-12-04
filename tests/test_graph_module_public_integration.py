@@ -4,13 +4,12 @@ import os
 import sqlite3
 import subprocess
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 from graph_document import GraphLimits, ReadLimits
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
@@ -27,13 +26,9 @@ from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.graph_document_service_factory import GraphDocumentServiceFactory
 from vault_graph.interface.composition.graph_store_factory import document_store_path
 from vault_graph.interface.composition.read_only_service_factory import ReadOnlyServiceFactory
-from vault_graph.interface.http.http_errors import HttpServerConfig
-from vault_graph.interface.http.http_server import create_http_app
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
-from vault_graph.interface.mcp.mcp_tools import FindRelatedInput, McpToolRegistry
+from vault_graph.interface.mcp.mcp_tools import DecisionTraceInput, McpToolRegistry
 from vault_graph.operation.scope.catalog_service import CatalogService
-from vault_graph.retrieval.explanation.result_explanation_cache import ResultExplanationCache
 from vault_graph.retrieval.graph.graph_contracts import GraphExtractionSpec, current_graph_extraction_spec
 from vault_graph.retrieval.graph.graph_identity import graph_scope_key
 from vault_graph.retrieval.graph.projection.graph_projection import GraphProjectionEdge, GraphProjectionNode
@@ -59,26 +54,27 @@ def normalize(value: Any) -> Any:
 
 
 def invoke_public_gateways(home: Path) -> tuple[dict[str, Any], ...]:
-    cli = CliRunner().invoke(app, ["related", "--graph-home", str(home), "--format", "json", "Source"])
+    """Related entities from the public graph service, then the trace from the CLI and from the MCP tool."""
+
+    factory = McpServiceFactory(graph_home_path=home)
+    related = factory.open_graph_retrieval_service().related(
+        target="Source",
+        requested_scope=CatalogService(graph_home_path=home).load_catalog().default_scope(),
+        output_format="json",
+    )
+    related_payload = json.loads(json.dumps(asdict(related), ensure_ascii=False))
+    count = related_payload["result_count"]
+    assert isinstance(count, int) and count > 0, json.dumps(related_payload)
+    assert related_payload["projection_build_id"]
+    cli = CliRunner().invoke(app, ["trace", "--graph-home", str(home), "--format", "json", "Source"])
     assert cli.exit_code == 0, cli.output
     cli_payload = json.loads(cli.stdout)
-    with TestClient(create_http_app(HttpServerConfig(home))) as client:
-        response = client.post("/related", json={"target": "Source"})
-        assert response.status_code == 200, response.text
-        http_payload = response.json()
-    factory = McpServiceFactory(graph_home_path=home)
-    registry = McpToolRegistry(
-        services=factory.open_read_only(),
-        service_factory=factory,
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
-    )
-    mcp_payload = registry.find_related(FindRelatedInput(target="Source")).payload
-    for payload in (cli_payload, http_payload, mcp_payload):
-        count = payload["result_count"]
-        assert isinstance(count, int) and count > 0, json.dumps(payload)
+    registry = McpToolRegistry(services=factory.open_read_only(), service_factory=factory)
+    mcp_payload = registry.get_decision_trace(DecisionTraceInput(decision_or_topic="Source")).payload
+    for payload in (cli_payload, mcp_payload):
+        assert payload["resolved_target"] is not None, json.dumps(payload)
         assert payload["projection_build_id"]
-    return tuple(normalize(payload) for payload in (cli_payload, http_payload, mcp_payload))
+    return tuple(normalize(payload) for payload in (related_payload, cli_payload, mcp_payload))
 
 
 def indexed_home(
@@ -223,7 +219,7 @@ def test_full_document_rebuild_recovers_incompatible_cache(
     assert previous is not None
     before_generation = fingerprints(previous.root_path)
     before_vault = fingerprints(vault)
-    rejected = runner.invoke(app, ["related", "Source", "--graph-home", str(home), "--format", "json"])
+    rejected = runner.invoke(app, ["trace", "Source", "--graph-home", str(home), "--format", "json"])
     assert rejected.exit_code != 0
     assert fingerprints(previous.root_path) == before_generation
     recovered = runner.invoke(app, ["index", "--graph-home", str(home), "--full"])
@@ -259,10 +255,10 @@ def test_incompatible_multi_vault_cache_requires_full_all_vaults(tmp_path: Path,
     assert recovered.exit_code == 0, recovered.output
     for entry in config.load_catalog().entries():
         result = runner.invoke(
-            app, ["related", "Source", "--vault-id", entry.vault_id, "--graph-home", str(home), "--format", "json"]
+            app, ["trace", "Source", "--vault-id", entry.vault_id, "--graph-home", str(home), "--format", "json"]
         )
         assert result.exit_code == 0, result.output
-        assert json.loads(result.stdout)["result_count"] > 0
+        assert json.loads(result.stdout)["resolved_target"] is not None
     assert fingerprints(previous.root_path) == before_generation
     assert (fingerprints(vault), fingerprints(second)) == before_vaults
 
@@ -301,7 +297,7 @@ def test_missing_backend_selector_cannot_revive_copied_legacy_state(tmp_path: Pa
     config = CatalogService(graph_home_path=home)
     (config.graph_path.parent / "backend.json").unlink()
     before = fingerprints(home)
-    queried = runner.invoke(app, ["related", "--graph-home", str(home), "--format", "json", "Source"])
+    queried = runner.invoke(app, ["trace", "--graph-home", str(home), "--format", "json", "Source"])
     assert queried.exit_code != 0
     assert "backend selector is missing" in queried.output
     assert fingerprints(home) == before
@@ -334,7 +330,7 @@ from vault_graph.interface.cli.main import app
 app()
 """
     result = subprocess.run(
-        [sys.executable, "-c", code, "related", "Source", "--graph-home", str(home), "--format", "json"],
+        [sys.executable, "-c", code, "trace", "Source", "--graph-home", str(home), "--format", "json"],
         env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
         capture_output=True,
         text=True,
@@ -342,7 +338,7 @@ app()
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["result_count"] > 0
+    assert json.loads(result.stdout)["resolved_target"] is not None
     assert fingerprints(home) == before_home
     assert fingerprints(vault) == before_vault
 
@@ -383,12 +379,22 @@ def test_document_transition_includes_newly_registered_vault_and_preserves_scope
     assert transitioned.exit_code == 0, transitioned.output
     for vault_id, target_path in (("default", "wiki/target.md"), ("other", "wiki/other-target.md")):
         result = runner.invoke(
-            app, ["related", "Source", "--graph-home", str(home), "--vault-id", vault_id, "--format", "json"]
+            app, ["trace", "Source", "--graph-home", str(home), "--vault-id", vault_id, "--format", "json"]
         )
         assert result.exit_code == 0, result.output
         payload = json.loads(result.stdout)
-        assert any(item["entity"]["canonical_path"] == target_path for item in payload["items"])
-        assert all(item["entity"]["vault_id"] == vault_id for item in payload["items"])
+        assert payload["resolved_target"]["vault_id"] == vault_id
+        related = (
+            McpServiceFactory(graph_home_path=home)
+            .open_graph_retrieval_service()
+            .related(
+                target="Source",
+                requested_scope=CatalogService(graph_home_path=home).load_catalog().scope_for_vault_ids((vault_id,)),
+                output_format="json",
+            )
+        )
+        assert any(item.entity.canonical_path == target_path for item in related.items)
+        assert all(item.entity.vault_id == vault_id for item in related.items)
 
 
 def test_document_graph_factory_integrates_real_metadata_and_preserves_legacy_cache(

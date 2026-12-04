@@ -12,16 +12,9 @@ from vault_graph.interface.mcp.mcp_prompts import MCP_PROMPT_NAMES
 runner = CliRunner()
 
 EXPECTED_PHASE_6C_TOOLS = {
-    "ask_vault",
-    "search_vault",
-    "build_context_pack",
-    "find_related",
-    "get_decision_trace",
-    "check_index_status",
-    "explain_result",
-    "summarize_project_memory",
-    "get_open_questions",
-    "get_recent_changes",
+    "search",
+    "trace",
+    "recall",
     "explore_project",
     "list_memory_candidates",
     "mark_candidates_reviewed",

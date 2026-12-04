@@ -26,7 +26,6 @@ from vault_graph.operation.integration.vault_map import (
     vault_map_path,
 )
 from vault_graph.operation.scope.vault_catalog import VaultCatalog, VaultCatalogEntry
-from vault_graph.project.context.project_binding import ProjectBinding
 from vault_graph.project.context.project_binding_reader import VaultMapReader
 
 FIXTURES = Path(__file__).parent / "fixtures" / "vault_map"
@@ -235,31 +234,14 @@ def _catalog(base: Path, **roots: Path) -> VaultCatalog:
     return VaultCatalog.from_entries(entries=entries, active_vault_id=entries[0].vault_id)
 
 
-class _Bindings:
-    def __init__(self, *bindings: ProjectBinding) -> None:
-        self._bindings = bindings
-
-    def entries(self) -> tuple[ProjectBinding, ...]:
-        return self._bindings
-
-    def resolve(self, repository_id: str) -> ProjectBinding:
-        for binding in self._bindings:
-            if binding.repository_id == repository_id:
-                return binding
-        raise ValueError(f"missing project binding for repository_id: {repository_id}")
-
-
 def test_map_project_wins_and_is_matched_to_registered_vaults_by_real_path(mapped: VaultMap, base: Path) -> None:
     repo = make_repo(base / "repos" / "beta", origin="https://git.example.test/org/beta.git")
     catalog = _catalog(base, main=base / "vaults" / "personal")
-    bindings = _Bindings(ProjectBinding(repository_id="beta-repo", vault_ids=("main",)))
 
     result = resolve_project_vaults(
         repo,
         vault_map=mapped,
         vault_catalog=catalog,
-        bindings=bindings,
-        repository_roots={"beta-repo": repo},
     )
 
     assert result.source == "vault-map"
@@ -268,34 +250,14 @@ def test_map_project_wins_and_is_matched_to_registered_vaults_by_real_path(mappe
     assert [vault.name for vault in result.unregistered_vaults] == ["team"]
 
 
-def test_project_bindings_are_used_when_map_is_missing_or_has_no_project(mapped: VaultMap, base: Path) -> None:
-    repo = make_repo(base / "repos" / "unknown")
-    catalog = _catalog(base, main=base / "vaults" / "personal")
-    bindings = _Bindings(ProjectBinding(repository_id="unknown-repo", vault_ids=("main",)))
-    (repo / "sub").mkdir()
-
-    for vault_map in (mapped, None):
-        result = resolve_project_vaults(
-            repo / "sub",
-            vault_map=vault_map,
-            vault_catalog=catalog,
-            bindings=bindings,
-            repository_roots={"unknown-repo": repo},
-        )
-        assert (result.source, result.project_id, result.vault_ids) == ("project-bindings", "unknown-repo", ("main",))
-
-
 def test_ambiguous_map_project_does_not_fall_back(mapped: VaultMap, base: Path) -> None:
     repo = make_repo(base / "repos" / "delta-c", origin="git@git.example.test:org/delta.git")
     catalog = _catalog(base, main=base / "vaults" / "personal")
-    bindings = _Bindings(ProjectBinding(repository_id="delta-repo", vault_ids=("main",)))
 
     result = resolve_project_vaults(
         repo,
         vault_map=mapped,
         vault_catalog=catalog,
-        bindings=bindings,
-        repository_roots={"delta-repo": repo},
     )
 
     assert result.source is None

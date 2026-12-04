@@ -18,24 +18,15 @@ import pytest
 
 from tests.test_mcp_tool_serialization import make_search_response
 from tests.test_mcp_tools import RecordingFactory, RecordingRetrievalService, fake_services
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_errors import McpProtocolError
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory, McpServices
 from vault_graph.interface.mcp.mcp_tools import (
-    AskVaultInput,
-    BuildContextPackInput,
-    CheckIndexStatusInput,
     DecisionTraceInput,
-    ExplainResultInput,
     ExploreProjectInput,
-    FindRelatedInput,
-    GetOpenQuestionsInput,
-    GetRecentChangesInput,
     McpToolRegistry,
     SearchVaultInput,
     SummarizeProjectMemoryInput,
 )
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 
 
 class GenerationFactory(RecordingFactory):
@@ -68,8 +59,6 @@ def _setup(
     registry = McpToolRegistry(
         services=services,
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     return registry, factory, stale, fresh
 
@@ -129,17 +118,10 @@ def test_failed_reopen_keeps_the_current_services(tmp_path: Path) -> None:
 
 
 READ_TOOL_CALLS: dict[str, Callable[[McpToolRegistry, str], object]] = {
-    "ask_vault": lambda r, cwd: r.ask_vault(AskVaultInput(question="why?", cwd=cwd)),
-    "search_vault": lambda r, cwd: r.search_vault(SearchVaultInput(query="q", cwd=cwd)),
-    "build_context_pack": lambda r, cwd: r.build_context_pack(BuildContextPackInput(goal="g", cwd=cwd)),
-    "find_related": lambda r, cwd: r.find_related(FindRelatedInput(target="t", cwd=cwd)),
-    "get_decision_trace": lambda r, cwd: r.get_decision_trace(DecisionTraceInput(decision_or_topic="t", cwd=cwd)),
-    "summarize_project_memory": lambda r, cwd: r.summarize_project_memory(SummarizeProjectMemoryInput(cwd=cwd)),
-    "get_open_questions": lambda r, cwd: r.get_open_questions(GetOpenQuestionsInput(cwd=cwd)),
-    "get_recent_changes": lambda r, cwd: r.get_recent_changes(GetRecentChangesInput(cwd=cwd)),
+    "search": lambda r, cwd: r.search_vault(SearchVaultInput(query="q", cwd=cwd)),
+    "trace": lambda r, cwd: r.get_decision_trace(DecisionTraceInput(decision_or_topic="t", cwd=cwd)),
+    "recall": lambda r, cwd: r.summarize_project_memory(SummarizeProjectMemoryInput(cwd=cwd)),
     "explore_project": lambda r, cwd: r.explore_project(ExploreProjectInput(task="t", project_path=cwd)),
-    "check_index_status": lambda r, cwd: r.check_index_status(CheckIndexStatusInput()),
-    "explain_result": lambda r, cwd: r.explain_result(ExplainResultInput(result_id="missing")),
 }
 
 

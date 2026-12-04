@@ -18,7 +18,6 @@ REMOVED_PACKAGES = (
     "extraction",
     "graph",
     "graph_retrieval",
-    "harness",
     "http",
     "ingestion",
     "integration_configuration",
@@ -78,14 +77,12 @@ def test_no_compatibility_facade_remains() -> None:
 @pytest.mark.parametrize(
     "module",
     (
-        "operation.integration.project_binding_catalog",
         "project.context.project_binding",
         "retrieval.graph.graph_contracts",
         "storage.interfaces.metadata_store",
         "retrieval.evidence.evidence_linking",
         "interface.cli.main",
         "interface.mcp.mcp_service_factory",
-        "interface.http.http_service_factory",
     ),
 )
 def test_canonical_entry_imports_without_legacy_initialization_order(module: str) -> None:

@@ -11,7 +11,6 @@ import hashlib
 import json
 import math
 import os
-import socket
 import subprocess
 import time
 from datetime import UTC, datetime, timedelta
@@ -23,7 +22,6 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.conftest import FakeFactExtractor, FakeLlamaHealth
-from tests.test_cli_setup import _deterministic_text_embeddings
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters import fact_extractor_selection, fact_worker
 from vault_graph.interface.composition.adapters.concept_candidates import ConceptEmbedderLoader
@@ -54,7 +52,6 @@ from vault_graph.interface.composition.adapters.fact_worker import (
     start_fact_worker,
 )
 from vault_graph.interface.composition.adapters.vault_attach_facts_cli import run_attach_facts
-from vault_graph.interface.composition.read_only_service_factory import ReadOnlyServiceFactory
 from vault_graph.operation.scope.facts_settings import (
     FactsSettings,
     default_facts_settings,
@@ -700,104 +697,6 @@ def test_building_a_real_extractor_fails_the_test() -> None:
 # A15: search, index, MCP search and session start call no model.
 
 
-def test_search_index_mcp_and_session_start_pass_with_processes_and_network_blocked(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
-    from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
-    from vault_graph.interface.mcp.mcp_tools import McpToolRegistry, parse_ask_vault_input, parse_search_vault_input
-    from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
-
-    monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", _deterministic_text_embeddings)
-    monkeypatch.setattr(
-        ReadOnlyServiceFactory, "_search_text_embeddings", lambda _self, config: _deterministic_text_embeddings(config)
-    )
-    vault_root = tmp_path / "vault"
-    (vault_root / "wiki").mkdir(parents=True)
-    (vault_root / "wiki" / "jewelry.md").write_text("# Jewelry\nThe appraisal of inherited jewelry.\n")
-    parts = vault_root / PART1
-    parts.parent.mkdir(parents=True)
-    parts.write_text(part_text(1, EX1), encoding="utf-8")
-    (vault_root / (PART1[:-3] + ".facts.md")).write_text(
-        "---\nschema: vault-session-facts/v1\nagent: claude-code\n"
-        f'session_id: "{SESSION_ID}"\npart: 1\nsource: {PART1}\nsource_sha256: "0"\nextractor: claude\n'
-        'model: claude-sonnet-5-5\ngenerated_at: "2026-11-16T03:00:00Z"\nfact_count: 1\n---\n\n'
-        "- 2023-05-20 User inherited jewelry. (exchange x0001)\n",
-        encoding="utf-8",
-    )
-    home = tmp_path / "state"
-    initialized = runner.invoke(
-        app, ["init", "--vault", str(vault_root), "--vault-id", "main", "--graph-home", str(home)]
-    )
-    assert initialized.exit_code == 0, initialized.output
-    on = runner.invoke(app, ["facts", "on", "--graph-home", str(home)])
-    assert on.exit_code == 0, on.output
-    repo = tmp_path.resolve() / "repo"
-    repo.mkdir()
-    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
-    vault_map = tmp_path / "map" / "vault-map.json"
-    vault_map.parent.mkdir()
-    vault_map.write_text(
-        json.dumps(
-            {
-                "version": 2,
-                "vaults": {"main": {"path": str(vault_root.resolve()), "role": "personal", "sharable": True}},
-                "projects": {"repo": {"root": str(repo), "vaults": ["main"]}},
-            }
-        ),
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
-
-    attempts: list[str] = []
-    real_popen, real_run = subprocess.Popen, subprocess.run
-
-    def is_git(args: tuple[object, ...]) -> bool:
-        command = args[0] if args else None
-        return isinstance(command, list | tuple) and bool(command) and Path(str(command[0])).name == "git"
-
-    def blocked(*args: object, **kwargs: object) -> NoReturn:
-        attempts.append(repr(args[:1]))
-        raise OSError("blocked by test: no subprocess or network")
-
-    def popen(*args: Any, **kwargs: Any) -> object:
-        # Session start finds the project root with `git`. Every other process is refused.
-        return real_popen(*args, **kwargs) if is_git(args) else blocked(*args)
-
-    def run_process(*args: Any, **kwargs: Any) -> object:
-        return real_run(*args, **kwargs) if is_git(args) else blocked(*args)
-
-    monkeypatch.setattr(subprocess, "Popen", popen)
-    monkeypatch.setattr(subprocess, "run", run_process)
-    monkeypatch.setattr(socket.socket, "connect", blocked)
-    monkeypatch.setattr(socket.socket, "connect_ex", blocked)
-    monkeypatch.setattr(socket, "create_connection", blocked)
-    monkeypatch.setattr(socket, "getaddrinfo", blocked)
-
-    indexed = runner.invoke(app, ["index", "--graph-home", str(home)])
-    assert indexed.exit_code == 0, indexed.output
-    searched = runner.invoke(app, ["search", "--graph-home", str(home), "inherited jewelry"])
-    assert searched.exit_code == 0, searched.output
-    assert "jewelry" in searched.output.lower()
-
-    factory = McpServiceFactory(graph_home_path=home)
-    registry = McpToolRegistry(
-        services=factory.open_read_only(),
-        service_factory=factory,
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
-    )
-    assert registry.search_vault(parse_search_vault_input(query="inherited jewelry")).payload["results"]
-    assert registry.ask_vault(parse_ask_vault_input(question="What was inherited?")).payload is not None
-
-    session_start = runner.invoke(
-        app,
-        ["hook", "session-start", "--graph-home", str(home), "--vault-map", str(vault_map)],
-        input=json.dumps({"cwd": str(repo), "session_id": "s-1", "source": "startup"}),
-    )
-    assert session_start.exit_code == 0, session_start.output
-    # The only refused process is the session start catch-up `vg index`. No model and no connection was tried.
-    assert attempts and all("run_catch_up_index" in attempt for attempt in attempts), attempts
 
 
 # Tool call lines (spec 2026-11-25-facts-extractor-auto D1, D2, D3, F7, F8, A1, A2).

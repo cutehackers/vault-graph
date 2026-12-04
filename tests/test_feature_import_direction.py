@@ -24,11 +24,9 @@ _AREAS: dict[str, str] = {
     "retrieval/graph/": "M06",  # graph_retrieval
     "retrieval/evidence/": "M07",  # evidence_linking
     "context/pack/": "M08",  # context_pack
-    "context/answer/": "M09",  # extractive_answer
     "context/memory/": "M10",  # memory_views
     "project/code/": "M11",  # code_projection
     "project/context/": "M12",  # project_context
-    "retrieval/explanation/": "M13",  # result_explanation
     "operation/readiness/": "M14",  # projection_readiness
     "operation/diagnostics/": "M15",  # projection_diagnostics
     "operation/runtime/": "M16",  # runtime_operations

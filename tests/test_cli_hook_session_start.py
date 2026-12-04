@@ -392,18 +392,6 @@ def test_several_vaults_prefix_paths_with_vault_ids(base: Path, graph_home: Path
     assert "(main:wiki/decisions/use-sqlite.md, ~" in result.stdout
 
 
-def test_project_binding_is_used_when_the_map_has_no_project(base: Path, graph_home: Path) -> None:
-    invoke(
-        "code", "repository", "add", "loose", "--path", str(base / "repos" / "loose"), "--graph-home", str(graph_home)
-    )
-    invoke("project", "bind", "loose", "--vault-id", "main", "--graph-home", str(graph_home))
-
-    result = hook(graph_home, base, repo="loose", vault_map=base / "map" / "missing.json")
-
-    assert result.exit_code == 0, result.output
-    assert "Use SQLite" in result.stdout
-
-
 def assert_handoff(result: Result, home: Path) -> None:
     assert result.exit_code == 3, result.output
     assert result.stdout == ""

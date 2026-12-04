@@ -115,7 +115,7 @@ def test_cli_search_after_graph_indexing_does_not_expose_graph_expansion(
     assert "results:" in result.stdout
     assert "graph_" not in result.stdout
     assert "related" not in result.stdout
-    assert "decision-trace" not in result.stdout
+    assert "trace" not in result.stdout
     assert "include_graph" not in result.stdout
 
 

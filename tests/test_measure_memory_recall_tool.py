@@ -110,10 +110,9 @@ def test_recall_locations_skip_the_change_notice_block_and_repeat_nothing() -> N
 def test_context_pack_pages_come_from_evidence_in_order() -> None:
     body = {
         "payload": {
-            "evidence": [
-                {"ref": {"vault_id": "main", "document_id": "d1", "chunk_id": "c1"}, "path": "wiki/b.md"},
-                {"ref": {"vault_id": "main", "document_id": "d2", "chunk_id": "c2"}, "path": "wiki/a.md"},
-                {"ref": {"vault_id": "main", "document_id": "d1", "chunk_id": "c3"}, "path": "wiki/b.md"},
+            "results": [
+                {"vault_id": "main", "evidence": [{"path": "wiki/b.md"}]},
+                {"vault_id": "main", "evidence": [{"path": "wiki/a.md"}, {"path": "wiki/b.md"}]},
             ]
         }
     }

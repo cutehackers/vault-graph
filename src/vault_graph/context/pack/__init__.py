@@ -26,7 +26,6 @@ from vault_graph.context.pack.context_pack import (
     context_scope_from_query_scopes,
     scope_key,
 )
-from vault_graph.context.pack.context_pack_renderer import ContextPackRenderer, DefaultContextPackRenderer
 from vault_graph.context.pack.context_pack_serialization import (
     compute_pack_id,
     context_pack_identity_dict,
@@ -74,7 +73,6 @@ __all__ = [
     "ContextPackBudget",
     "ContextPackBuilder",
     "ContextPackItem",
-    "ContextPackRenderer",
     "ContextPackRequest",
     "ContextPackRequestedScope",
     "ContextPackScope",
@@ -84,7 +82,6 @@ __all__ = [
     "ContextPackVaultRevision",
     "ContextPackWarning",
     "ContextRetrievalService",
-    "DefaultContextPackRenderer",
     "MetadataContextEvidenceResolver",
     "ResolvedContextEvidence",
     "SearchContextPackBuilder",

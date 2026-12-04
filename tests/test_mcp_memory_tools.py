@@ -20,22 +20,13 @@ from vault_graph.context.memory.timeline_memory import (
     TimelineVault,
 )
 from vault_graph.interface.mcp.mcp_memory_serialization import (
-    health_explorer_report_to_payload,
     memory_warning_to_mcp_error,
-    open_questions_projection_to_payload,
     project_memory_projection_to_payload,
     recent_changes_projection_to_payload,
     resource_links_for_memory_projection,
-    resource_links_for_recent_changes,
     timeline_warnings,
 )
 from vault_graph.interface.mcp.mcp_tool_serialization import tool_text_mirror
-from vault_graph.operation.diagnostics.health_explorer import (
-    BackendReadinessRecord,
-    HealthExplorerReport,
-    McpRuntimeCacheRecord,
-    ScaleUpAdapterReadiness,
-)
 from vault_graph.operation.scope.vault_catalog import QueryScope
 
 
@@ -57,17 +48,6 @@ def test_project_memory_projection_payload_preserves_claim_status_signals_eviden
     assert evidence[0]["chunk_id"] == "chunk-1"
     assert item_warnings[0]["code"] == "candidate_decision"
     assert payload_warnings[0]["code"] == "candidate_decision"
-
-
-def test_open_questions_projection_payload_preserves_vault_groups() -> None:
-    projection = make_open_questions_projection()
-
-    payload = open_questions_projection_to_payload(projection)
-    requested_scope = cast(dict[str, object], payload["requested_scope"])
-    vaults = cast(list[dict[str, object]], payload["vaults"])
-
-    assert requested_scope["vault_ids"] == ["main", "work"]
-    assert [vault["vault_id"] for vault in vaults] == ["main", "work"]
 
 
 def test_memory_resource_links_include_document_page_decision_and_issue_links() -> None:
@@ -155,69 +135,8 @@ def test_recent_changes_payload_preserves_origins_evidence_revisions_and_warning
     assert payload_warnings[0]["code"] == "candidate_decision"
 
 
-def test_recent_changes_links_only_document_backed_items() -> None:
-    links = resource_links_for_recent_changes(make_recent_changes_projection())
-
-    assert [link.uri for link in links] == ["vault://main/documents/wiki%2Fpage.md"]
-    assert links[0].rel == "document"
-
-
 def test_timeline_warnings_collect_projection_vault_and_item_warnings() -> None:
     assert len(timeline_warnings(make_recent_changes_projection())) == 3
-
-
-def test_health_explorer_payload_preserves_backend_runtime_and_scale_up_records() -> None:
-    report = HealthExplorerReport(
-        requested_scope=QueryScope(vault_ids=("main",), content_scopes=("wiki",)),
-        actual_scopes=(QueryScope(vault_ids=("main",), content_scopes=("wiki",)),),
-        backends=(
-            BackendReadinessRecord(
-                backend_kind="metadata",
-                backend_name="sqlite",
-                vault_id="main",
-                scope_key="main:wiki",
-                status="ready",
-                schema_compatible=True,
-                freshness="fresh",
-                revision="metadata-1",
-                last_success_at=None,
-                last_error_at=None,
-                message="metadata ready",
-                recovery_hint=None,
-            ),
-        ),
-        runtime_caches=(
-            McpRuntimeCacheRecord(
-                cache_name="context_pack",
-                current_entries=1,
-                max_entries=32,
-                status="ready",
-                message="cache ready",
-            ),
-        ),
-        scale_up_adapters=(
-            ScaleUpAdapterReadiness(
-                adapter_kind="metadata",
-                target_backend="postgres",
-                configured=False,
-                contract_ready=True,
-                migration_required=True,
-                depends_on_backend_kind="metadata",
-                message="metadata contract ready; no record-level migration audit was performed",
-            ),
-        ),
-        warnings=(),
-        generated_at="2026-06-18T00:00:00+00:00",
-    )
-
-    payload = health_explorer_report_to_payload(report)
-    backends = cast(list[dict[str, object]], payload["backends"])
-    runtime_caches = cast(list[dict[str, object]], payload["runtime_caches"])
-    scale_up_adapters = cast(list[dict[str, object]], payload["scale_up_adapters"])
-
-    assert backends[0]["backend_kind"] == "metadata"
-    assert runtime_caches[0]["cache_name"] == "context_pack"
-    assert scale_up_adapters[0]["target_backend"] == "postgres"
 
 
 def make_project_projection(

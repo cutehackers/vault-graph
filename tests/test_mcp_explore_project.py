@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, cast
@@ -8,7 +9,6 @@ from typing import Any, cast
 import pytest
 
 from tests.test_mcp_tools import RecordingToolServer, fake_services
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_errors import McpProtocolError
 from vault_graph.interface.mcp.mcp_tool_serialization import (
     project_context_to_payload,
@@ -20,7 +20,7 @@ from vault_graph.interface.mcp.mcp_tools import (
     parse_explore_project_input,
     register_mcp_tools,
 )
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
+from vault_graph.project.code.live_repository_reader import GitResult, LiveRepositoryReader
 from vault_graph.project.context.project_binding import ProjectBinding
 from vault_graph.project.context.project_context_models import (
     ProjectAuthorityFreshness,
@@ -29,6 +29,7 @@ from vault_graph.project.context.project_context_models import (
     ProjectContextWarning,
     ProjectEvidence,
 )
+from vault_graph.project.context.project_context_service import ProjectContextService
 
 
 def _context() -> ProjectContext:
@@ -100,13 +101,13 @@ class _Factory:
 class _ScopeFailureService:
     def build(self, request: object) -> ProjectContext:
         del request
-        raise ValueError("missing project binding for repository_id: demo")
+        raise ValueError("scope_required; A folder inside a git repository is required.")
 
 
 def test_parse_explore_project_input_defaults_to_bounded_project_context_contract() -> None:
-    request = parse_explore_project_input(task="Trace the request flow", repository_id="demo")
+    request = parse_explore_project_input(task="Trace the request flow")
 
-    assert request == ExploreProjectInput(task="Trace the request flow", repository_id="demo")
+    assert request == ExploreProjectInput(task="Trace the request flow")
 
 
 @pytest.mark.parametrize(
@@ -117,7 +118,6 @@ def test_parse_explore_project_input_defaults_to_bounded_project_context_contrac
         {"task": "x", "depth": 9},
         {"task": "x", "limit": 101},
         {"task": "x", "max_tokens": 16001},
-        {"task": "x", "project_path": "/private/repository", "repository_id": "demo"},
     ),
 )
 def test_parse_explore_project_input_rejects_invalid_or_ambiguous_scope_without_path_leakage(
@@ -136,16 +136,12 @@ def test_explore_project_is_a_thin_service_adapter_with_compact_evidence_links(t
     registry = McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
-    body = registry.explore_project(ExploreProjectInput(task="Trace the request flow", repository_id="demo"))
+    body = registry.explore_project(ExploreProjectInput(task="Trace the request flow"))
 
     assert factory.project_context_calls == 1
-    assert service.requests == [
-        ExploreProjectInput(task="Trace the request flow", repository_id="demo").to_project_context_request()
-    ]
+    assert service.requests == [ExploreProjectInput(task="Trace the request flow").to_project_context_request()]
     assert body.tool_name == "explore_project"
     assert body.payload["repository_id"] == "demo"
     assert "source_lines" not in repr(body.payload)
@@ -164,24 +160,20 @@ def test_register_mcp_tools_registers_explore_project_once(tmp_path: Path) -> No
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, _Factory(service)),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     assert registry.tool_names.count("explore_project") == 1
     assert "explore_project" in server.tools
 
 
-def test_explore_project_maps_missing_binding_to_scope_required_recovery(tmp_path: Path) -> None:
+def test_explore_project_maps_scope_required_to_recovery(tmp_path: Path) -> None:
     registry = McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, _Factory(cast(Any, _ScopeFailureService()))),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     with pytest.raises(McpProtocolError) as exc_info:
-        registry.explore_project(ExploreProjectInput(task="Trace request", repository_id="demo"))
+        registry.explore_project(ExploreProjectInput(task="Trace request"))
 
     assert exc_info.value.kind == "invalid_parameter"
     assert exc_info.value.payload.code == "scope_required"
@@ -208,11 +200,9 @@ def test_explore_project_wire_envelope_stays_within_requested_token_budget(tmp_p
     registry = McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, _Factory(service)),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
-    body = registry.explore_project(ExploreProjectInput(task="Trace request", repository_id="demo", max_tokens=512))
+    body = registry.explore_project(ExploreProjectInput(task="Trace request", max_tokens=512))
     wire_json = json.dumps(body.to_json_dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
     assert (len(wire_json) + 3) // 4 <= 512
@@ -286,23 +276,60 @@ def test_project_context_serializer_drops_and_redacts_malformed_vault_evidence(
         assert vault_evidence[0]["relative_path"] is None
 
 
+class _NoVaults:
+    def resolve(self, path: Path) -> tuple[str, ...]:
+        del path
+        return ()
+
+
+class _UnusedVaultRead:
+    def build(self, request: object) -> object:
+        raise AssertionError(f"no Vault is linked, so no context pack is built: {request!r}")
+
+    def status(self, vault_ids: tuple[str, ...]) -> tuple[ProjectAuthorityFreshness, ...]:
+        assert vault_ids == ()
+        return ()
+
+
+def _git(folder: Path, *arguments: str) -> None:
+    subprocess.run(("git", *arguments), cwd=folder, check=True, capture_output=True, text=True)
+
+
+def _repository(root: Path) -> Path:
+    (root / "pkg").mkdir(parents=True)
+    (root / "pkg" / "flow.py").write_text("def run_request_flow():\n    return 1\n", encoding="utf-8")
+    (root / "README.md").write_text("# Demo\n\nThe request flow lives in pkg.\n", encoding="utf-8")
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "test@example.com")
+    _git(root, "config", "user.name", "Test")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "init")
+    return root
+
+
+def _live_service(*, working_folder: Path, reader: LiveRepositoryReader | None = None) -> ProjectContextService:
+    return ProjectContextService(
+        context_pack_builder=cast(Any, _UnusedVaultRead()),
+        vault_status_service=_UnusedVaultRead(),
+        live_code_reader=reader or LiveRepositoryReader(),
+        vault_resolver=_NoVaults(),
+        working_folder=lambda: working_folder,
+    )
+
+
 def _live_registry(tmp_path: Path, service: object) -> McpToolRegistry:
     return McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, _Factory(cast(Any, service))),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
 
 def test_parse_explore_project_input_accepts_cwd_with_any_scope() -> None:
     plain = parse_explore_project_input(task="Trace", cwd="/work/demo")
-    with_id = parse_explore_project_input(task="Trace", repository_id="demo", cwd="/work/demo")
     with_path = parse_explore_project_input(task="Trace", project_path="/work/a", cwd="/work/b")
 
     assert plain.cwd == "/work/demo"
     assert plain.to_project_context_request().cwd == "/work/demo"
-    assert with_id.repository_id == "demo"
     assert with_path.to_project_context_request().project_path == "/work/a"
 
 
@@ -321,8 +348,6 @@ def test_registered_explore_project_tool_takes_cwd(tmp_path: Path) -> None:
         cast(Any, server),
         services=fake_services(tmp_path),
         service_factory=cast(Any, _Factory(_ProjectService(_context(), []))),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     assert "cwd" in inspect.signature(server.tools["explore_project"]).parameters
@@ -330,9 +355,6 @@ def test_registered_explore_project_tool_takes_cwd(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("case", ["outside", "missing", "no-git"])
 def test_explore_project_outside_git_returns_not_a_git_repository(tmp_path: Path, case: str) -> None:
-    from tests.test_project_context_live_repository import _service as live_service
-    from vault_graph.project.code.live_repository_reader import GitResult, LiveRepositoryReader
-
     folder = tmp_path / "plain"
     if case != "missing":
         folder.mkdir()
@@ -344,7 +366,7 @@ def test_explore_project_outside_git_returns_not_a_git_repository(tmp_path: Path
             return GitResult(returncode=None, stdout="")
 
         reader = LiveRepositoryReader(runner=broken)
-    registry = _live_registry(tmp_path, live_service(working_folder=tmp_path, reader=reader))
+    registry = _live_registry(tmp_path, _live_service(working_folder=tmp_path, reader=reader))
 
     with pytest.raises(McpProtocolError) as exc_info:
         registry.explore_project(ExploreProjectInput(task="Trace request", cwd=str(folder)))
@@ -358,11 +380,8 @@ def test_explore_project_outside_git_returns_not_a_git_repository(tmp_path: Path
 
 
 def test_explore_project_reads_an_unregistered_git_repository(tmp_path: Path) -> None:
-    from tests.test_project_context_live_repository import _repository
-    from tests.test_project_context_live_repository import _service as live_service
-
-    root, _ = _repository(tmp_path / "demo")
-    registry = _live_registry(tmp_path, live_service(working_folder=tmp_path))
+    root = _repository(tmp_path / "demo")
+    registry = _live_registry(tmp_path, _live_service(working_folder=tmp_path))
 
     body = registry.explore_project(ExploreProjectInput(task="run request flow", cwd=str(root / "pkg")))
 

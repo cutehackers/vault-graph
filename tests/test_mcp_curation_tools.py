@@ -24,7 +24,6 @@ from vault_graph.context.memory.memory_candidates import ComparisonPage, MemoryC
 from vault_graph.interface.composition.adapters.vault_import_cli import VaultImportCli
 from vault_graph.interface.composition.adapters.vault_publish_cli import VaultPublishCli
 from vault_graph.interface.composition.memory_candidate_sources import MemoryCandidatePackage
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_errors import McpProtocolError
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
 from vault_graph.interface.mcp.mcp_tools import (
@@ -33,7 +32,6 @@ from vault_graph.interface.mcp.mcp_tools import (
     RememberInput,
     register_mcp_tools,
 )
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 from vault_graph.operation.memory.memory_ports import WriteOutcome
 from vault_graph.operation.memory.memory_requests import (
     ImportRequest,
@@ -142,8 +140,6 @@ def registered(tmp_path: Path, factory: RecordingFactory) -> RecordingToolServer
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     return server
 
@@ -155,10 +151,10 @@ def payload(body: object) -> dict[str, Any]:
 # Registration -----------------------------------------------------------------------------------
 
 
-def test_nineteen_tools_are_registered_with_the_five_new_ones(tmp_path: Path) -> None:
+def test_twelve_tools_are_registered_with_the_five_new_ones(tmp_path: Path) -> None:
     server = registered(tmp_path, CurationFactory())
 
-    assert len(server.tools) == 19
+    assert len(server.tools) == 12
     assert set(NEW_TOOLS) <= set(server.tools)
     assert all(server.structured_output[name] is True for name in NEW_TOOLS)
 
@@ -187,8 +183,6 @@ def test_new_tool_input_schemas_follow_the_spec_signatures(tmp_path: Path) -> No
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, CurationFactory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
 
@@ -325,8 +319,6 @@ def test_mark_candidates_reviewed_writes_only_the_graph_home_review_log(tmp_path
     registry = McpToolRegistry(
         services=cast(Any, None),
         service_factory=McpServiceFactory(graph_home_path=graph_home, vault_map_path=tmp_path / "none.json"),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     from vault_graph.interface.mcp.mcp_tools import parse_mark_candidates_reviewed_input
 
@@ -505,8 +497,6 @@ def composed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[McpToolRe
     registry = McpToolRegistry(
         services=cast(Any, None),
         service_factory=McpServiceFactory(graph_home_path=graph_home, vault_map_path=vault_map),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     return registry, vault, proposals, graph_home
 

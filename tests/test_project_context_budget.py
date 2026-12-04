@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.test_project_context_service import _Code, _service
-from vault_graph.project.code.code_models import CodeSymbolResponse
+from tests.test_project_context_service import _Code, _Hit, _Search, _service
 from vault_graph.project.context.project_context_models import (
     ProjectContextRequest,
     compact_project_context_value,
     estimate_project_context_tokens,
 )
+from vault_graph.project.context.project_context_service import LiveRepositoryRef
 
 
 def test_project_context_serialized_output_stays_within_budget_for_long_evidence_fields(tmp_path: Path) -> None:
@@ -20,12 +20,22 @@ def test_project_context_serialized_output_stays_within_budget_for_long_evidence
 
 def test_project_context_budget_accounts_for_long_source_uris_and_warnings(tmp_path: Path) -> None:
     class LongEvidenceCode(_Code):
-        def get_symbol(self, request: object) -> CodeSymbolResponse:
-            return CodeSymbolResponse(
-                symbol=None,
-                freshness="fresh",
-                source_uri="vg-source://demo/" + ("nested/" * 300) + "source.py#L1-L2",
-                warnings=("source_changed_since_index:" + ("reason-" * 300),),
+        def search(self, repository: LiveRepositoryRef, task: str, *, limit: int) -> _Search:
+            return _Search(
+                hits=tuple(
+                    _Hit(
+                        kind="symbol",
+                        relative_path=("nested/" * 300) + f"source_{index}.py",
+                        start_line=1,
+                        end_line=2,
+                        title="function run",
+                        summary="def run()",
+                        symbol_id=f"symbol-{index}",
+                    )
+                    for index in range(limit)
+                ),
+                warnings=("code_live_files_skipped", "code_live_read_truncated"),
+                truncated=True,
             )
 
     context = _service(tmp_path, code=LongEvidenceCode()).build(

@@ -39,7 +39,7 @@ def test_cli_decision_trace_text_renders_steps(tmp_path: Path, monkeypatch: Monk
         fake_graph_service_factory(tmp_path, fake_service),
     )
 
-    result = runner.invoke(app, ["decision-trace", "--graph-home", str(tmp_path / "state"), "Use GraphRAG"])
+    result = runner.invoke(app, ["trace", "--graph-home", str(tmp_path / "state"), "Use GraphRAG"])
 
     assert result.exit_code == 0
     assert fake_service.calls[0]["topic"] == "Use GraphRAG"
@@ -68,7 +68,7 @@ def test_cli_decision_trace_json_uses_response_contract(tmp_path: Path, monkeypa
 
     result = runner.invoke(
         app,
-        ["decision-trace", "--graph-home", str(tmp_path / "state"), "--format", "json", "Use GraphRAG"],
+        ["trace", "--graph-home", str(tmp_path / "state"), "--format", "json", "Use GraphRAG"],
     )
 
     assert result.exit_code == 0
@@ -94,7 +94,7 @@ def test_cli_decision_trace_topic_trace_warning_is_visible(tmp_path: Path, monke
         fake_graph_service_factory(tmp_path, fake_service),
     )
 
-    result = runner.invoke(app, ["decision-trace", "--graph-home", str(tmp_path / "state"), "GraphRAG"])
+    result = runner.invoke(app, ["trace", "--graph-home", str(tmp_path / "state"), "GraphRAG"])
 
     assert result.exit_code == 0
     assert "warning: topic_not_durable_decision [default]" in result.stdout
@@ -108,7 +108,7 @@ def test_cli_decision_trace_real_factory_does_not_create_missing_state_files(tmp
     init_result = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
     before = state_tree(graph_home_path)
 
-    result = runner.invoke(app, ["decision-trace", "--graph-home", str(graph_home_path), "GraphRAG"])
+    result = runner.invoke(app, ["trace", "--graph-home", str(graph_home_path), "GraphRAG"])
 
     assert init_result.exit_code == 0
     assert result.exit_code == 0

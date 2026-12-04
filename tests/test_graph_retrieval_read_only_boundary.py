@@ -11,23 +11,11 @@ from vault_graph.interface.cli.main import app
 runner = CliRunner()
 
 
-def test_related_does_not_create_missing_state_files(tmp_path: Path) -> None:
-    graph_home_path = _initialized_state(tmp_path)
-    before = state_tree(graph_home_path)
-
-    result = runner.invoke(app, ["related", "--graph-home", str(graph_home_path), "GraphRAG"])
-
-    assert result.exit_code == 0
-    assert "warning: graph_missing [default]" in result.stdout
-    assert state_tree(graph_home_path) == before
-    assert _missing_read_graph_home_paths(graph_home_path)
-
-
 def test_decision_trace_does_not_create_missing_state_files(tmp_path: Path) -> None:
     graph_home_path = _initialized_state(tmp_path)
     before = state_tree(graph_home_path)
 
-    result = runner.invoke(app, ["decision-trace", "--graph-home", str(graph_home_path), "GraphRAG"])
+    result = runner.invoke(app, ["trace", "--graph-home", str(graph_home_path), "GraphRAG"])
 
     assert result.exit_code == 0
     assert "warning: graph_missing [default]" in result.stdout

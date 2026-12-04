@@ -37,7 +37,6 @@ ProjectRelationStatus = Literal[
 class ProjectContextRequest:
     task: str
     project_path: str | None = None
-    repository_id: str | None = None
     max_tokens: int = DEFAULT_PROJECT_CONTEXT_TOKENS
     depth: int = DEFAULT_PROJECT_CONTEXT_DEPTH
     limit: int = DEFAULT_PROJECT_CONTEXT_LIMIT
@@ -49,8 +48,6 @@ class ProjectContextRequest:
             _require_non_empty(self.project_path, "project_path")
         if self.cwd is not None:
             _require_non_empty(self.cwd, "cwd")
-        if self.repository_id is not None:
-            _require_non_empty(self.repository_id, "repository_id")
         _require_bounded(self.max_tokens, "max_tokens", MIN_PROJECT_CONTEXT_TOKENS, MAX_PROJECT_CONTEXT_TOKENS)
         _require_bounded(self.depth, "depth", 0, MAX_PROJECT_CONTEXT_DEPTH)
         _require_bounded(self.limit, "limit", 1, MAX_PROJECT_CONTEXT_LIMIT)

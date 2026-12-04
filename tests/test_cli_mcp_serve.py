@@ -25,32 +25,7 @@ def test_serve_requires_selected_transport(tmp_path: Path) -> None:
     result = runner.invoke(app, ["serve", "--graph-home", str(tmp_path / "state")])
 
     assert result.exit_code == 1
-    assert "select one server transport: --mcp or --http" in result.stderr
-
-
-def test_serve_http_delegates_to_local_http_server(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
-    seen: tuple[Path, str, int] | None = None
-
-    def fake_run(config: object) -> None:
-        nonlocal seen
-        seen = (config.graph_home_path, config.host, config.port)  # type: ignore[attr-defined]
-
-    monkeypatch.setattr("vault_graph.interface.http.http_server.run_http_server", fake_run)
-
-    result = runner.invoke(
-        app,
-        ["serve", "--http", "--graph-home", str(tmp_path / "state"), "--host", "127.0.0.1", "--port", "9876"],
-    )
-
-    assert result.exit_code == 0
-    assert seen == ((tmp_path / "state").resolve(), "127.0.0.1", 9876)
-
-
-def test_serve_rejects_multiple_transports(tmp_path: Path) -> None:
-    result = runner.invoke(app, ["serve", "--mcp", "--http", "--graph-home", str(tmp_path / "state")])
-
-    assert result.exit_code == 1
-    assert "Use either --mcp or --http, not both." in result.stderr
+    assert "select the server transport: --mcp" in result.stderr
 
 
 def test_serve_mcp_missing_catalog_exits_before_stdio_start(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:

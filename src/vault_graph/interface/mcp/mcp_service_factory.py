@@ -13,7 +13,6 @@ from vault_graph.operation.scope.vault_catalog import VaultCatalog
 from vault_graph.storage.interfaces.metadata_store import MetadataStore
 
 if TYPE_CHECKING:
-    from vault_graph.context.answer.answer_service import AnswerService
     from vault_graph.context.memory.decision_memory import DecisionMemoryService
     from vault_graph.context.memory.issue_memory import IssueMemoryService
     from vault_graph.context.memory.memory_candidates import CandidateKind
@@ -21,10 +20,8 @@ if TYPE_CHECKING:
     from vault_graph.context.memory.project_memory import ProjectMemoryService
     from vault_graph.context.memory.timeline_memory import TimelineMemoryService
     from vault_graph.context.pack.context_pack_builder import ContextPackBuilder
-    from vault_graph.context.pack.context_pack_renderer import ContextPackRenderer
     from vault_graph.indexing.index_service import IndexService
     from vault_graph.interface.composition.memory_candidate_sources import MemoryCandidatePackage
-    from vault_graph.operation.diagnostics.health_explorer import HealthExplorerService
     from vault_graph.operation.memory.memory_write_service import MemoryWriteService
     from vault_graph.project.context.project_context_service import ProjectContextService
     from vault_graph.retrieval.graph.graph_resource_service import GraphResourceService
@@ -42,7 +39,6 @@ class McpServices:
     metadata_store: MetadataStore
     retrieval_service: RetrievalService
     context_pack_builder: ContextPackBuilder
-    context_pack_renderer: ContextPackRenderer
     generation_id: str | None = None
     """The active projection generation when these services were opened. None before the first index."""
 
@@ -137,7 +133,6 @@ class McpServiceFactory:
             metadata_store=services.metadata_store,
             retrieval_service=services.retrieval_service,
             context_pack_builder=services.context_pack_builder,
-            context_pack_renderer=services.context_pack_renderer,
             generation_id=generation_id,
         )
 
@@ -146,9 +141,6 @@ class McpServiceFactory:
 
     def open_context_pack_builder(self, *, include_graph: bool = False) -> ContextPackBuilder:
         return self._read_only_factory.open_context_pack_builder(include_graph=include_graph)
-
-    def open_answer_service(self, *, include_graph: bool = False) -> AnswerService:
-        return self._read_only_factory.open_answer_service(include_graph=include_graph)
 
     def open_status_service(self) -> IndexService:
         return self._read_only_factory.open_status_service()
@@ -176,9 +168,6 @@ class McpServiceFactory:
 
     def open_timeline_memory_service(self) -> TimelineMemoryService:
         return self._read_only_factory.open_timeline_memory_service()
-
-    def open_health_explorer_service(self) -> HealthExplorerService:
-        return self._read_only_factory.open_health_explorer_service()
 
     def open_usage_log(self) -> JsonlUsageLog:
         """Open the Graph Home ``usage/`` log. Nothing is created until an event is appended."""
@@ -280,14 +269,11 @@ class McpServiceFactory:
         return vault_id
 
     def open_project_context_service(self) -> ProjectContextService:
-        """Open code projection services only when project exploration is requested."""
+        """Open the project context service only when project exploration is requested."""
 
-        from vault_graph.interface.composition.code_index_factory import CodeIndexFactory
         from vault_graph.operation.integration.vault_map import vault_map_path
 
-        return CodeIndexFactory(graph_home_path=self._graph_home_path).open_project_context_service(
-            vault_map_path=vault_map_path(self._vault_map_path)
-        )
+        return self._read_only_factory.open_project_context_service(vault_map_path=vault_map_path(self._vault_map_path))
 
 
 def index_one_vault(graph_home_path: Path, vault_id: str) -> bool:

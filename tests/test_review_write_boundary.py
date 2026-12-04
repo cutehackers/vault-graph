@@ -110,7 +110,7 @@ def test_no_mcp_tool_accepts_or_rejects_a_proposal() -> None:
         tool_names.extend(re.findall(r'@server\.tool\(\s*"([a-z_]+)"', path.read_text(encoding="utf-8")))
         assert not {ADAPTER, REVIEW_COMMANDS} & imported_modules(path), path
 
-    assert "remember" in tool_names and "search_vault" in tool_names
+    assert "remember" in tool_names and "search" in tool_names
     offending = [name for name in tool_names if REVIEW_TOOL_WORDS & set(name.split("_"))]
     assert offending == []
 
