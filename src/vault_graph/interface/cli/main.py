@@ -19,6 +19,7 @@ from vault_graph.context.pack import (
     MetadataContextEvidenceResolver,
     SearchContextPackBuilder,
 )
+from vault_graph.context.pack.recall_usage import RecallUsageSummary, recall_usage_summary
 from vault_graph.errors import CatalogError, VaultGraphError
 from vault_graph.indexing.index_service import IndexRunReport, IndexService, IndexStatusReport
 from vault_graph.indexing.publication.projection_generation import ProjectionGenerationManager
@@ -100,6 +101,7 @@ from vault_graph.storage.local.chroma_vector_store import ChromaVectorStore
 from vault_graph.storage.local.sqlite_graph_store import SQLiteGraphStore as SQLiteGraphStore
 from vault_graph.storage.local.sqlite_keyword_index import SQLiteKeywordIndex
 from vault_graph.storage.local.sqlite_metadata_store import SQLiteMetadataStore
+from vault_graph.storage.local.usage_log import JsonlUsageLog
 
 if TYPE_CHECKING:
     from vault_graph.context.answer.answer_service import AnswerService
@@ -1212,9 +1214,15 @@ def status(
         payload["vault_map_sharable_notices"] = list(
             map_opening.vault_map.sharable_notices() if map_opening.vault_map else ()
         )
+        payload["recall_usage"] = _recall_usage(config.graph_home_path).to_dict()
         typer.echo(json.dumps(payload, sort_keys=True, indent=2))
         return
     typer.echo(f"graph_home: {config.graph_home_path}")
+    usage = _recall_usage(config.graph_home_path)
+    typer.echo(
+        f"recall_usage: sessions={usage.sessions} injected={usage.injected} fetched={usage.fetched} "
+        f"used={usage.used} used_share={usage.used_share:.1%}"
+    )
     typer.echo(f"active_generation_id: {active_generation.generation_id if active_generation is not None else None}")
     typer.echo(f"active_generation_path: {active_generation.root_path if active_generation is not None else None}")
     bundle_status = _projection_bundle_status(active_generation)
@@ -1280,6 +1288,14 @@ def status(
     # Vaults linked to several projects without `sharable` (spec 2026-11-05 §4.4.2).
     for notice in map_opening.vault_map.sharable_notices() if map_opening.vault_map else ():
         typer.echo(f"vault_map_sharable_notice: {notice}")
+
+
+def _recall_usage(graph_home: Path) -> RecallUsageSummary:
+    """Share of session-start memories that a session opened or used. An unreadable log counts as empty."""
+    try:
+        return recall_usage_summary(JsonlUsageLog(graph_home).read_events())
+    except OSError:
+        return recall_usage_summary(())
 
 
 def _vault_map_default_write_vaults(opening: VaultMapOpening) -> list[dict[str, str | None]]:
