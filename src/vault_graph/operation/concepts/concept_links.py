@@ -5,8 +5,8 @@ The concept dictionary names concepts. This module adds the two kinds of lines r
 - A page is *about* a concept when the page says so. In order of strength: the concept is one of the
   page's own aliases (``alias``), the page lists it in its ``concepts`` field (``field``), the page links
   to the concept page (``link``), or the page title, summary or body names the concept (``mention``).
-  A body mention needs a term of ``STRONG_TERM_CHARS`` characters or one with a space, so a short word
-  inside a long page does not tie the page to a concept.
+  A body mention counts only for a concept page's own names, and needs a term of ``STRONG_TERM_CHARS``
+  characters or one with a space. A seed alias such as ``hook`` is too common a word to tie a page by its body.
 - Two concepts are *related* when a concept page names the other in its ``related`` field or links to it.
   Concept pages change only through the Vault's review, so a person approved every such line. Relations
   `onto` extracted are not followed until a person accepts them into ``related``.
@@ -73,11 +73,13 @@ def read_concept_links(vault_root: Path, dictionary: Sequence[ConceptEntry]) -> 
     """The lines of one Vault. The same pages and dictionary give the same result."""
     terms: dict[str, str] = {}
     concept_pages: dict[str, str] = {}
+    certified_terms: list[str] = []
     for entry in dictionary:
         for term in (entry.name, *entry.aliases):
             terms.setdefault(term, entry.name)
         if entry.certified:
             concept_pages[entry.path] = entry.name
+            certified_terms.extend((entry.name, *entry.aliases))
     own_terms = {(entry.path, entry.name) for entry in dictionary if not entry.certified}
     link_targets = _link_targets(concept_pages)
 
@@ -111,7 +113,7 @@ def read_concept_links(vault_root: Path, dictionary: Sequence[ConceptEntry]) -> 
         head = f"{title}\n{fields.get('summary') or ''}"
         for term in matched_terms(head, tuple(terms)):
             found.setdefault(terms[term], "mention")
-        strong = tuple(term for term in terms if len(term) >= STRONG_TERM_CHARS or " " in term)
+        strong = tuple(term for term in certified_terms if len(term) >= STRONG_TERM_CHARS or " " in term)
         for term in matched_terms(body, strong):
             found.setdefault(terms[term], "mention")
         for name, how in found.items():
