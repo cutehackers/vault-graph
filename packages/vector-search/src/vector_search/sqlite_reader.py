@@ -154,18 +154,28 @@ class ChromaSQLiteReader:
                        JOIN segments s ON s.id = e.segment_id
                        JOIN collections c ON c.id = s.collection
                        JOIN embedding_metadata em ON em.id = e.id
-                       WHERE c.name LIKE ?
-                       ORDER BY c.name, e.embedding_id, em.key""",
+                       WHERE c.name LIKE ?""",
                     (f"{self._prefix}_%",),
                 ).fetchall()
         except sqlite3.Error:
             return None
+        # A store of 100,000 vectors has about 1.9 million metadata rows, and every process that searches reads
+        # them once. Sorting them in SQL doubled the query time, and looking columns up by name doubled the loop.
+        # So the rows come unsorted and are read by position: 3 to 6 are the string, int, float and bool values.
+        # Records and the keys of each record are sorted here, which gives the same result as before.
         grouped: dict[tuple[str, str], dict[str, Any]] = {}
         for row in rows:
-            key = (str(row["collection_name"]), str(row["embedding_id"]))
-            grouped.setdefault(key, {})[str(row["key"])] = _metadata_value(row)
+            value = row[3]
+            if value is None:
+                value = row[4]
+                if value is None:
+                    value = row[5]
+                    if value is None:
+                        value = row[6]
+            grouped.setdefault((str(row[0]), str(row[1])), {})[str(row[2])] = value
         return tuple(
-            ManifestRecord(name, record_id, metadata) for (name, record_id), metadata in sorted(grouped.items())
+            ManifestRecord(name, record_id, dict(sorted(metadata.items())))
+            for (name, record_id), metadata in sorted(grouped.items())
         )
 
     def search(

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
+import os
+import tempfile
 import threading
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -24,11 +27,92 @@ class VectorStaleCounter(Protocol):
     def stale_count(self, *, scope: QueryScope) -> int | None: ...
 
 
-# Spec 2026-11-11 §4.2.6: the stale counts and store revisions of the scopes last checked, keyed by the store files'
-# signature. Module level, so services opened again in one process (an MCP tool call) reuse it.
+# Spec 2026-11-11 §4.2.6: the stale count and store revisions of each scope last checked, keyed by the store files'
+# signature. Module level, so services opened again in one process (an MCP tool call) reuse it. One entry per scope,
+# so a query over several Vaults reuses what a query over one of them computed.
+_ScopeEntry = tuple[SearchScopeReadiness, tuple[SearchStoreRevision, ...]]
 _ScopeResult = tuple[tuple[SearchScopeReadiness, ...], tuple[SearchStoreRevision, ...]]
-_SCOPE_RESULTS: dict[Hashable, dict[tuple[str, ...], _ScopeResult]] = {}
+_SCOPE_RESULTS: dict[Hashable, dict[str, _ScopeEntry]] = {}
 _SCOPE_RESULTS_LOCK = threading.Lock()
+
+SAVED_SCOPE_RESULTS = Path("cache") / "search-readiness.json"
+
+
+class SavedScopeResults:
+    """Scope entries a `vg index` run saved for the index it published, in ``<graph home>/cache/``.
+
+    A `vg search` process starts with nothing in memory, and counting stale vectors reads the whole index (about
+    7 s for 43,000 chunks). The run that publishes an index therefore counts once and saves the entries with the
+    store files' signature. A reader uses them only while the signature is the same, so any later write to the
+    stores makes them unused. Only the indexing run writes this file: a search still writes nothing.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def read(self, signature: Hashable) -> dict[str, _ScopeEntry]:
+        """The saved entries when they were saved for ``signature``. Empty for any other file state or a bad file."""
+        try:
+            data = json.loads(self._path.read_text(encoding="utf-8"))
+            if data["signature"] != _signature_json(signature):
+                return {}
+            return {
+                str(key): (
+                    SearchScopeReadiness(
+                        scope_key=str(entry["scope_key"]),
+                        vault_ids=tuple(str(vault_id) for vault_id in entry["vault_ids"]),
+                        vector_stale_count=None if entry["stale"] is None else int(entry["stale"]),
+                    ),
+                    tuple(
+                        SearchStoreRevision(
+                            kind=str(revision["kind"]),
+                            revision=str(revision["revision"]),
+                            scope_key=str(revision["scope_key"]),
+                            vault_id=None if revision["vault_id"] is None else str(revision["vault_id"]),
+                        )
+                        for revision in entry["revisions"]
+                    ),
+                )
+                for key, entry in data["entries"].items()
+            }
+        except Exception:  # noqa: BLE001 - a missing or damaged file only means the count is done again
+            return {}
+
+    def write(self, signature: Hashable, entries: Mapping[str, _ScopeEntry]) -> None:
+        """Replace the file in one step. Raises ``OSError`` when it cannot be written."""
+        payload = {
+            "signature": _signature_json(signature),
+            "entries": {
+                key: {
+                    "scope_key": readiness.scope_key,
+                    "vault_ids": list(readiness.vault_ids),
+                    "stale": readiness.vector_stale_count,
+                    "revisions": [
+                        {
+                            "kind": revision.kind,
+                            "revision": revision.revision,
+                            "scope_key": revision.scope_key,
+                            "vault_id": revision.vault_id,
+                        }
+                        for revision in revisions
+                    ],
+                }
+                for key, (readiness, revisions) in entries.items()
+            },
+        }
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=self._path.parent, prefix=self._path.name, suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                json.dump(payload, stream, ensure_ascii=False)
+            os.replace(temporary, self._path)
+        except OSError:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+
+
+def _signature_json(signature: Hashable) -> str:
+    return json.dumps(signature, sort_keys=True, default=str)
 
 
 def sqlite_files_signature(paths: Sequence[Path]) -> Hashable:
@@ -56,15 +140,20 @@ class ReadOnlySearchReadiness:
         text_embeddings: TextEmbeddings | None = None,
         vector_stale_counter: VectorStaleCounter | None = None,
         store_signature: Callable[[], Hashable] | None = None,
+        saved_results: SavedScopeResults | None = None,
     ) -> None:
         """``store_signature`` returns a value that changes whenever the stores change. With it, the stale counts and
-        store revisions are computed again only when it changes. Without it they are computed on every check."""
+        store revisions are computed again only when it changes. Without it they are computed on every check.
+
+        ``saved_results`` holds what the last indexing run saved. It is read when this process has no entry for a
+        scope yet, and it needs ``store_signature``."""
         self._metadata_store = metadata_store
         self._keyword_index = keyword_index
         self._vector_store = vector_store
         self._text_embeddings = text_embeddings
         self._vector_stale_counter = vector_stale_counter
         self._store_signature = store_signature
+        self._saved_results = saved_results
 
     def check(self, *, actual_scopes: tuple[QueryScope, ...]) -> SearchReadinessReport:
         metadata_health = self._metadata_store.health()
@@ -114,23 +203,51 @@ class ReadOnlySearchReadiness:
             return self._compute_scope_results(actual_scopes=actual_scopes, vector_health=vector_health)
         # Read before computing, so a write during the computation changes the signature for the next check.
         signature = self._store_signature()
+        entries = self._scope_entries(signature, actual_scopes=actual_scopes, vector_health=vector_health)
+        return (
+            tuple(readiness for readiness, _ in entries),
+            tuple(revision for _, revisions in entries for revision in revisions),
+        )
+
+    def save_scope_results(self, *, actual_scopes: tuple[QueryScope, ...]) -> None:
+        """Count ``actual_scopes`` and save the entries for the stores as they are now. For the indexing run only.
+
+        Does nothing without ``store_signature`` and ``saved_results``. Raises ``OSError`` when the file cannot
+        be written."""
+        if self._store_signature is None or self._saved_results is None:
+            return
+        vector_health = self._vector_store.health() if self._vector_store is not None else None
+        signature = self._store_signature()
+        entries = self._scope_entries(signature, actual_scopes=actual_scopes, vector_health=vector_health)
+        keys = self._entry_keys(actual_scopes, vector_health)
+        if self._store_signature() == signature:
+            self._saved_results.write(signature, dict(zip(keys, entries, strict=True)))
+
+    def _entry_keys(self, actual_scopes: tuple[QueryScope, ...], vector_health: StoreHealth | None) -> list[str]:
         # Vector health and the embedding model are part of the key: stale counts depend on both.
         model = repr(self._text_embeddings.model_spec()) if self._text_embeddings is not None else "none"
-        scopes_key = (
-            *(_scope_key(scope) for scope in actual_scopes),
-            f"vector_ok:{_vector_usable(vector_health)}",
-            f"model:{model}",
-        )
+        suffix = f"vector_ok:{_vector_usable(vector_health)}|model:{model}"
+        return [f"{_scope_key(scope)}|{suffix}" for scope in actual_scopes]
+
+    def _scope_entries(
+        self, signature: Hashable, *, actual_scopes: tuple[QueryScope, ...], vector_health: StoreHealth | None
+    ) -> list[_ScopeEntry]:
+        keys = self._entry_keys(actual_scopes, vector_health)
         with _SCOPE_RESULTS_LOCK:
-            cached = _SCOPE_RESULTS.get(signature, {}).get(scopes_key)
-        if cached is not None:
-            return cached
-        result = self._compute_scope_results(actual_scopes=actual_scopes, vector_health=vector_health)
+            known = dict(_SCOPE_RESULTS.get(signature, {}))
+        if self._saved_results is not None and any(key not in known for key in keys):
+            saved = self._saved_results.read(signature)
+            known.update({key: saved[key] for key in keys if key not in known and key in saved})
+        for key, scope in zip(keys, actual_scopes, strict=True):
+            if key in known:
+                continue
+            readiness, revisions = self._compute_scope_results(actual_scopes=(scope,), vector_health=vector_health)
+            known[key] = (readiness[0], revisions)
         with _SCOPE_RESULTS_LOCK:
             if signature not in _SCOPE_RESULTS:
                 _SCOPE_RESULTS.clear()
-            _SCOPE_RESULTS.setdefault(signature, {})[scopes_key] = result
-        return result
+            _SCOPE_RESULTS.setdefault(signature, {}).update({key: known[key] for key in keys})
+        return [known[key] for key in keys]
 
     def _compute_scope_results(
         self,

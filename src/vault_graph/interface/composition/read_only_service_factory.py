@@ -366,7 +366,9 @@ class ReadOnlyServiceFactory:
 
     def _open_retrieval_components(self) -> _RetrievalComponents:
         from vault_graph.operation.readiness.search_readiness_service import (
+            SAVED_SCOPE_RESULTS,
             ReadOnlySearchReadiness,
+            SavedScopeResults,
             sqlite_files_signature,
         )
         from vault_graph.storage.local.chroma_vector_store import ChromaVectorStore
@@ -391,6 +393,7 @@ class ReadOnlyServiceFactory:
             store_signature=lambda: sqlite_files_signature(
                 (catalog_service.metadata_path, catalog_service.vector_path / "chroma.sqlite3")
             ),
+            saved_results=SavedScopeResults(catalog_service.graph_home_path / SAVED_SCOPE_RESULTS),
         )
         return _RetrievalComponents(
             catalog_service=catalog_service,
@@ -447,6 +450,30 @@ class ReadOnlyServiceFactory:
         catalog_service = CatalogService(graph_home_path=descriptor.root_path)
         catalog = catalog_service.load_catalog()
         return catalog_service, catalog
+
+    def save_search_readiness(self) -> None:
+        """Count stale vectors of every enabled Vault once and save the result for later `vg search` processes.
+
+        Only an indexing run calls this, right after it published an index. Raises when the stores cannot be
+        read or the file cannot be written."""
+        from vault_graph.operation.readiness.search_readiness_service import ReadOnlySearchReadiness
+        from vault_graph.operation.scope.vault_catalog import QueryScope
+
+        components = self._open_retrieval_components()
+        try:
+            readiness = components.readiness
+            if isinstance(readiness, ReadOnlySearchReadiness):
+                readiness.save_scope_results(
+                    actual_scopes=tuple(
+                        QueryScope((entry.vault_id,), entry.content_scopes)
+                        for entry in components.catalog.entries()
+                        if entry.enabled
+                    )
+                )
+        finally:
+            close = getattr(components.vector_store, "close", None)
+            if callable(close):
+                close()
 
     def _search_text_embeddings(self, catalog_service: CatalogService) -> FastEmbedTextEmbeddings:
         from vault_graph.interface.composition.adapters.text_embeddings import text_embeddings_for

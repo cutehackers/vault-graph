@@ -134,8 +134,21 @@ class LocalIndexServiceBundle:
                 self._prune_embedding_cache()
             if self.scan_auto_memory:
                 self._scan_auto_memory(report)
+            self._save_search_readiness()
         self.projection_committed = True
         return result
+
+    def _save_search_readiness(self) -> None:
+        """Save the stale vector counts of the index just published, so `vg search` does not count them again.
+
+        A failure here never undoes the publish: the next search only counts for itself.
+        """
+        from vault_graph.interface.composition.read_only_service_factory import ReadOnlyServiceFactory
+
+        try:
+            ReadOnlyServiceFactory(graph_home_path=self.catalog_service.graph_home_path).save_search_readiness()
+        except Exception as exc:  # noqa: BLE001 - an optional speed-up of later reads
+            print(f"search readiness was not saved: {type(exc).__name__}: {exc}", file=sys.stderr)
 
     def _scan_auto_memory(self, report: IndexRunReport) -> None:
         """Run the read-only Vault ``memory-scan`` for the indexed Vaults (spec 2026-11-05 §4.4.5).
