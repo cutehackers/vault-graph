@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.context.pack.recall import RecallUnavailable
 from vault_graph.interface.cli.hook_commands import hook_app
 from vault_graph.interface.composition.read_only_service_factory import ReadOnlyServiceFactory
@@ -136,8 +137,7 @@ def _status(base: Path, map_path: Path, *extra: str) -> str:
     vault = base / "vaults" / "personal"
     (vault / "wiki").mkdir(parents=True, exist_ok=True)
     home = base / "home"
-    init = runner.invoke(app, ["init", "--vault", str(vault), "--vault-id", "personal", "--graph-home", str(home)])
-    assert init.exit_code == 0, init.output
+    init_graph_home(vault, home, vault_id="personal")
     result = runner.invoke(app, ["status", "--graph-home", str(home), "--vault-map", str(map_path), *extra])
     assert result.exit_code == 0, result.output
     return result.stdout

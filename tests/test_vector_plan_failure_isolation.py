@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
 from tests.fakes.in_memory_vector_store import InMemoryVectorStore
+from tests.helpers import init_graph_home
 from tests.test_cli_vector_indexing import _deterministic_text_embeddings, write_page
 from tests.test_vector_indexer import SPEC, ChunkStore, chunk
 from vault_graph.errors import VectorStoreError
@@ -54,7 +55,7 @@ def test_vg_index_publishes_metadata_and_graph_when_the_vector_plan_fails(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home)])
+    init_graph_home(vault_root, graph_home)
     monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", _deterministic_text_embeddings)
     assert runner.invoke(app, ["index", "--graph-home", str(graph_home)]).exit_code == 0
     manager = ProjectionGenerationManager(graph_home)

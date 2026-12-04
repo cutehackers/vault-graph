@@ -16,6 +16,7 @@ import pytest
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_mcp_tools import RecordingToolServer
 from tests.test_memory_write_service import TODAY, RecordingWriter
 from vault_graph.interface.cli.main import app
@@ -130,7 +131,7 @@ def project(tmp_path: Path, monkeypatch: MonkeyPatch) -> _Project:
 
 
 def test_second_remember_of_the_same_title_and_body_returns_the_first_page_as_similar(project: _Project) -> None:
-    project.vg("init", "--vault-id", "demo-vault", "--vault", str(project.vault))
+    init_graph_home(project.vault, project.graph_home, vault_id="demo-vault")
 
     first = project.remember()
 
@@ -157,7 +158,7 @@ def test_second_remember_of_the_same_title_and_body_returns_the_first_page_as_si
 
 
 def test_similar_pages_never_block_a_new_page(project: _Project) -> None:
-    project.vg("init", "--vault-id", "demo-vault", "--vault", str(project.vault))
+    init_graph_home(project.vault, project.graph_home, vault_id="demo-vault")
     project.remember()
     project.vg("index")
 
@@ -177,7 +178,7 @@ def test_remember_without_a_graph_home_publishes_with_no_similar_pages(project: 
 
 
 def test_remember_outside_a_map_project_lists_no_similar_pages(project: _Project, tmp_path: Path) -> None:
-    project.vg("init", "--vault-id", "demo-vault", "--vault", str(project.vault))
+    init_graph_home(project.vault, project.graph_home, vault_id="demo-vault")
     project.vg("index")
     lookup = ProjectSimilarPages(graph_home=project.graph_home, vault_map_file=project.map_file)
 

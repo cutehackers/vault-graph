@@ -16,7 +16,8 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner, Result
 
-from tests.test_cli_hook_session_start import FIXTURES, hook, invoke, l1_folder, render
+from tests.helpers import init_graph_home
+from tests.test_cli_hook_session_start import FIXTURES, hook, l1_folder, render
 from tests.test_cli_setup import _deterministic_text_embeddings
 from vault_graph.interface.cli import hook_commands
 from vault_graph.interface.cli.main import app
@@ -135,7 +136,7 @@ def test_search_gives_keyword_results_and_a_vector_unavailable_warning_after_the
     base: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home = base / "graph-home"
-    invoke("init", "--vault", str(base / "vaults" / "main"), "--vault-id", "main", "--graph-home", str(home))
+    init_graph_home(base / "vaults" / "main", home, vault_id="main")
     _, plans = session_start(home, base, monkeypatch)
 
     calls = run_plan(home, plans[0], monkeypatch, stop_at_vectors=True)
@@ -152,7 +153,7 @@ def test_the_second_session_start_after_both_stages_recalls_and_plans_no_keyword
     base: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home = base / "graph-home"
-    invoke("init", "--vault", str(base / "vaults" / "main"), "--vault-id", "main", "--graph-home", str(home))
+    init_graph_home(base / "vaults" / "main", home, vault_id="main")
     _, plans = session_start(home, base, monkeypatch)
     run_plan(home, plans[0], monkeypatch)
 

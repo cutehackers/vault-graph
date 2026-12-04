@@ -15,6 +15,7 @@ from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
 from tests.fakes.legacy_graph_projection import LegacyGraphProjection
+from tests.helpers import add_vault, init_graph_home
 from tests.test_cli_graph_indexing import (
     _ConfiguredDeterministicTextEmbeddings,
     _deterministic_text_embeddings,
@@ -92,8 +93,7 @@ def indexed_home(
     write_page(vault, "wiki/target.md", "# Target\nTarget evidence.\n")
     home = tmp_path / "state"
     runner = CliRunner()
-    initialized = runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(home)])
-    assert initialized.exit_code == 0, initialized.output
+    init_graph_home(vault, home)
     indexed = runner.invoke(app, ["index", "--graph-home", str(home)])
     assert indexed.exit_code == 0, indexed.output
     return vault, home
@@ -235,8 +235,7 @@ def test_incompatible_multi_vault_cache_requires_full_all_vaults(tmp_path: Path,
     write_page(second, "wiki/source.md", "---\ntitle: Source\n---\nSee [[target]].\n")
     write_page(second, "wiki/target.md", "# Second target\nEvidence.\n")
     runner = CliRunner()
-    added = runner.invoke(app, ["vault", "add", "second", "--path", str(second), "--graph-home", str(home)])
-    assert added.exit_code == 0, added.output
+    add_vault(home, "second", second)
     switched = runner.invoke(app, ["index", "--graph-home", str(home), "--all-vaults", "--graph-backend", "document"])
     assert switched.exit_code == 0, switched.output
     config = CatalogService(graph_home_path=home)
@@ -369,8 +368,7 @@ def test_document_transition_includes_newly_registered_vault_and_preserves_scope
     write_page(other, "wiki/source.md", "---\ntitle: Source\n---\n# Overview\nSee [[other-target]].\n")
     write_page(other, "wiki/other-target.md", "# Other Target\nOther evidence.\n")
     runner = CliRunner()
-    added = runner.invoke(app, ["vault", "add", "other", "--path", str(other), "--graph-home", str(home)])
-    assert added.exit_code == 0, added.output
+    add_vault(home, "other", other)
     rejected = runner.invoke(app, ["index", "--graph-home", str(home), "--graph-backend", "document"])
     assert rejected.exit_code != 0 and "requires --all-vaults" in rejected.output
     transitioned = runner.invoke(

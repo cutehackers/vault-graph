@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.composition.adapters.auto_memory_reader import memory_folder_key
 from vault_graph.interface.composition.adapters.memory_scan_runner import (
     MemoryScanOutcome,
@@ -301,10 +302,7 @@ def test_index_run_keeps_the_scan_in_graph_home_and_leaves_vault_and_l1_unchange
     }.items():
         monkeypatch.setenv(name, value)
     runner = CliRunner()
-    init = runner.invoke(
-        app, ["init", "--vault-id", "vault-a", "--vault", str(setup.vault), "--graph-home", str(setup.graph_home)]
-    )
-    assert init.exit_code == 0, init.output
+    init_graph_home(setup.vault, setup.graph_home, vault_id="vault-a")
     memory_before = _tree_state(setup.memory)
     vault_before = _tree_state(setup.vault)
 

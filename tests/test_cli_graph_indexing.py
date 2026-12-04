@@ -6,6 +6,7 @@ from typer.testing import CliRunner
 
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
 from tests.fakes.in_memory_graph_store import InMemoryGraphStore
+from tests.helpers import init_graph_home
 from tests.test_vector_indexer import SPEC
 from vault_graph.errors import TextEmbeddingsError
 from vault_graph.indexing.publication.projection_generation import ProjectionGenerationManager
@@ -51,7 +52,7 @@ def test_cli_index_dry_run_reports_graph_plan_without_graph_db(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path), "--dry-run"])
 
@@ -70,7 +71,7 @@ def test_cli_index_applies_graph_and_status_becomes_fresh(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
     status = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--format", "json"])
@@ -105,7 +106,7 @@ def test_cli_index_graph_failure_returns_nonzero_and_records_status(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
     status_text = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
@@ -126,7 +127,7 @@ def test_cli_index_vector_failure_still_prints_graph_success(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
 

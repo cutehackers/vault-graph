@@ -96,7 +96,7 @@ _WORKER_SCRIPT = "from vault_graph.interface.cli.main import app; app()"
 BACKFILL_RUNS_LOG = Path("logs") / "facts-backfill-runs.jsonl"
 """One JSON line per backfill run, relative to the Graph Home (D14)."""
 
-_NOT_INITIALIZED = "graph_home_not_initialized: run `vg init --vault PATH --graph-home PATH` first"
+_NOT_INITIALIZED = "graph_home_not_initialized: run `vg setup --vault PATH --graph-home PATH` first"
 _SOURCE_LABELS = {"default": "default (no file)", "file": "file", "broken": "broken"}
 
 

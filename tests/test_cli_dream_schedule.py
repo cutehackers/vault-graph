@@ -15,6 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.conftest import FakeDreamSchedule
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli import dream_commands
 from vault_graph.interface.cli.main import app
 from vault_graph.operation.scope.dream_settings import (
@@ -35,8 +36,7 @@ def graph_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     graph_home = home / ".vault-graph"
-    init = runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(graph_home)])
-    assert init.exit_code == 0, init.output
+    init_graph_home(vault, graph_home)
     return graph_home
 
 

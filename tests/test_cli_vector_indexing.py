@@ -4,6 +4,7 @@ from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
+from tests.helpers import add_vault, init_graph_home
 from tests.test_vector_indexer import SPEC
 from vault_graph.errors import TextEmbeddingsError
 from vault_graph.indexing.publication.projection_generation import ProjectionGenerationManager
@@ -45,7 +46,7 @@ def test_cli_index_dry_run_reports_vector_plan_without_writes(tmp_path: Path) ->
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path), "--dry-run"])
 
@@ -62,7 +63,7 @@ def test_cli_index_dry_run_does_not_initialize_existing_empty_chroma_path(tmp_pa
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     (graph_home_path / "vector" / "chroma").mkdir(parents=True)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path), "--dry-run"])
@@ -79,7 +80,7 @@ def test_cli_index_returns_nonzero_when_vector_step_fails(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
 
@@ -97,7 +98,7 @@ def test_failed_incremental_index_keeps_previous_projection_generation(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", _deterministic_text_embeddings)
     first_result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
@@ -122,7 +123,7 @@ def test_cli_status_reports_vector_fields(tmp_path: Path) -> None:
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
 
@@ -141,8 +142,8 @@ def test_cli_status_supports_vault_scope_flags(tmp_path: Path) -> None:
     first.mkdir()
     second.mkdir()
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault-id", "first", "--vault", str(first), "--graph-home", str(graph_home_path)])
-    runner.invoke(app, ["vault", "add", "second", "--path", str(second), "--graph-home", str(graph_home_path)])
+    init_graph_home(first, graph_home_path, vault_id="first")
+    add_vault(graph_home_path, "second", second)
 
     one = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--vault-id", "second"])
     all_vaults = runner.invoke(app, ["status", "--graph-home", str(graph_home_path), "--all-vaults"])

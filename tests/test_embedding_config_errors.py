@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_cli_vector_indexing import _ConfiguredDeterministicTextEmbeddings
 from vault_graph.errors import ReadOnlyBoundaryError, TextEmbeddingsError
 from vault_graph.interface.cli.main import app
@@ -48,7 +49,7 @@ def indexed_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path / "home"
     with monkeypatch.context() as patch:
         patch.setattr("vault_graph.interface.cli.main._text_embeddings", _deterministic_text_embeddings)
-        assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(home)]).exit_code == 0
+        init_graph_home(vault_root, home)
         result = runner.invoke(app, ["index", "--graph-home", str(home)])
         assert result.exit_code == 0, result.output
     return home
@@ -115,7 +116,7 @@ def test_index_checks_the_models_dir_from_the_settings_file(tmp_path: Path) -> N
     (vault_root / "wiki").mkdir(parents=True)
     (vault_root / "wiki" / "page.md").write_text("# Page\nBody\n", encoding="utf-8")
     home = tmp_path / "home"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(home)]).exit_code == 0
+    init_graph_home(vault_root, home)
     save_embedding_selection(
         home / "configs" / "embedding.json", EmbeddingSelection("e5-small", (vault_root / "models").resolve())
     )

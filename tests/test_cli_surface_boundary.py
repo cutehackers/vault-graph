@@ -3,6 +3,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli.main import app
 
 runner = CliRunner()
@@ -13,7 +14,7 @@ def test_cli_status_exposes_vector_fields(tmp_path: Path) -> None:
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])
 
@@ -39,14 +40,12 @@ def test_cli_uses_graph_home_without_state_alias() -> None:
 # facts and dream making proposals) and recall (hook session-start, hook prompt, search, trace, concepts).
 # A new command belongs to one of them or it does not ship.
 EXPECTED_COMMANDS = {
-    "init": (),
     "setup": (),
     "index": (),
     "search": (),
     "trace": (),
     "status": (),
     "serve": (),
-    "vault": ("add", "list"),
     "mcp": ("register", "unregister"),
     "hook": ("capture", "prompt", "session-start"),
     "embedding": ("list", "use"),

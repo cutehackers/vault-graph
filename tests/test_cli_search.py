@@ -6,6 +6,7 @@ import pytest
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_cli_vector_indexing import _ConfiguredDeterministicTextEmbeddings
 from vault_graph.interface.cli.main import _search_text_embeddings, app
 from vault_graph.operation.scope.vault_catalog import VaultCatalog, VaultCatalogEntry
@@ -45,7 +46,7 @@ def test_cli_search_uses_active_vault_by_default(tmp_path: Path, monkeypatch: Mo
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nGraphRAG evidence\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
 
     result = runner.invoke(app, ["search", "--graph-home", str(graph_home_path), "GraphRAG"])
@@ -65,7 +66,7 @@ def test_cli_search_text_output_prints_resolved_scope_for_zero_results(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nGraphRAG evidence\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
 
     result = runner.invoke(app, ["search", "--graph-home", str(graph_home_path), "missing"])
@@ -82,7 +83,7 @@ def test_cli_search_json_uses_search_response_contract(tmp_path: Path, monkeypat
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nGraphRAG evidence\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
 
     result = runner.invoke(app, ["search", "--graph-home", str(graph_home_path), "--format", "json", "GraphRAG"])
@@ -105,7 +106,7 @@ def test_cli_search_after_graph_indexing_does_not_expose_graph_expansion(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nGraphRAG evidence\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     index_result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
 
     result = runner.invoke(app, ["search", "--graph-home", str(graph_home_path), "GraphRAG"])
@@ -133,7 +134,7 @@ def test_cli_search_without_include_graph_does_not_open_graph_store(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nGraphRAG evidence\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
 
     result = runner.invoke(app, ["search", "--graph-home", str(graph_home_path), "GraphRAG"])
@@ -186,7 +187,7 @@ def test_cli_search_scope_flags_are_mutually_exclusive(tmp_path: Path) -> None:
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(
         app, ["search", "--graph-home", str(graph_home_path), "--vault-id", "default", "--all-vaults", "GraphRAG"]
@@ -200,7 +201,7 @@ def test_cli_search_missing_keyword_projection_exits_nonzero_without_writes(tmp_
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nGraphRAG evidence\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
 
     result = runner.invoke(app, ["search", "--graph-home", str(graph_home_path), "GraphRAG"])
 
@@ -380,8 +381,7 @@ def _indexed_session_home(tmp_path: Path, monkeypatch: MonkeyPatch, *, agent: bo
     vault_root = tmp_path / "vault"
     write_two_sessions(vault_root, agent=agent)
     graph_home_path = tmp_path / "state"
-    initialized = runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
-    assert initialized.exit_code == 0, initialized.output
+    init_graph_home(vault_root, graph_home_path)
     indexed = runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
     assert indexed.exit_code == 0, indexed.output
     return graph_home_path

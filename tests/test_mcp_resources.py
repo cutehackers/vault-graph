@@ -6,8 +6,8 @@ from pathlib import Path
 import anyio
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_sqlite_metadata_store import make_chunk, make_document
-from vault_graph.interface.cli.main import app
 from vault_graph.interface.mcp.mcp_resources import McpResourceRequest
 from vault_graph.interface.mcp.mcp_server import McpServerConfig, RegisteredMcpServer, create_mcp_server
 from vault_graph.operation.scope.catalog_service import CatalogService
@@ -33,7 +33,7 @@ def initialized_state(tmp_path: Path) -> Path:
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
     return graph_home_path
 
 

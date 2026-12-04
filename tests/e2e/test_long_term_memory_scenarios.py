@@ -570,11 +570,10 @@ class MemoryWorld:
         return [(result["vault_name"], result_path(result)) for result in results]
 
     def active_vault(self) -> str:
-        for line in self.vg("vault", "list", "--graph-home", str(self.graph_home)).splitlines():
-            parts = line.split()
-            if len(parts) >= 2 and parts[1] == "active":
-                return parts[0]
-        raise AssertionError("vg vault list shows no active Vault")
+        status = json.loads(self.vg("status", "--graph-home", str(self.graph_home), "--format", "json"))
+        active = status["active_vault_id"]
+        assert isinstance(active, str), "vg status shows no active Vault"
+        return active
 
     def mcp(self, tool: str, **arguments: object) -> dict[str, Any]:
         """Call one tool on a real ``vg serve --mcp`` over stdio and return its payload."""

@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
 from tests.fakes.in_memory_keyword_index import InMemoryKeywordIndex
 from tests.fakes.in_memory_vector_store import InMemoryVectorStore
+from tests.helpers import init_graph_home
 from tests.test_read_only_boundary import file_bytes
 from tests.test_sqlite_metadata_store import make_chunk, make_document
 from tests.test_vector_indexer import SPEC
@@ -97,13 +98,7 @@ def test_deleted_vault_graph_index_state_rebuilds_from_vault_without_mutating_va
         "wiki/project.md",
         "---\ntags: [GraphRAG, Retrieval]\n---\n# GraphRAG\nGraphRAG depends on Retrieval evidence.\n",
     )
-    assert (
-        runner.invoke(
-            app,
-            ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)],
-        ).exit_code
-        == 0
-    )
+    init_graph_home(vault_root, graph_home_path)
     assert runner.invoke(app, ["index", "--graph-home", str(graph_home_path), "--vault-id", "default"]).exit_code == 0
     before = file_bytes(vault_root)
 

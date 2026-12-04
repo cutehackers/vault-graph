@@ -12,6 +12,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.benchmarks import measure_memory_recall as tool
+from tests.helpers import add_vault, init_graph_home
 from tests.test_cli_hook_session_start import FIXTURES, l1_folder, render
 from vault_graph.context.memory.memory_candidates import CandidateKind
 from vault_graph.context.pack.recall import memory_item_id
@@ -370,13 +371,10 @@ def fixture_base(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (sqlite.parent / "use-sqlite-copy.md").write_text(sqlite.read_text(encoding="utf-8"), encoding="utf-8")
     runner = CliRunner()
     home = root / "graph-home"
-    for arguments in (
-        ["init", "--vault", str(root / "vaults" / "main"), "--vault-id", "main", "--graph-home", str(home)],
-        ["vault", "add", "other", "--path", str(root / "vaults" / "other"), "--graph-home", str(home)],
-        ["index", "--all-vaults", "--graph-home", str(home), "--no-vector"],
-    ):
-        result = runner.invoke(app, arguments)
-        assert result.exit_code == 0, result.output
+    init_graph_home(root / "vaults" / "main", home, vault_id="main")
+    add_vault(home, "other", root / "vaults" / "other")
+    result = runner.invoke(app, ["index", "--all-vaults", "--graph-home", str(home), "--no-vector"])
+    assert result.exit_code == 0, result.output
     return root
 
 

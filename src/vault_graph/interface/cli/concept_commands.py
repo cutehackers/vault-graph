@@ -81,7 +81,7 @@ _FROM_ARGUMENT = typer.Argument(..., metavar="FROM", help="Name or alias of the 
 _TO_ARGUMENT = typer.Argument(..., metavar="TO", help="Name or alias of the second concept.")
 _NAME_ARGUMENT = typer.Argument(..., metavar="NAME", help="Name or alias of the concept.")
 
-_NOT_INITIALIZED = "graph_home_not_initialized: run `vg init --vault PATH --graph-home PATH` first"
+_NOT_INITIALIZED = "graph_home_not_initialized: run `vg setup --vault PATH --graph-home PATH` first"
 
 
 @dataclass(frozen=True)

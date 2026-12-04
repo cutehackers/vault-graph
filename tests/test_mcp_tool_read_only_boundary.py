@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_mcp_tool_serialization import make_search_response
 from tests.test_read_only_boundary import file_bytes
 from tests.test_sqlite_metadata_store import make_chunk, make_document
-from vault_graph.interface.cli.main import app
 from vault_graph.interface.mcp.mcp_errors import McpProtocolError
 from vault_graph.interface.mcp.mcp_server import McpServerConfig, create_mcp_server
 from vault_graph.interface.mcp.mcp_tools import SearchVaultInput, SummarizeProjectMemoryInput
@@ -19,7 +19,7 @@ runner = CliRunner()
 
 def initialized_state(tmp_path: Path, vault_root: Path) -> Path:
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
     return graph_home_path
 
 

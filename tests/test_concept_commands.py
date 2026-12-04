@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli import concept_commands
 from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters.concept_candidates import ConceptEmbedderLoader
@@ -90,8 +91,7 @@ def vault(tmp_path: Path) -> Vault:
 @pytest.fixture
 def home(tmp_path: Path, vault: Vault) -> Path:
     graph_home = tmp_path / "state"
-    result = runner.invoke(app, ["init", "--vault", str(vault.root), "--graph-home", str(graph_home)])
-    assert result.exit_code == 0, result.output
+    init_graph_home(vault.root, graph_home)
     return graph_home
 
 

@@ -8,6 +8,7 @@ import pytest
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import add_vault, init_graph_home
 from tests.test_cli_search import _deterministic_text_embeddings, write_page
 from vault_graph.interface.cli.main import app
 from vault_graph.operation.integration.vault_map import VAULT_MAP_ENV
@@ -24,9 +25,9 @@ def project(tmp_path: Path, monkeypatch: MonkeyPatch) -> tuple[Path, Path]:
         write_page(tmp_path / name, "wiki/same.md", f"# Same\nGraphRAG from {name}\n")
     graph_home = tmp_path / "state"
     first, second, third = (str(tmp_path / name) for name in ("first", "second", "third"))
-    runner.invoke(app, ["init", "--vault-id", "first", "--vault", first, "--graph-home", str(graph_home)])
-    runner.invoke(app, ["vault", "add", "second", "--path", second, "--graph-home", str(graph_home)])
-    runner.invoke(app, ["vault", "add", "third", "--path", third, "--graph-home", str(graph_home)])
+    init_graph_home(first, graph_home, vault_id="first")
+    add_vault(graph_home, "second", second)
+    add_vault(graph_home, "third", third)
     runner.invoke(app, ["index", "--graph-home", str(graph_home), "--all-vaults"])
     repo = tmp_path / "repo"
     repo.mkdir()

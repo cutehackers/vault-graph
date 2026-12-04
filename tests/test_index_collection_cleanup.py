@@ -10,6 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
+from tests.helpers import add_vault, init_graph_home
 from tests.test_vector_indexer import SECOND_SPEC, SPEC
 from vault_graph.errors import TextEmbeddingsError, VectorStoreError
 from vault_graph.indexing.publication.projection_generation import ProjectionGenerationManager
@@ -64,11 +65,9 @@ def _home(tmp_path: Path, *vault_ids: str) -> Path:
         root = tmp_path / vault_id
         _write(root, "wiki/page.md", f"# {vault_id}\nBody of {vault_id}.\n")
         if index == 0:
-            args = ["init", "--vault-id", vault_id, "--vault", str(root), "--graph-home", str(graph_home)]
+            init_graph_home(root, graph_home, vault_id=vault_id)
         else:
-            args = ["vault", "add", vault_id, "--path", str(root), "--graph-home", str(graph_home)]
-        result = runner.invoke(app, args)
-        assert result.exit_code == 0, result.stdout
+            add_vault(graph_home, vault_id, root)
     return graph_home
 
 

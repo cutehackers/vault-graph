@@ -3,6 +3,7 @@ from pathlib import Path
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_cli_graph_indexing import _deterministic_text_embeddings
 from vault_graph.interface.cli.main import app
 
@@ -23,7 +24,7 @@ def test_graph_dry_run_does_not_create_state_or_modify_vault(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     before_vault = _tree_snapshot(vault_root)
 
     result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path), "--dry-run"])
@@ -44,7 +45,7 @@ def test_graph_apply_and_status_do_not_modify_vault_or_projection_cache(
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     before_vault = _tree_snapshot(vault_root)
 
     index_result = runner.invoke(app, ["index", "--graph-home", str(graph_home_path)])
@@ -62,7 +63,7 @@ def test_graph_status_is_read_only_before_graph_indexing(tmp_path: Path) -> None
     vault_root = tmp_path / "vault"
     write_page(vault_root, "wiki/page.md", "# Page\nBody\n")
     graph_home_path = tmp_path / "state"
-    runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+    init_graph_home(vault_root, graph_home_path)
     before_state = _tree_snapshot(graph_home_path)
 
     result = runner.invoke(app, ["status", "--graph-home", str(graph_home_path)])

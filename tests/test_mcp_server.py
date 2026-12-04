@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.errors import CatalogError
-from vault_graph.interface.cli.main import app
 from vault_graph.interface.mcp.mcp_prompts import MCP_PROMPT_NAMES
 from vault_graph.interface.mcp.mcp_server import McpServerConfig, create_mcp_server
 
@@ -29,7 +29,7 @@ def test_create_mcp_server_loads_services_before_stdio_run(tmp_path: Path) -> No
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
 
     registered = create_mcp_server(McpServerConfig(graph_home_path=graph_home_path))
 
@@ -42,7 +42,7 @@ def test_create_mcp_server_registers_resources_tools_prompts_and_explanation_cac
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
 
     registered = create_mcp_server(McpServerConfig(graph_home_path=graph_home_path))
 

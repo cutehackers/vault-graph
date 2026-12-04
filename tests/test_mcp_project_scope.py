@@ -18,6 +18,7 @@ from typing import Any, cast, get_args
 
 import pytest
 
+from tests.helpers import add_vault, init_graph_home
 from tests.test_mcp_tool_serialization import make_search_response
 from tests.test_mcp_tools import (
     RecordingFactory,
@@ -417,16 +418,12 @@ def test_finished_background_index_refreshes_the_search_services(tmp_path: Path)
 def _graph_home_with_vault_map(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     import json
 
-    from typer.testing import CliRunner
-
-    from vault_graph.interface.cli.main import app
     from vault_graph.operation.integration.vault_map import VAULT_MAP_ENV
 
     vault_root = tmp_path / "personal"
     (vault_root / "wiki").mkdir(parents=True)
     graph_home = tmp_path / "state"
-    result = CliRunner().invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home)])
-    assert result.exit_code == 0, result.output
+    init_graph_home(vault_root, graph_home)
     (tmp_path / "unregistered").mkdir()
     map_file = tmp_path / "vault-map.json"
     map_file.write_text(
@@ -651,10 +648,8 @@ def test_index_one_vault_adds_a_new_page_like_vg_index(tmp_path: Path, monkeypat
     write_page(other_root, "wiki/other.md", "# Other\nOther page\n")
     graph_home = tmp_path / "state"
     cli = CliRunner()
-    init = ["init", "--vault-id", "first", "--vault", str(vault_root), "--graph-home", str(graph_home)]
-    assert cli.invoke(app, init).exit_code == 0
-    add = ["vault", "add", "second", "--path", str(other_root), "--graph-home", str(graph_home)]
-    assert cli.invoke(app, add).exit_code == 0
+    init_graph_home(vault_root, graph_home, vault_id="first")
+    add_vault(graph_home, "second", other_root)
     assert cli.invoke(app, ["index", "--graph-home", str(graph_home), "--vault-id", "first"]).exit_code == 0
     write_page(vault_root, "wiki/decisions/new.md", "# New\nNew page\n")
     before = sorted(path.relative_to(vault_root) for path in vault_root.rglob("*"))

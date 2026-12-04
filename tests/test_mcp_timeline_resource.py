@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_sqlite_metadata_store import make_document
-from vault_graph.interface.cli.main import app
 from vault_graph.interface.mcp.mcp_errors import McpProtocolError
 from vault_graph.interface.mcp.mcp_resources import McpResourceRequest
 from vault_graph.interface.mcp.mcp_server import McpServerConfig, create_mcp_server
@@ -20,7 +20,7 @@ def test_timeline_recent_resource_returns_single_vault_json(tmp_path: Path) -> N
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
     document = make_document("default", "wiki/page.md", "hash")
     store = SQLiteMetadataStore(graph_home_path / "metadata" / "metadata.sqlite3", initialize=True)
     store.apply_metadata_revision(index_revision="metadata-1", documents=[document], chunks=[], tombstones=[])
@@ -39,7 +39,7 @@ def test_timeline_recent_resource_maps_metadata_errors_to_vault_scoped_mcp_error
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
     registered = create_mcp_server(McpServerConfig(graph_home_path=graph_home_path))
 
     with pytest.raises(McpProtocolError) as exc_info:

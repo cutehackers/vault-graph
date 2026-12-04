@@ -10,6 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.benchmarks import measure_session_recall as tool
+from tests.helpers import init_graph_home
 from tests.test_cli_vector_indexing import _deterministic_text_embeddings
 from vault_graph.interface.cli.main import app
 
@@ -80,7 +81,7 @@ def test_runs_vg_search_as_a_subprocess_and_writes_totals_only(tmp_path: Path, m
     shutil.copytree(FIXTURE_SESSIONS, vault / "raw" / "sessions")
     home = tmp_path / "home"
     runner = CliRunner()
-    assert runner.invoke(app, ["init", "--vault", str(vault), "--graph-home", str(home)]).exit_code == 0
+    init_graph_home(vault, home)
     monkeypatch.setattr("vault_graph.interface.cli.main._text_embeddings", _deterministic_text_embeddings)
     # The subprocess has no fake embeddings, so it searches by keyword; metadata is enough here.
     assert runner.invoke(app, ["index", "--graph-home", str(home), "--no-vector"]).exit_code == 0

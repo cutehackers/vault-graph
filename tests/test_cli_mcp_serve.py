@@ -6,6 +6,7 @@ from pathlib import Path
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from vault_graph.interface.cli.main import app
 
 runner = CliRunner()
@@ -49,7 +50,7 @@ def test_serve_mcp_delegates_without_stdout_startup_text(tmp_path: Path, monkeyp
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
     seen_state: Path | None = None
 
     def fake_run(_: object, *, config: object) -> None:

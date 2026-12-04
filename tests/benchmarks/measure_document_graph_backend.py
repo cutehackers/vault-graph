@@ -26,6 +26,7 @@ from typing import Any
 from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_cli_graph_indexing import (
     _ConfiguredDeterministicTextEmbeddings,
     _deterministic_text_embeddings,
@@ -74,8 +75,8 @@ def _index_fixture(root: Path, patch: MonkeyPatch) -> tuple[Path, Path]:
         write_page(vault, path, _body(index))
     home = root / "state"
     runner = CliRunner()
+    init_graph_home(vault, home)
     for args in (
-        ["init", "--vault", str(vault), "--graph-home", str(home)],
         ["index", "--graph-home", str(home), "--full"],
         ["index", "--graph-home", str(home), "--graph-backend", "document"],
     ):

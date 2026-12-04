@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_read_only_boundary import file_bytes
-from vault_graph.interface.cli.main import app
 
 runner = CliRunner()
 
@@ -18,7 +18,7 @@ def initialized_state_for_factory(tmp_path: Path) -> Path:
     (vault_root / "wiki").mkdir(parents=True)
     (vault_root / "wiki" / "page.md").write_text("# Page\nBody\n", encoding="utf-8")
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
     return graph_home_path
 
 
@@ -59,7 +59,7 @@ def test_mcp_factory_uses_read_only_store_constructors(tmp_path: Path, monkeypat
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
     calls: dict[str, object] = {}
 
     class FakeMetadataStore:
@@ -94,7 +94,7 @@ def test_mcp_factory_opens_memory_source_reader_with_read_only_metadata_store(
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
     calls: dict[str, object] = {}
 
     class FakeMetadataStore:
@@ -138,15 +138,14 @@ def test_mcp_factory_memory_services_do_not_import_rustworkx_until_graph_enrichm
     code = f"""
 from pathlib import Path
 import sys
-from typer.testing import CliRunner
 from vault_graph.interface.cli.main import app
+from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
 
 vault_root = Path({str(tmp_path / "vault")!r})
 vault_root.mkdir()
 graph_home_path = Path({str(tmp_path / "state")!r})
-runner = CliRunner()
-runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+CatalogService(graph_home_path=graph_home_path).create_default_catalog(vault_root=vault_root)
 factory = McpServiceFactory(graph_home_path=graph_home_path)
 factory.open_project_memory_service()
 factory.open_issue_memory_service()
@@ -164,15 +163,14 @@ def test_mcp_factory_decision_memory_graph_provider_is_lazy(tmp_path: Path) -> N
     code = f"""
 from pathlib import Path
 import sys
-from typer.testing import CliRunner
 from vault_graph.interface.cli.main import app
+from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
 
 vault_root = Path({str(tmp_path / "vault")!r})
 vault_root.mkdir()
 graph_home_path = Path({str(tmp_path / "state")!r})
-runner = CliRunner()
-runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+CatalogService(graph_home_path=graph_home_path).create_default_catalog(vault_root=vault_root)
 service = McpServiceFactory(graph_home_path=graph_home_path).open_decision_memory_service()
 if "vault_graph.retrieval.graph.projection.rustworkx_projection" in sys.modules:
     raise SystemExit("eager")
@@ -210,15 +208,14 @@ def test_mcp_factory_open_read_only_does_not_import_runtime_clients(tmp_path: Pa
     code = f"""
 from pathlib import Path
 import sys
-from typer.testing import CliRunner
 from vault_graph.interface.cli.main import app
+from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
 
 vault_root = Path({str(tmp_path / "vault")!r})
 vault_root.mkdir()
 graph_home_path = Path({str(tmp_path / "state")!r})
-runner = CliRunner()
-runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+CatalogService(graph_home_path=graph_home_path).create_default_catalog(vault_root=vault_root)
 McpServiceFactory(graph_home_path=graph_home_path).open_read_only()
 for name in ("chromadb", "fastembed", "huggingface_hub", "rustworkx"):
     if name in sys.modules:
@@ -233,16 +230,15 @@ def test_mcp_factory_open_retrieval_service_without_graph_is_lightweight(tmp_pat
     code = f"""
 from pathlib import Path
 import sys
-from typer.testing import CliRunner
 from vault_graph.interface.cli.main import app
+from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
 
 vault_root = Path({str(tmp_path / "vault")!r})
 (vault_root / "wiki").mkdir(parents=True)
 (vault_root / "wiki" / "page.md").write_text("# Page\\nBody\\n", encoding="utf-8")
 graph_home_path = Path({str(tmp_path / "state")!r})
-runner = CliRunner()
-runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+CatalogService(graph_home_path=graph_home_path).create_default_catalog(vault_root=vault_root)
 factory = McpServiceFactory(graph_home_path=graph_home_path)
 service = factory.open_retrieval_service(include_graph=False)
 if service is None:
@@ -259,16 +255,15 @@ def test_mcp_factory_open_context_pack_builder_with_graph_imports_projection_laz
     code = f"""
 from pathlib import Path
 import sys
-from typer.testing import CliRunner
 from vault_graph.interface.cli.main import app
+from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
 
 vault_root = Path({str(tmp_path / "vault")!r})
 (vault_root / "wiki").mkdir(parents=True)
 (vault_root / "wiki" / "page.md").write_text("# Page\\nBody\\n", encoding="utf-8")
 graph_home_path = Path({str(tmp_path / "state")!r})
-runner = CliRunner()
-runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+CatalogService(graph_home_path=graph_home_path).create_default_catalog(vault_root=vault_root)
 factory = McpServiceFactory(graph_home_path=graph_home_path)
 factory.open_context_pack_builder(include_graph=False)
 if "vault_graph.retrieval.graph.projection.rustworkx_projection" in sys.modules:
@@ -289,16 +284,15 @@ def test_mcp_factory_graph_service_imports_rustworkx_only_when_requested(tmp_pat
     code = f"""
 from pathlib import Path
 import sys
-from typer.testing import CliRunner
 from vault_graph.interface.cli.main import app
+from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
 
 vault_root = Path({str(tmp_path / "vault")!r})
 (vault_root / "wiki").mkdir(parents=True)
 (vault_root / "wiki" / "page.md").write_text("# Page\\nBody\\n", encoding="utf-8")
 graph_home_path = Path({str(tmp_path / "state")!r})
-runner = CliRunner()
-runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+CatalogService(graph_home_path=graph_home_path).create_default_catalog(vault_root=vault_root)
 factory = McpServiceFactory(graph_home_path=graph_home_path)
 factory.open_read_only()
 if "vault_graph.retrieval.graph.projection.rustworkx_projection" in sys.modules:
@@ -319,16 +313,15 @@ def test_mcp_factory_graph_resource_service_does_not_import_rustworkx_projection
     code = f"""
 from pathlib import Path
 import sys
-from typer.testing import CliRunner
 from vault_graph.interface.cli.main import app
+from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory
 
 vault_root = Path({str(tmp_path / "vault")!r})
 (vault_root / "wiki").mkdir(parents=True)
 (vault_root / "wiki" / "page.md").write_text("# Page\\nBody\\n", encoding="utf-8")
 graph_home_path = Path({str(tmp_path / "state")!r})
-runner = CliRunner()
-runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)])
+CatalogService(graph_home_path=graph_home_path).create_default_catalog(vault_root=vault_root)
 factory = McpServiceFactory(graph_home_path=graph_home_path)
 factory.open_read_only()
 if "vault_graph.retrieval.graph.projection.rustworkx_projection" in sys.modules:

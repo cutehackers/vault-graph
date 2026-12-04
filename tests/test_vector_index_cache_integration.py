@@ -10,6 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
+from tests.helpers import init_graph_home
 from tests.test_vector_indexer import SPEC
 from vault_graph.errors import TextEmbeddingsError
 from vault_graph.indexing.publication.projection_generation import ProjectionGenerationManager
@@ -67,9 +68,7 @@ def _home(tmp_path: Path) -> tuple[Path, Path]:
     root = tmp_path / "vault"
     for index in range(5):
         _write(root, f"wiki/page-{index}.md", f"# Page {index}\nBody number {index} with its own words.\n")
-    args = ["init", "--vault-id", "default", "--vault", str(root), "--graph-home", str(graph_home)]
-    result = runner.invoke(app, args)
-    assert result.exit_code == 0, result.stdout
+    init_graph_home(root, graph_home)
     return graph_home, root
 
 

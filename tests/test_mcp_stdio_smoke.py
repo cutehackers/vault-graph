@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from vault_graph.interface.cli.main import app
+from tests.helpers import init_graph_home
 from vault_graph.interface.mcp.mcp_prompts import MCP_PROMPT_NAMES
 
 runner = CliRunner()
@@ -36,7 +36,7 @@ def test_mcp_stdio_initializes_with_official_client(tmp_path: Path) -> None:
     vault_root = tmp_path / "vault"
     vault_root.mkdir()
     graph_home_path = tmp_path / "state"
-    assert runner.invoke(app, ["init", "--vault", str(vault_root), "--graph-home", str(graph_home_path)]).exit_code == 0
+    init_graph_home(vault_root, graph_home_path)
 
     async def run_client() -> None:
         params = StdioServerParameters(

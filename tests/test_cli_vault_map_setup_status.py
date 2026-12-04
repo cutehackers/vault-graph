@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.helpers import init_graph_home
 from tests.test_cli_setup import _deterministic_text_embeddings
 from tests.test_vault_map import fixture_files_stay_unchanged as fixture_files_stay_unchanged
 from tests.test_vault_map import make_vaults, render_fixture
@@ -119,8 +120,7 @@ def test_setup_without_vault_stops_when_map_is_unusable(base: Path, name: str | 
 
 def _initialized_home(base: Path) -> Path:
     graph_home = base / "graph-home"
-    result = runner.invoke(app, ["init", "--vault", str(base / "vaults" / "personal"), "--graph-home", str(graph_home)])
-    assert result.exit_code == 0, result.output
+    init_graph_home(base / "vaults" / "personal", graph_home)
     return graph_home
 
 

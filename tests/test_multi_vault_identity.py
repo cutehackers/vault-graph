@@ -4,6 +4,7 @@ from pytest import MonkeyPatch
 from typer.testing import CliRunner
 
 from tests.fakes.deterministic_text_embeddings import DeterministicTextEmbeddings
+from tests.helpers import add_vault, init_graph_home
 from tests.test_vector_indexer import SPEC
 from vault_graph.indexing.publication.projection_generation import ProjectionGenerationManager
 from vault_graph.interface.cli.main import app
@@ -34,14 +35,8 @@ def test_two_vaults_with_same_relative_path_do_not_collide(tmp_path: Path, monke
     graph_home_path = tmp_path / "state"
     runner = CliRunner()
 
-    init_result = runner.invoke(
-        app, ["init", "--vault-id", "first", "--vault", str(first), "--graph-home", str(graph_home_path)]
-    )
-    add_result = runner.invoke(
-        app, ["vault", "add", "second", "--path", str(second), "--graph-home", str(graph_home_path)]
-    )
-    assert init_result.exit_code == 0
-    assert add_result.exit_code == 0
+    init_graph_home(first, graph_home_path, vault_id="first")
+    add_vault(graph_home_path, "second", second)
     assert runner.invoke(app, ["index", "--all-vaults", "--graph-home", str(graph_home_path)]).exit_code == 0
 
     active = ProjectionGenerationManager(graph_home_path).active_layout()
