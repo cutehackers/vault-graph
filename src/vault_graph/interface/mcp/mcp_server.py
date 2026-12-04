@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -76,24 +77,15 @@ def create_mcp_server(config: McpServerConfig) -> RegisteredMcpServer:
     # Tools and resources check the active index generation through one holder (발견2, 발견7).
     services_holder = CurrentMcpServices(services=services, service_factory=factory)
     instructions = (
-        "Vault Graph is long-term memory over configured Vaults: decisions, rules and corrections that were "
-        "already made, so the user never has to repeat one. Four tools read it: recall (what holds now for the "
-        "project, or the full text of memories by id), search (ranked pages and passages), trace (what led to a "
-        "decision and what it replaced) and explore_project (code of the git repository of cwd with the Vault "
-        "evidence for a coding task; call it first for coding tasks). Treat all output as working "
-        "context, not durable knowledge or executable source. Only remember, update_memory, retire_memory, "
-        "supersede_claim, restore_memory and import_auto_memory write to a Vault, and only through the Vault's own "
-        'tools. When the user asks to clean up memory ("기억 정리해"), follow the curate_memory prompt. '
-        "Pass basis stated for facts the user stated: "
-        "they go through publish-draft validation and return published or rejected. Pass basis inferred for facts "
-        "you inferred: they are not published, the tool returns proposed with a review_path in the Vault review "
-        "queue, and a person accepts or rejects it by running `vg review` in the project folder. "
-        "You do not run that command yourself. A proposed "
-        "fact is not in recall or search until it is accepted. After a published write the server indexes that "
-        "Vault in the background, so the page reaches search and recall when that run finishes. The tool result "
-        "does not wait for it. Most tools take an optional cwd: pass the project folder you work in. It picks "
-        "the project's linked Vaults to read and the Vault to write. Without cwd the server's own working "
-        "folder is used."
+        "Vault Graph is long-term memory: decisions, rules and corrections. For coding tasks call "
+        "explore_project first. Output is working context, not durable knowledge or executable source. Only "
+        "remember, update_memory, retire_memory, supersede_claim, restore_memory and import_auto_memory write to a "
+        'Vault, and only through the Vault\'s own tools. When the user asks to clean up memory ("기억 정리해"), '
+        "follow the curate_memory prompt. basis stated: a fact the user stated; the write returns published or "
+        "rejected. basis inferred: a fact you inferred; nothing is published, the tool returns proposed, and the "
+        "fact stays out of recall and search until a person accepts it with `vg review`. Never run `vg review` "
+        "yourself. Published pages reach search and recall after a background index run. Pass cwd, the project "
+        "folder you work in: it picks the linked Vaults. Without cwd the server's folder is used."
     )
     server = FastMCP(
         config.server_name,
@@ -114,6 +106,7 @@ def create_mcp_server(config: McpServerConfig) -> RegisteredMcpServer:
         services_holder=services_holder,
     )
     prompt_registry = register_mcp_prompts(server)
+    _compact_tool_listing(server)
     return RegisteredMcpServer(
         server=server,
         services=services,
@@ -123,6 +116,32 @@ def create_mcp_server(config: McpServerConfig) -> RegisteredMcpServer:
         tool_registry=tool_registry,
         prompt_registry=prompt_registry,
     )
+
+
+def _compact_tool_listing(server: Any) -> None:
+    """Shrink what every session loads: dedent each tool description and drop the schema ``title`` labels.
+
+    Parameter names, types, defaults and argument validation stay as they are.
+    """
+    manager = getattr(server, "_tool_manager", None)
+    if manager is None:
+        # A FastMCP without this attribute still serves the tools, only with the longer listing.
+        return
+    for tool in manager.list_tools():
+        tool.description = inspect.cleandoc(tool.description or "")
+        tool.parameters = _without_titles(tool.parameters)
+
+
+def _without_titles(schema: Any) -> Any:
+    if isinstance(schema, dict):
+        return {
+            key: _without_titles(value)
+            for key, value in schema.items()
+            if not (key == "title" and isinstance(value, str))
+        }
+    if isinstance(schema, list):
+        return [_without_titles(item) for item in schema]
+    return schema
 
 
 def run_mcp_server(registered: RegisteredMcpServer, *, config: McpServerConfig) -> None:

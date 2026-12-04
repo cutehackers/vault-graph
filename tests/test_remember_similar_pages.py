@@ -248,8 +248,8 @@ def test_tool_descriptions_ask_for_summary_and_aliases_in_the_users_language() -
     register_memory_tools(server, cast(Any, object()))
 
     for name in ("remember", "update_memory"):
-        description = server.tools[name].__doc__ or ""
-        assert "``summary``" in description and "``aliases``" in description
+        description = " ".join((server.tools[name].__doc__ or "").split())
+        assert "summary and aliases" in description
         assert "language the user asks in" in description
         assert "Korean" in description
         assert "never makes them up" in description

@@ -611,32 +611,18 @@ def register_mcp_tools(
         since: str | None = None,
         until: str | None = None,
     ) -> dict[str, object]:
-        """Search Vault pages and return ranked paths with line ranges to read.
+        """Search Vault pages. Returns ranked paths with line ranges to read.
 
-        ``query`` is matched by keywords and meaning. Write 3 to 4 core keywords, not a full sentence, in the
-        language the Vault pages are written in. When the question's language differs from the pages, put it
-        into keywords in the pages' language. When the pages are in several languages, search once per
-        language. Example for English pages: "임베딩 기본 모델을 왜 바꿨지?" becomes "default embedding model
-        decision". Several narrow searches find more than one broad search.
-
-        ``since`` and ``until`` give a date range. Each is a YYYY-MM-DD date, both ends are included, and dates
-        are read in this computer's time zone. Either may be left out. The range may describe when a conversation
-        happened or when an event discussed in it happened. Results in the range come first, and the other
-        results, including results without a date, follow. To search a time span, turn relative dates such as
-        "last week", "지난주" or "in May" into YYYY-MM-DD dates counted from today's date, pass them as ``since`` and
-        ``until``, and leave them out of the query. Example: on 2026-11-16, "what did we decide last week about
-        search" becomes query "search decision" with since "2026-11-09" and until "2026-11-15".
-
-        ``mode`` picks which pages are searched:
-        "knowledge" (default): wiki pages such as decisions, rules and concepts, plus source pages.
-        "evidence": source pages and raw evidence, including session transcripts.
-        "operating": operating rules of the Vault.
-        "audit": generated views, operation logs and audit records.
-        "all": every page.
-
-        ``cwd`` is the project folder. Without ``scope``, the tool reads every registered Vault linked to that
-        project in vault-map.json. Without ``cwd``, the server working folder is used. Outside a project the
-        active Vault is used. ``scope`` with ``vault_ids`` or ``all_vaults`` overrides the project choice.
+        query: 3 to 4 core keywords, not a sentence, in the language of the Vault pages. Translate the
+        question if needed; search once per language if pages use several. Example for English pages: "임베딩
+        기본 모델을 왜 바꿨지?" becomes "default embedding model decision".
+        since/until: YYYY-MM-DD, inclusive. They match conversation and event dates. In-range results come
+        first; the rest follow. Turn relative dates ("last week", "지난주") into dates counted from today and
+        leave them out of the query. Example: on 2026-11-16 "last week" is since "2026-11-09", until
+        "2026-11-15".
+        mode: "knowledge" (default: wiki and source pages), "evidence" (sources, session transcripts),
+        "operating" (Vault rules), "audit" (generated views, logs), "all".
+        scope (vault_ids or all_vaults) overrides the cwd project's Vaults.
         """
         request = parse_search_vault_input(
             query=query,
@@ -664,14 +650,10 @@ def register_mcp_tools(
     ) -> dict[str, object]:
         """Trace a decision or topic through the graph: what led to it and what it replaced.
 
-        With ``concept`` (a concept name or alias) the tool instead returns that concept from the concept
-        dictionary: its names, the current and replaced pages about it, and its neighbour concepts with the
-        document quote that states each relation. Add ``to_concept`` to get the shortest chain of relations
-        between the two concepts. ``decision_or_topic`` is not needed then.
-
-        ``cwd`` is the project folder. Without ``scope``, the tool reads every registered Vault linked to that
-        project in vault-map.json. Without ``cwd``, the server working folder is used. Outside a project the
-        active Vault is used. ``scope`` with ``vault_ids`` or ``all_vaults`` overrides the project choice.
+        With concept (name or alias) it returns that concept instead: its names, current and replaced pages,
+        and neighbour concepts with the quote that states each relation. to_concept adds the shortest
+        relation chain between the two. decision_or_topic is not needed then.
+        scope (vault_ids or all_vaults) overrides the cwd project's Vaults.
         """
         request = parse_decision_trace_input(
             decision_or_topic=decision_or_topic,
@@ -692,21 +674,14 @@ def register_mcp_tools(
         ids: list[str] | None = None,
         concept: str | None = None,
     ) -> dict[str, object]:
-        """Recall project memory: a summary, the text of the memories named in ``ids``, or one concept.
+        """Recall project memory: a summary (state, decisions, open questions, constraints, next priorities),
+        the text of the memories in ids, or one concept.
 
-        Without ``ids`` the tool summarizes current state, decisions, open questions, constraints and next
-        priorities. With ``ids`` it returns the text of those memories instead. An id is the ``m:...`` label
-        that session start recall and prompt recall print in front of each memory line. Pass the ids of the
-        lines that bear on the task before you act on them.
-
-        With ``concept`` (a concept name or alias) it returns what is already decided about that concept:
-        the current decisions, rules and corrections about it, the older ones they replaced, and the
-        neighbour concepts. Each page has an id to pass back in ``ids``. Use it before you change
-        something the user has a name for.
-
-        ``cwd`` is the project folder. Without ``scope``, the tool reads every registered Vault linked to that
-        project in vault-map.json. Without ``cwd``, the server working folder is used. Outside a project the
-        active Vault is used. ``scope`` with ``vault_ids`` or ``all_vaults`` overrides the project choice.
+        ids: the m:... labels recall prints before each memory line. Pass those that bear on the task before
+        you act on them.
+        concept (name or alias): what is decided about it, what that replaced, and neighbour concepts; each
+        page has an id for ids. Use it before you change something the user has a name for.
+        scope (vault_ids or all_vaults) overrides the cwd project's Vaults.
         """
         request = parse_summarize_project_memory_input(scope=scope, limit=limit, cwd=cwd, ids=ids, concept=concept)
         return registry.summarize_project_memory(request).to_json_dict()
@@ -720,11 +695,10 @@ def register_mcp_tools(
         limit: int = DEFAULT_PROJECT_CONTEXT_LIMIT,
         cwd: str | None = None,
     ) -> dict[str, object]:
-        """Bounded code and Vault evidence for a coding task.
+        """Code and Vault evidence for a coding task, within max_tokens. Call it first for coding tasks.
 
-        Pass ``cwd`` set to the project folder. The git repository that holds it is read directly, and the
-        Vaults that vault-map.json links to it give the decisions, rules and past work about the task.
-        ``project_path`` wins over ``cwd``. Outside any git repository the tool returns ``not_a_git_repository``.
+        It reads the git repository that holds cwd and the decisions, rules and past work in its linked
+        Vaults. project_path wins over cwd. Outside a git repository it returns not_a_git_repository.
         """
         request = parse_explore_project_input(
             task=task,
@@ -742,22 +716,19 @@ def register_mcp_tools(
         kinds: list[CandidateKind] | None = None,
         limit: int = DEFAULT_MEMORY_CANDIDATE_LIMIT,
     ) -> dict[str, object]:
-        """List memory cleanup candidates of a project and start a new cleanup. Reads only; writes nothing.
+        """List memory cleanup candidates of the cwd project and start a new cleanup. Writes nothing.
 
-        Kinds: ``l1_note`` (a Claude Code auto-memory note no linked Vault keeps yet; ``location`` is the note
-        path), ``session_exchange`` (an indexed session exchange no wiki page cites yet; ``location`` is
-        ``<path> L<a>-L<b>``, cite it as is), ``merge`` (two very similar current pages) and ``retire`` (a page
-        whose cited code is gone or that recall injected for 90 days and nobody opened) and ``brief`` (five or
-        more decision pages since the project brief; ``location`` is the brief path, ``comparison`` the new
-        decision pages; write the brief last, with remember kind project when it does not exist yet, else
-        update_memory). Each candidate has a
-        ``key``; pass it as ``candidate_key`` to the write tool that handles it, or to mark_candidates_reviewed
-        to skip it. ``comparison`` lists similar existing pages with ``status`` and ``superseded_by``; a
-        retired page has ``label`` "폐기됨: <reason>": use restore_memory instead of writing it again.
+        l1_note: a Claude Code auto-memory note no linked Vault keeps; location is its path.
+        session_exchange: a session exchange no wiki page cites; cite location (<path> L<a>-L<b>) as is.
+        merge: two very similar current pages.
+        retire: a page whose cited code is gone, or that recall showed for 90 days unopened.
+        brief: five or more decision pages (comparison) since the project brief (location). Write it last:
+        remember kind project if missing, else update_memory.
 
-        Each call starts a new cleanup: at most 10 ``basis: inferred`` proposals until the next call.
-        ``cwd`` is the project folder; without it the server working folder is used. Outside a project the
-        bundle is empty and ``reason`` says why. The prompt curate_memory gives the full order of steps.
+        Pass a candidate's key as candidate_key to the write tool that handles it, or to
+        mark_candidates_reviewed to skip it. comparison lists similar pages; for one labelled "폐기됨" use
+        restore_memory. Each call allows at most 10 inferred proposals. The curate_memory prompt gives the
+        order of steps.
         """
         request = parse_list_memory_candidates_input(cwd=cwd, kinds=kinds, limit=limit)
         return registry.list_memory_candidates(request).to_json_dict()
@@ -766,10 +737,8 @@ def register_mcp_tools(
     def mark_candidates_reviewed(keys: list[str], cwd: str | None = None) -> dict[str, object]:
         """Record cleanup candidates you decided to skip, so list_memory_candidates does not offer them again.
 
-        ``keys`` are candidate ``key`` values from list_memory_candidates. The record goes to the vault-graph
-        Graph Home (``memory/reviewed.jsonl``) with outcome ``skipped``; nothing is written to a Vault.
-        Candidates handled by a write tool with ``candidate_key`` are recorded by that tool. ``cwd`` is
-        accepted like in list_memory_candidates; the record is one Graph Home file for every project.
+        keys: candidate key values. Nothing is written to a Vault. Do not pass candidates a write tool
+        handled with candidate_key.
         """
         request = parse_mark_candidates_reviewed_input(keys=keys, cwd=cwd)
         return registry.mark_candidates_reviewed(request).to_json_dict()
