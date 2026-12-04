@@ -161,7 +161,17 @@ class SetupService:
             raise SetupError(str(exc)) from exc
         existing = tuple(entry for entry in catalog.entries() if entry.vault_id == vault_entry.vault_id)
         if not existing:
-            raise SetupError("setup_vault_id_missing: existing catalog does not contain requested vault_id")
+            # A Vault the catalog does not have yet is added. The active Vault stays as it was.
+            try:
+                added = VaultCatalog.from_entries(
+                    entries=(*catalog.entries(), vault_entry), active_vault_id=catalog.active_vault_id
+                )
+            except CatalogError as exc:
+                raise SetupError(str(exc)) from exc
+            catalog_service.assert_graph_home_safe(added)
+            if not dry_run:
+                catalog_service.save_catalog(added)
+            return added, True
         if existing[0].root_path != vault_entry.root_path:
             raise SetupError("setup_vault_id_conflict: existing vault_id points to a different root")
         return catalog, False

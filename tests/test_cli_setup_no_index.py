@@ -137,3 +137,20 @@ def test_setup_help_names_no_index_and_the_index_command() -> None:
     help_text = " ".join(result.stdout.replace("│", " ").split())
     assert "--no-index" in help_text
     assert "vg index --all-vaults" in help_text
+
+
+def test_setup_adds_a_second_vault_to_an_existing_catalog_and_keeps_the_active_one(tmp_path: Path) -> None:
+    from vault_graph.operation.scope.catalog_service import CatalogService
+
+    first, second, graph_home = tmp_path / "first", tmp_path / "second", tmp_path / "graph-home"
+    for root in (first, second):
+        (root / "wiki").mkdir(parents=True)
+    common = ["--graph-home", str(graph_home), "--no-index"]
+    assert CliRunner().invoke(app, ["setup", "--vault", str(first), *common]).exit_code == 0
+
+    result = CliRunner().invoke(app, ["setup", "--vault", str(second), "--vault-id", "second", *common])
+
+    assert result.exit_code == 0, result.output
+    catalog = CatalogService(graph_home_path=graph_home).load_catalog()
+    assert [entry.vault_id for entry in catalog.entries()] == ["default", "second"]
+    assert catalog.active_vault_id == "default"
