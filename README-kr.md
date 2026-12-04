@@ -139,7 +139,6 @@ Claude가 `search`, `recall` 도구를 부르게 하세요.
 
 | 하려는 일 | 명령 |
 | --- | --- |
-| 설정 문제 찾기 | `vg doctor` |
 | 모든 Vault 색인 | `vg index --all-vaults` |
 | 상태 확인 | `vg status` |
 | 검색 | `vg search "query"` |

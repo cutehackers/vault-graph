@@ -15,7 +15,6 @@ from vault_graph.indexing.index_service import IndexRunReport, IndexService, Ind
 from vault_graph.indexing.publication.projection_generation import ProjectionGenerationManager
 from vault_graph.indexing.vector_failure_log import clear_vector_failure, record_vector_failure
 from vault_graph.interface.cli.concept_commands import concepts_app
-from vault_graph.interface.cli.doctor_commands import doctor
 from vault_graph.interface.cli.dream_commands import dream_app
 from vault_graph.interface.cli.embedding_commands import embedding_app
 from vault_graph.interface.cli.facts_commands import facts_app
@@ -108,7 +107,6 @@ app.add_typer(reranker_app, name="reranker")
 app.add_typer(review_app, name="review")
 app.add_typer(concepts_app, name="concepts")
 app.add_typer(session_app, name="session")
-app.command("doctor")(doctor)
 
 
 def _catalog(state: Path) -> tuple[CatalogService, VaultCatalog]:
