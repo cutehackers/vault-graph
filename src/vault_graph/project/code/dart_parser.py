@@ -386,9 +386,6 @@ class DartCodeParserAdapter:
         return tuple(sorted(references, key=_reference_sort_key))
 
 
-DartParserAdapter = DartCodeParserAdapter
-
-
 def _dart_module_identity(file: CodeFileInput, root: Any) -> tuple[str, Any]:
     library_node = next((node for node in walk(root) if node.type == "library_name"), None)
     if library_node is not None:
