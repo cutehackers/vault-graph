@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
-from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from datetime import UTC, date, datetime
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, Literal, cast
 
 from vault_graph.context.memory.memory_candidates import CANDIDATE_KINDS, CandidateKind
 from vault_graph.context.memory.memory_models import MemoryWarning, ProjectMemoryProjection
@@ -93,6 +94,8 @@ class DecisionTraceInput:
     limit: int = DEFAULT_GRAPH_RESULT_LIMIT
     include_cross_vault: bool = False
     cwd: str | None = None
+    concept: str | None = None
+    to_concept: str | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +103,8 @@ class SummarizeProjectMemoryInput:
     scope: McpScopeInput | None = None
     limit: int = 10
     cwd: str | None = None
+    ids: tuple[str, ...] = ()
+    concept: str | None = None
 
 
 @dataclass(frozen=True)
@@ -279,6 +284,10 @@ class McpToolRegistry:
                 services, request.scope, request.cwd, allow_graph_cross_vault=True
             )
             _validate_graph_cross_vault_request(selected_scope, include_cross_vault=request.include_cross_vault)
+            if request.concept is not None:
+                return self._concept_body(
+                    "trace", services, request.concept, selected_scope, selection, to_concept=request.to_concept
+                )
             response = self._service_factory.open_graph_retrieval_service().decision_trace(
                 topic=request.decision_or_topic,
                 requested_scope=selected_scope,
@@ -310,6 +319,10 @@ class McpToolRegistry:
             services = self._current_services()
             _validate_summarize_project_memory_request(request)
             selected_scope, selection = self._project_scope(services, request.scope, request.cwd)
+            if request.ids:
+                return self._recall_memories(services, request.ids, selected_scope, selection)
+            if request.concept is not None:
+                return self._concept_body("recall", services, request.concept, selected_scope, selection)
             from vault_graph.interface.composition.read_only_service_factory import project_memory_scope
 
             memory_scope = project_memory_scope(
@@ -356,6 +369,123 @@ class McpToolRegistry:
             )
         except Exception as exc:
             raise _map_tool_exception(exc, service_factory=self._service_factory) from exc
+
+    def _concept_body(
+        self,
+        tool_name: Literal["trace", "recall"],
+        services: McpServices,
+        concept: str,
+        selected_scope: QueryScope,
+        selection: ProjectQuerySelection,
+        *,
+        to_concept: str | None = None,
+    ) -> McpToolBody:
+        """One concept of each Vault in scope: the pages about it, older pages, neighbours. No model runs.
+
+        ``recall`` gives the pages an id each, so their text can be opened with ``ids``. ``trace`` adds
+        the chain of extracted relations to ``to_concept``.
+        """
+        from vault_graph.context.pack.recall import memory_item_id
+        from vault_graph.interface.mcp.mcp_uri import encode_resource_segment
+        from vault_graph.operation.concepts.concept_dictionary import read_concept_dictionary
+        from vault_graph.operation.concepts.concept_graph import build_graph
+        from vault_graph.operation.concepts.concept_links import read_concept_links
+        from vault_graph.operation.concepts.concept_view import close_names, concept_chain, concept_view, graph_summary
+
+        store = self._service_factory.open_concept_graph_store()
+        found: list[dict[str, object]] = []
+        close: list[str] = []
+        links: list[McpResourceLink] = []
+        for vault_id in selected_scope.vault_ids:
+            root = services.catalog.resolve(vault_id).root_path
+            dictionary = read_concept_dictionary(root)
+            vault_links = read_concept_links(root, dictionary)
+            graph = build_graph(dictionary, store.read(root))
+            view = concept_view(graph, vault_links, concept)
+            if view is None:
+                close.extend(name for name in close_names(graph, concept) if name not in close)
+                continue
+            for page in (*view["current"], *view["superseded"]):
+                page["id"] = memory_item_id(vault_id, page["path"])
+                page["uri"] = f"vault://{vault_id}/pages/{encode_resource_segment(page['path'])}"
+                links.append(
+                    McpResourceLink(rel="page", uri=page["uri"], vault_id=vault_id, relative_path=page["path"])
+                )
+            entry: dict[str, object] = {"vault_id": vault_id, **view, "graph": graph_summary(graph, vault_links)}
+            if to_concept is not None:
+                entry["chain"] = concept_chain(graph, concept, to_concept)
+            found.append(entry)
+        payload: dict[str, object] = {"concept": concept, "found": found}
+        if not found:
+            payload["close_names"] = close
+        return _tool_body(
+            tool_name=tool_name,
+            payload=_labeled(payload, selection),
+            resource_links=tuple(links),
+            warnings=tuple(_scope_warnings(selection)),
+        )
+
+    def _recall_memories(
+        self,
+        services: McpServices,
+        ids: tuple[str, ...],
+        selected_scope: QueryScope,
+        selection: ProjectQuerySelection,
+    ) -> McpToolBody:
+        """The indexed text of the memories named by item id (``m:...``), and one ``fetched`` event for each."""
+        from vault_graph.context.pack.recall import fetched_event, memory_item_id
+        from vault_graph.interface.composition.read_only_service_factory import metadata_body_reader
+        from vault_graph.interface.mcp.mcp_uri import encode_resource_segment
+
+        documents = {
+            memory_item_id(document.vault_id, document.path): document
+            for document in services.metadata_store.list_documents(selected_scope)
+        }
+        body_text = metadata_body_reader(services.metadata_store)
+        now = datetime.now(UTC)
+        memories: list[dict[str, object]] = []
+        not_found: list[str] = []
+        events: list[dict[str, object]] = []
+        links: list[McpResourceLink] = []
+        for item_id in ids:
+            document = documents.get(item_id)
+            if document is None:
+                not_found.append(item_id)
+                continue
+            title = document.frontmatter.get("title")
+            uri = f"vault://{document.vault_id}/pages/{encode_resource_segment(document.path)}"
+            memories.append(
+                {
+                    "id": item_id,
+                    "vault_id": document.vault_id,
+                    "path": document.path,
+                    "title": title if isinstance(title, str) and title else PurePosixPath(document.path).stem,
+                    "type": document.frontmatter.get("type"),
+                    "status": document.frontmatter.get("status"),
+                    "text": body_text(document.vault_id, document.document_id),
+                    "uri": uri,
+                }
+            )
+            events.append(fetched_event(vault_id=document.vault_id, path=document.path, at=now))
+            links.append(McpResourceLink(rel="page", uri=uri, vault_id=document.vault_id, relative_path=document.path))
+        warnings = list(_scope_warnings(selection))
+        try:
+            self._service_factory.open_usage_log().append_events(events)
+        except OSError as exc:
+            warnings.append(
+                McpErrorPayload(
+                    code="usage_log_not_written",
+                    message=" ".join(str(exc).split()),
+                    severity="warning",
+                    affected_vault_ids=(),
+                )
+            )
+        return _tool_body(
+            tool_name="recall",
+            payload=_labeled({"memories": memories, "not_found": not_found}, selection),
+            resource_links=tuple(links),
+            warnings=tuple(warnings),
+        )
 
     def explore_project(self, request: ExploreProjectInput) -> McpToolBody:
         """Expose only the project-context application boundary to MCP."""
@@ -524,13 +654,20 @@ def register_mcp_tools(
 
     @server.tool("trace", structured_output=True)
     def get_decision_trace(
-        decision_or_topic: str,
+        decision_or_topic: str = "",
         scope: dict[str, object] | None = None,
         limit: int = DEFAULT_GRAPH_RESULT_LIMIT,
         include_cross_vault: bool = False,
         cwd: str | None = None,
+        concept: str | None = None,
+        to_concept: str | None = None,
     ) -> dict[str, object]:
         """Trace a decision or topic through the graph: what led to it and what it replaced.
+
+        With ``concept`` (a concept name or alias) the tool instead returns that concept from the concept
+        dictionary: its names, the current and replaced pages about it, and its neighbour concepts with the
+        document quote that states each relation. Add ``to_concept`` to get the shortest chain of relations
+        between the two concepts. ``decision_or_topic`` is not needed then.
 
         ``cwd`` is the project folder. Without ``scope``, the tool reads every registered Vault linked to that
         project in vault-map.json. Without ``cwd``, the server working folder is used. Outside a project the
@@ -542,6 +679,8 @@ def register_mcp_tools(
             limit=limit,
             include_cross_vault=include_cross_vault,
             cwd=cwd,
+            concept=concept,
+            to_concept=to_concept,
         )
         return registry.get_decision_trace(request).to_json_dict()
 
@@ -550,14 +689,26 @@ def register_mcp_tools(
         scope: dict[str, object] | None = None,
         limit: int = 10,
         cwd: str | None = None,
+        ids: list[str] | None = None,
+        concept: str | None = None,
     ) -> dict[str, object]:
-        """Summarize current state, decisions, open questions, constraints and next priorities.
+        """Recall project memory: a summary, the text of the memories named in ``ids``, or one concept.
+
+        Without ``ids`` the tool summarizes current state, decisions, open questions, constraints and next
+        priorities. With ``ids`` it returns the text of those memories instead. An id is the ``m:...`` label
+        that session start recall and prompt recall print in front of each memory line. Pass the ids of the
+        lines that bear on the task before you act on them.
+
+        With ``concept`` (a concept name or alias) it returns what is already decided about that concept:
+        the current decisions, rules and corrections about it, the older ones they replaced, and the
+        neighbour concepts. Each page has an id to pass back in ``ids``. Use it before you change
+        something the user has a name for.
 
         ``cwd`` is the project folder. Without ``scope``, the tool reads every registered Vault linked to that
         project in vault-map.json. Without ``cwd``, the server working folder is used. Outside a project the
         active Vault is used. ``scope`` with ``vault_ids`` or ``all_vaults`` overrides the project choice.
         """
-        request = parse_summarize_project_memory_input(scope=scope, limit=limit, cwd=cwd)
+        request = parse_summarize_project_memory_input(scope=scope, limit=limit, cwd=cwd, ids=ids, concept=concept)
         return registry.summarize_project_memory(request).to_json_dict()
 
     @server.tool("explore_project", structured_output=True)
@@ -723,13 +874,20 @@ def parse_decision_trace_input(
     limit: int = DEFAULT_GRAPH_RESULT_LIMIT,
     include_cross_vault: bool = False,
     cwd: str | None = None,
+    concept: object = None,
+    to_concept: object = None,
 ) -> DecisionTraceInput:
+    concept_name = _optional_concept(concept, "concept")
     request = DecisionTraceInput(
-        decision_or_topic=_required_string(decision_or_topic, "decision_or_topic"),
+        decision_or_topic=(
+            _required_string(decision_or_topic, "decision_or_topic") if concept_name is None else decision_or_topic
+        ),
         scope=mcp_scope_input_from_raw(scope, include_cross_vault=include_cross_vault),
         limit=_limit(limit),
         include_cross_vault=_required_bool(include_cross_vault, "include_cross_vault"),
         cwd=_optional_cwd(cwd),
+        concept=concept_name,
+        to_concept=_optional_concept(to_concept, "to_concept"),
     )
     _validate_decision_trace_request(request)
     return request
@@ -740,9 +898,15 @@ def parse_summarize_project_memory_input(
     scope: dict[str, object] | None = None,
     limit: int = 10,
     cwd: str | None = None,
+    ids: object = None,
+    concept: object = None,
 ) -> SummarizeProjectMemoryInput:
     request = SummarizeProjectMemoryInput(
-        scope=mcp_scope_input_from_raw(scope), limit=_limit(limit), cwd=_optional_cwd(cwd)
+        scope=mcp_scope_input_from_raw(scope),
+        limit=_limit(limit),
+        cwd=_optional_cwd(cwd),
+        ids=_memory_ids(ids),
+        concept=_optional_concept(concept, "concept"),
     )
     _validate_summarize_project_memory_request(request)
     return request
@@ -799,12 +963,46 @@ def _date_order(since: date | None, until: date | None) -> None:
 
 
 def _validate_decision_trace_request(request: DecisionTraceInput) -> None:
-    _required_string(request.decision_or_topic, "decision_or_topic")
+    if request.concept is None:
+        _required_string(request.decision_or_topic, "decision_or_topic")
+        if request.to_concept is not None:
+            raise _invalid_arguments("to_concept needs concept")
     _limit(request.limit)
 
 
 def _validate_summarize_project_memory_request(request: SummarizeProjectMemoryInput) -> None:
     _limit(request.limit)
+    _memory_ids(list(request.ids))
+
+
+def _optional_concept(value: object, name: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip() or len(value) > 200:
+        raise _invalid_arguments(f"{name} must be a concept name or alias of 1 to 200 characters")
+    return value.strip()
+
+
+MAX_RECALL_IDS = 20
+_MEMORY_ID = re.compile(r"^m:[0-9a-f]{8}$")
+
+
+def _memory_ids(value: object) -> tuple[str, ...]:
+    """Item ids as recall prints them. Square brackets around an id are dropped, repeats are kept once."""
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise _invalid_arguments("ids must be a list of memory ids such as m:1a2b3c4d")
+    ids: list[str] = []
+    for item in value:
+        text = item.strip().strip("[]") if isinstance(item, str) else ""
+        if not _MEMORY_ID.match(text):
+            raise _invalid_arguments("ids must be memory ids such as m:1a2b3c4d")
+        if text not in ids:
+            ids.append(text)
+    if len(ids) > MAX_RECALL_IDS:
+        raise _invalid_arguments(f"ids must name at most {MAX_RECALL_IDS} memories")
+    return tuple(ids)
 
 
 def _validate_explore_project_request(request: ExploreProjectInput) -> None:

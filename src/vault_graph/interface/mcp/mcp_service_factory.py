@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from vault_graph.context.memory.timeline_memory import TimelineMemoryService
     from vault_graph.context.pack.context_pack_builder import ContextPackBuilder
     from vault_graph.indexing.index_service import IndexService
+    from vault_graph.interface.composition.adapters.onto_cli import ConceptGraphStore
     from vault_graph.interface.composition.memory_candidate_sources import MemoryCandidatePackage
     from vault_graph.operation.memory.memory_write_service import MemoryWriteService
     from vault_graph.project.context.project_context_service import ProjectContextService
@@ -176,6 +177,14 @@ class McpServiceFactory:
         from vault_graph.storage.local.usage_log import JsonlUsageLog
 
         return JsonlUsageLog(GraphHomeResolver().resolve(self._graph_home_path).root_path)
+
+    def open_concept_graph_store(self) -> ConceptGraphStore:
+        """The concept graphs `vg concepts extract` saved in the Graph Home. Read only here."""
+
+        from vault_graph.interface.composition.adapters.onto_cli import ConceptGraphStore
+        from vault_graph.operation.scope.graph_home import GraphHomeResolver
+
+        return ConceptGraphStore(GraphHomeResolver().resolve(self._graph_home_path).root_path)
 
     def open_reviewed_log(self) -> JsonlReviewedLog:
         """Open the Graph Home ``memory/reviewed.jsonl`` cleanup record. Nothing is created until a record is added."""

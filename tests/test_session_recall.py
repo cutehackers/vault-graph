@@ -11,7 +11,9 @@ from typing import Any
 
 import pytest
 
+from vault_graph.context.pack import recall as recall_module
 from vault_graph.context.pack.recall import (
+    BLOCK_B_MAX_ITEMS,
     DEFAULT_RECALL_MAX_CHARS,
     DEFAULT_RECALL_MAX_TOKENS,
     RecallBundle,
@@ -178,11 +180,13 @@ def test_startup_prints_blocks_b_and_d_without_empty_a_or_c_within_limits() -> N
     assert headings == ["## 프로젝트 요약", "## 기억 목록", "## 가져오는 방법"]
     assert estimate_recall_tokens(bundle.text) <= DEFAULT_RECALL_MAX_TOKENS
     assert len(bundle.text) <= DEFAULT_RECALL_MAX_CHARS
-    assert "vault://{vault_id}/pages/{path}" in bundle.text
+    assert "MCP 도구 `recall`에 줄 앞의 id를 `ids`로 넘겨 연다" in bundle.text
 
 
 def test_block_b_lines_carry_every_field_and_skip_closed_or_foreign_documents() -> None:
-    lines = section(run(ports(BASE_DOCS)).text, "## 기억 목록")
+    # Without the issue page five pages can be listed, so the list limit hides none of them.
+    documents = tuple(item for item in BASE_DOCS if item.path != "wiki/issues/open-budget.md")
+    lines = section(run(ports(documents)).text, "## 기억 목록")
 
     line_pattern = re.compile(r"^- \[m:[0-9a-f]{8}\] \S+ · \d{4}-\d{2}-\d{2} · .+ · .+ \(wiki/\S+\.md, ~\d+t\)$")
     assert lines and all(line_pattern.match(line) for line in lines), lines
@@ -224,7 +228,24 @@ def test_several_vaults_prefix_paths_with_the_vault_id() -> None:
     assert "main, other" in section(bundle.text, "## 가져오는 방법")[0]
 
 
-def test_type_caps_limit_questions_decisions_and_changes() -> None:
+def test_block_b_stops_at_the_five_newest_memories() -> None:
+    documents = tuple(
+        doc(f"wiki/decisions/d{i}.md", title=f"D{i}", type="decision", updated=day(i)) for i in reversed(range(7))
+    )
+
+    lines = section(run(ports(documents), max_tokens=100_000).text, "## 기억 목록")
+
+    assert BLOCK_B_MAX_ITEMS == 5
+    assert lines == [
+        f"- [{memory_item_id('main', f'wiki/decisions/d{i}.md')}] decision · {day(i)} · - · "
+        f"D{i} (wiki/decisions/d{i}.md, ~42t)"
+        for i in range(5)
+    ]
+
+
+def test_type_caps_limit_questions_decisions_and_changes(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The list limit of 5 stops before any type cap, so it is lifted to see the caps.
+    monkeypatch.setattr(recall_module, "BLOCK_B_MAX_ITEMS", 100)
     documents = (
         *(doc(f"wiki/issues/q{i}.md", title=f"Q{i}", type="issue", status="open", updated=day(i)) for i in range(12)),
         *(doc(f"wiki/decisions/d{i}.md", title=f"D{i}", type="decision", updated=day(i)) for i in range(12)),
@@ -364,12 +385,15 @@ def many_documents(count: int, *, title_length: int = 0) -> tuple[DocumentSnapsh
     )
 
 
-def test_small_token_limit_shortens_block_b_and_counts_omitted_items() -> None:
+def test_small_token_limit_shortens_block_b_and_counts_omitted_items(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Five lines fit in 400 tokens, so the list limit is lifted to see the budget cut.
+    monkeypatch.setattr(recall_module, "BLOCK_B_MAX_ITEMS", 100)
     documents = (*many_documents(26), *_after_change(FakeUsage())[-2:])
 
-    bundle = run(ports(documents), max_tokens=300)
+    # Under 400 tokens the longer first line of "가져오는 방법" uses up the share of "변경 알림".
+    bundle = run(ports(documents), max_tokens=400)
 
-    assert estimate_recall_tokens(bundle.text) <= 300
+    assert estimate_recall_tokens(bundle.text) <= 400
     lines = section(bundle.text, "## 기억 목록")
     match = re.fullmatch(r"- (\d+)개 생략", lines[-1])
     assert match is not None
@@ -380,7 +404,8 @@ def test_small_token_limit_shortens_block_b_and_counts_omitted_items() -> None:
 
 
 def test_character_limit_stops_output_even_inside_the_token_limit() -> None:
-    bundle = run(ports(many_documents(26, title_length=600)), max_tokens=100_000)
+    # Five titles of 2,500 characters are longer than the character limit.
+    bundle = run(ports(many_documents(26, title_length=2500)), max_tokens=100_000)
 
     assert len(bundle.text) <= DEFAULT_RECALL_MAX_CHARS
     assert re.fullmatch(r"- \d+개 생략", section(bundle.text, "## 기억 목록")[-1])
@@ -654,7 +679,7 @@ def test_kind_falls_back_to_type_without_memory_kind() -> None:
 
 
 def test_quoted_true_is_not_a_pin_and_stays_in_block_b() -> None:
-    page = pinned("wiki/rules/quoted.md", title="Quoted pin", pin="true")
+    page = pinned("wiki/rules/quoted.md", title="Quoted pin", pin="true", updated=day(0))
 
     bundle = run(ports((*BASE_DOCS, page)))
 
@@ -710,7 +735,7 @@ def test_block_a_over_400_tokens_is_cut_from_the_end_and_block_b_keeps_its_room(
 
 
 def test_unknown_memory_schema_is_a_regular_page_with_one_warning() -> None:
-    page = pinned("wiki/rules/future.md", title="Future pin", memory_schema="vault-memory/v9")
+    page = pinned("wiki/rules/future.md", title="Future pin", memory_schema="vault-memory/v9", updated=day(0))
 
     bundle = run(ports((*BASE_DOCS, page)))
 
@@ -856,8 +881,7 @@ def test_pending_proposals_are_counted_with_how_to_check_them_in_block_d() -> No
     bundle = run(ports(BASE_DOCS, vault_ids=("main", "other"), indexed={"main", "other"}, proposals={"other": 2}))
 
     assert section(bundle.text, "## 가져오는 방법")[1] == (
-        "- 승인을 기다리는 추론 제안: other 2개. "
-        "확인과 승인은 프로젝트 폴더의 터미널에서 `vg review`"
+        "- 승인을 기다리는 추론 제안: other 2개. 확인과 승인은 프로젝트 폴더의 터미널에서 `vg review`"
     )
 
 
@@ -876,7 +900,7 @@ def test_pending_proposals_are_not_printed_on_resume() -> None:
 
 FACTS_LINES = (
     "- facts: auto → llama-server",
-    "- facts: auto → claude",
+    "- facts: llama-server",
     "- facts: llama-server",
     "- facts: llama-server (not answering)",
     "- facts: claude",
@@ -894,7 +918,7 @@ def _recall_with_facts_line(recall_ports: RecallPorts, *, source: str = "startup
         max_chars=DEFAULT_RECALL_MAX_CHARS,
         ports=recall_ports,
         now=NOW,
-        facts_line="- facts: auto → claude",
+        facts_line="- facts: llama-server",
     ).text
 
 
@@ -902,7 +926,7 @@ def test_facts_line_follows_how_to_open_in_block_d() -> None:
     text = _recall_with_facts_line(ports(BASE_DOCS, proposals={"main": 2}))
 
     lines = section(text, "## 가져오는 방법")
-    assert lines[1] == "- facts: auto → claude"
+    assert lines[1] == "- facts: llama-server"
     assert lines[2].startswith("- 승인을 기다리는 추론 제안")
 
 

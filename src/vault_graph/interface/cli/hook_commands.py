@@ -63,6 +63,7 @@ from typing import NoReturn
 
 import typer
 
+from vault_graph.context.pack.prompt_recall import PromptRecall, prompt_recall
 from vault_graph.context.pack.recall import (
     DEFAULT_RECALL_MAX_CHARS,
     DEFAULT_RECALL_MAX_TOKENS,
@@ -97,6 +98,7 @@ from vault_graph.operation.scope.graph_home import GraphHomeResolver
 from vault_graph.storage.local.usage_log import JsonlUsageLog
 
 COMMAND = "vg hook session-start"
+PROMPT_COMMAND = "vg hook prompt"
 CAPTURE_COMMAND = "vg hook capture"
 CAPTURE_HANDOFF_EXIT_CODE = 3
 # The hook launcher gives `vg hook capture` 25 seconds (계약6). Stop the launcher before that.
@@ -118,12 +120,7 @@ _FACTS_NOTICE_TEXT = {
     ),
     "llama-server": (
         "session fact extraction is on. After each captured session it runs the local llama-server "
-        "in the background. Run `vg facts off` to turn it off."
-    ),
-    "auto": (
-        "session fact extraction is on. After each captured session it runs the local llama-server when it "
-        "answers, otherwise the logged-in Claude Code (`claude -p`), in the background. Run `vg facts off` to "
-        "turn it off."
+        "in the background, and nothing is sent to Claude. Run `vg facts off` to turn it off."
     ),
 }
 
@@ -222,10 +219,10 @@ def session_start(
 
 
 def facts_recall_line(graph_home: Path) -> str:
-    """The session fact extractor line of block D (spec 2026-11-25-facts-extractor-auto D10, F4, F6).
+    """The session fact extractor line of block D.
 
-    It names the setting and, for ``auto``, the extractor a job would use now. llama-server is checked with the
-    hook's short time limit, so a slow server reads as not answering.
+    It names the extractor the settings name. llama-server is checked with the hook's short time limit, so a slow
+    server reads as not answering. A server that does not answer is never replaced by ``claude``.
     """
 
     reading = read_facts_settings(facts_settings_path(graph_home))
@@ -239,8 +236,6 @@ def facts_recall_line(graph_home: Path) -> str:
     answers = llama_health.llama_server_answers(
         settings.endpoint or "", timeout_seconds=llama_health.HOOK_HEALTH_TIMEOUT_SECONDS
     )
-    if settings.extractor == "auto":
-        return f"- facts: auto → {'llama-server' if answers else 'claude'}"
     return "- facts: llama-server" if answers else "- facts: llama-server (not answering)"
 
 
@@ -489,6 +484,64 @@ def capture(
         _start_dream(graph_home, hook_json, vault_map)
 
 
+@hook_app.command("prompt")
+def prompt(
+    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
+    vault_map: Path | None = typer.Option(None, "--vault-map", help=_VAULT_MAP_HELP),
+) -> None:
+    """Print memories whose concept the prompt names, for the UserPromptSubmit hook JSON on stdin.
+
+    Prints nothing unless the prompt contains a term of the concept dictionary of a linked Vault and the
+    match is strong. At most three memories are printed, and a memory already put in this session is not
+    printed again. The command always exits 0, so it never blocks a prompt.
+    """
+    if _facts_child():
+        return
+    try:
+        payload = json.loads(sys.stdin.read())
+    except ValueError:
+        return
+    if not isinstance(payload, dict) or not isinstance(payload.get("prompt"), str):
+        return
+    cwd = payload.get("cwd")
+    session_id = payload.get("session_id")
+    try:
+        bundle = _prompt_recall(
+            state,
+            vault_map_path(vault_map),
+            cwd=Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd(),
+            prompt_text=payload["prompt"],
+            session_id=session_id if isinstance(session_id, str) else "",
+        )
+    except (RecallUnavailable, VaultGraphError, OSError, ValueError) as exc:
+        typer.echo(f"{PROMPT_COMMAND}: skipped: {' '.join(str(exc).split())}", err=True)
+        return
+    for warning in bundle.warnings:
+        typer.echo(f"{PROMPT_COMMAND}: warning: {warning}", err=True)
+    if bundle.text:
+        typer.echo(bundle.text, nl=False)
+
+
+def _prompt_recall(graph_home: Path, map_path: Path, *, cwd: Path, prompt_text: str, session_id: str) -> PromptRecall:
+    """Prompt recall over the linked, indexed Vaults. Reads the metadata index, the Vault pages and ``usage/``."""
+    from vault_graph.operation.concepts.concept_dictionary import ConceptEntry, read_concept_dictionary
+    from vault_graph.operation.concepts.concept_links import ConceptLinks, read_concept_links
+    from vault_graph.operation.scope.catalog_service import CatalogService
+
+    ports = ReadOnlyServiceFactory(graph_home_path=graph_home).open_session_recall(vault_map_path=map_path)
+    catalog = CatalogService(graph_home_path=GraphHomeResolver().resolve(graph_home).root_path).load_catalog()
+    concepts: dict[str, tuple[ConceptEntry, ...]] = {}
+    links: dict[str, ConceptLinks] = {}
+    for vault_id in ports.scope.resolve(cwd).vault_ids:
+        try:
+            root = catalog.resolve(vault_id).root_path
+            concepts[vault_id] = read_concept_dictionary(root)
+            links[vault_id] = read_concept_links(root, concepts[vault_id])
+        except (VaultGraphError, OSError):
+            continue
+    return prompt_recall(cwd, prompt=prompt_text, session_id=session_id, concepts=concepts, links=links, ports=ports)
+
+
 def _record_recall_usage(graph_home: Path, hook_json: bytes) -> None:
     """Append ``used`` events for memories that session start injected and Claude then named in this session.
 
@@ -604,7 +657,7 @@ def _show_facts_notice_once(graph_home: Path, settings: FactsSettings) -> None:
     record = facts_notice_path(graph_home)
     if record.exists():
         return
-    text = _FACTS_NOTICE_TEXT.get(settings.extractor, _FACTS_NOTICE_TEXT["claude"])
+    text = _FACTS_NOTICE_TEXT.get(settings.extractor, _FACTS_NOTICE_TEXT["llama-server"])
     typer.echo(f"{CAPTURE_COMMAND}: notice: {text}", err=True)
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text(datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ") + "\n", encoding="utf-8")

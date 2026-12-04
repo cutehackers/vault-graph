@@ -26,6 +26,7 @@ from typer.testing import CliRunner, Result
 
 from tests.conftest import FakeLlamaHealth
 from tests.test_cli_setup import _deterministic_text_embeddings
+from vault_graph.context.pack import recall as recall_module
 from vault_graph.context.pack.recall import estimate_recall_tokens, memory_item_id
 from vault_graph.indexing.vector_failure_log import clear_vector_failure, read_vector_failures, record_vector_failure
 from vault_graph.interface.cli import hook_commands
@@ -220,6 +221,9 @@ def test_startup_prints_blocks_b_and_d_in_order_within_both_limits(base: Path, g
 
 
 def test_block_b_lines_follow_the_contract(base: Path, graph_home: Path) -> None:
+    # Without the issue page five pages can be listed, so the list limit hides none of them.
+    (base / "vaults" / "main" / "wiki" / "issues" / "open-budget.md").unlink()
+    reindex(graph_home)
     lines = section(hook(graph_home, base).stdout, "## 기억 목록")
 
     pattern = re.compile(r"^- \[m:[0-9a-f]{8}\] \S+ · \d{4}-\d{2}-\d{2} · .+ · .+ \(wiki/\S+\.md, ~\d+t\)$")
@@ -317,7 +321,11 @@ def add_pages(base: Path, count: int, *, kind: str = "decision", status: str = "
         )
 
 
-def test_small_token_limit_shortens_block_b_and_keeps_c_and_d(base: Path, graph_home: Path) -> None:
+def test_small_token_limit_shortens_block_b_and_keeps_c_and_d(
+    base: Path, graph_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Five lines fit in 400 tokens, so the list limit is lifted to see the budget cut.
+    monkeypatch.setattr(recall_module, "BLOCK_B_MAX_ITEMS", 100)
     hook(graph_home, base)
     supersede_use_sqlite(base)
     add_pages(base, 12)
@@ -325,17 +333,19 @@ def test_small_token_limit_shortens_block_b_and_keeps_c_and_d(base: Path, graph_
     add_pages(base, 8, kind="concept")
     reindex(graph_home)
 
-    result = hook(graph_home, base, extra=("--max-tokens", "300"))
+    # Under 400 tokens the longer first line of "가져오는 방법" uses up the share of "변경 알림".
+    result = hook(graph_home, base, extra=("--max-tokens", "400"))
 
     assert result.exit_code == 0
-    assert estimate_recall_tokens(result.stdout) <= 300
+    assert estimate_recall_tokens(result.stdout) <= 400
     assert re.fullmatch(r"- \d+개 생략", section(result.stdout, "## 기억 목록")[-1])
     assert section(result.stdout, "## 변경 알림")
     assert section(result.stdout, "## 가져오는 방법")
 
 
 def test_character_limit_stops_output_inside_the_token_limit(base: Path, graph_home: Path) -> None:
-    add_pages(base, 12, title_length=900)
+    # Five titles of 2,500 characters are longer than the character limit.
+    add_pages(base, 12, title_length=2500)
     reindex(graph_home)
 
     result = hook(graph_home, base, extra=("--max-tokens", "100000"))
@@ -506,11 +516,13 @@ def test_unexpected_error_exits_with_another_code_and_empty_stdout(
     assert result.stdout == ""
 
 
-def pin_page(vault: Path, relative: str, title: str, *, pin: str = "true", schema: str = "vault-memory/v1") -> None:
+def pin_page(
+    vault: Path, relative: str, title: str, *, pin: str = "true", schema: str = "vault-memory/v1", age: int = 90
+) -> None:
     write_page(
         vault,
         relative,
-        f'type: concept\nstatus: active\nupdated: "{day(90)}"\npin: {pin}\nmemory_schema: {schema}\n'
+        f'type: concept\nstatus: active\nupdated: "{day(age)}"\npin: {pin}\nmemory_schema: {schema}\n'
         f"memory_kind: rule\nsummary: Summary of {title}\n",
         title,
     )
@@ -519,7 +531,7 @@ def pin_page(vault: Path, relative: str, title: str, *, pin: str = "true", schem
 def test_yaml_true_pin_in_another_vault_is_printed_first_and_not_repeated(base: Path, graph_home: Path) -> None:
     """A-1 at unit level: the pinned page of the second Vault opens the bundle (위험6 through a real index)."""
     pin_page(base / "vaults" / "other", "wiki/rules/team-rule.md", "Team rule")
-    pin_page(base / "vaults" / "main", "wiki/rules/quoted.md", "Quoted rule", pin='"true"')
+    pin_page(base / "vaults" / "main", "wiki/rules/quoted.md", "Quoted rule", pin='"true"', age=0)
     reindex(graph_home)
 
     result = hook(graph_home, base, repo="both")
@@ -634,7 +646,7 @@ def test_unreadable_l1_folder_leaves_the_l1_count_out_with_one_warning(base: Pat
 
 
 def test_unknown_memory_schema_warns_once_on_stderr(base: Path, graph_home: Path) -> None:
-    pin_page(base / "vaults" / "main", "wiki/rules/future.md", "Future rule", schema="vault-memory/v9")
+    pin_page(base / "vaults" / "main", "wiki/rules/future.md", "Future rule", schema="vault-memory/v9", age=0)
     reindex(graph_home)
 
     result = hook(graph_home, base)
@@ -1546,25 +1558,39 @@ def _facts_line(stdout: str) -> list[str]:
     return [line for line in section(stdout, "## 가져오는 방법") if line.startswith("- facts:")]
 
 
-def test_startup_shows_auto_picks_claude_when_llama_server_is_down(
+def test_startup_by_default_shows_llama_server_not_answering_and_never_claude(
     base: Path, graph_home: Path, fake_llama_health: FakeLlamaHealth
 ) -> None:
     result = hook(graph_home, base)
 
     assert result.exit_code == 0, result.output
-    assert _facts_line(result.stdout) == ["- facts: auto → claude"]
-    assert section(result.stdout, "## 가져오는 방법")[1] == "- facts: auto → claude"
+    assert _facts_line(result.stdout) == ["- facts: llama-server (not answering)"]
+    assert section(result.stdout, "## 가져오는 방법")[1] == "- facts: llama-server (not answering)"
     assert fake_llama_health.calls == [(LOCAL_FACTS_ENDPOINT, 0.3)]
+
+
+def test_startup_shows_llama_server_for_an_older_auto_file(
+    base: Path, graph_home: Path, fake_llama_health: FakeLlamaHealth
+) -> None:
+    path = facts_settings_path(graph_home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    older = {"version": 1, "enabled": True, "extractor": "auto", "endpoint": LOCAL_FACTS_ENDPOINT, "model": "/m.gguf"}
+    path.write_text(json.dumps(older), encoding="utf-8")
+
+    down = _facts_line(hook(graph_home, base).stdout)
+    fake_llama_health.up = True
+
+    assert down == ["- facts: llama-server (not answering)"]
+    assert hook_commands.facts_recall_line(graph_home) == "- facts: llama-server"
 
 
 @pytest.mark.parametrize(
     ("settings", "up", "expected"),
     [
-        (default_facts_settings("auto"), True, "- facts: auto → llama-server"),
         (default_facts_settings("llama-server"), True, "- facts: llama-server"),
         (default_facts_settings("llama-server"), False, "- facts: llama-server (not answering)"),
         (default_facts_settings("claude"), True, "- facts: claude"),
-        (replace(default_facts_settings("auto"), enabled=False), True, "- facts: off"),
+        (replace(default_facts_settings("llama-server"), enabled=False), True, "- facts: off"),
     ],
 )
 def test_startup_facts_line_follows_the_setting_and_the_server(
@@ -1615,7 +1641,9 @@ def test_the_hook_check_of_a_silent_server_ends_within_its_time_limit(
     with socket.socket() as silent:
         silent.bind(("127.0.0.1", 0))
         silent.listen()
-        settings = replace(default_facts_settings("auto"), endpoint=f"http://127.0.0.1:{silent.getsockname()[1]}")
+        settings = replace(
+            default_facts_settings("llama-server"), endpoint=f"http://127.0.0.1:{silent.getsockname()[1]}"
+        )
         save_facts_settings(facts_settings_path(graph_home), settings)
         monkeypatch.setattr(llama_health, "_check", llama_health.check_llama_health)
 
@@ -1623,5 +1651,5 @@ def test_the_hook_check_of_a_silent_server_ends_within_its_time_limit(
         line = hook_commands.facts_recall_line(graph_home)
         elapsed = time.monotonic() - started
 
-    assert line == "- facts: auto → claude"
+    assert line == "- facts: llama-server (not answering)"
     assert elapsed < 1.0

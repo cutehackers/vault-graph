@@ -277,6 +277,21 @@ def test_remaining_four_read_tool_schemas_match_commit_28f1c96(tmp_path: Path) -
     assert explore_input is not None
     assert explore_input["properties"].pop("cwd")["default"] is None
     assert "cwd" not in explore_input.get("required", [])
+    # `recall` takes one more optional input `ids`: the memories whose text it returns instead of the summary.
+    recall_input = schemas["recall"]["input"]
+    assert recall_input is not None
+    assert recall_input["properties"].pop("ids")["default"] is None
+    assert "ids" not in recall_input.get("required", [])
+    # `recall` and `trace` take an optional `concept`, and `trace` an optional `to_concept`. With a concept
+    # `trace` needs no topic, so `decision_or_topic` has an empty default and is no longer required.
+    trace_input = schemas["trace"]["input"]
+    assert trace_input is not None
+    for tool_input, added in ((recall_input, "concept"), (trace_input, "concept"), (trace_input, "to_concept")):
+        assert tool_input["properties"].pop(added)["default"] is None
+        assert added not in tool_input.get("required", [])
+    assert trace_input["properties"]["decision_or_topic"].pop("default") == ""
+    assert "required" not in trace_input
+    trace_input["required"] = ["decision_or_topic"]
 
     assert len(read_tools) == 4
     digest = hashlib.sha256(json.dumps(schemas, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
