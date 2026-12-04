@@ -27,9 +27,9 @@ from tests.e2e.test_long_term_memory_scenarios import (
     MemoryWorld,
     file_hashes,
     frontmatter_lines,
+    memory_listing,
     recall_blocks,
 )
-from vault_graph.context.pack.recall import BLOCK_B_TITLE
 from vault_graph.context.pack.recall_pins import PIN_BLOCK_TITLE
 from vault_graph.interface.composition.adapters.auto_memory_reader import memory_folder_key
 
@@ -200,7 +200,7 @@ def test_a39_restore_memory_brings_a_retired_page_back_to_recall_and_search(worl
     assert retired["status"] == replaced["status"] == "published", (retired["messages"], replaced["messages"])
     world.vg_index()
     assert retired_path not in world.search_paths("pangolin cache", cwd=world.project)
-    listed_before = recall_blocks(world.recall("a39-before"))[BLOCK_B_TITLE]
+    listed_before = memory_listing(world.recall("a39-before"))
     assert retired_path not in listed_before and replaced_path not in listed_before, listed_before
     pages = {
         path: (world.vault_root("proj") / path).read_text(encoding="utf-8") for path in (retired_path, replaced_path)
@@ -242,9 +242,9 @@ def test_a39_restore_memory_brings_a_retired_page_back_to_recall_and_search(worl
     assert reviewed_keys(world) == [("retire:a39-retired", "published"), ("retire:a39-replaced", "published")]
 
     world.vg_index()
-    block_b = recall_blocks(world.recall("a39-after"))[BLOCK_B_TITLE]
-    assert "active · Use the pangolin cache" in block_b and retired_path in block_b, block_b
-    assert "active · Use the ocelot mirror" in block_b and replaced_path in block_b, block_b
+    listed_after = memory_listing(world.recall("a39-after"))
+    assert "Use the pangolin cache" in listed_after and retired_path in listed_after, listed_after
+    assert "Use the ocelot mirror" in listed_after and replaced_path in listed_after, listed_after
     assert retired_path in world.search_paths("pangolin cache", cwd=world.project)
     assert replaced_path in world.search_paths("ocelot mirror", cwd=world.project)
 

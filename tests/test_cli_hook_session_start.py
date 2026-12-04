@@ -727,6 +727,12 @@ def test_page_written_after_the_last_index_is_recalled_only_after_vg_index(
     assert result.exit_code == 0, result.output
     assert "Use uv run" not in result.stdout
     assert "Use SQLite" in result.stdout
+    # The new page is named, so a memory saved just before this session is not silently missing.
+    pending = [line for line in section(result.stdout, "## 가져오는 방법") if "색인하는 중" in line]
+    assert pending == [
+        "- 새 페이지 1개를 색인하는 중이라 위 목록에 아직 없다: main:wiki/decisions/use-uv.md. "
+        "곧 MCP 도구 `search`로 찾을 수 있다."
+    ]
     assert hook_warnings(result) == []
     # The background `vg index` is asked to bring the Vault in.
     assert catch_up == [(graph_home, ("main",), ())]
@@ -740,6 +746,7 @@ def test_page_written_after_the_last_index_is_recalled_only_after_vg_index(
         f"- [{memory_item_id('main', 'wiki/decisions/use-uv.md')}] Use uv run (wiki/decisions/use-uv.md, {day(0)})"
         in section(after_index.stdout, "## 프로젝트 요약")
     )
+    assert "색인하는 중" not in after_index.stdout
     assert catch_up[1:] == [(graph_home, (), ("main",))]
 
 
@@ -916,6 +923,9 @@ def test_change_scan_reports_changed_vaults_as_queued_without_a_warning(base: Pa
 
     assert (changed.status, changed.changed, changed.deleted) == ("queued", 1, 1)
     assert changed.catch_up_vault_ids == ("main",)
+    # Only the file the index has never seen is named. The deleted one is not.
+    assert len(changed.pending_pages) == 1 and changed.pending_pages[0].startswith("main:wiki/")
+    assert unchanged.pending_pages == ()
     assert changed.warning is None
     assert scanned == [(("main",), ("other",), ())]
     assert (unchanged.status, unchanged.warning, unchanged.catch_up_vault_ids) == ("unchanged", None, ())

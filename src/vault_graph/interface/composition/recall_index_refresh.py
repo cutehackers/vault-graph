@@ -54,6 +54,8 @@ class RecallIndexRefresh:
     changed: int = 0
     deleted: int = 0
     reason: str | None = None
+    # ``vault_id:path`` of files the index has never seen. Recall names them until the index has them.
+    pending_pages: tuple[str, ...] = ()
     catch_up_vault_ids: tuple[str, ...] = ()
 
     @property
@@ -131,6 +133,9 @@ def refresh_recall_index(
         changed=sum(len(paths) for paths, _ in changes.values()),
         deleted=sum(len(paths) for _, paths in changes.values()),
         catch_up_vault_ids=changed_vault_ids,
+        pending_pages=tuple(
+            f"{vault_id}:{path}" for vault_id in vault_ids for path in sorted(scan.added.get(vault_id, ()))
+        ),
     )
 
 

@@ -3,8 +3,8 @@
 Acceptance A-27 (S12), A-35 (E2E part) and A-29 (S12 record). Each test installs Vaults with the
 vault-builder named by ``VAULT_BUILDER_ROOT`` into a temporary HOME (``MemoryWorld`` of
 ``test_long_term_memory_scenarios``) and drives the writes through a real ``vg serve --mcp`` over stdio.
-The vault-builder must have request S9: page type ``project`` at ``wiki/projects/<project>.md`` and a
-``recall.sh`` that prints the brief under ``## Project Brief``.
+The vault-builder must have request S9: page type ``project`` at ``wiki/projects/<project>.md``.
+vault-builder no longer installs ``recall.sh`` (request S11), so ``vg hook recall`` is the only recall path.
 
 The embedding model folder ``$HOME/llm/models`` and ``$HOME/.cache`` are shared by every test of one
 pytest session, so the model is downloaded at most once per session.
@@ -28,14 +28,12 @@ from tests.e2e.test_long_term_memory_scenarios import (
     BUILDER_ENV,
     PROJECT_ID,
     MemoryWorld,
-    _run,
     file_hashes,
     frontmatter_lines,
     recall_blocks,
 )
 from vault_graph.context.pack.recall import BLOCK_D_TITLE, L3_BLOCK_TITLE
 
-RECALL_SCRIPT = Path("tools/vault_migration/assets/project-memory/scripts/recall.sh")
 BRIEF_PATH = f"wiki/projects/{PROJECT_ID}.md"
 BRIEF_KEY = re.compile(rf"^brief:{re.escape(PROJECT_ID)}:[0-9a-f]{{12}}$")
 EVIDENCE = ["User statement in the scenario session."]
@@ -52,11 +50,7 @@ def builder_root() -> Path:
     value = os.environ.get(BUILDER_ENV)
     if not value:
         pytest.skip(f"set {BUILDER_ENV} to a vault-builder checkout to run the project brief scenarios")
-    root = Path(value).expanduser().resolve()
-    asset = root / RECALL_SCRIPT
-    if not asset.is_file() or "## Project Brief" not in asset.read_text(encoding="utf-8"):
-        pytest.fail(f"{BUILDER_ENV}={value} has no recall.sh that reads the project brief (request S9)")
-    return root
+    return Path(value).expanduser().resolve()
 
 
 @pytest.fixture(scope="session")
@@ -138,15 +132,8 @@ def test_a27_remember_project_writes_the_brief_and_recall_shows_it_first_in_bloc
     vg_text = world.recall("a27-after-update")
     assert l3_first_line(vg_text).startswith(UPDATED_BRIEF)
 
-    # A-29: both recall paths give non-empty output. The first lines are printed for the PR record.
-    script_text = run_recall_script(world)
-    assert "## Project Brief" in script_text
-    assert UPDATED_BRIEF in script_text
-    vg_first = vg_text.splitlines()[0]
-    script_first = script_text.splitlines()[0]
-    assert vg_first.strip() and script_first.strip()
-    print(f"A-29 vg recall first line: {vg_first}")
-    print(f"A-29 recall.sh first line: {script_first}")
+    # A-29: recall output is not empty and starts with a heading.
+    assert vg_text.splitlines()[0].startswith("## ")
 
 
 # A-35: the brief update line and candidate appear at five new decisions and leave on update -------------
@@ -288,10 +275,3 @@ def l3_first_line(text: str) -> str:
     """The first line under the block L3 heading."""
     block = recall_blocks(text)[L3_BLOCK_TITLE]
     return block.splitlines()[1]
-
-
-def run_recall_script(world: MemoryWorld) -> str:
-    """Run the recall.sh that install put under the temporary config folder, from the project folder."""
-    script = world.config_dir / "skills" / "project-memory" / "scripts" / "recall.sh"
-    assert script.is_file(), script
-    return _run([str(script)], env=world.env(), cwd=world.project).stdout

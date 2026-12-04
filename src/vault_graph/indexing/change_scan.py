@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from time import monotonic
 
 from vault_graph.operation.scope.vault_catalog import VaultCatalog
@@ -18,9 +18,13 @@ from vault_graph.storage.interfaces.metadata_store import MetadataStore
 
 @dataclass(frozen=True)
 class ChangeScan:
-    """``changes`` maps each Vault id to (changed paths, deleted paths)."""
+    """``changes`` maps each Vault id to (changed paths, deleted paths).
+
+    ``added`` maps each Vault id to the changed paths the index has never seen.
+    """
 
     changes: dict[str, tuple[set[str], set[str]]]
+    added: dict[str, set[str]] = field(default_factory=dict)
 
 
 def scan_changes(
@@ -34,6 +38,7 @@ def scan_changes(
     """Changed and deleted paths per Vault. None when time ran out."""
     states = metadata_store.list_document_states(vault_ids)
     changes: dict[str, tuple[set[str], set[str]]] = {}
+    added: dict[str, set[str]] = {}
     for vault_id in vault_ids:
         entry = catalog.resolve(vault_id)
         known = {
@@ -43,6 +48,7 @@ def scan_changes(
         }
         seen: set[str] = set()
         changed: set[str] = set()
+        new: set[str] = set()
         for content_scope in entry.content_scopes:
             scope_root = entry.root_path / content_scope
             if not scope_root.exists():
@@ -60,9 +66,12 @@ def scan_changes(
                 digest = hashlib.sha256(markdown_path.read_bytes()).hexdigest()
                 if state is None or state.is_tombstoned or state.raw_sha256 != digest:
                     changed.add(relative)
+                    if state is None:
+                        new.add(relative)
         deleted = {path for path, state in known.items() if path not in seen and not state.is_tombstoned}
         changes[vault_id] = (changed, deleted)
-    return ChangeScan(changes=changes)
+        added[vault_id] = new
+    return ChangeScan(changes=changes, added=added)
 
 
 def _in_scopes(path: str, content_scopes: tuple[str, ...]) -> bool:

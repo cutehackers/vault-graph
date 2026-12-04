@@ -207,8 +207,12 @@ def recall(
     now: datetime | None = None,
     index_failures: Mapping[str, str] | None = None,
     facts_line: str | None = None,
+    pending_pages: Sequence[str] = (),
 ) -> RecallBundle:
     """``index_failures`` maps a Vault id to its index failure line. Block D shows those of linked Vaults.
+
+    ``pending_pages`` names new files (``vault_id:path``) the index does not hold yet. Block D names them,
+    so a memory saved just before this session is not silently missing.
 
     ``facts_line`` is the session fact extractor line (spec 2026-11-25-facts-extractor-auto D10). Block D shows it
     right after how to open pages, so it appears in every full recall and never in the notice-only output.
@@ -281,6 +285,7 @@ def recall(
             brief=_brief_lines(ports.documents, indexed, scope, warnings),
             failures=_failure_lines(index_failures or {}, scope.vault_ids),
             facts_line=facts_line,
+            pending_line=_pending_line(pending_pages),
         )
 
     events = [
@@ -765,6 +770,7 @@ def _layout(
     brief: Sequence[str] = (),
     failures: Sequence[str] = (),
     facts_line: str | None = None,
+    pending_line: str | None = None,
 ) -> _Layout:
     def fits(text: str) -> bool:
         return estimate_recall_tokens(text) <= max_tokens and len(text) <= max_chars
@@ -780,6 +786,7 @@ def _layout(
             [
                 _how_to_open(library),
                 *([facts_line] if facts_line else []),
+                *([pending_line] if pending_line else []),
                 *failures,
                 *_proposal_lines(library, proposals or {}),
                 *brief,
@@ -880,6 +887,22 @@ def _how_to_open(library: _Library) -> str:
         prefix = " 경로 앞 이름이 vault_id다. vault_id:" if library.many_vaults else " vault_id:"
         ids = ", ".join(library.vault_ids)
     return f"- 본문은 MCP 도구 `recall`에 줄 앞의 id를 `ids`로 넘겨 연다.{prefix} {ids}"
+
+
+PENDING_PAGES_SHOWN = 3
+
+
+def _pending_line(pending_pages: Sequence[str]) -> str | None:
+    """One block D line naming new pages that are still being indexed."""
+    if not pending_pages:
+        return None
+    shown = ", ".join(_one_line(page) for page in pending_pages[:PENDING_PAGES_SHOWN])
+    more = len(pending_pages) - PENDING_PAGES_SHOWN
+    rest = f" 외 {more}개" if more > 0 else ""
+    return (
+        f"- 새 페이지 {len(pending_pages)}개를 색인하는 중이라 위 목록에 아직 없다: {shown}{rest}. "
+        "곧 MCP 도구 `search`로 찾을 수 있다."
+    )
 
 
 def _failure_lines(index_failures: Mapping[str, str], vault_ids: Sequence[str]) -> list[str]:
