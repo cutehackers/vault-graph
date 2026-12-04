@@ -70,6 +70,7 @@ from vault_graph.context.pack.recall import (
     RecallUnavailable,
     recall,
 )
+from vault_graph.context.pack.recall_usage import read_assistant_text, used_events
 from vault_graph.errors import VaultGraphError
 from vault_graph.indexing.vector_failure_log import (
     VectorFailure,
@@ -93,6 +94,7 @@ from vault_graph.operation.integration.vault_map import VAULT_MAP_ENV, open_vaul
 from vault_graph.operation.scope.dream_settings import dream_settings_path, read_dream_settings
 from vault_graph.operation.scope.facts_settings import FactsSettings, facts_settings_path, read_facts_settings
 from vault_graph.operation.scope.graph_home import GraphHomeResolver
+from vault_graph.storage.local.usage_log import JsonlUsageLog
 
 COMMAND = "vg hook session-start"
 CAPTURE_COMMAND = "vg hook capture"
@@ -461,6 +463,7 @@ def capture(
     hook_json = sys.stdin.buffer.read()
     map_path = vault_map_path(vault_map)
     graph_home = Path.home() / ".vault-graph"
+    _record_recall_usage(graph_home, hook_json)
     result = capture_hook(
         hook_json,
         launcher=map_path.parent / LAUNCHER_NAME,
@@ -484,6 +487,36 @@ def capture(
     if outcome.status == "written":
         _queue_session_facts(graph_home, map_path, outcome)
         _start_dream(graph_home, hook_json, vault_map)
+
+
+def _record_recall_usage(graph_home: Path, hook_json: bytes) -> None:
+    """Append ``used`` events for memories that session start injected and Claude then named in this session.
+
+    Runs on every capture (PreCompact and SessionEnd), whatever the launcher does later. A memory gets one
+    ``used`` event per session. A problem prints one warning and never changes the exit code.
+    """
+    try:
+        payload = json.loads(hook_json)
+    except ValueError:
+        return
+    if not isinstance(payload, dict):
+        return
+    session_id, transcript = payload.get("session_id"), payload.get("transcript_path")
+    if not isinstance(session_id, str) or not session_id or not isinstance(transcript, str) or not transcript:
+        return
+    usage_log = JsonlUsageLog(graph_home)
+    try:
+        if not usage_log.directory.is_dir():
+            return
+        events = usage_log.read_events()
+        if not any(event.get("event") == "injected" and event.get("session_id") == session_id for event in events):
+            return
+        found = used_events(
+            events, session_id=session_id, text=read_assistant_text(Path(transcript)), at=datetime.now(UTC)
+        )
+        usage_log.append_events(found)
+    except OSError as exc:
+        typer.echo(f"{CAPTURE_COMMAND}: warning: recall usage was not recorded: {exc}", err=True)
 
 
 def facts_notice_path(graph_home: Path) -> Path:
