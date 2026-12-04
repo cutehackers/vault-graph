@@ -321,7 +321,7 @@ def test_invalid_retire_input_is_rejected_without_calling_the_writer(
 
 # Inferred path (V3 basis, 계약4, A-3 unit level): a proposal waits in Vault review.
 
-APPROVAL_LINE = f'review resolve {REVIEW_PATH} --status accepted --resolution "<reason>"'
+APPROVAL_LINE = f"vg review accept {REVIEW_PATH.rsplit('/', 1)[-1].removesuffix('.md')}"
 
 
 def inferred_requests() -> dict[str, object]:
@@ -403,7 +403,7 @@ def test_proposal_that_is_not_proposed_has_no_review_path_or_approval_line(
     assert result.status == status
     assert result.review_path is None
     assert result.messages[: len(outcome.messages)] == outcome.messages
-    assert not any("review resolve" in message for message in result.messages)
+    assert not any("vg review accept" in message for message in result.messages)
 
 
 def test_proposed_outcome_without_review_path_is_an_error(tmp_path: Path) -> None:

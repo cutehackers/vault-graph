@@ -37,7 +37,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from vault_graph.operation.memory.evidence_quote import ExchangeCitation, cited_exchanges, quote_in_text, session_files
 from vault_graph.operation.memory.memory_drafts import (
@@ -536,8 +536,8 @@ def _choice_result(choice: Choice | MemoryWriteResult) -> MemoryWriteResult:
 
 
 def approval_command(review_path: str) -> str:
-    """The Vault command a person runs, from the Vault root, to accept a memory proposal."""
-    return f'python3 tools/wiki/cli.py review resolve {review_path} --status accepted --resolution "<reason>"'
+    """The command a person runs in the project folder to accept a memory proposal."""
+    return f"vg review accept {PurePosixPath(review_path).stem}"
 
 
 def _result(vault: MappedVault, outcome: WriteOutcome) -> MemoryWriteResult:
@@ -558,7 +558,7 @@ def _result(vault: MappedVault, outcome: WriteOutcome) -> MemoryWriteResult:
         messages = (
             *messages,
             PROPOSED_MESSAGE,
-            f"To accept it, run in Vault {vault.name}: {approval_command(review_path)}",
+            f"To accept it, a person runs in the project folder: {approval_command(review_path)}",
             REVIEW_COMMAND_MESSAGE,
         )
     return MemoryWriteResult(

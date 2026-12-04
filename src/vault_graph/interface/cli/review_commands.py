@@ -76,6 +76,16 @@ _VAULT_OPTION = typer.Option(None, "--vault", help="Vault name, needed when the 
 _ACCEPT_REASON_OPTION = typer.Option(DEFAULT_ACCEPT_REASON, "--reason", help="Why the proposal is accepted.")
 _REJECT_REASON_OPTION = typer.Option(..., "--reason", help="Why the proposal is rejected. Required.")
 _ID_ARGUMENT = typer.Argument(..., metavar="ID", help="The proposal's review_id, as `vg review list` prints it.")
+_IDS_ARGUMENT = typer.Argument(
+    None, metavar="[ID]...", help="One or more review_ids, as `vg review list` prints them. Omit with --all."
+)
+_ALL_OPTION = typer.Option(False, "--all", help="Every pending proposal the command reads, instead of IDs.")
+_ALL_VAULTS_OPTION = typer.Option(
+    False,
+    "--all-vaults",
+    help="Read every Vault registered in the Graph Home instead of the Vaults linked to the project folder.",
+)
+REGISTERED_VAULT_ROLE = "registered"
 
 
 @dataclass(frozen=True)
@@ -83,6 +93,7 @@ class _Options:
     cwd: Path | None = None
     graph_home: Path | None = None
     vault_map: Path | None = None
+    all_vaults: bool = False
 
 
 @dataclass(frozen=True)
@@ -136,12 +147,17 @@ def review(
     cwd: Path | None = _CWD_OPTION,
     state: Path | None = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
+    all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
-    """Read the memory proposals of the project's linked Vaults and accept or reject them."""
+    """Read the memory proposals of the project's linked Vaults and accept or reject them.
+
+    Every proposal goes through here, whoever made it: an inferred `remember`, a dream run, or
+    `vg concepts`. With --all-vaults the proposals of every registered Vault are read in one run.
+    """
     if os.environ.get(FACTS_CHILD_ENV) == "1":
         typer.echo(CHILD_REFUSAL)
         raise typer.Exit(1)
-    ctx.obj = _Options(cwd, state, vault_map)
+    ctx.obj = _Options(cwd, state, vault_map, all_vaults)
     if ctx.invoked_subcommand is not None:
         return
     queue = _open_queue(ctx.obj)
@@ -159,9 +175,10 @@ def list_proposals(
     cwd: Path | None = _CWD_OPTION,
     state: Path | None = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
+    all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
     """List pending proposals, accepts that were never published, and the count of other review items."""
-    _echo_list(_open_queue(_options(ctx, cwd, state, vault_map)))
+    _echo_list(_open_queue(_options(ctx, cwd, state, vault_map, all_vaults)))
 
 
 @review_app.command("show")
@@ -172,64 +189,100 @@ def show(
     cwd: Path | None = _CWD_OPTION,
     state: Path | None = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
+    all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
     """Show one proposal: its Vault, target page, summary, the text it changes and its evidence."""
-    queue = _open_queue(_options(ctx, cwd, state, vault_map))
+    queue = _open_queue(_options(ctx, cwd, state, vault_map, all_vaults))
     _echo_proposal(_find(queue, review_id, vault))
 
 
 @review_app.command("accept")
 def accept(
     ctx: typer.Context,
-    review_id: str = _ID_ARGUMENT,
+    review_ids: list[str] | None = _IDS_ARGUMENT,
+    every: bool = _ALL_OPTION,
     reason: str = _ACCEPT_REASON_OPTION,
     vault: str | None = _VAULT_OPTION,
     cwd: Path | None = _CWD_OPTION,
     state: Path | None = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
+    all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
-    """Accept one proposal. The Vault publishes it, then its index starts in the background."""
+    """Accept proposals by ID, or every pending one with --all. The Vault publishes each, then its index starts."""
     resolution = reason.strip() or DEFAULT_ACCEPT_REASON
-    queue = _open_queue(_options(ctx, cwd, state, vault_map))
-    proposal = _find(queue, review_id, vault)
-    problem = _not_resolvable(proposal, "accepted")
-    if problem is not None:
-        typer.echo(problem)
-        raise typer.Exit(1)
+    queue = _open_queue(_options(ctx, cwd, state, vault_map, all_vaults))
+    proposals = _chosen(queue, review_ids, every, vault)
     published: list[MappedVault] = []
-    resolved = _resolve(proposal, "accepted", resolution, published)
+    failed = _resolve_each(proposals, "accepted", resolution, published)
     _start_index(queue.graph_home, published)
-    if not resolved:
+    if failed:
         raise typer.Exit(1)
 
 
 @review_app.command("reject")
 def reject(
     ctx: typer.Context,
-    review_id: str = _ID_ARGUMENT,
+    review_ids: list[str] | None = _IDS_ARGUMENT,
+    every: bool = _ALL_OPTION,
     reason: str = _REJECT_REASON_OPTION,
     vault: str | None = _VAULT_OPTION,
     cwd: Path | None = _CWD_OPTION,
     state: Path | None = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
+    all_vaults: bool = _ALL_VAULTS_OPTION,
 ) -> None:
-    """Reject one proposal. Nothing is published."""
+    """Reject proposals by ID, or every pending one with --all. Nothing is published."""
     if not reason.strip():
         raise typer.BadParameter("A reject needs a reason that is not blank.", param_hint="--reason")
-    queue = _open_queue(_options(ctx, cwd, state, vault_map))
-    proposal = _find(queue, review_id, vault)
-    problem = _not_resolvable(proposal, "rejected")
-    if problem is not None:
-        typer.echo(problem)
-        raise typer.Exit(1)
-    if not _resolve(proposal, "rejected", reason.strip(), []):
+    queue = _open_queue(_options(ctx, cwd, state, vault_map, all_vaults))
+    proposals = _chosen(queue, review_ids, every, vault)
+    if _resolve_each(proposals, "rejected", reason.strip(), []):
         raise typer.Exit(1)
 
 
-def _options(ctx: typer.Context, cwd: Path | None, state: Path | None, vault_map: Path | None) -> _Options:
+def _chosen(queue: _Queue, review_ids: list[str] | None, every: bool, vault_name: str | None) -> list[ReviewProposal]:
+    """The proposals a command acts on: the ones named by ID, or with --all every pending one. Exit 1 when unclear."""
+    if every and review_ids:
+        typer.echo("review: pass IDs or --all, not both.")
+        raise typer.Exit(1)
+    if not every:
+        if not review_ids:
+            typer.echo("review: pass one or more IDs, or --all for every pending proposal.")
+            raise typer.Exit(1)
+        return [_find(queue, review_id, vault_name) for review_id in dict.fromkeys(review_ids)]
+    if vault_name is not None:
+        _find_vault(queue, vault_name)
+    pending = [proposal for proposal in queue.pending if vault_name in (None, proposal.vault.name)]
+    if not pending:
+        typer.echo(NO_PENDING)
+    return pending
+
+
+def _resolve_each(
+    proposals: list[ReviewProposal], status: ResolveStatus, resolution: str, published: list[MappedVault]
+) -> int:
+    """Send each proposal to its Vault. Returns how many were not resolved. One failure does not stop the rest."""
+    failed = 0
+    for proposal in proposals:
+        problem = _not_resolvable(proposal, status)
+        if problem is not None:
+            typer.echo(problem)
+            failed += 1
+        elif not _resolve(proposal, status, resolution, published):
+            failed += 1
+    if len(proposals) > 1:
+        typer.echo(f"review: {status}={len(proposals) - failed} failed={failed}")
+    return failed
+
+
+def _options(
+    ctx: typer.Context, cwd: Path | None, state: Path | None, vault_map: Path | None, all_vaults: bool = False
+) -> _Options:
     """The command's own options, else the ones given before the command name (`vg review --cwd X list`)."""
     group = ctx.obj if isinstance(ctx.obj, _Options) else _Options()
-    return _Options(cwd or group.cwd, state or group.graph_home, vault_map or group.vault_map)
+    return _Options(
+        cwd or group.cwd, state or group.graph_home, vault_map or group.vault_map, all_vaults or group.all_vaults
+    )
 
 
 def _is_terminal() -> bool:
@@ -237,7 +290,12 @@ def _is_terminal() -> bool:
 
 
 def _open_queue(options: _Options) -> _Queue:
-    """Read the review queue of every Vault linked to the project folder, or exit 1 when there is none (F8)."""
+    """Read the review queue of every Vault linked to the project folder, or exit 1 when there is none (F8).
+
+    With ``all_vaults`` the Vaults are the ones registered in the Graph Home, whatever the folder.
+    """
+    if options.all_vaults:
+        return _read_queue(options, _registered_vaults(options))
     cwd = options.cwd or Path.cwd()
     map_path = vault_map_path(options.vault_map)
     opening = open_vault_map(map_path)
@@ -250,7 +308,28 @@ def _open_queue(options: _Options) -> _Queue:
         why = match.reason or f"The project of {cwd} has no Vault in {map_path}."
         typer.echo(f"review: no linked Vault. {why} Run `vg setup` to link the project to a Vault.")
         raise typer.Exit(1)
-    vaults = tuple(sorted(match.vaults, key=lambda vault: vault.name))
+    return _read_queue(options, tuple(sorted(match.vaults, key=lambda vault: vault.name)))
+
+
+def _registered_vaults(options: _Options) -> tuple[MappedVault, ...]:
+    """Every Vault of the Graph Home catalog, by vault_id. Exit 1 when the Graph Home has none."""
+    graph_home = options.graph_home or Path.home() / ".vault-graph"
+    try:
+        descriptor = GraphHomeResolver().require_initialized(graph_home)
+        entries = CatalogService(graph_home_path=descriptor.root_path).load_catalog().entries()
+    except (VaultGraphError, OSError) as exc:
+        typer.echo(f"review: the registered Vaults cannot be read: {exc}")
+        raise typer.Exit(1) from exc
+    if not entries:
+        typer.echo("review: no Vault is registered. Run `vg setup` to register one.")
+        raise typer.Exit(1)
+    return tuple(
+        MappedVault(name=entry.vault_id, path=entry.root_path.resolve(), role=REGISTERED_VAULT_ROLE)
+        for entry in sorted(entries, key=lambda entry: entry.vault_id)
+    )
+
+
+def _read_queue(options: _Options, vaults: tuple[MappedVault, ...]) -> _Queue:
     proposals: list[ReviewProposal] = []
     other_pending: list[tuple[str, int]] = []
     for vault in vaults:
@@ -334,10 +413,8 @@ def _read_change(vault_root: Path, review_id: str) -> tuple[ProposalChange | Non
 
 def _find(queue: _Queue, review_id: str, vault_name: str | None) -> ReviewProposal:
     """The proposal with this ID, or exit 1: no such ID, an unknown Vault name, or the ID in two Vaults (F8)."""
-    if vault_name is not None and vault_name not in {vault.name for vault in queue.vaults}:
-        linked = ", ".join(vault.name for vault in queue.vaults)
-        typer.echo(f"review: Vault {vault_name} is not linked to this project. Linked Vaults: {linked}.")
-        raise typer.Exit(1)
+    if vault_name is not None:
+        _find_vault(queue, vault_name)
     matches = [
         proposal
         for proposal in queue.proposals
@@ -352,6 +429,14 @@ def _find(queue: _Queue, review_id: str, vault_name: str | None) -> ReviewPropos
         typer.echo(f"review: ID {review_id} is in several Vaults: {names}. Pass --vault NAME to pick one.")
         raise typer.Exit(1)
     return matches[0]
+
+
+def _find_vault(queue: _Queue, vault_name: str) -> None:
+    """Exit 1 when the command does not read a Vault with this name."""
+    if vault_name not in {vault.name for vault in queue.vaults}:
+        linked = ", ".join(vault.name for vault in queue.vaults)
+        typer.echo(f"review: Vault {vault_name} is not linked to this project. Linked Vaults: {linked}.")
+        raise typer.Exit(1)
 
 
 def _not_resolvable(proposal: ReviewProposal, status: ResolveStatus) -> str | None:

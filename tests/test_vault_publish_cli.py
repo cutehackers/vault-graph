@@ -395,6 +395,9 @@ def test_a14_inferred_remember_is_proposed_in_a_copied_vault_and_wiki_is_unchang
     assert result.review_path.startswith("scratch/review/") and result.review_path.endswith(".md")
     assert (copied_vault / result.review_path).is_file()
     assert (copied_vault / result.review_path.removesuffix(".md")).with_suffix(".draft.json").is_file()
-    assert any(f"review resolve {result.review_path} --status accepted" in message for message in result.messages)
+    assert any(
+        f"vg review accept {str(result.review_path).rsplit('/', 1)[-1].removesuffix('.md')}" in message
+        for message in result.messages
+    )
     assert result.written_paths == ()
     assert file_bytes(copied_vault / "wiki") == wiki_before

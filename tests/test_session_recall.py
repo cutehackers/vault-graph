@@ -857,7 +857,7 @@ def test_pending_proposals_are_counted_with_how_to_check_them_in_block_d() -> No
 
     assert section(bundle.text, "## 가져오는 방법")[1] == (
         "- 승인을 기다리는 추론 제안: other 2개. "
-        "확인은 그 Vault 폴더에서 `python3 tools/wiki/cli.py review list --status pending`"
+        "확인과 승인은 프로젝트 폴더의 터미널에서 `vg review`"
     )
 
 

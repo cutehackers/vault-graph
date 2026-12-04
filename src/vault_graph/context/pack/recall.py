@@ -76,8 +76,8 @@ STATUS_MARKS: Mapping[str, str] = {"inferred": "추정", "contested": "논쟁 �
 NAVIGATION_PAGE_TYPES = frozenset({"index", "log", "map", "overview"})
 UNKNOWN_TYPE = "기타"
 
-# Vault ``tools/wiki/cli.py`` lists review items by status; ``memory-proposal`` items are the inferred facts.
-PENDING_PROPOSALS_COMMAND = "python3 tools/wiki/cli.py review list --status pending"
+# ``vg review`` reads the ``memory-proposal`` items of the project's Vaults and accepts or rejects them.
+PENDING_PROPOSALS_COMMAND = "vg review"
 
 L3_BLOCK_TITLE = "## 프로젝트 요약"
 L3_LIST_TITLES = ("### 열린 일", "### 현재 결정", "### 교정·규칙")
@@ -886,7 +886,10 @@ def _proposal_lines(library: _Library, counts: Mapping[str, int]) -> list[str]:
     waiting = ", ".join(f"{library.label(vault_id)} {counts[vault_id]}개" for vault_id in counts if counts[vault_id])
     if not waiting:
         return []
-    return [f"- 승인을 기다리는 추론 제안: {waiting}. 확인은 그 Vault 폴더에서 `{PENDING_PROPOSALS_COMMAND}`"]
+    return [
+        f"- 승인을 기다리는 추론 제안: {waiting}. "
+        f"확인과 승인은 프로젝트 폴더의 터미널에서 `{PENDING_PROPOSALS_COMMAND}`"
+    ]
 
 
 def _injected_event(
