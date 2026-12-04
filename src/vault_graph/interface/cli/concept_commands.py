@@ -18,6 +18,7 @@ The only Vault files the command creates are the review items `review propose` w
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -43,7 +44,9 @@ from vault_graph.operation.concepts.concept_graph import (
     report_lines,
     unknown_concepts,
 )
+from vault_graph.operation.concepts.concept_links import read_concept_links
 from vault_graph.operation.concepts.concept_proposals import DEFAULT_MIN_PARTS, PhraseRow, propose_concepts
+from vault_graph.operation.concepts.link_proposals import ProposeDraft, propose_links
 from vault_graph.operation.integration.vault_map import open_vault_map, vault_map_path
 from vault_graph.operation.memory.memory_write_service import PUBLISH_TIMEOUT_SECONDS
 from vault_graph.operation.scope.catalog_service import CatalogService
@@ -270,10 +273,51 @@ def _propose(graph_home: Path, target: _Target, loader: ConceptEmbedderLoader, m
     for path in run.unreadable:
         typer.echo(f"unreadable: {path} aliases cannot be read; no alias proposal sent")
     sent = sum(1 for proposal in run.proposals if proposal.review_path is not None)
+    sent += _propose_links(graph_home, target, send)
     typer.echo(f"concepts: proposed={sent} waiting={len(run.waiting)} rejected={len(run.rejected)}")
     if sent:
         typer.echo("Run `vg review` in a project folder linked to this Vault to accept or reject them.")
     return True
+
+
+def _propose_links(graph_home: Path, target: _Target, send: ProposeDraft) -> int:
+    """Send the alias, relation and pin proposals of the Vault that were not sent before. Returns how many."""
+    record_path = graph_home / "concepts" / "link-proposals.json"
+    try:
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        record = {}
+    if not isinstance(record, dict):
+        record = {}
+    vault_key = str(target.root.resolve())
+    stored = record.get(vault_key)
+    sent: dict[str, object] = dict(stored) if isinstance(stored, dict) else {}
+    dictionary = read_concept_dictionary(target.root)
+    extraction = ConceptGraphStore(graph_home).read(target.root)
+    try:
+        proposals = propose_links(
+            target.root,
+            dictionary,
+            read_concept_links(target.root, dictionary),
+            build_graph(dictionary, extraction),
+            extraction,
+            propose=send,
+            sent=set(sent),
+        )
+    except (VaultGraphError, OSError, ValueError) as exc:
+        typer.echo(f"concepts: link proposals stopped: {exc}")
+        return 0
+    accepted = [proposal for proposal in proposals if proposal.review_path is not None]
+    for proposal in accepted:
+        typer.echo(f"proposed: {proposal.kind} {proposal.path} {proposal.summary} {proposal.review_path}")
+    if accepted:
+        record[vault_key] = {**sent, **{proposal.key: proposal.review_path for proposal in accepted}}
+        try:
+            record_path.parent.mkdir(parents=True, exist_ok=True)
+            record_path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError as exc:
+            typer.echo(f"concepts: the sent proposals were not recorded: {exc}")
+    return len(accepted)
 
 
 class _PhraseEmbeddings:
