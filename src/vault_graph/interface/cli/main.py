@@ -276,29 +276,6 @@ def vault_list(
         typer.echo(f"{entry.vault_id}{active} {entry.root_path}")
 
 
-@mcp_app.command("config")
-def mcp_config(
-    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
-    agent: str = typer.Option("codex", "--agent", help="Agent config format: codex or claude."),
-    print_config: bool = typer.Option(False, "--print", help="Print config JSON to stdout."),
-) -> None:
-    if not print_config:
-        typer.echo("mcp_config_requires_print")
-        raise typer.Exit(1)
-    from vault_graph.operation.integration.mcp.mcp_config_registration import (
-        McpAgent,
-        McpConfigRenderer,
-        McpConfigRequest,
-    )
-
-    rendered = _exit_on_domain_error(
-        lambda: McpConfigRenderer().render(
-            McpConfigRequest(agent=cast(McpAgent, agent), graph_home_path=state),
-        )
-    )
-    typer.echo(rendered, nl=False)
-
-
 @mcp_app.command("register")
 def mcp_register(
     state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
