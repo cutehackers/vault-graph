@@ -10,11 +10,10 @@ For each job the worker reads the part file, picks the extractor, hands the exch
 `FactExtractor`, caches what comes back per exchange, and writes the attachment only through the Vault command
 `sessions attach-facts` (`vault_attach_facts_cli.py`). It never writes a Vault file itself.
 
-Picking (spec 2026-11-25-facts-extractor-auto D6, I1, I2, I3). With `auto` every job checks whether llama-server
-answers (`llama_health.py`) before it reads the cache, and uses `llama-server` or `claude`. The cache key, the
-attachment's `extractor` and `model`, and the last job record hold that real choice, never `auto`. Once llama-server
-fails as unavailable in a run, the later `auto` jobs of that run use `claude` without checking. A fixed extractor is
-never swapped: once it fails as unavailable, the later jobs of the run fail without calling it.
+Picking. Every job uses the extractor the settings name (`llama-server` unless the user chose `claude`). The cache
+key, the attachment's `extractor` and `model`, and the last job record hold it. The extractor is never swapped: when
+the local llama-server does not answer, the job fails as unavailable and nothing is sent to Claude. Once an
+extractor fails as unavailable, the later jobs of the run fail without calling it.
 
 What the worker sends (spec 2026-11-26-session-facts-v2-input-2 D1, D2, D7, D9, D11). Each job sends
 `vault-session-facts-input/2`: every fact carries the `kind` the extractor answered (none for `other`) and the file
@@ -85,7 +84,6 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import unquote
 
-from vault_graph.interface.composition.adapters import llama_health
 from vault_graph.interface.composition.adapters.concept_candidates import (
     DEFAULT_CANDIDATE_LIMIT,
     MAX_QUERY_CHARS,
@@ -134,7 +132,6 @@ from vault_graph.operation.scope.facts_settings import (
     FactsSettings,
     facts_failures_path,
     facts_last_job_path,
-    resolve_facts_settings,
 )
 
 FACTS_WORKER_LOCK = Path("logs") / "facts-worker.lock"
@@ -243,7 +240,7 @@ class PartFactsResult:
 
 @dataclass
 class _Extraction:
-    """Picks the extractor of each job and builds each extractor once, only when an exchange misses the cache."""
+    """Builds the extractor the settings name once, only when an exchange misses the cache."""
 
     settings: FactsSettings
     extractors: dict[tuple[str, str], FactExtractor] = field(default_factory=dict)
@@ -252,12 +249,6 @@ class _Extraction:
     v1_vaults: set[Path] = field(default_factory=set)
     """Vault roots that rejected `/2` with `bad_input` in this run. Later jobs send them `/1` first (D2)."""
     concepts: _Concepts | None = None
-
-    def choose(self) -> FactsSettings:
-        """The settings of the extractor this job uses (D6). Checks llama-server only for `auto`."""
-        if self.settings.extractor == "auto" and "llama-server" in self.down:
-            return resolve_facts_settings(self.settings, local_answers=lambda endpoint: False)
-        return resolve_facts_settings(self.settings, local_answers=_local_answers)
 
     def extract(self, chosen: FactsSettings, exchanges: list[FactExchange]) -> list[ExtractedFact]:
         if chosen.extractor in self.down:
@@ -330,10 +321,6 @@ class _Concepts:
 
 FactConcepts = _Concepts
 """The concept dictionaries of one run, for callers outside the worker. Build it with `fact_concepts`."""
-
-
-def _local_answers(endpoint: str) -> bool:
-    return llama_health.llama_server_answers(endpoint, timeout_seconds=llama_health.WORKER_HEALTH_TIMEOUT_SECONDS)
 
 
 def _log(message: str) -> None:
@@ -543,7 +530,7 @@ def _run_job(
     clock: Callable[[], datetime],
     attach: AttachRunner,
 ) -> tuple[FactJobResult, FactFailure | None, FactsSettings | None]:
-    """Run one job. The third value is the extractor the job picked, or None when it failed before picking."""
+    """Run one job. The third value is the extractor settings the job used, or None when it failed before."""
     job: FactJob | None = None
     chosen: FactsSettings | None = None
     try:
@@ -552,7 +539,7 @@ def _run_job(
         except FactJobInvalid as exc:
             raise _JobFailed("job_invalid", str(exc), closed=True, retry=False) from exc
         part = _read_part(job.part_path)
-        chosen = extraction.choose()
+        chosen = extraction.settings
         vault_concepts = extraction.concepts.for_vault(job.vault_root) if extraction.concepts is not None else None
         facts = _facts_for_part(part, chosen, cache, extraction, vault_concepts)
         if extraction.concepts is not None:

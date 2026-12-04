@@ -1,6 +1,6 @@
 """Fact extraction settings, extractor port and selection, `vg facts on|off|status`.
 
-Spec 2026-11-16 D18, D19, F13, A17 and spec 2026-11-25-facts-extractor-auto A4, A9.
+Spec 2026-11-16 D18, D19, F13, A17. The default extractor is the local llama-server; nothing falls back to claude.
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ from vault_graph.interface.composition.adapters.fact_extractor import FactExtrac
 from vault_graph.interface.composition.adapters.fact_extractor_selection import select_fact_extractor
 from vault_graph.operation.scope.facts_settings import (
     CLAUDE_FACTS_MODEL,
+    DEFAULT_FACT_EXTRACTOR,
+    FACT_EXTRACTORS,
     LOCAL_FACTS_ENDPOINT,
     FactsSettings,
     default_facts_settings,
@@ -28,7 +30,6 @@ from vault_graph.operation.scope.facts_settings import (
     facts_settings_path,
     local_facts_model,
     read_facts_settings,
-    resolve_facts_settings,
     save_facts_settings,
 )
 
@@ -60,71 +61,85 @@ def test_settings_file_lives_in_graph_home_configs(tmp_path: Path) -> None:
     assert facts_last_job_path(tmp_path) == tmp_path / "logs" / "facts-last-job.json"
 
 
-def test_missing_file_means_on_with_auto(tmp_path: Path) -> None:
+def test_missing_file_means_on_with_the_local_llama_server_and_gemma(tmp_path: Path) -> None:
     reading = read_facts_settings(facts_settings_path(tmp_path))
 
     assert reading.settings == FactsSettings(
-        enabled=True, extractor="auto", endpoint=LOCAL_FACTS_ENDPOINT, model=local_facts_model()
+        enabled=True,
+        extractor="llama-server",
+        endpoint="http://127.0.0.1:8080",
+        model=str(Path.home() / "llm" / "models" / "gemma-4-31B-it-Q4_K_M.gguf"),
     )
     assert reading.source == "default"
     assert reading.problem is None
     assert not facts_settings_path(tmp_path).exists()
 
 
-def test_local_defaults_point_at_llama_server_and_qwen_model() -> None:
+def test_local_defaults_point_at_llama_server_and_gemma_model() -> None:
     settings = default_facts_settings("llama-server")
 
     assert settings == FactsSettings(
         enabled=True, extractor="llama-server", endpoint=LOCAL_FACTS_ENDPOINT, model=local_facts_model()
     )
-    assert local_facts_model() == str(Path.home() / "llm" / "models" / "Qwen3.5-27B-Q4_K_M.gguf")
+    assert local_facts_model() == str(Path.home() / "llm" / "models" / "gemma-4-31B-it-Q4_K_M.gguf")
 
 
-def test_auto_defaults_hold_the_local_endpoint_and_model() -> None:
-    assert default_facts_settings("auto") == FactsSettings(
-        enabled=True, extractor="auto", endpoint=LOCAL_FACTS_ENDPOINT, model=local_facts_model()
-    )
+def test_default_settings_without_a_name_are_the_local_extractor() -> None:
+    assert DEFAULT_FACT_EXTRACTOR == "llama-server"
+    assert FACT_EXTRACTORS == ("llama-server", "claude")
+    assert default_facts_settings() == default_facts_settings("llama-server")
 
 
-def test_resolve_auto_picks_llama_server_when_it_answers() -> None:
-    asked: list[str] = []
-    settings = FactsSettings(enabled=True, extractor="auto", endpoint="http://127.0.0.1:9000", model="/m.gguf")
+def test_auto_is_not_an_extractor_to_choose() -> None:
+    with pytest.raises(CatalogError, match="auto"):
+        default_facts_settings("auto")
 
-    def answers(endpoint: str) -> bool:
-        asked.append(endpoint)
-        return True
 
-    resolved = resolve_facts_settings(settings, local_answers=answers)
+def test_an_older_auto_file_reads_as_llama_server_with_its_endpoint_and_model(tmp_path: Path) -> None:
+    path = facts_settings_path(tmp_path)
+    older = {
+        "version": 1,
+        "enabled": True,
+        "extractor": "auto",
+        "endpoint": "http://127.0.0.1:9000",
+        "model": "/m.gguf",
+    }
+    _write(path, json.dumps(older))
 
-    assert resolved == FactsSettings(
+    reading = read_facts_settings(path)
+
+    assert reading.source == "file"
+    assert reading.problem is None
+    assert reading.settings == FactsSettings(
         enabled=True, extractor="llama-server", endpoint="http://127.0.0.1:9000", model="/m.gguf"
     )
-    assert asked == ["http://127.0.0.1:9000"]
+    # Reading does not rewrite the file.
+    assert json.loads(path.read_text(encoding="utf-8")) == older
 
 
-def test_resolve_auto_picks_claude_when_llama_server_does_not_answer() -> None:
-    settings = FactsSettings(enabled=True, extractor="auto", endpoint="http://127.0.0.1:9000", model="/m.gguf")
+def test_an_older_auto_file_that_is_off_stays_off(tmp_path: Path) -> None:
+    path = facts_settings_path(tmp_path)
+    _write(path, json.dumps({**_GOOD, "enabled": False, "extractor": "auto", "endpoint": LOCAL_FACTS_ENDPOINT}))
 
-    resolved = resolve_facts_settings(settings, local_answers=lambda endpoint: False)
+    settings = read_facts_settings(path).settings
 
-    assert resolved == FactsSettings(enabled=True, extractor="claude", endpoint=None, model=CLAUDE_FACTS_MODEL)
+    assert (settings.enabled, settings.extractor) == (False, "llama-server")
 
 
-@pytest.mark.parametrize("extractor", ["claude", "llama-server"])
-def test_resolve_keeps_fixed_extractors_without_checking(extractor: str) -> None:
-    settings = default_facts_settings(extractor)
+def test_auto_cannot_be_saved(tmp_path: Path) -> None:
+    path = facts_settings_path(tmp_path)
 
-    def refuse(endpoint: str) -> bool:
-        raise AssertionError("a fixed extractor must not check the server")
-
-    assert resolve_facts_settings(settings, local_answers=refuse) is settings
+    with pytest.raises(CatalogError, match="extractor"):
+        save_facts_settings(
+            path, FactsSettings(enabled=True, extractor="auto", endpoint=LOCAL_FACTS_ENDPOINT, model="/m.gguf")
+        )
+    assert not path.exists()
 
 
 @pytest.mark.parametrize(
     "settings",
     [
         FactsSettings(enabled=False, extractor="claude", endpoint=None, model=CLAUDE_FACTS_MODEL),
-        FactsSettings(enabled=True, extractor="auto", endpoint="http://127.0.0.1:9000", model="/m/q.gguf"),
         FactsSettings(enabled=True, extractor="llama-server", endpoint="http://127.0.0.1:9000", model="/m/q.gguf"),
     ],
 )
@@ -208,9 +223,17 @@ def test_selection_returns_the_fake_extractor_installed_by_conftest(fake_fact_ex
     assert isinstance(extractor, FactExtractor)
 
 
-def test_selection_refuses_unresolved_auto() -> None:
+def test_selection_builds_only_the_extractor_the_settings_name(fake_fact_extractor: FakeFactExtractor) -> None:
+    select_fact_extractor(default_facts_settings())
+
+    assert [settings.extractor for settings in fake_fact_extractor.settings] == ["llama-server"]
+
+
+def test_selection_refuses_the_older_auto_name() -> None:
     with pytest.raises(CatalogError, match="auto"):
-        select_fact_extractor(default_facts_settings("auto"))
+        fact_extractor_selection.construct_real_fact_extractor(
+            FactsSettings(enabled=True, extractor="auto", endpoint=LOCAL_FACTS_ENDPOINT, model="/m.gguf")
+        )
 
 
 def test_selection_refuses_disabled_settings() -> None:
@@ -266,14 +289,15 @@ def test_selection_module_does_not_import_adapters_at_load_time() -> None:
 # CLI
 
 
-def test_status_without_file_shows_on_auto_and_empty_queue(tmp_path: Path) -> None:
+def test_status_without_file_shows_on_llama_server_and_empty_queue(tmp_path: Path) -> None:
     graph_home = _init_graph_home(tmp_path)
 
     result = runner.invoke(app, ["facts", "status", "--graph-home", str(graph_home)])
 
     assert result.exit_code == 0, result.output
     assert "facts: on" in result.output
-    assert "extractor: auto" in result.output
+    assert "extractor: llama-server\n" in result.output
+    assert f"model: {local_facts_model()}\n" in result.output
     assert "settings: default (no file)" in result.output
     assert "queue: 0" in result.output
     assert "failures: 0" in result.output
@@ -288,14 +312,46 @@ def test_off_writes_enabled_false_and_on_turns_it_back(tmp_path: Path) -> None:
     assert json.loads(path.read_text(encoding="utf-8"))["enabled"] is False
     assert "facts: off" in runner.invoke(app, ["facts", "status", "--graph-home", str(graph_home)]).output
 
-    assert read_facts_settings(path).settings.extractor == "auto"
+    assert read_facts_settings(path).settings.extractor == "llama-server"
 
     on = runner.invoke(app, ["facts", "on", "--graph-home", str(graph_home)])
     assert on.exit_code == 0, on.output
-    assert read_facts_settings(path).settings == default_facts_settings("auto")
+    assert "facts: on llama-server" in on.output
+    assert read_facts_settings(path).settings == default_facts_settings("llama-server")
+    assert json.loads(path.read_text(encoding="utf-8"))["extractor"] == "llama-server"
 
 
-@pytest.mark.parametrize("extractor", ["auto", "claude", "llama-server"])
+def test_on_refuses_the_auto_extractor_and_writes_nothing(tmp_path: Path) -> None:
+    graph_home = _init_graph_home(tmp_path)
+
+    result = runner.invoke(app, ["facts", "on", "--extractor", "auto", "--graph-home", str(graph_home)])
+
+    assert result.exit_code == 1
+    assert "unknown fact extractor 'auto'; available: llama-server, claude" in result.output
+    assert not facts_settings_path(graph_home).exists()
+
+
+def test_on_rewrites_an_older_auto_file_as_llama_server(tmp_path: Path) -> None:
+    graph_home = _init_graph_home(tmp_path)
+    path = facts_settings_path(graph_home)
+    _write(path, json.dumps({**_GOOD, "extractor": "auto", "endpoint": "http://127.0.0.1:9000", "model": "/m.gguf"}))
+
+    status = _status(graph_home)
+    on = runner.invoke(app, ["facts", "on", "--graph-home", str(graph_home)])
+
+    assert "extractor: llama-server\n" in status
+    assert "settings: file" in status
+    assert on.exit_code == 0, on.output
+    assert json.loads(path.read_text(encoding="utf-8")) == {
+        "version": 1,
+        "enabled": True,
+        "extractor": "llama-server",
+        "endpoint": "http://127.0.0.1:9000",
+        "model": "/m.gguf",
+    }
+
+
+@pytest.mark.parametrize("extractor", ["claude", "llama-server"])
 def test_on_with_extractor_saves_that_extractor(tmp_path: Path, extractor: str) -> None:
     graph_home = _init_graph_home(tmp_path)
 
@@ -326,7 +382,7 @@ def _status(graph_home: Path) -> str:
     return result.output
 
 
-def test_status_shows_auto_picks_claude_when_llama_server_is_down(
+def test_status_by_default_stays_on_llama_server_when_it_is_down_and_says_what_to_do(
     tmp_path: Path, fake_llama_health: FakeLlamaHealth
 ) -> None:
     graph_home = _init_graph_home(tmp_path)
@@ -334,12 +390,14 @@ def test_status_shows_auto_picks_claude_when_llama_server_is_down(
     output = _status(graph_home)
 
     assert (
-        f"extractor_now: claude {CLAUDE_FACTS_MODEL} (llama-server not answering at {LOCAL_FACTS_ENDPOINT})" in output
-    )
+        f"extractor_now: llama-server {local_facts_model()} (not answering at {LOCAL_FACTS_ENDPOINT}; "
+        "start llama-server there, or run `vg facts on --extractor claude`)\n"
+    ) in output
+    assert "extractor_now: claude" not in output
     assert fake_llama_health.calls == [(LOCAL_FACTS_ENDPOINT, 1.0)]
 
 
-def test_status_shows_auto_picks_llama_server_when_it_answers(
+def test_status_by_default_shows_llama_server_when_it_answers(
     tmp_path: Path, fake_llama_health: FakeLlamaHealth
 ) -> None:
     graph_home = _init_graph_home(tmp_path)
@@ -356,7 +414,8 @@ def test_status_shows_fixed_llama_server_not_answering(tmp_path: Path) -> None:
 
     output = _status(graph_home)
 
-    assert f"extractor_now: llama-server {local_facts_model()} (not answering)" in output
+    assert f"extractor_now: llama-server {local_facts_model()} (not answering at {LOCAL_FACTS_ENDPOINT};" in output
+    assert "`vg facts on --extractor claude`" in output
 
 
 def test_status_shows_no_extractor_when_off(tmp_path: Path, fake_llama_health: FakeLlamaHealth) -> None:

@@ -21,7 +21,12 @@ from vault_graph.interface.cli.main import app
 from vault_graph.interface.composition.adapters import dream_worker
 from vault_graph.interface.composition.adapters.dream_worker import DREAM_WORKER_LOCK, DreamProposal, DreamRun
 from vault_graph.operation.scope.dream_settings import DreamSettings, dream_settings_path, save_dream_settings
-from vault_graph.operation.scope.facts_settings import FactsSettings, facts_settings_path, save_facts_settings
+from vault_graph.operation.scope.facts_settings import (
+    FactsSettings,
+    facts_settings_path,
+    local_facts_model,
+    save_facts_settings,
+)
 
 runner = CliRunner()
 
@@ -231,6 +236,7 @@ def test_run_is_a_manual_run_that_ignores_off(world: dict[str, Path], fake_runne
     assert result.exit_code == 0, result.output
     call = fake_runner.calls[0]
     assert (call["cwd"], call["trigger"], call["dry_run"], call["lock_fd"]) == (world["project"], "manual", True, None)
+    assert f"judge: llama-server {local_facts_model()}\n" in result.output
     assert "dream: ran" in result.output
     assert "project: project vault: proj-vault" in result.output
     assert "judged: 3 outcomes: none=2 proposed=1" in result.output

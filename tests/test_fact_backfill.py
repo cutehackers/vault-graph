@@ -252,6 +252,7 @@ def test_settings_are_llama_server_whatever_facts_json_says(home: Path) -> None:
     custom = {"version": 1, "enabled": False, "extractor": "llama-server", "endpoint": "http://h:9", "model": "/m.gguf"}
     _facts_json(home, custom)
     assert _llama(backfill_facts_settings(home)) == ("http://h:9", "/m.gguf")
+    # A file written while the `auto` extractor existed reads as llama-server.
     _facts_json(home, {**custom, "extractor": "auto", "endpoint": "http://a:1"})
     assert _llama(backfill_facts_settings(home)) == ("http://a:1", "/m.gguf")
     _facts_json(home, "{broken")

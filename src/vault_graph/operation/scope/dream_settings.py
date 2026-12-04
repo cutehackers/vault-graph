@@ -1,10 +1,17 @@
 """Read and write the dreaming settings file `<graph-home>/configs/dream.json` (spec 2026-11-19 OD2, OD3, OD4).
 
-The file holds `version`, `enabled`, `model`, the five limits of a dream run and `run_at`, the local "HH:MM" time
-of the scheduled run (spec 2026-11-24-dream-schedule-time D1, D6). A version 1 file written before `run_at` existed
-reads as "01:00" (I5); every save writes the key. A missing file means dreaming is
-off with the default limits (OD2: the user turns it on with `vg dream on`). A broken file also means off, and the
-reading carries the reason so `vg dream status` can show it.
+The file holds `version`, `enabled`, `judge` (`llama-server` or `claude`), `endpoint` (the llama-server address),
+`model`, the five limits of a dream run and `run_at`, the local "HH:MM" time of the scheduled run (spec
+2026-11-24-dream-schedule-time D1, D6). A version 1 file written before `run_at` existed reads as "01:00" (I5);
+every save writes the key.
+
+The judge is the local `llama-server` unless the user chose `claude` (`vg dream on --judge claude`). It is never
+swapped: when the local server does not answer, the run fails and nothing is sent to Claude. A file written before
+`judge` existed has no such key. It reads as `llama-server` with the default local model, and its `model` is not
+used: Claude was the only judge then, so that model was not a choice. Every save writes `judge` and `endpoint`.
+
+A missing file means dreaming is off with the default limits (OD2: the user turns it on with `vg dream on`). A
+broken file also means off, and the reading carries the reason so `vg dream status` can show it.
 
 The limits (OD3):
 
@@ -25,20 +32,29 @@ import os
 import re
 import stat
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 from vault_graph.errors import CatalogError
+from vault_graph.operation.scope.facts_settings import LOCAL_FACTS_ENDPOINT, local_facts_model
 
-DREAM_MODEL = "claude-sonnet-5-5"
-"""Model the dream judge runs (OD4)."""
+DREAM_JUDGES = ("llama-server", "claude")
+"""Judge names the user may choose. The first is the default."""
+
+DEFAULT_DREAM_JUDGE = "llama-server"
+
+CLAUDE_DREAM_MODEL = "claude-sonnet-5-5"
+"""Model the Claude CLI judge runs (OD4)."""
+
+LOCAL_DREAM_ENDPOINT = LOCAL_FACTS_ENDPOINT
+"""Default `llama-server` address of the dream judge: the one session fact extraction uses."""
 
 _FORMAT_VERSION = 1
 _MAX_BYTES = 4096
 _LIMIT_KEYS = ("pending_cap", "proposals_per_run", "interval_hours", "bundle_limit", "due_exchanges")
 _KEYS = frozenset({"version", "enabled", "model", *_LIMIT_KEYS})
-_OPTIONAL_KEYS = frozenset({"run_at"})
+_OPTIONAL_KEYS = frozenset({"run_at", "judge", "endpoint"})
 DEFAULT_RUN_AT = "01:00"
 """Local time of the scheduled run when the user has not chosen one (D1)."""
 _RUN_AT = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", re.ASCII)
@@ -49,7 +65,10 @@ DreamSettingsSource = Literal["default", "file", "broken"]
 @dataclass(frozen=True)
 class DreamSettings:
     enabled: bool = False
-    model: str = DREAM_MODEL
+    judge: str = DEFAULT_DREAM_JUDGE
+    endpoint: str = LOCAL_DREAM_ENDPOINT
+    """The llama-server address. The `claude` judge does not use it; it is kept for switching back."""
+    model: str = field(default_factory=local_facts_model)
     pending_cap: int = 10
     proposals_per_run: int = 10
     interval_hours: int = 24
@@ -82,6 +101,15 @@ def dream_runs_path(graph_home_path: Path) -> Path:
     return graph_home_path / "logs" / "dream-runs.jsonl"
 
 
+def default_dream_model(judge: str) -> str:
+    """The model `judge` runs when the user named none: the local Gemma file, or the Claude model."""
+    if judge == "claude":
+        return CLAUDE_DREAM_MODEL
+    if judge == "llama-server":
+        return local_facts_model()
+    raise CatalogError(f"unknown dream judge {judge!r}; available: {', '.join(DREAM_JUDGES)}")
+
+
 def read_dream_settings(path: Path) -> DreamSettingsReading:
     """Return the settings to act on. Never raises for file problems.
 
@@ -99,7 +127,13 @@ def read_dream_settings(path: Path) -> DreamSettingsReading:
 
 def save_dream_settings(path: Path, settings: DreamSettings) -> None:
     """Write the settings through a temporary file and `os.replace`. Invalid settings raise `CatalogError`."""
-    payload: dict[str, Any] = {"version": _FORMAT_VERSION, "enabled": settings.enabled, "model": settings.model}
+    payload: dict[str, Any] = {
+        "version": _FORMAT_VERSION,
+        "enabled": settings.enabled,
+        "judge": settings.judge,
+        "endpoint": settings.endpoint,
+        "model": settings.model,
+    }
     payload.update({key: getattr(settings, key) for key in _LIMIT_KEYS})
     payload["run_at"] = settings.run_at
     _settings_from_payload(path, payload)
@@ -160,6 +194,16 @@ def _settings_from_payload(path: Path, payload: Any) -> DreamSettings:
     model = payload["model"]
     if not isinstance(model, str) or not model:
         raise CatalogError(f"dream settings file model must be a non-empty string: {path}")
+    endpoint = payload.get("endpoint", LOCAL_DREAM_ENDPOINT)
+    if not isinstance(endpoint, str) or not endpoint.startswith(("http://", "https://")):
+        raise CatalogError(f"dream settings file endpoint must be an http(s) URL: {path}")
+    if "judge" in payload:
+        judge = payload["judge"]
+        if judge not in DREAM_JUDGES:
+            raise CatalogError(f"dream settings file judge must be one of {list(DREAM_JUDGES)}: {path}")
+    else:
+        # Written before `judge` existed: Claude was the only judge, so its `model` was not a choice.
+        judge, model = DEFAULT_DREAM_JUDGE, default_dream_model(DEFAULT_DREAM_JUDGE)
     for key in _LIMIT_KEYS:
         value = payload[key]
         if type(value) is not int or value < 1:
@@ -167,7 +211,14 @@ def _settings_from_payload(path: Path, payload: Any) -> DreamSettings:
     run_at = payload.get("run_at", DEFAULT_RUN_AT)
     if not is_valid_run_at(run_at):
         raise CatalogError(f"dream settings file run_at must be HH:MM from 00:00 to 23:59, got {run_at!r}: {path}")
-    return DreamSettings(enabled=enabled, model=model, run_at=run_at, **{key: payload[key] for key in _LIMIT_KEYS})
+    return DreamSettings(
+        enabled=enabled,
+        judge=judge,
+        endpoint=endpoint,
+        model=model,
+        run_at=run_at,
+        **{key: payload[key] for key in _LIMIT_KEYS},
+    )
 
 
 def is_valid_run_at(value: object) -> bool:
@@ -176,11 +227,15 @@ def is_valid_run_at(value: object) -> bool:
 
 
 __all__ = [
+    "CLAUDE_DREAM_MODEL",
+    "DEFAULT_DREAM_JUDGE",
     "DEFAULT_RUN_AT",
-    "DREAM_MODEL",
+    "DREAM_JUDGES",
+    "LOCAL_DREAM_ENDPOINT",
     "DreamSettings",
     "DreamSettingsReading",
     "DreamSettingsSource",
+    "default_dream_model",
     "dream_judged_path",
     "dream_runs_path",
     "dream_settings_path",

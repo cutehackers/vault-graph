@@ -1,7 +1,10 @@
 """Thin Typer adapter for dreaming: `vg dream on|off|at|status|run|worker|scheduled` (spec 2026-11-19 §3, OD2).
 
-Dreaming is off when `configs/dream.json` does not exist. `on` and `off` keep the saved model and limits and
-replace a broken file with the defaults. `status` shows the settings in use, the reason a broken file was
+Dreaming is off when `configs/dream.json` does not exist. `on` and `off` keep the saved judge, model and limits and
+replace a broken file with the defaults. The judge is the local `llama-server` unless `on --judge claude` chose the
+logged-in Claude Code CLI; changing the judge sets the model to that judge's default. When the local server does not
+answer, a run fails with the reason and nothing is sent to Claude. `status` shows the settings in use, whether the
+local server answers, the reason a broken file was
 rejected, the last run of each project, how many dream proposals were accepted, rejected or still wait, and
 whether a write Vault is at the pending cap. An accept counts only when the Vault published it; an item whose
 `status` was set to `accepted` by hand is counted as unpublished and listed with how to fix it (spec 2026-11-20 D7).
@@ -30,9 +33,12 @@ from typing import TYPE_CHECKING, Any
 import typer
 
 from vault_graph.errors import DataHomeNotInitializedError, VaultGraphError
+from vault_graph.interface.composition.adapters import llama_health
 from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.operation.scope.dream_settings import (
+    DREAM_JUDGES,
     DreamSettings,
+    default_dream_model,
     dream_settings_path,
     is_valid_run_at,
     read_dream_settings,
@@ -59,6 +65,15 @@ _LOCK_FD_OPTION = typer.Option(
     None, "--lock-fd", hidden=True, help="Descriptor of logs/dream-worker.lock, already locked by the starter."
 )
 
+_JUDGE_OPTION = typer.Option(
+    None,
+    "--judge",
+    help=(
+        f"Dream judge: {', '.join(DREAM_JUDGES)}. llama-server is the local server; claude is the logged-in "
+        "Claude Code (`claude -p`). Default: keep the saved one, else llama-server."
+    ),
+)
+
 _RUN_AT_ARGUMENT = typer.Argument(..., help="Local time of the daily scheduled run, HH:MM (00:00-23:59).")
 
 _NOT_INITIALIZED = "graph_home_not_initialized: run `vg init --vault PATH --graph-home PATH` first"
@@ -66,10 +81,22 @@ _SOURCE_LABELS = {"default": "default (no file)", "file": "file", "broken": "bro
 
 
 @dream_app.command("on")
-def turn_on(state: Path = _GRAPH_HOME_OPTION) -> None:
-    """Turn dreaming on: after a captured session and daily at `run_at`, propose memories for review."""
-    settings_path, settings = _save(state, lambda saved: replace(saved, enabled=True))
-    typer.echo("dream: on")
+def turn_on(judge: str | None = _JUDGE_OPTION, state: Path = _GRAPH_HOME_OPTION) -> None:
+    """Turn dreaming on: after a captured session and daily at `run_at`, propose memories for review.
+
+    The judge is the local llama-server unless `--judge claude` is given or was saved before.
+    """
+    if judge is not None and judge not in DREAM_JUDGES:
+        typer.echo(f"unknown dream judge {judge!r}; available: {', '.join(DREAM_JUDGES)}")
+        raise typer.Exit(1)
+
+    def change(saved: DreamSettings) -> DreamSettings:
+        if judge is None or judge == saved.judge:
+            return replace(saved, enabled=True)
+        return replace(saved, enabled=True, judge=judge, model=default_dream_model(judge))
+
+    settings_path, settings = _save(state, change)
+    typer.echo(f"dream: on {settings.judge}")
     typer.echo(f"dream_settings: {settings_path}")
     _install(settings_path.parent.parent, settings.run_at)
 
@@ -120,7 +147,7 @@ def scheduled(state: Path = _GRAPH_HOME_OPTION) -> None:
 
 @dream_app.command("status")
 def status(state: Path = _GRAPH_HOME_OPTION) -> None:
-    """Show whether dreaming is on, its model and its limits."""
+    """Show whether dreaming is on, its judge (llama-server or claude), its model and its limits."""
     try:
         catalog_service = _catalog_service(state)
     except VaultGraphError as exc:
@@ -130,7 +157,10 @@ def status(state: Path = _GRAPH_HOME_OPTION) -> None:
     reading = read_dream_settings(settings_path)
     settings = reading.settings
     typer.echo(f"dream: {'on' if settings.enabled else 'off'}")
+    typer.echo(f"judge: {_judge_now(settings)}")
     typer.echo(f"model: {settings.model}")
+    if settings.judge == "llama-server":
+        typer.echo(f"endpoint: {settings.endpoint}")
     typer.echo(
         f"limits: pending_cap={settings.pending_cap} proposals_per_run={settings.proposals_per_run} "
         f"interval_hours={settings.interval_hours} bundle_limit={settings.bundle_limit} "
@@ -150,7 +180,11 @@ def run(
     state: Path = _GRAPH_HOME_OPTION,
     vault_map: Path | None = _VAULT_MAP_OPTION,
 ) -> None:
-    """Do one dream run for a project folder now. It runs the logged-in Claude Code (`claude -p`)."""
+    """Do one dream run for a project folder now, with the saved judge.
+
+    The judge is the local llama-server unless `vg dream on --judge claude` chose the logged-in Claude Code
+    (`claude -p`). When the local server does not answer, the run fails and nothing is sent to Claude.
+    """
     _run(state, cwd or Path.cwd(), vault_map, lock_fd=None, trigger="manual", dry_run=dry_run)
 
 
@@ -191,6 +225,7 @@ def _run(
             os.close(lock_fd)
         typer.echo(f"dream: skipped no_vault_map: {ports}")
         raise typer.Exit(1)
+    typer.echo(f"judge: {settings.judge} {ports.judge.model}")
     result = run_dream_locked(graph_home, cwd, settings, ports, lock_fd=lock_fd, trigger=trigger, dry_run=dry_run)
     if result is None:
         typer.echo("dream: another dream run holds logs/dream-worker.lock")
@@ -220,6 +255,18 @@ def _echo_run(result: DreamRun) -> None:
     for proposal in result.proposals:
         where = proposal.review_path or "not sent"
         typer.echo(f"proposal: {proposal.action} {proposal.target} <- {proposal.candidate_key} [{where}]")
+
+
+def _judge_now(settings: DreamSettings) -> str:
+    """The judge a run uses, and what to do when dreaming is on and the local llama-server does not answer."""
+    if not settings.enabled or settings.judge != "llama-server":
+        return settings.judge
+    if llama_health.llama_server_answers(settings.endpoint, timeout_seconds=llama_health.STATUS_HEALTH_TIMEOUT_SECONDS):
+        return settings.judge
+    return (
+        f"{settings.judge} (not answering at {settings.endpoint}; start llama-server there, "
+        "or run `vg dream on --judge claude`)"
+    )
 
 
 def _echo_schedule(graph_home: Path, settings: DreamSettings) -> None:

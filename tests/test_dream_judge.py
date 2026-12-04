@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from vault_graph.interface.composition.adapters import claude_dream_judge
 from vault_graph.interface.composition.adapters.claude_dream_judge import (
     DREAM_SCHEMA,
     ClaudeDreamJudge,
@@ -63,6 +64,17 @@ class FakeRun:
     def __call__(self, command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         self.calls.append({"command": command, **kwargs})
         return subprocess.CompletedProcess(command, self.returncode, self.stdout, self.stderr)
+
+
+@pytest.fixture(autouse=True)
+def _claude_cli_over_a_faked_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Put the real CLI call back (conftest refuses it) over a `subprocess.run` that fails unless a test fakes it."""
+
+    def refuse(*args: Any, **kwargs: Any) -> None:
+        pytest.fail("a test ran the real `claude`; fake `subprocess.run`")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    monkeypatch.setattr(claude_dream_judge, "_run", claude_dream_judge.run_claude_cli)
 
 
 @pytest.fixture

@@ -52,7 +52,7 @@ from vault_graph.interface.composition.adapters.dream_judge import (
 )
 from vault_graph.interface.composition.adapters.dream_worker import BATCH_SIZE, memory_page_parts
 from vault_graph.operation.memory.evidence_quote import normalize_evidence_text, quote_in_text
-from vault_graph.operation.scope.dream_settings import DREAM_MODEL
+from vault_graph.operation.scope.dream_settings import CLAUDE_DREAM_MODEL
 
 
 @dataclass(frozen=True)
@@ -336,7 +336,7 @@ def score(cases: Sequence[Case], items: Sequence[DreamItem], judgments: Sequence
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--model", default=DREAM_MODEL)
+    parser.add_argument("--model", default=CLAUDE_DREAM_MODEL)
     parser.add_argument("--out", type=Path, default=None)
     arguments = parser.parse_args(argv)
     cases = ordered_cases()

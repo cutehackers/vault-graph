@@ -375,12 +375,12 @@ def pending_targets(
 def backfill_facts_settings(graph_home: Path) -> FactsSettings:
     """The llama-server settings of a backfill run (D4, D17).
 
-    `facts.json` gives the endpoint and model when its extractor is `llama-server` or `auto`. With `claude`, no file
+    `facts.json` gives the endpoint and model when its extractor is `llama-server`. With `claude`, no file
     or a broken file the default llama-server endpoint and model are used. `enabled` is not read.
     """
     reading = read_facts_settings(facts_settings_path(graph_home))
     settings = reading.settings
-    if reading.source == "file" and settings.extractor in ("llama-server", "auto"):
+    if reading.source == "file" and settings.extractor == "llama-server":
         endpoint, model = settings.endpoint or LOCAL_FACTS_ENDPOINT, settings.model
     else:
         endpoint, model = LOCAL_FACTS_ENDPOINT, local_facts_model()
