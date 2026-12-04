@@ -273,5 +273,10 @@ def test_status_shows_the_last_scheduled_run_only(graph_home: Path) -> None:
 def test_status_keeps_its_earlier_lines(graph_home: Path) -> None:
     result = dream(graph_home, "status")
 
-    assert result.output.splitlines()[:2] == ["dream: off", "model: claude-sonnet-5-5"]
+    assert result.output.splitlines()[:4] == [
+        "dream: off",
+        "judge: llama-server",
+        f"model: {Path.home() / 'llm' / 'models' / 'gemma-4-31B-it-Q4_K_M.gguf'}",
+        "endpoint: http://127.0.0.1:8080",
+    ]
     assert "settings: default (no file)" in result.output

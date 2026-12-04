@@ -80,6 +80,24 @@ def fake_llama_health(monkeypatch: pytest.MonkeyPatch) -> FakeLlamaHealth:
     return fake
 
 
+@pytest.fixture(autouse=True)
+def _no_real_dream_judge(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test whose dream judge would reach a real llama-server or run the real `claude`.
+
+    A test of an adapter puts `post_chat_completion` or `run_claude_cli` back and fakes what is below it.
+    """
+    from vault_graph.interface.composition.adapters import claude_dream_judge, llama_dream_judge
+
+    def refuse_post(url: str, body: object, timeout_seconds: float) -> bytes:
+        pytest.fail(f"a test tried to send a dream judge request to {url}; fake the server")
+
+    def refuse_run(command: Sequence[str], prompt: str, timeout_seconds: float, cwd: Path | None) -> object:
+        pytest.fail("a test tried to run the real `claude` dream judge; fake the command")
+
+    monkeypatch.setattr(llama_dream_judge, "_post", refuse_post)
+    monkeypatch.setattr(claude_dream_judge, "_run", refuse_run)
+
+
 class FakeDreamSchedule:
     """The launchd schedule in every test (spec 2026-11-24 I6). Set `fail` or `platform` to test errors."""
 

@@ -1,13 +1,13 @@
 """Read and write the session fact extraction settings file `<graph-home>/configs/facts.json`.
 
-Spec 2026-11-16 D18, D19, F13 and spec 2026-11-25-facts-extractor-auto D4, D7. The file holds `version`,
-`enabled`, `extractor` (`auto`, `claude` or `llama-server`), `endpoint` and `model`. A missing file means extraction
-is on with the `auto` extractor. A broken file means extraction is off, and the reading carries the reason so
-`vg facts status` can show it (F13).
+Spec 2026-11-16 D18, D19, F13. The file holds `version`, `enabled`, `extractor` (`llama-server` or `claude`),
+`endpoint` and `model`. A missing file means extraction is on with the local `llama-server` extractor. A broken
+file means extraction is off, and the reading carries the reason so `vg facts status` can show it (F13).
 
-`auto` uses `llama-server` at `endpoint` with `model` when that server answers, otherwise `claude` with
-`CLAUDE_FACTS_MODEL`. `resolve_facts_settings` turns `auto` into the settings of the extractor that runs; whoever
-calls it decides how to check the server (`interface/composition/adapters/llama_health.py`).
+The extractor is never swapped: when the local server does not answer, jobs fail and nothing is sent to Claude.
+`claude` runs only when the user chose it (`vg facts on --extractor claude`). Files written while the extractor
+`auto` existed (local when it answered, else claude) read as `llama-server` with their endpoint and model. `auto`
+cannot be saved.
 
 This module also names the other Graph Home paths of fact extraction, the job queue folder and the failure
 log, so the worker and `vg facts status` use the same paths. It does not read those two.
@@ -19,15 +19,19 @@ import json
 import os
 import stat
 import tempfile
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
 from vault_graph.errors import CatalogError
 
-FACT_EXTRACTORS = ("auto", "claude", "llama-server")
-"""Extractor names the settings file may name. `auto` picks `llama-server` when it answers, else `claude`."""
+FACT_EXTRACTORS = ("llama-server", "claude")
+"""Extractor names the user may choose. The first is the default."""
+
+DEFAULT_FACT_EXTRACTOR = "llama-server"
+
+_LEGACY_AUTO_EXTRACTOR = "auto"
+"""Extractor name of older settings files. It reads as `llama-server` and is never written."""
 
 CLAUDE_FACTS_MODEL = "claude-sonnet-5-5"
 """Model the Claude CLI extractor runs (D17)."""
@@ -80,15 +84,15 @@ def facts_last_job_path(graph_home_path: Path) -> Path:
 
 
 def local_facts_model() -> str:
-    """Default local model file for `llama-server` (D18)."""
-    return str(Path.home() / "llm" / "models" / "Qwen3.5-27B-Q4_K_M.gguf")
+    """Default local model file for `llama-server`: Gemma 4 31B, Q4_K_M."""
+    return str(Path.home() / "llm" / "models" / "gemma-4-31B-it-Q4_K_M.gguf")
 
 
-def default_facts_settings(extractor: str) -> FactsSettings:
+def default_facts_settings(extractor: str = DEFAULT_FACT_EXTRACTOR) -> FactsSettings:
     """Turned-on settings with the default endpoint and model of `extractor`."""
     if extractor == "claude":
         return FactsSettings(enabled=True, extractor="claude", endpoint=None, model=CLAUDE_FACTS_MODEL)
-    if extractor in ("auto", "llama-server"):
+    if extractor == "llama-server":
         return FactsSettings(
             enabled=True, extractor=extractor, endpoint=LOCAL_FACTS_ENDPOINT, model=local_facts_model()
         )
@@ -98,33 +102,17 @@ def default_facts_settings(extractor: str) -> FactsSettings:
 def read_facts_settings(path: Path) -> FactsSettingsReading:
     """Return the settings to act on. Never raises for file problems.
 
-    A missing file is not created and reads as on with `auto`. Any other problem reads as off, with the
-    reason in `problem`.
+    A missing file is not created and reads as on with `llama-server`. A file that names the older `auto`
+    extractor reads as `llama-server`. Any other problem reads as off, with the reason in `problem`.
     """
     try:
         settings = _load(path)
     except CatalogError as exc:
-        off = replace(default_facts_settings("auto"), enabled=False)
+        off = replace(default_facts_settings(), enabled=False)
         return FactsSettingsReading(settings=off, source="broken", problem=str(exc))
     if settings is None:
-        return FactsSettingsReading(settings=default_facts_settings("auto"), source="default")
+        return FactsSettingsReading(settings=default_facts_settings(), source="default")
     return FactsSettingsReading(settings=settings, source="file")
-
-
-def resolve_facts_settings(settings: FactsSettings, *, local_answers: Callable[[str], bool]) -> FactsSettings:
-    """The settings of the extractor that runs. Never `auto`.
-
-    `auto` becomes `llama-server` with its endpoint and model when `local_answers(endpoint)` is true, otherwise
-    `claude` with `CLAUDE_FACTS_MODEL`. Other settings come back unchanged and `local_answers` is not called.
-    """
-    if settings.extractor != "auto":
-        return settings
-    endpoint = settings.endpoint or LOCAL_FACTS_ENDPOINT
-    if local_answers(endpoint):
-        return FactsSettings(
-            enabled=settings.enabled, extractor="llama-server", endpoint=endpoint, model=settings.model
-        )
-    return FactsSettings(enabled=settings.enabled, extractor="claude", endpoint=None, model=CLAUDE_FACTS_MODEL)
 
 
 def save_facts_settings(path: Path, settings: FactsSettings) -> None:
@@ -179,6 +167,8 @@ def _load(path: Path) -> FactsSettings | None:
         payload = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise CatalogError(f"facts settings file is not valid JSON: {path}") from exc
+    if isinstance(payload, dict) and payload.get("extractor") == _LEGACY_AUTO_EXTRACTOR:
+        payload = {**payload, "extractor": "llama-server"}
     return _settings_from_payload(path, payload)
 
 
@@ -205,7 +195,7 @@ def _settings_from_payload(path: Path, payload: Any) -> FactsSettings:
     endpoint = payload["endpoint"]
     if extractor == "claude" and endpoint is not None:
         raise CatalogError(f"facts settings file endpoint must be null for the claude extractor: {path}")
-    if extractor in ("auto", "llama-server") and (
+    if extractor == "llama-server" and (
         not isinstance(endpoint, str) or not endpoint.startswith(("http://", "https://"))
     ):
         raise CatalogError(f"facts settings file endpoint must be an http(s) URL for {extractor}: {path}")

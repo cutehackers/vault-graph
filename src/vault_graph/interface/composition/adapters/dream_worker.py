@@ -91,6 +91,7 @@ from vault_graph.context.memory.memory_candidates import (
     MemoryCandidate,
 )
 from vault_graph.context.pack.recall_backlog import BACKLOG_ALERT_MEDIAN_DAYS, median_age_days
+from vault_graph.errors import CatalogError
 from vault_graph.interface.composition.adapters.dream_judge import (
     EXCHANGE_ACTIONS,
     PROMPT_VERSION,
@@ -115,7 +116,12 @@ from vault_graph.operation.memory.memory_requests import (
     UpdateRequest,
 )
 from vault_graph.operation.memory.memory_target import choose_page_vault, choose_write_vault
-from vault_graph.operation.scope.dream_settings import DreamSettings, dream_judged_path, dream_runs_path
+from vault_graph.operation.scope.dream_settings import (
+    DREAM_JUDGES,
+    DreamSettings,
+    dream_judged_path,
+    dream_runs_path,
+)
 from vault_graph.operation.scope.vault_frontmatter import split_frontmatter
 from vault_graph.project.context.project_binding_reader import MappedVault, VaultMapReader
 
@@ -917,9 +923,9 @@ def open_dream_ports(
 ) -> DreamPorts | str:
     """The real ports of a dream run, or the reason none can be built (no usable `vault-map.json`).
 
-    ``judge_cwd`` is the folder `claude -p` runs in. None leaves it to this process's folder, as the hook run does.
+    The judge is the one ``settings.judge`` names (`select_dream_judge`). ``judge_cwd`` is the folder `claude -p`
+    runs in when the judge is `claude`. None leaves it to this process's folder, as the hook run does.
     """
-    from vault_graph.interface.composition.adapters.claude_dream_judge import ClaudeDreamJudge
     from vault_graph.interface.composition.adapters.temporary_draft_files import TemporaryDraftFiles
     from vault_graph.interface.composition.adapters.vault_page_reader import VaultPageFileReader
     from vault_graph.interface.composition.adapters.vault_publish_cli import VaultPublishCli
@@ -979,8 +985,25 @@ def open_dream_ports(
         pending_count=pending_proposals,
         reviewed_log=reviewed_log,
         reviewed_keys=reviewed_log.reviewed_keys,
-        judge=ClaudeDreamJudge(model=settings.model, cwd=judge_cwd),
+        judge=select_dream_judge(settings, judge_cwd=judge_cwd),
     )
+
+
+def select_dream_judge(settings: DreamSettings, *, judge_cwd: Path | None = None) -> DreamJudge:
+    """Build the judge ``settings.judge`` names, and no other.
+
+    The Claude CLI judge is imported and built only for `claude`. `llama-server` builds the local judge, which is
+    never swapped for Claude when the server does not answer.
+    """
+    if settings.judge == "claude":
+        from vault_graph.interface.composition.adapters.claude_dream_judge import ClaudeDreamJudge
+
+        return ClaudeDreamJudge(model=settings.model, cwd=judge_cwd)
+    if settings.judge == "llama-server":
+        from vault_graph.interface.composition.adapters.llama_dream_judge import LlamaDreamJudge
+
+        return LlamaDreamJudge(endpoint=settings.endpoint, model=settings.model)
+    raise CatalogError(f"unknown dream judge {settings.judge!r}; available: {', '.join(DREAM_JUDGES)}")
 
 
 def read_exchange_lines(location: str, vault_roots: Sequence[Path]) -> str:
@@ -1021,5 +1044,6 @@ __all__ = [
     "read_judged_keys",
     "run_dream",
     "run_dream_locked",
+    "select_dream_judge",
     "start_dream_worker",
 ]

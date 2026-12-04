@@ -6,8 +6,8 @@ A schedule runs `vg dream scheduled --graph-home <Graph Home>` once a day at the
 ``LaunchdDreamSchedule`` writes one LaunchAgent plist per Graph Home and loads it with `launchctl bootstrap
 gui/<uid>`. The label is `io.vault-graph.dream.<first 8 hex of sha256(Graph Home absolute path)>`. The plist
 records the Python that installed it, the worker script the caller passes, and that process's `PATH`, `HOME`, and
-(when set) `VAULT_GRAPH_VAULT_MAP` and `CLAUDE_CONFIG_DIR`, because the judge finds `claude` on `PATH`. Output goes
-to `logs/dream-schedule.log` under the Graph Home.
+(when set) `VAULT_GRAPH_VAULT_MAP` and `CLAUDE_CONFIG_DIR`, because the `claude` judge finds `claude` on `PATH`.
+Output goes to `logs/dream-schedule.log` under the Graph Home.
 
 The LaunchAgents folder and the `launchctl` function are injected, so tests never write under
 `$HOME/Library/LaunchAgents` or run the real `launchctl` (I6). Off macOS every call answers ``unsupported`` and

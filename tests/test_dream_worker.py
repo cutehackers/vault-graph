@@ -7,6 +7,7 @@ The judge and the candidate source are fakes. The memory write service is the re
 from __future__ import annotations
 
 import json
+import socket
 from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -18,6 +19,9 @@ import pytest
 from tests.test_memory_write_service import REVIEW_PATH, DiskPageReader, FakeVaultMap, RecordingWriter, make_vault
 from tests.test_read_only_boundary import file_bytes
 from vault_graph.context.memory.memory_candidates import ComparisonPage, MemoryCandidate
+from vault_graph.errors import CatalogError
+from vault_graph.interface.composition.adapters import llama_dream_judge
+from vault_graph.interface.composition.adapters.claude_dream_judge import ClaudeDreamJudge
 from vault_graph.interface.composition.adapters.dream_judge import (
     PROMPT_VERSION,
     DreamAnswer,
@@ -40,7 +44,9 @@ from vault_graph.interface.composition.adapters.dream_worker import (
     read_judged_keys,
     run_dream,
     run_dream_locked,
+    select_dream_judge,
 )
+from vault_graph.interface.composition.adapters.llama_dream_judge import LlamaDreamJudge
 from vault_graph.interface.composition.adapters.temporary_draft_files import TemporaryDraftFiles
 from vault_graph.interface.composition.memory_candidate_sources import MemoryCandidatePackage
 from vault_graph.operation.memory.evidence_quote import quote_in_text
@@ -571,12 +577,80 @@ def test_the_judge_runs_in_judge_cwd_only_when_it_is_given(tmp_path: Path) -> No
     )
     root = tmp_path / "project"
 
-    hook = open_dream_ports(tmp_path, root, ON, vault_map_file=vault_map)
-    scheduled = open_dream_ports(tmp_path, root, ON, vault_map_file=vault_map, judge_cwd=root)
+    claude = replace(ON, judge="claude", model="claude-sonnet-5-5")
+
+    hook = open_dream_ports(tmp_path, root, claude, vault_map_file=vault_map)
+    scheduled = open_dream_ports(tmp_path, root, claude, vault_map_file=vault_map, judge_cwd=root)
 
     assert isinstance(hook, DreamPorts) and isinstance(scheduled, DreamPorts)
-    assert getattr(hook.judge, "cwd", "missing") is None
-    assert getattr(scheduled.judge, "cwd", "missing") == root
+    assert isinstance(hook.judge, ClaudeDreamJudge) and isinstance(scheduled.judge, ClaudeDreamJudge)
+    assert hook.judge.model == "claude-sonnet-5-5"
+    assert hook.judge.cwd is None
+    assert scheduled.judge.cwd == root
+
+
+def test_the_ports_hold_the_local_judge_unless_the_settings_name_claude(tmp_path: Path) -> None:
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    vault_map = tmp_path / "vault-map.json"
+    vault_map.write_text(
+        json.dumps({"version": 2, "vaults": {"main": {"path": str(vault), "role": "personal"}}, "projects": {}}),
+        encoding="utf-8",
+    )
+    local = replace(ON, endpoint="http://127.0.0.1:9000", model="/m.gguf")
+
+    default = open_dream_ports(tmp_path, tmp_path, ON, vault_map_file=vault_map, judge_cwd=tmp_path)
+    chosen = open_dream_ports(tmp_path, tmp_path, local, vault_map_file=vault_map)
+
+    assert isinstance(default, DreamPorts) and isinstance(chosen, DreamPorts)
+    assert isinstance(default.judge, LlamaDreamJudge) and not isinstance(default.judge, ClaudeDreamJudge)
+    assert (default.judge.endpoint, default.judge.model) == (ON.endpoint, ON.model)
+    assert isinstance(chosen.judge, LlamaDreamJudge)
+    assert (chosen.judge.endpoint, chosen.judge.model) == ("http://127.0.0.1:9000", "/m.gguf")
+
+
+def test_conftest_keeps_both_real_judges_from_running() -> None:
+    item = DreamItem(key="session:a", date="2026-11-19", user_text="x", exchange_text="x")
+
+    with pytest.raises(pytest.fail.Exception, match="dream judge request"):
+        select_dream_judge(DreamSettings()).judge([item], [])
+    with pytest.raises(pytest.fail.Exception, match="real `claude` dream judge"):
+        select_dream_judge(DreamSettings(judge="claude", model="claude-sonnet-5-5")).judge([item], [])
+
+
+def test_selecting_a_judge_follows_the_settings_and_refuses_other_names() -> None:
+    assert isinstance(select_dream_judge(DreamSettings()), LlamaDreamJudge)
+    assert isinstance(select_dream_judge(DreamSettings(judge="claude", model="claude-sonnet-5-5")), ClaudeDreamJudge)
+    with pytest.raises(CatalogError, match="unknown dream judge 'auto'"):
+        select_dream_judge(DreamSettings(judge="auto"))
+
+
+def test_a_local_server_that_does_not_answer_fails_the_run_with_the_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))
+        endpoint = f"http://127.0.0.1:{closed.getsockname()[1]}"
+    monkeypatch.setattr(llama_dream_judge, "_post", llama_dream_judge.post_chat_completion)
+    world = World(tmp_path, [candidate(1)], FakeJudge())
+    world.ports = replace(world.ports, judge=LlamaDreamJudge(endpoint=endpoint, model="/m.gguf", timeout_seconds=2.0))
+
+    run = world.run()
+
+    assert (run.status, run.reason, run.judged, run.proposals) == ("failed", "judge_unavailable", 0, ())
+    assert run.message is not None
+    assert f"llama-server at {endpoint}/v1/chat/completions did not answer" in run.message
+    assert "`vg dream on --judge claude`" in run.message
+    [line] = [record for record in read_dream_runs(world.graph_home) if record.get("record") == "run"]
+    assert (line["status"], line["reason"], line["message"], line["model"]) == (
+        "failed",
+        "judge_unavailable",
+        run.message,
+        "/m.gguf",
+    )
+    # The fake judge stands for any other judge: nothing else was asked.
+    assert world.judge.calls == []
+    assert world.writer.proposals == []
 
 
 def test_the_worker_script_has_a_public_name() -> None:

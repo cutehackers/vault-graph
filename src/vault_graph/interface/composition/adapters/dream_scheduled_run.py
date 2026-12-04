@@ -10,7 +10,8 @@ For each project:
 - The worker lock `logs/dream-worker.lock` is polled without blocking for up to `LOCK_WAIT_SECONDS`. A hook run
   that is still going at the set time holds it. Past the wait, the project gets a `locked` `run` line, which does
   not start the hook interval, and the next project gets its own wait (D8, F3).
-- `run_dream_locked` runs with the root as its `cwd`, and the judge runs `claude -p` in the root too (D10).
+- `run_dream_locked` runs with the root as its `cwd`, and the `claude` judge, when it is the chosen one, runs
+  `claude -p` in the root too (D10).
 - Skipped and failed runs are reported and the walk goes on (F2, F11). Any error in one project (a `VaultGraphError`,
   an `OSError`, or another exception), or ports that cannot be opened, is reported with the project id, the later
   projects still run, and the whole run ends with 1 (F12).

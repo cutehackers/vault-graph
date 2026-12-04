@@ -1,10 +1,10 @@
 """Thin Typer adapter for session fact extraction: `vg facts on|off|status|worker`.
 
-Spec 2026-11-16 D16, D18, D19, F13 and spec 2026-11-25-facts-extractor-auto D8, D9. Extraction is on with `auto`
-when `configs/facts.json` does not exist. `off` writes `enabled: false`. `status` shows the settings in use, the
-reason a broken file was rejected, the extractor that would run now (`extractor_now`, checking llama-server for
-`auto` and `llama-server`), the last job's real extractor and model (`last_job`), and the job queue and failure log
-of the fact worker when they exist. `worker` drains the job queue once
+Spec 2026-11-16 D16, D18, D19, F13. Extraction is on with the local `llama-server` when `configs/facts.json` does
+not exist. `claude` runs only after `vg facts on --extractor claude`. `off` writes `enabled: false`. `status` shows
+the settings in use, the reason a broken file was rejected, the extractor a job uses (`extractor_now`, with whether
+llama-server answers and what to do when it does not), the last job's extractor and model (`last_job`), and the job
+queue and failure log of the fact worker when they exist. `worker` drains the job queue once
 (`interface/composition/adapters/fact_worker.py`); the capture hook starts it detached.
 
 `vg facts backfill run|on|off|status` and the hidden `scheduled` (spec 2026-11-30-facts-backfill D1, D13, D14, F11,
@@ -39,6 +39,7 @@ from vault_graph.operation.scope.backfill_settings import (
 from vault_graph.operation.scope.catalog_service import CatalogService
 from vault_graph.operation.scope.dream_settings import is_valid_run_at
 from vault_graph.operation.scope.facts_settings import (
+    DEFAULT_FACT_EXTRACTOR,
     FACT_EXTRACTORS,
     FactsSettings,
     default_facts_settings,
@@ -47,7 +48,6 @@ from vault_graph.operation.scope.facts_settings import (
     facts_queue_dir,
     facts_settings_path,
     read_facts_settings,
-    resolve_facts_settings,
     save_facts_settings,
 )
 from vault_graph.operation.scope.graph_home import GraphHomeResolver
@@ -69,7 +69,7 @@ _GRAPH_HOME_OPTION = typer.Option(Path.home() / ".vault-graph", "--graph-home", 
 _EXTRACTOR_OPTION = typer.Option(
     None,
     "--extractor",
-    help=f"Fact extractor: {', '.join(FACT_EXTRACTORS)}. Default: keep the saved one, else auto.",
+    help=f"Fact extractor: {', '.join(FACT_EXTRACTORS)}. Default: keep the saved one, else llama-server.",
 )
 _CACHE_DIR_OPTION = typer.Option(
     None, "--cache-dir", help="Fact cache folder. Default: <graph-home>/facts/cache. LongMemEval shares one."
@@ -113,7 +113,7 @@ def turn_on(extractor: str | None = _EXTRACTOR_OPTION, state: Path = _GRAPH_HOME
         if reading.source == "file" and extractor in (None, reading.settings.extractor):
             settings = replace(reading.settings, enabled=True)
         else:
-            settings = default_facts_settings(extractor or "auto")
+            settings = default_facts_settings(extractor or DEFAULT_FACT_EXTRACTOR)
         _save(catalog_service, settings_path, settings)
     except VaultGraphError as exc:
         typer.echo(str(exc))
@@ -129,7 +129,7 @@ def turn_off(state: Path = _GRAPH_HOME_OPTION) -> None:
         catalog_service = _catalog_service(state)
         settings_path = facts_settings_path(catalog_service.graph_home_path)
         reading = read_facts_settings(settings_path)
-        saved = reading.settings if reading.source == "file" else default_facts_settings("auto")
+        saved = reading.settings if reading.source == "file" else default_facts_settings()
         settings = replace(saved, enabled=False)
         _save(catalog_service, settings_path, settings)
     except VaultGraphError as exc:
@@ -505,15 +505,15 @@ def _local_answers(endpoint: str) -> bool:
 
 
 def _extractor_now(settings: FactsSettings) -> str:
-    """The extractor and model a job would use now, with why llama-server is not used when it is not."""
+    """The extractor and model a job uses, and what to do when the local llama-server does not answer."""
     if not settings.enabled:
         return "none"
-    now = resolve_facts_settings(settings, local_answers=_local_answers)
-    text = f"{now.extractor} {now.model}"
-    if settings.extractor == "auto" and now.extractor == "claude":
-        return f"{text} (llama-server not answering at {settings.endpoint})"
+    text = f"{settings.extractor} {settings.model}"
     if settings.extractor == "llama-server" and not _local_answers(settings.endpoint or ""):
-        return f"{text} (not answering)"
+        return (
+            f"{text} (not answering at {settings.endpoint}; start llama-server there, "
+            "or run `vg facts on --extractor claude`)"
+        )
     return text
 
 

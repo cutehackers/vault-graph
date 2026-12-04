@@ -57,6 +57,7 @@ from vault_graph.operation.scope.facts_settings import (
     default_facts_settings,
     facts_failures_path,
     facts_settings_path,
+    read_facts_settings,
     save_facts_settings,
 )
 from vault_graph.storage.interfaces.text_embeddings import EmbeddingInput, EmbeddingModelSpec, EmbeddingVector
@@ -697,8 +698,6 @@ def test_building_a_real_extractor_fails_the_test() -> None:
 # A15: search, index, MCP search and session start call no model.
 
 
-
-
 # Tool call lines (spec 2026-11-25-facts-extractor-auto D1, D2, D3, F7, F8, A1, A2).
 
 TOOL_EXCHANGE_ID = "x0004"
@@ -795,11 +794,10 @@ def test_a_part_of_tool_lines_only_never_calls_the_extractor(
     assert vault.calls() == []
 
 
-# Picking the extractor per job (spec 2026-11-25-facts-extractor-auto D6, I1, I2, I3, F1, F2, F3, A5, A6).
+# The extractor of a job is the one the settings name. A local server that is down is never replaced by claude.
 
-AUTO = default_facts_settings("auto")
-CLAUDE_NOW = FactsSettings(enabled=True, extractor="claude", endpoint=None, model=SETTINGS.model)
-LLAMA_NOW = FactsSettings(enabled=True, extractor="llama-server", endpoint=AUTO.endpoint, model=AUTO.model)
+DEFAULT = read_facts_settings(Path("/no/such/graph-home/configs/facts.json")).settings
+LLAMA_NOW = default_facts_settings("llama-server")
 
 
 def _last_job(graph_home: Path) -> dict[str, Any]:
@@ -807,58 +805,7 @@ def _last_job(graph_home: Path) -> dict[str, Any]:
     return record
 
 
-def test_auto_uses_claude_when_llama_server_does_not_answer(
-    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor, fake_llama_health: FakeLlamaHealth
-) -> None:
-    vault.add_part(PART1, part_text(1, EX1))
-    vault.add_part(PART2, part_text(2, EX2))
-    enqueue(graph_home, vault, PART1)
-    enqueue(graph_home, vault, PART2)
-    fake_fact_extractor.facts = [fact("User inherited jewelry.", "x0001"), fact("Busan appraiser.", "x0002")]
-
-    result = run(graph_home, settings=AUTO)
-
-    assert [item.status for item in result.results] == ["written", "written"]
-    assert fake_llama_health.calls == [(AUTO.endpoint, 2.0), (AUTO.endpoint, 2.0)]
-    assert fake_fact_extractor.settings == [CLAUDE_NOW]
-    assert [(call["input"]["extractor"], call["input"]["model"]) for call in vault.calls()] == [
-        ("claude", SETTINGS.model)
-    ] * 2
-    assert (
-        FactCache(fact_cache_dir(graph_home)).get(
-            "claude",
-            SETTINGS.model,
-            exchange_content_hash(fact_worker._read_part(vault.root / PART1).exchanges[0].text),
-            candidates_hash(()),
-        )
-        is not None
-    )
-    last = _last_job(graph_home)
-    assert (last["status"], last["extractor"], last["model"], last["finished_at"]) == (
-        "written",
-        "claude",
-        SETTINGS.model,
-        "2026-11-16T03:00:00Z",
-    )
-
-
-def test_auto_uses_llama_server_when_it_answers(
-    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor, fake_llama_health: FakeLlamaHealth
-) -> None:
-    vault.add_part(PART1, part_text(1, EX1))
-    enqueue(graph_home, vault, PART1)
-    fake_llama_health.up = True
-    fake_fact_extractor.facts = [fact("User inherited jewelry.", "x0001")]
-
-    run(graph_home, settings=AUTO)
-
-    assert fake_fact_extractor.settings == [LLAMA_NOW]
-    [call] = vault.calls()
-    assert (call["input"]["extractor"], call["input"]["model"]) == ("llama-server", AUTO.model)
-    assert (_last_job(graph_home)["extractor"], _last_job(graph_home)["model"]) == ("llama-server", AUTO.model)
-
-
-def test_auto_job_fails_when_llama_server_stops_and_the_next_job_uses_claude(
+def test_the_default_extractor_is_llama_server_and_claude_is_never_built_when_it_is_down(
     graph_home: Path,
     vault: Vault,
     monkeypatch: pytest.MonkeyPatch,
@@ -872,7 +819,7 @@ def test_auto_job_fails_when_llama_server_stops_and_the_next_job_uses_claude(
 
         def extract(self, exchanges: Any) -> list[ExtractedFact]:
             if self.settings.extractor == "llama-server":
-                raise FactExtractorUnavailable("llama-server stopped")
+                raise FactExtractorUnavailable("llama-server did not answer")
             return [fact("Fact.", item.exchange_id) for item in exchanges]
 
     def construct(settings: FactsSettings) -> Extractor:
@@ -883,23 +830,38 @@ def test_auto_job_fails_when_llama_server_stops_and_the_next_job_uses_claude(
     vault.add_part(PART1, part_text(1, EX1))
     vault.add_part(PART2, part_text(2, EX2))
     first_job = enqueue(graph_home, vault, PART1)
-    enqueue(graph_home, vault, PART2)
-    fake_llama_health.up = True
+    second_job = enqueue(graph_home, vault, PART2)
+    assert fake_llama_health.up is False
+    assert DEFAULT == LLAMA_NOW
 
-    result = run(graph_home, settings=AUTO)
+    result = run(graph_home, settings=DEFAULT)
 
-    assert [(item.status, item.reason) for item in result.results] == [
-        ("waiting", "extractor_unavailable"),
-        ("written", None),
-    ]
-    assert built == [LLAMA_NOW, CLAUDE_NOW]
-    assert len(fake_llama_health.calls) == 1
-    assert first_job.exists()
-    assert vault.calls()[0]["input"]["extractor"] == "claude"
+    assert [(item.status, item.reason) for item in result.results] == [("waiting", "extractor_unavailable")] * 2
+    assert built == [LLAMA_NOW]
+    assert first_job.exists() and second_job.exists()
+    assert vault.calls() == []
+    assert (_last_job(graph_home)["extractor"], _last_job(graph_home)["model"]) == ("llama-server", LLAMA_NOW.model)
 
-    retried = run(graph_home, START + timedelta(minutes=30), settings=AUTO)
-    assert len(fake_llama_health.calls) == 2
-    assert [item.reason for item in retried.results] == ["extractor_unavailable"]
+    retried = run(graph_home, START + timedelta(minutes=30), settings=DEFAULT)
+    assert [item.reason for item in retried.results] == ["extractor_unavailable"] * 2
+    assert built == [LLAMA_NOW, LLAMA_NOW]
+
+
+def test_the_default_extractor_writes_facts_as_llama_server(
+    graph_home: Path, vault: Vault, fake_fact_extractor: FakeFactExtractor, fake_llama_health: FakeLlamaHealth
+) -> None:
+    vault.add_part(PART1, part_text(1, EX1))
+    enqueue(graph_home, vault, PART1)
+    fake_fact_extractor.facts = [fact("User inherited jewelry.", "x0001")]
+
+    run(graph_home, settings=DEFAULT)
+
+    assert fake_fact_extractor.settings == [LLAMA_NOW]
+    [call] = vault.calls()
+    assert (call["input"]["extractor"], call["input"]["model"]) == ("llama-server", LLAMA_NOW.model)
+    assert (_last_job(graph_home)["extractor"], _last_job(graph_home)["model"]) == ("llama-server", LLAMA_NOW.model)
+    # The worker does not ask `/health`: a server that is down shows as a failed extractor call.
+    assert fake_llama_health.calls == []
 
 
 def test_fixed_llama_server_never_falls_back_to_claude(
@@ -937,7 +899,7 @@ def test_fixed_claude_never_checks_llama_server(
 def test_a_job_that_fails_before_picking_writes_no_last_job(graph_home: Path, vault: Vault) -> None:
     enqueue(graph_home, vault, "raw/sessions/longmemeval/missing-part1.md")
 
-    run(graph_home, settings=AUTO)
+    run(graph_home, settings=DEFAULT)
 
     assert not (graph_home / "logs" / "facts-last-job.json").exists()
 

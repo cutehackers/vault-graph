@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 
 WORKER_HEALTH_TIMEOUT_SECONDS = 2.0
-"""The fact worker checks once per `auto` job."""
+"""`llama_server_process.py`, each time it asks whether the server is ready."""
 STATUS_HEALTH_TIMEOUT_SECONDS = 1.0
 """`vg facts status`."""
 HOOK_HEALTH_TIMEOUT_SECONDS = 0.3
