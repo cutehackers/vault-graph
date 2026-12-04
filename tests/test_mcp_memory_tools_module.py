@@ -7,8 +7,6 @@ from pathlib import Path
 
 from tests.test_mcp_tools import RecordingToolServer, fake_factory, fake_services
 from vault_graph.interface.mcp import mcp_memory_tools, mcp_tools
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 
 MCP = Path(__file__).resolve().parents[1] / "src" / "vault_graph" / "interface" / "mcp"
 MEMORY_NAMES = {
@@ -45,8 +43,6 @@ def test_register_mcp_tools_still_registers_the_three_memory_tools(tmp_path: Pat
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     assert {"remember", "update_memory", "retire_memory"} <= set(server.tools)

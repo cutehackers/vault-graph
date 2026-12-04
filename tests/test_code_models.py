@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import FrozenInstanceError, fields, replace
-from pathlib import Path
 from typing import cast
 
 import pytest
@@ -14,28 +13,12 @@ from vault_graph.project.code.code_models import (
     CODE_PROJECTION_SCHEMA_VERSION,
     CODE_RELATION_KINDS,
     CODE_SYMBOL_KINDS,
-    CodeApplyResult,
-    CodeEdgeRecord,
     CodeFileInput,
     CodeFileSnapshot,
-    CodeFreshnessReport,
-    CodeFreshnessRequest,
-    CodeIndexPlan,
-    CodeIndexRequest,
-    CodeManifest,
     CodeParseDiagnostic,
     CodeParseResult,
-    CodeReconcilePlan,
     CodeReferenceRecord,
-    CodeRepositoryAddRequest,
-    CodeRepositoryEntry,
-    CodeRunReport,
-    CodeSymbolHit,
-    CodeSymbolQuery,
     CodeSymbolRecord,
-    CodeTraversalQuery,
-    CodeTraversalResult,
-    PendingCodeReference,
 )
 
 
@@ -74,39 +57,15 @@ def _symbol() -> CodeSymbolRecord:
 
 
 def test_primary_records_are_frozen_and_expose_parser_versions() -> None:
-    repository = CodeRepositoryEntry(
-        repository_id="demo",
-        root_path=Path("/tmp/demo"),
-        display_name="Demo",
-        enabled=True,
-        include_globs=("**/*.py",),
-        exclude_globs=(".venv/**",),
-        languages=("python",),
-        state_namespace="code/demo",
-        git_revision_policy="head-and-working-tree",
-        watch=False,
-    )
     file = _file()
     symbol = _symbol()
-    edge = CodeEdgeRecord(
-        edge_id="edge-1",
-        repository_id="demo",
-        source_symbol_id=symbol.symbol_id,
-        relation_kind="CALLS",
-        target_symbol_id=None,
-        unresolved_target_key="example.other",
-        extraction_status="unresolved",
-        anchor_start_line=2,
-        anchor_start_column=4,
-        parser_spec_version=CODE_PARSER_SPEC_VERSION,
-    )
 
-    assert repository.repository_id == "demo"
     assert file.parser_spec_version == CODE_PARSER_SPEC_VERSION
     assert symbol.parser_spec_version == CODE_PARSER_SPEC_VERSION
-    assert edge.extraction_status == "unresolved"
     with pytest.raises(FrozenInstanceError):
         file.line_count = 8  # type: ignore[misc]
+    with pytest.raises(FrozenInstanceError):
+        symbol.end_line = 8  # type: ignore[misc]
 
 
 def test_contract_enum_values_are_closed_and_stable() -> None:
@@ -159,36 +118,6 @@ def test_primary_records_reject_empty_identity_and_invalid_ranges() -> None:
             end_column=1,
             content_hash="a" * 64,
             source_revision="rev",
-            parser_spec_version=CODE_PARSER_SPEC_VERSION,
-        )
-
-
-def test_edge_rejects_invalid_extraction_status_and_anchor() -> None:
-    with pytest.raises(ValueError, match="extraction_status"):
-        CodeEdgeRecord(
-            edge_id="edge-1",
-            repository_id="demo",
-            source_symbol_id="symbol-1",
-            relation_kind="CALLS",
-            target_symbol_id="symbol-2",
-            unresolved_target_key=None,
-            extraction_status="guesswork",  # type: ignore[arg-type]
-            anchor_start_line=1,
-            anchor_start_column=0,
-            parser_spec_version=CODE_PARSER_SPEC_VERSION,
-        )
-
-    with pytest.raises(ValueError, match="resolved extraction"):
-        CodeEdgeRecord(
-            edge_id="edge-1",
-            repository_id="demo",
-            source_symbol_id="symbol-1",
-            relation_kind="CALLS",
-            target_symbol_id=None,
-            unresolved_target_key=None,
-            extraction_status="extracted",
-            anchor_start_line=1,
-            anchor_start_column=0,
             parser_spec_version=CODE_PARSER_SPEC_VERSION,
         )
 
@@ -251,90 +180,19 @@ def test_parse_result_rejects_dangling_reference_file_identity_and_anchor() -> N
 
 
 def test_nested_sequences_are_normalized_to_immutable_tuples() -> None:
-    languages = ["python"]
-    include_globs = ["**/*.py"]
-    manifest = CodeManifest(
-        generation_id="generation-1",
-        schema_version=CODE_PROJECTION_SCHEMA_VERSION,
-        parser_spec_version=CODE_PARSER_SPEC_VERSION,
-        repository_ids=cast(tuple[str, ...], ["demo"]),
-        policy_revision="policy-1",
-        source_revisions=cast(tuple[tuple[str, str], ...], [["demo", "rev-1"]]),
-        file_ids=cast(tuple[str, ...], ["file-1"]),
+    file = _file()
+    symbols = [replace(_symbol(), content_hash=file.content_hash, source_revision=file.source_revision)]
+    result = CodeParseResult(
+        file=file,
+        symbols=cast(tuple[CodeSymbolRecord, ...], symbols),
+        references=cast(tuple[CodeReferenceRecord, ...], []),
+        diagnostics=cast(tuple[CodeParseDiagnostic, ...], []),
     )
-    request = CodeRepositoryAddRequest(
-        repository_id="demo",
-        root_path=Path("/tmp/demo"),
-        display_name="Demo",
-        languages=cast(tuple[str, ...], languages),
-        include_globs=cast(tuple[str, ...], include_globs),
-    )
-    languages.append("dart")
-    include_globs.append("**/*.dart")
+    symbols.append(replace(symbols[0], symbol_id="symbol-2"))
 
-    assert request.languages == ("python",)
-    assert request.include_globs == ("**/*.py",)
-    assert manifest.repository_ids == ("demo",)
-    assert manifest.source_revisions == (("demo", "rev-1"),)
-    assert manifest.file_ids == ("file-1",)
-
-
-def test_manifest_rejects_malformed_revision_and_file_identity_entries() -> None:
-    with pytest.raises(ValueError, match="source_revisions entries"):
-        CodeManifest(
-            generation_id="generation-1",
-            schema_version=CODE_PROJECTION_SCHEMA_VERSION,
-            parser_spec_version=CODE_PARSER_SPEC_VERSION,
-            repository_ids=("demo",),
-            policy_revision="policy-1",
-            source_revisions=cast(tuple[tuple[str, str], ...], (("demo",),)),
-        )
-    with pytest.raises(ValueError, match="source_revisions.revision"):
-        CodeManifest(
-            generation_id="generation-1",
-            schema_version=CODE_PROJECTION_SCHEMA_VERSION,
-            parser_spec_version=CODE_PARSER_SPEC_VERSION,
-            repository_ids=("demo",),
-            policy_revision="policy-1",
-            source_revisions=(("demo", ""),),
-        )
-    with pytest.raises(ValueError, match="file_ids"):
-        CodeManifest(
-            generation_id="generation-1",
-            schema_version=CODE_PROJECTION_SCHEMA_VERSION,
-            parser_spec_version=CODE_PARSER_SPEC_VERSION,
-            repository_ids=("demo",),
-            policy_revision="policy-1",
-            file_ids=("",),
-        )
-
-
-def test_path_and_deleted_identity_fields_reject_traversal_or_empty_values() -> None:
-    with pytest.raises(ValueError, match="changed_paths"):
-        CodeIndexPlan(
-            request=CodeIndexRequest(),
-            repository_ids=(),
-            changed_paths=("../outside.py",),
-            deleted_paths=(),
-            parser_spec_version=CODE_PARSER_SPEC_VERSION,
-        )
-    with pytest.raises(ValueError, match="pending_paths"):
-        CodeFreshnessReport(repository_ids=(), state="stale", pending_paths=("/outside.py",))
-    manifest = CodeManifest(
-        generation_id="generation-1",
-        schema_version=CODE_PROJECTION_SCHEMA_VERSION,
-        parser_spec_version=CODE_PARSER_SPEC_VERSION,
-        repository_ids=("demo",),
-        policy_revision="policy-1",
-    )
-    with pytest.raises(ValueError, match="deleted_file_ids"):
-        CodeReconcilePlan(
-            manifest=manifest,
-            files=(),
-            symbols=(),
-            edges=(),
-            deleted_file_ids=("",),
-        )
+    assert result.symbols == (symbols[0],)
+    assert result.references == ()
+    assert result.diagnostics == ()
 
 
 def test_parse_result_requires_matching_source_and_parser_identity() -> None:
@@ -361,56 +219,32 @@ def test_parse_result_requires_matching_source_and_parser_identity() -> None:
 
 
 def test_bool_fields_reject_integer_values() -> None:
-    with pytest.raises(ValueError, match="enabled must be a bool"):
-        CodeRepositoryEntry(
+    with pytest.raises(ValueError, match="is_test_file must be a bool"):
+        replace(_file(), is_test_file=1)  # type: ignore[arg-type]
+    content = b"x = 1\n"
+    with pytest.raises(ValueError, match="is_test_file must be a bool"):
+        CodeFileInput(
             repository_id="demo",
-            root_path=Path("/tmp/demo"),
-            display_name="Demo",
-            enabled=1,  # type: ignore[arg-type]
-            include_globs=(),
-            exclude_globs=(),
-            languages=(),
-            state_namespace="code/demo",
-            git_revision_policy="head",
-            watch=False,
+            relative_path="lib/example.py",
+            language="python",
+            content=content,
+            content_hash=hashlib.sha256(content).hexdigest(),
+            source_revision="content-hash:valid",
+            is_test_file=0,  # type: ignore[arg-type]
+            parser_spec_version=CODE_PARSER_SPEC_VERSION,
         )
-    with pytest.raises(ValueError, match="full must be a bool"):
-        CodeIndexRequest(full=1)  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="changed must be a bool"):
-        from vault_graph.project.code.code_models import CodeRepositoryMutationResponse
-
-        CodeRepositoryMutationResponse(repository_id="demo", changed=1)  # type: ignore[arg-type]
-
-
-def test_repository_add_request_validates_optional_catalog_values() -> None:
-    with pytest.raises(ValueError, match="display_name"):
-        CodeRepositoryAddRequest(repository_id="demo", root_path=Path("/tmp/demo"), display_name=" ")
-    with pytest.raises(ValueError, match="languages"):
-        CodeRepositoryAddRequest(repository_id="demo", root_path=Path("/tmp/demo"), languages=[""])  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="include_globs"):
-        CodeRepositoryAddRequest(repository_id="demo", root_path=Path("/tmp/demo"), include_globs=[""])  # type: ignore[arg-type]
 
 
 def test_boundary_records_are_available_without_duplicate_module_types() -> None:
     assert CODE_PROJECTION_SCHEMA_VERSION == "code-projection-v1"
     assert CODE_PARSER_SPEC_VERSION
     expected = {
+        CodeFileSnapshot,
         CodeFileInput,
+        CodeSymbolRecord,
         CodeReferenceRecord,
         CodeParseDiagnostic,
-        PendingCodeReference,
-        CodeManifest,
-        CodeReconcilePlan,
-        CodeApplyResult,
-        CodeSymbolQuery,
-        CodeSymbolHit,
-        CodeTraversalQuery,
-        CodeTraversalResult,
-        CodeIndexRequest,
-        CodeIndexPlan,
-        CodeRunReport,
-        CodeFreshnessRequest,
-        CodeFreshnessReport,
+        CodeParseResult,
     }
-    assert len(expected) == 16
+    assert len(expected) == 6
     assert all(fields(record) for record in expected)

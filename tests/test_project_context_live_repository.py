@@ -5,14 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_project_context_service import (
-    _Bindings,
-    _ContextPacks,
-    _Repositories,
-    _VaultStatus,
-)
+from tests.test_project_context_service import _ContextPacks, _VaultStatus
 from vault_graph.project.code.live_repository_reader import GitResult, LiveRepositoryReader
-from vault_graph.project.context.project_binding import ProjectBinding
 from vault_graph.project.context.project_context_models import ProjectContextRequest
 from vault_graph.project.context.project_context_service import ProjectContextService
 
@@ -31,22 +25,6 @@ def _repository(root: Path) -> tuple[Path, str]:
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "init")
     return root, _git(root, "rev-parse", "HEAD")
-
-
-class _NoRepositories:
-    def entries(self) -> tuple[()]:
-        return ()
-
-    def resolve(self, repository_id: str) -> object:
-        raise ValueError(f"unknown repository_id: {repository_id}")
-
-
-class _NoBindings:
-    def entries(self) -> tuple[ProjectBinding, ...]:
-        return ()
-
-    def resolve(self, repository_id: str) -> ProjectBinding:
-        raise ValueError(f"missing project binding for repository_id: {repository_id}")
 
 
 class _VaultResolver:
@@ -77,30 +55,15 @@ class _CountingPacks(_ContextPacks):
         return super().build(request)
 
 
-class _RecordingReader(LiveRepositoryReader):
-    def __init__(self) -> None:
-        super().__init__()
-        self.found: list[Path] = []
-
-    def find_repository(self, path: Path):  # type: ignore[no-untyped-def]
-        self.found.append(path)
-        return super().find_repository(path)
-
-
 def _service(
     *,
     working_folder: Path,
     vault_ids: tuple[str, ...] = (),
-    repositories: object | None = None,
-    bindings: object | None = None,
     reader: LiveRepositoryReader | None = None,
     status: _VaultStatus | None = None,
     packs: _ContextPacks | None = None,
 ) -> ProjectContextService:
     return ProjectContextService(
-        repository_catalog=repositories or _NoRepositories(),  # type: ignore[arg-type]
-        binding_catalog=bindings or _NoBindings(),  # type: ignore[arg-type]
-        code_query_service=None,
         context_pack_builder=packs or _ContextPacks(),
         vault_status_service=status or _VaultStatus(),
         live_code_reader=reader or LiveRepositoryReader(),
@@ -117,7 +80,7 @@ def _files(root: Path) -> dict[str, bytes]:
     }
 
 
-def test_zero_registered_repositories_return_live_code_evidence(tmp_path: Path) -> None:
+def test_git_repository_returns_live_code_evidence(tmp_path: Path) -> None:
     root, head = _repository(tmp_path / "demo")
     service = _service(working_folder=tmp_path, vault_ids=("vault",))
 
@@ -207,61 +170,7 @@ def test_no_vault_leaves_binding_null_and_reads_no_vault(tmp_path: Path) -> None
     assert context.code_evidence
 
 
-def test_repository_id_skips_live_reading(tmp_path: Path) -> None:
-    root, _ = _repository(tmp_path / "demo")
-    reader = _RecordingReader()
-    registered = tmp_path / "registered"
-    service = _service(
-        working_folder=root,
-        repositories=_Repositories(registered),
-        bindings=_Bindings(),
-        reader=reader,
-    )
-    registered.mkdir()
-
-    context = service.build(ProjectContextRequest(task="run", repository_id="demo", cwd=str(root)))
-
-    assert context.repository_id == "demo"
-    assert reader.found == []
-
-
-def test_path_inside_registered_repository_keeps_registered_path(tmp_path: Path) -> None:
-    root, _ = _repository(tmp_path / "demo")
-    reader = _RecordingReader()
-    service = _service(
-        working_folder=tmp_path,
-        repositories=_Repositories(root),
-        bindings=_Bindings(),
-        reader=reader,
-    )
-
-    context = service.build(ProjectContextRequest(task="run", cwd=str(root / "pkg")))
-
-    assert context.repository_id == "demo"
-    assert "code_index_unavailable" in {warning.code for warning in context.warnings}
-    assert reader.found == []
-
-
-def test_path_inside_registered_repository_without_binding_keeps_scope_error(tmp_path: Path) -> None:
-    root, _ = _repository(tmp_path / "demo")
-    service = _service(working_folder=tmp_path, repositories=_Repositories(root), bindings=_NoBindings())
-
-    with pytest.raises(ValueError, match="missing project binding"):
-        service.build(ProjectContextRequest(task="run", cwd=str(root)))
-
-
-def test_no_arguments_prefer_the_single_bound_registered_repository(tmp_path: Path) -> None:
-    root, _ = _repository(tmp_path / "demo")
-    registered = tmp_path / "registered"
-    registered.mkdir()
-    service = _service(working_folder=root, repositories=_Repositories(registered), bindings=_Bindings())
-
-    context = service.build(ProjectContextRequest(task="run"))
-
-    assert context.repository_id == "demo"
-
-
-def test_no_arguments_without_registered_repository_read_the_working_folder(tmp_path: Path) -> None:
+def test_no_arguments_read_the_working_folder(tmp_path: Path) -> None:
     root, _ = _repository(tmp_path / "demo")
     service = _service(working_folder=root / "pkg")
 

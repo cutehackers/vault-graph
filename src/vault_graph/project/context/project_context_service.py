@@ -11,17 +11,7 @@ from urllib.parse import quote
 from vault_graph.context.pack.context_pack import ContextPack, ContextPackBudget, ContextPackRequest
 from vault_graph.errors import VaultGraphError
 from vault_graph.operation.scope.vault_catalog import DEFAULT_CONTENT_SCOPES, QueryScope, VaultCatalog
-from vault_graph.project.code.code_models import (
-    CodeImpactRequest,
-    CodeSearchResponse,
-    CodeSymbolHit,
-    CodeSymbolRequest,
-    CodeSymbolResponse,
-    CodeSymbolSearchRequest,
-    CodeTraversalResponse,
-)
 from vault_graph.project.context.project_binding import ProjectBinding
-from vault_graph.project.context.project_binding_reader import ProjectBindingReader
 from vault_graph.project.context.project_context_models import (
     ProjectAuthorityFreshness,
     ProjectContext,
@@ -36,20 +26,6 @@ from vault_graph.project.context.project_context_models import (
 )
 from vault_graph.retrieval.graph.graph_retrieval import GraphOutputFormat
 from vault_graph.retrieval.search.search_response import SearchOutputFormat
-
-
-class RepositoryEntry(Protocol):
-    @property
-    def repository_id(self) -> str: ...
-
-    @property
-    def root_path(self) -> Path: ...
-
-
-class ProjectRepositoryCatalog(Protocol):
-    def entries(self) -> tuple[RepositoryEntry, ...]: ...
-
-    def resolve(self, repository_id: str) -> RepositoryEntry: ...
 
 
 class LiveRepositoryRef(Protocol):
@@ -126,22 +102,13 @@ GIT_CANNOT_RUN = "not_a_git_repository; git could not be run."
 
 _LIVE_WARNING_MESSAGES = {
     "code_live_read": (
-        "The git working tree was read without a code index; impact and related tests come only from "
-        "an indexed, registered repository."
+        "The git working tree was read directly. The result is a text and symbol match, not a call graph."
     ),
     "code_live_files_skipped": "Some candidate files were skipped: symlinks, submodules, large or non-UTF-8 files.",
     "code_live_read_truncated": "The live code read stopped at its time or file limit; results are partial.",
     "code_live_no_terms": "The task has no words to search the repository with.",
     "code_live_no_match": "No repository file matched the words of the task.",
 }
-
-
-class ProjectCodeQueryService(Protocol):
-    def search_symbols(self, request: CodeSymbolSearchRequest) -> CodeSearchResponse: ...
-
-    def get_symbol(self, request: CodeSymbolRequest) -> CodeSymbolResponse: ...
-
-    def get_impact(self, request: CodeImpactRequest) -> CodeTraversalResponse: ...
 
 
 class ProjectContextPackBuilder(Protocol):
@@ -310,147 +277,38 @@ class ProjectContextService:
     def __init__(
         self,
         *,
-        repository_catalog: ProjectRepositoryCatalog,
-        binding_catalog: ProjectBindingReader,
         context_pack_builder: ProjectContextPackBuilder,
         vault_status_service: ProjectVaultStatusService,
-        code_query_service: ProjectCodeQueryService | None = None,
+        live_code_reader: ProjectLiveCodeReader,
         graph_relation_lookup: ProjectGraphRelationLookup | None = None,
-        live_code_reader: ProjectLiveCodeReader | None = None,
         vault_resolver: ProjectVaultResolver | None = None,
         working_folder: Callable[[], Path] = Path.cwd,
     ) -> None:
         self._live_code_reader = live_code_reader
         self._vault_resolver = vault_resolver
         self._working_folder = working_folder
-        self._repository_catalog = repository_catalog
-        self._binding_catalog = binding_catalog
-        self._code_query_service = code_query_service
         self._context_pack_builder = context_pack_builder
         self._vault_status_service = vault_status_service
         self._graph_relation_lookup = graph_relation_lookup
 
     def build(self, request: ProjectContextRequest) -> ProjectContext:
-        """Compose deterministic, bounded evidence for one explicit project scope."""
+        """Compose deterministic, bounded evidence for the git repository of ``project_path``, ``cwd`` or here."""
 
-        target = self._resolve_repository(request)
-        if isinstance(target, _LiveTarget):
-            return self._build_live(request, target)
-        repository = target
-        binding = self._binding_catalog.resolve(repository.repository_id)
-        vault_scope = QueryScope(
-            vault_ids=binding.vault_ids,
-            content_scopes=binding.content_scopes or DEFAULT_CONTENT_SCOPES,
-        )
-        vault_freshness = self._vault_status_service.status(binding.vault_ids)
-        self._validate_vault_statuses(binding=binding, statuses=vault_freshness)
-        warnings: list[ProjectContextWarning] = []
-        code_evidence: tuple[ProjectEvidence, ...] = ()
-        impact_evidence: tuple[ProjectEvidence, ...] = ()
-        test_evidence: tuple[ProjectEvidence, ...] = ()
-        code_freshness: ProjectFreshness = "unavailable"
-        if self._code_query_service is None:
-            warnings.append(
-                ProjectContextWarning(
-                    code="code_index_unavailable",
-                    message="Code projection is unavailable; Vault evidence is returned without code evidence.",
-                    freshness="unavailable",
-                    authority_id=repository.repository_id,
-                    recovery_hint="Run `vg code index --repository-id <repository-id>`.",
-                )
-            )
-        else:
-            (
-                code_evidence,
-                impact_evidence,
-                test_evidence,
-                code_freshness,
-                code_warnings,
-            ) = self._code_evidence(request, repository.repository_id, binding)
-            warnings.extend(code_warnings)
-        vault_evidence, vault_warnings = self._vault_evidence(request, vault_scope, vault_freshness)
-        warnings.extend(vault_warnings)
-        authority_freshness = (
-            ProjectAuthorityFreshness("code", repository.repository_id, code_freshness),
-            *tuple(sorted(vault_freshness, key=lambda item: item.authority_id)),
-        )
-        relations = self._relations(
-            request=request,
-            binding=binding,
-            code_evidence=code_evidence,
-            vault_evidence=vault_evidence,
-            warnings=warnings,
-        )
-        return _fit_context_budget(
-            task=_display_task(request.task, request.max_tokens),
-            repository_id=repository.repository_id,
-            binding=binding,
-            freshness=combine_freshness(tuple(item.state for item in authority_freshness)),
-            code_evidence=code_evidence,
-            impact_evidence=impact_evidence,
-            test_evidence=test_evidence,
-            vault_evidence=vault_evidence,
-            relations=relations,
-            authority_freshness=authority_freshness,
-            warnings=tuple(sorted(warnings, key=lambda item: (item.code, item.authority_id or ""))),
-            max_tokens=request.max_tokens,
-        )
-
-    def _resolve_repository(self, request: ProjectContextRequest) -> RepositoryEntry | _LiveTarget:
-        """``repository_id``, then the registered repository of the path, then its git root (D2, D11)."""
-
-        if request.repository_id is not None:
-            repository = self._repository_catalog.resolve(request.repository_id)
-            if request.project_path is not None:
-                from_path = self._registered_for_path(request.project_path)
-                if from_path is None or from_path.repository_id != repository.repository_id:
-                    raise ValueError("conflicting_project_scope; use one registered repository scope")
-            return repository
         target_path = request.project_path if request.project_path is not None else request.cwd
-        if target_path is not None:
-            registered = self._registered_for_path(target_path)
-            if registered is not None:
-                return registered
-            return self._live_target(Path(target_path))
-        candidates = tuple(
-            entry
-            for entry in self._repository_catalog.entries()
-            if _has_binding(self._binding_catalog, entry.repository_id)
+        return self._build_live(
+            request, self._live_target(Path(target_path) if target_path is not None else self._working_folder())
         )
-        if len(candidates) == 1:
-            return candidates[0]
-        if self._live_code_reader is None:
-            accepted = ", ".join(sorted(item.repository_id for item in candidates)) or "none"
-            raise ValueError(f"scope_required; select a bound repository_id ({accepted})")
-        working_folder = self._working_folder()
-        registered = self._registered_for_path(str(working_folder))
-        if registered is not None:
-            return registered
-        return self._live_target(working_folder)
-
-    def _registered_for_path(self, project_path: str) -> RepositoryEntry | None:
-        try:
-            candidate = Path(project_path).expanduser().resolve(strict=True)
-        except OSError:
-            return None
-        matches = tuple(
-            entry for entry in self._repository_catalog.entries() if _contains_path(entry.root_path, candidate)
-        )
-        return matches[0] if len(matches) == 1 else None
 
     def _live_target(self, path: Path) -> _LiveTarget:
         reader = self._live_code_reader
-        if reader is None:
-            raise ValueError(NOT_A_GIT_REPOSITORY)
         repository = reader.find_repository(path)
         if repository is None:
             raise ValueError(NOT_A_GIT_REPOSITORY if reader.git_available() else GIT_CANNOT_RUN)
         return _LiveTarget(repository=repository, path=path)
 
     def _build_live(self, request: ProjectContextRequest, target: _LiveTarget) -> ProjectContext:
-        """Code evidence from the git working tree, Vault evidence only for Vaults the map or bindings name."""
+        """Code evidence from the git working tree, Vault evidence only for Vaults that vault-map.json names."""
 
-        assert self._live_code_reader is not None
         repository = target.repository
         label = repository.label
         search = self._live_code_reader.search(repository, request.task, limit=_bounded_symbol_work(request))
@@ -496,7 +354,7 @@ class ProjectContextService:
             warnings.append(
                 ProjectContextWarning(
                     code="project_vault_scope_unresolved",
-                    message="No vault-map project or project binding selects a Vault for this repository.",
+                    message="No vault-map project selects a Vault for this repository.",
                     freshness="unknown",
                     authority_id=label,
                     recovery_hint="Link the project to its Vaults in vault-map.json.",
@@ -533,202 +391,6 @@ class ProjectContextService:
             warnings=tuple(sorted(warnings, key=lambda item: (item.code, item.authority_id or ""))),
             max_tokens=request.max_tokens,
         )
-
-    def _code_evidence(
-        self, request: ProjectContextRequest, repository_id: str, binding: ProjectBinding
-    ) -> tuple[
-        tuple[ProjectEvidence, ...],
-        tuple[ProjectEvidence, ...],
-        tuple[ProjectEvidence, ...],
-        ProjectFreshness,
-        tuple[ProjectContextWarning, ...],
-    ]:
-        assert self._code_query_service is not None
-        max_symbol_work = _bounded_symbol_work(request)
-        try:
-            response = self._code_query_service.search_symbols(
-                CodeSymbolSearchRequest(
-                    query_text=request.task,
-                    repository_ids=(repository_id,),
-                    limit=max_symbol_work,
-                    output_format="json",
-                )
-            )
-        except (OSError, VaultGraphError, ValueError):
-            return (
-                (),
-                (),
-                (),
-                "unavailable",
-                (
-                    ProjectContextWarning(
-                        code="code_index_unavailable",
-                        message=(
-                            "Code projection could not be queried; Vault evidence is returned without code evidence."
-                        ),
-                        freshness="unavailable",
-                        authority_id=repository_id,
-                        recovery_hint="Run `vg code index --repository-id <repository-id>`.",
-                    ),
-                ),
-            )
-        warnings = tuple(
-            ProjectContextWarning(
-                code="code_projection_warning",
-                message=warning,
-                freshness=response.freshness,
-                authority_id=repository_id,
-            )
-            for warning in sorted(set(response.warnings))
-        )
-        evidence: list[ProjectEvidence] = []
-        impacts: list[ProjectEvidence] = []
-        tests: list[ProjectEvidence] = []
-        freshnesses: list[ProjectFreshness] = [response.freshness]
-        for hit in sorted(
-            response.results,
-            key=lambda item: (item.repository_id, item.relative_path, item.start_line, item.symbol_id),
-        )[:max_symbol_work]:
-            source_uri, live_warnings = self._live_source_uri(hit.symbol_id, hit.repository_id, hit.relative_path)
-            source_freshness = _freshness_for_live_source(response.freshness, live_warnings)
-            freshnesses.append(source_freshness)
-            warnings += tuple(
-                ProjectContextWarning(
-                    code=warning,
-                    message="Current source differs from, or is unavailable for, the selected code projection.",
-                    freshness=source_freshness,
-                    authority_id=hit.repository_id,
-                )
-                for warning in live_warnings
-            )
-            mapping = dict(binding.evidence_mappings).get(f"code:{hit.symbol_id}")
-            reasons = ("code_symbol_match", f"vault-evidence:{mapping}") if mapping else ("code_symbol_match",)
-            evidence.append(
-                ProjectEvidence(
-                    evidence_id=f"code:{hit.symbol_id}",
-                    authority="code",
-                    title=hit.qualified_name,
-                    summary=hit.signature or hit.kind,
-                    relationship_status="stated",
-                    revision=hit.source_revision,
-                    freshness=source_freshness,
-                    source_uri=source_uri,
-                    repository_id=hit.repository_id,
-                    relative_path=hit.relative_path,
-                    start_line=hit.start_line,
-                    end_line=hit.end_line,
-                    reasons=reasons,
-                )
-            )
-            impact, related_tests, impact_freshness, impact_warnings = self._impact_evidence(
-                symbol_id=hit.symbol_id,
-                repository_id=hit.repository_id,
-                depth=request.depth,
-                limit=max_symbol_work,
-            )
-            impacts.extend(impact)
-            tests.extend(related_tests)
-            freshnesses.append(impact_freshness)
-            warnings += impact_warnings
-        return (
-            tuple(evidence),
-            tuple(_unique_evidence(impacts)),
-            tuple(_unique_evidence(tests)),
-            combine_freshness(tuple(freshnesses)),
-            warnings,
-        )
-
-    def _impact_evidence(
-        self,
-        *,
-        symbol_id: str,
-        repository_id: str,
-        depth: int,
-        limit: int,
-    ) -> tuple[
-        tuple[ProjectEvidence, ...], tuple[ProjectEvidence, ...], ProjectFreshness, tuple[ProjectContextWarning, ...]
-    ]:
-        assert self._code_query_service is not None
-        try:
-            response = self._code_query_service.get_impact(
-                CodeImpactRequest(
-                    symbol_id=symbol_id,
-                    repository_id=repository_id,
-                    depth=depth,
-                    limit=limit,
-                    output_format="json",
-                )
-            )
-        except (OSError, VaultGraphError, ValueError):
-            return (
-                (),
-                (),
-                "partial",
-                (
-                    ProjectContextWarning(
-                        code="code_impact_unavailable",
-                        message="Code impact traversal is unavailable for a selected symbol.",
-                        freshness="partial",
-                        authority_id=repository_id,
-                    ),
-                ),
-            )
-        traversal = response.result
-        warnings = tuple(
-            ProjectContextWarning(
-                code="code_impact_warning",
-                message=warning,
-                freshness=traversal.freshness,
-                authority_id=repository_id,
-            )
-            for warning in sorted(set(traversal.warnings))
-        )
-        impacts: list[ProjectEvidence] = []
-        tests: list[ProjectEvidence] = []
-        freshnesses: list[ProjectFreshness] = [traversal.freshness]
-        for hit in sorted(
-            traversal.hits,
-            key=lambda item: (item.repository_id, item.relative_path, item.start_line, item.symbol_id),
-        )[:limit]:
-            source_uri, source_warnings = self._live_source_uri(hit.symbol_id, hit.repository_id, hit.relative_path)
-            item_freshness = _freshness_for_live_source(traversal.freshness, source_warnings)
-            freshnesses.append(item_freshness)
-            warnings += tuple(
-                ProjectContextWarning(
-                    code=warning,
-                    message="Current source differs from, or is unavailable for, the selected code projection.",
-                    freshness=item_freshness,
-                    authority_id=hit.repository_id,
-                )
-                for warning in source_warnings
-            )
-            item = _code_evidence_from_hit(
-                hit=hit,
-                source_uri=source_uri,
-                freshness=item_freshness,
-                reason="code_impact" if hit.kind != "test" else "related_test",
-            )
-            (tests if hit.kind == "test" else impacts).append(item)
-        return tuple(impacts), tuple(tests), combine_freshness(tuple(freshnesses)), warnings
-
-    def _live_source_uri(
-        self, symbol_id: str, repository_id: str, relative_path: str
-    ) -> tuple[str | None, tuple[str, ...]]:
-        assert self._code_query_service is not None
-        try:
-            response = self._code_query_service.get_symbol(
-                CodeSymbolRequest(
-                    symbol_id=symbol_id,
-                    repository_id=repository_id,
-                    relative_path=relative_path,
-                    include_source=True,
-                    max_lines=1,
-                    output_format="json",
-                )
-            )
-        except (OSError, VaultGraphError, ValueError):
-            return None, ("source_unavailable",)
-        return response.source_uri, tuple(sorted(set(response.warnings)))
 
     def _vault_evidence(
         self,
@@ -841,14 +503,6 @@ def _live_source_uri(label: str, relative_path: str, start_line: int, end_line: 
     return f"vg-source://{quote(label, safe='')}/{quote(relative_path, safe='/')}#L{start_line}-L{end_line}"
 
 
-def _has_binding(catalog: ProjectBindingReader, repository_id: str) -> bool:
-    try:
-        catalog.resolve(repository_id)
-    except ValueError:
-        return False
-    return True
-
-
 def _fit_context_budget(
     *,
     task: str,
@@ -925,36 +579,8 @@ def _display_task(task: str, max_tokens: int) -> str:
     return task[: max(64, max_tokens * 2)]
 
 
-def _code_evidence_from_hit(
-    *, hit: CodeSymbolHit, source_uri: str | None, freshness: ProjectFreshness, reason: str
-) -> ProjectEvidence:
-    return ProjectEvidence(
-        evidence_id=f"code:{hit.symbol_id}",
-        authority="code",
-        title=hit.qualified_name,
-        summary=hit.signature or hit.kind,
-        relationship_status="stated",
-        revision=hit.source_revision,
-        freshness=freshness,
-        source_uri=source_uri,
-        repository_id=hit.repository_id,
-        relative_path=hit.relative_path,
-        start_line=hit.start_line,
-        end_line=hit.end_line,
-        reasons=(reason,),
-    )
-
-
 def _unique_evidence(evidence: list[ProjectEvidence]) -> tuple[ProjectEvidence, ...]:
     return tuple({item.evidence_id: item for item in evidence}.values())
-
-
-def _freshness_for_live_source(base: ProjectFreshness, warnings: tuple[str, ...]) -> ProjectFreshness:
-    if any(warning.startswith("source_unavailable") for warning in warnings):
-        return "unavailable"
-    if any(warning.startswith("source_changed_since_index") for warning in warnings):
-        return combine_freshness((base, "stale"))
-    return base
 
 
 def _bounded_symbol_work(request: ProjectContextRequest) -> int:
@@ -1027,17 +653,10 @@ def _vault_evidence_ids_from_response(response: object) -> set[str]:
     return ids
 
 
-def _contains_path(root_path: Path, candidate: Path) -> bool:
-    root = root_path.expanduser().resolve()
-    return candidate == root or root in candidate.parents
-
-
 __all__ = [
-    "ProjectCodeQueryService",
     "ProjectContextPackBuilder",
     "ProjectContextService",
     "ProjectGraphRelationLookup",
-    "ProjectRepositoryCatalog",
     "ProjectVaultStatusService",
     "IndexStatusVaultFreshness",
     "ProjectVaultRetrievalService",

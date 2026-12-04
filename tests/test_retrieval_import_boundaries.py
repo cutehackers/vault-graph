@@ -29,7 +29,6 @@ def test_cli_graph_retrieval_boundary_stays_at_app_and_dto_level() -> None:
     source = Path("src/vault_graph/interface/cli/main.py").read_text(encoding="utf-8")
 
     assert "GraphRetrievalService" in source
-    assert "RelatedResponse" in source
     assert "DecisionTraceResponse" in source
     assert "import rustworkx" not in source
     assert "from rustworkx" not in source

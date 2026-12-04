@@ -14,7 +14,6 @@ from vault_graph.context.pack.context_pack_builder import (
     ResolvedContextEvidence,
     SearchContextPackBuilder,
 )
-from vault_graph.context.pack.context_pack_renderer import DefaultContextPackRenderer
 from vault_graph.errors import ContextPackError
 from vault_graph.operation.scope.vault_catalog import QueryScope, VaultCatalog, VaultCatalogEntry
 from vault_graph.retrieval.search.retrieval_result import RetrievalResult, RetrievalSignal, RetrievalWarning
@@ -240,18 +239,6 @@ def test_builder_preserves_graph_mode_warnings(tmp_path: Path) -> None:
     assert [(warning.code, warning.source_code) for warning in pack.warnings] == [("graph_stale", "graph_stale")]
 
 
-def test_result_level_warnings_become_item_warnings_and_markdown_visible(tmp_path: Path) -> None:
-    ref = ContextEvidenceRef("main", "doc-1", "chunk-1")
-    response = make_search_response(
-        results=(make_result(warnings=(RetrievalWarning("stale_vector", "Stale vector", "warning"),)),)
-    )
-    pack = make_builder(tmp_path=tmp_path, response=response, resolver=StaticResolver({ref: make_resolved(ref)})).build(
-        ContextPackRequest(goal="Build context", requested_scope=QueryScope(vault_ids=("main",)))
-    )
-
-    assert pack.relevant_pages[0].warnings[0].code == "stale_projection"
-    assert pack.relevant_pages[0].warnings[0].source_code == "stale_vector"
-    assert "Stale vector" in DefaultContextPackRenderer().render_markdown(pack)
 
 
 def test_truncated_excerpt_updates_budget_and_warnings(tmp_path: Path) -> None:

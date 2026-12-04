@@ -1,28 +1,20 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import cast
+from typing import Literal, cast
 
 import pytest
 
 from vault_graph.context.pack.context_pack import ContextPack
 from vault_graph.operation.scope.vault_catalog import QueryScope
-from vault_graph.project.code.code_models import (
-    CodeImpactRequest,
-    CodeSearchResponse,
-    CodeSymbolHit,
-    CodeSymbolResponse,
-    CodeTraversalResponse,
-    CodeTraversalResult,
-)
-from vault_graph.project.context.project_binding import ProjectBinding
 from vault_graph.project.context.project_context_models import (
     ProjectAuthorityFreshness,
     ProjectContextRequest,
     ProjectFreshness,
 )
 from vault_graph.project.context.project_context_service import (
+    LiveRepositoryRef,
     ProjectContextService,
     ProjectGraphRelationLookup,
     VaultGraphRelationLookup,
@@ -31,103 +23,60 @@ from vault_graph.project.context.project_context_service import (
 
 @dataclass(frozen=True)
 class _Repository:
-    repository_id: str
     root_path: Path
+    label: str = "git:demo"
+    head: str | None = "head-1"
 
 
-class _Repositories:
-    def __init__(self, root: Path) -> None:
-        self.entry = _Repository("demo", root.resolve())
-
-    def entries(self) -> tuple[_Repository, ...]:
-        return (self.entry,)
-
-    def resolve(self, repository_id: str) -> _Repository:
-        if repository_id != "demo":
-            raise ValueError(f"unknown repository_id: {repository_id}")
-        return self.entry
+@dataclass(frozen=True)
+class _Hit:
+    kind: Literal["symbol", "line"]
+    relative_path: str
+    start_line: int
+    end_line: int
+    title: str
+    summary: str
+    symbol_id: str | None = None
 
 
-class _Bindings:
-    def __init__(self, evidence_mappings: tuple[tuple[str, str], ...] = ()) -> None:
-        self._binding = ProjectBinding("demo", ("vault",), ("wiki",), evidence_mappings)
-
-    def entries(self) -> tuple[ProjectBinding, ...]:
-        return (self._binding,)
-
-    def resolve(self, repository_id: str) -> ProjectBinding:
-        if repository_id != "demo":
-            raise ValueError(f"missing project binding for repository_id: {repository_id}")
-        return self._binding
+@dataclass(frozen=True)
+class _Search:
+    hits: tuple[_Hit, ...]
+    warnings: tuple[str, ...] = ()
+    truncated: bool = False
 
 
 class _Code:
-    def search_symbols(self, request: object) -> CodeSearchResponse:
-        return CodeSearchResponse(
-            query_text="task",
-            results=(
-                CodeSymbolHit(
-                    symbol_id="symbol-1",
-                    repository_id="demo",
-                    file_id="file-1",
+    """A live code reader that finds one symbol in every folder it is asked about."""
+
+    def find_repository(self, path: Path) -> LiveRepositoryRef | None:
+        return _Repository(path.resolve())
+
+    def git_available(self) -> bool:
+        return True
+
+    def search(self, repository: LiveRepositoryRef, task: str, *, limit: int) -> _Search:
+        return _Search(
+            hits=(
+                _Hit(
+                    kind="symbol",
                     relative_path="src/demo.py",
-                    kind="function",
-                    language_kind="function_definition",
-                    name="run",
-                    qualified_name="run",
-                    signature="def run()",
                     start_line=3,
                     end_line=5,
+                    title="function run",
+                    summary="def run()",
+                    symbol_id="symbol-1",
                 ),
-            ),
-            freshness="fresh",
-        )
-
-    def get_symbol(self, request: object) -> CodeSymbolResponse:
-        return CodeSymbolResponse(
-            symbol=None,
-            freshness="fresh",
-            source_uri="vg-source://demo/src/demo.py#L3-L5",
-            source_relative_path="src/demo.py",
-            source_lines=("must not appear in project context",),
-        )
-
-    def get_impact(self, request: CodeImpactRequest) -> CodeTraversalResponse:
-        return CodeTraversalResponse(
-            CodeTraversalResult(
-                root_symbol_id="symbol-1",
-                direction="inbound",
-                hits=(
-                    CodeSymbolHit(
-                        symbol_id="caller-1",
-                        repository_id="demo",
-                        file_id="file-2",
-                        relative_path="src/caller.py",
-                        kind="function",
-                        language_kind="function_definition",
-                        name="caller",
-                        qualified_name="caller",
-                        signature="def caller()",
-                        start_line=7,
-                        end_line=9,
-                    ),
-                    CodeSymbolHit(
-                        symbol_id="test-1",
-                        repository_id="demo",
-                        file_id="file-3",
-                        relative_path="tests/test_demo.py",
-                        kind="test",
-                        language_kind="function_definition",
-                        name="test_run",
-                        qualified_name="test_run",
-                        signature="def test_run()",
-                        start_line=3,
-                        end_line=6,
-                    ),
-                ),
-                freshness="fresh",
             )
         )
+
+
+class _VaultResolver:
+    def __init__(self, vault_ids: tuple[str, ...]) -> None:
+        self._vault_ids = vault_ids
+
+    def resolve(self, path: Path) -> tuple[str, ...]:
+        return self._vault_ids
 
 
 @dataclass(frozen=True)
@@ -186,7 +135,6 @@ def _service(
     *,
     code: _Code | None = None,
     vault_state: ProjectFreshness = "fresh",
-    evidence_mappings: tuple[tuple[str, str], ...] = (),
     authority_revision: str = "git-1",
     graph_relation_lookup: ProjectGraphRelationLookup | None = None,
 ) -> ProjectContextService:
@@ -201,31 +149,27 @@ def _service(
             )
 
     return ProjectContextService(
-        repository_catalog=_Repositories(repository),
-        binding_catalog=_Bindings(evidence_mappings),
-        code_query_service=code,
         context_pack_builder=_ContextPacks(),
         vault_status_service=Status(),
+        live_code_reader=code or _Code(),
         graph_relation_lookup=graph_relation_lookup,
+        vault_resolver=_VaultResolver(("vault",)),
+        working_folder=lambda: repository,
     )
 
 
-def test_project_context_selects_sole_bound_repository_and_returns_compact_evidence(tmp_path: Path) -> None:
+def test_project_context_reads_the_working_folder_repository_and_returns_compact_evidence(tmp_path: Path) -> None:
     context = _service(tmp_path, code=_Code()).build(ProjectContextRequest(task="Find the implementation"))
 
-    assert context.repository_id == "demo"
+    assert context.repository_id == "git:demo"
     assert context.freshness == "fresh"
-    assert context.code_evidence[0].source_uri == "vg-source://demo/src/demo.py#L3-L5"
+    assert context.code_evidence[0].evidence_id == "code:symbol-1"
+    assert context.code_evidence[0].source_uri == "vg-source://git%3Ademo/src/demo.py#L3-L5"
     assert context.vault_evidence[0].source_uri == "vault://vault/wiki/decision.md"
     assert context.vault_evidence[0].freshness == "fresh"
-    assert "must not appear" not in repr(context)
-
-
-def test_project_context_includes_bounded_impact_and_related_test_evidence(tmp_path: Path) -> None:
-    context = _service(tmp_path, code=_Code()).build(ProjectContextRequest(task="Find the implementation", depth=2))
-
-    assert [item.evidence_id for item in context.impact_evidence] == ["code:caller-1"]
-    assert [item.evidence_id for item in context.test_evidence] == ["code:test-1"]
+    assert context.binding is not None
+    assert context.binding.vault_ids == ("vault",)
+    assert str(tmp_path) not in repr(context)
 
 
 def test_vault_graph_relation_adapter_marks_unmapped_authorities_as_unresolved(tmp_path: Path) -> None:
@@ -277,110 +221,6 @@ def test_vault_graph_relation_adapter_marks_unmapped_authorities_as_unresolved(t
     assert relations[0].status == "unresolved"
 
 
-def test_project_context_emits_stated_relation_from_binding_mapping_and_authority_results(tmp_path: Path) -> None:
-    class Retrieval:
-        def search(self, **_: object) -> object:
-            return type(
-                "Search",
-                (),
-                {
-                    "results": (
-                        type(
-                            "Result",
-                            (),
-                            {
-                                "evidence": (
-                                    type(
-                                        "Evidence",
-                                        (),
-                                        {"vault_id": "vault", "document_id": "decision-1", "chunk_id": "chunk-1"},
-                                    )(),
-                                )
-                            },
-                        )(),
-                    )
-                },
-            )()
-
-    class Graph:
-        def related(self, **_: object) -> object:
-            return object()
-
-    lookup = VaultGraphRelationLookup(retrieval_service=Retrieval(), graph_service=Graph())
-    context = _service(
-        tmp_path,
-        code=_Code(),
-        evidence_mappings=(("code:symbol-1", "vault:vault:decision-1:chunk-1"),),
-        graph_relation_lookup=lookup,
-    ).build(ProjectContextRequest(task="Find the implementation"))
-
-    assert context.relations[0].status == "stated"
-
-
-def test_project_context_bounds_live_code_work_before_source_and_impact_reads(tmp_path: Path) -> None:
-    class ManyCode(_Code):
-        def __init__(self) -> None:
-            self.source_calls = 0
-            self.impact_calls = 0
-
-        def search_symbols(self, request: object) -> CodeSearchResponse:
-            return CodeSearchResponse(
-                query_text="task",
-                results=tuple(
-                    CodeSymbolHit(
-                        symbol_id=f"symbol-{index}",
-                        repository_id="demo",
-                        file_id=f"file-{index}",
-                        relative_path=f"src/demo_{index}.py",
-                        kind="function",
-                        language_kind="function_definition",
-                        name=f"run_{index}",
-                        qualified_name=f"run_{index}",
-                        signature="def run()",
-                        start_line=1,
-                        end_line=2,
-                    )
-                    for index in range(100)
-                ),
-                freshness="fresh",
-            )
-
-        def get_symbol(self, request: object) -> CodeSymbolResponse:
-            self.source_calls += 1
-            return super().get_symbol(request)
-
-        def get_impact(self, request: CodeImpactRequest) -> CodeTraversalResponse:
-            self.impact_calls += 1
-            return CodeTraversalResponse(
-                CodeTraversalResult(
-                    "root",
-                    "inbound",
-                    tuple(
-                        CodeSymbolHit(
-                            symbol_id=f"caller-{index}",
-                            repository_id="demo",
-                            file_id=f"file-{index}",
-                            relative_path=f"src/caller_{index}.py",
-                            kind="function",
-                            language_kind="function_definition",
-                            name=f"caller_{index}",
-                            qualified_name=f"caller_{index}",
-                            signature="def caller()",
-                            start_line=1,
-                            end_line=2,
-                        )
-                        for index in range(100)
-                    ),
-                )
-            )
-
-    code = ManyCode()
-    _service(tmp_path, code=code).build(ProjectContextRequest(task="Find", max_tokens=512, limit=100))
-
-    assert code.impact_calls <= 8
-    assert code.source_calls <= 72
-
-
 def test_vault_graph_relation_adapter_explains_an_unsupported_lookup_result(tmp_path: Path) -> None:
     class Retrieval:
         def search(self, **_: object) -> object:
@@ -423,49 +263,6 @@ def test_project_context_is_never_fresh_when_any_selected_authority_is_not_fresh
     assert context.freshness == vault_state
 
 
-def test_live_source_drift_downgrades_an_otherwise_fresh_code_authority(tmp_path: Path) -> None:
-    class DriftedCode(_Code):
-        def get_symbol(self, request: object) -> CodeSymbolResponse:
-            return CodeSymbolResponse(symbol=None, freshness="fresh", warnings=("source_changed_since_index",))
-
-    context = _service(tmp_path, code=DriftedCode()).build(ProjectContextRequest(task="Find the implementation"))
-
-    assert context.authority_freshness[0].state == "stale"
-    assert context.freshness == "stale"
-    assert context.code_evidence[0].freshness == "stale"
-    assert context.impact_evidence[0].freshness == "stale"
-    assert context.test_evidence[0].freshness == "stale"
-
-
-def test_project_context_compacts_long_binding_and_authority_metadata_within_budget(tmp_path: Path) -> None:
-    context = _service(
-        tmp_path,
-        code=_Code(),
-        evidence_mappings=(("code:" + "x" * 100, "vault:vault:" + "y" * 100 + ":chunk"),),
-        authority_revision="revision-" + "z" * 1000,
-    ).build(ProjectContextRequest(task="Find the implementation", max_tokens=512))
-
-    assert context.budget.used_tokens <= 512
-
-
-def test_project_context_compacts_large_valid_binding_mapping_arrays_within_budget(tmp_path: Path) -> None:
-    mappings = tuple((f"code:symbol-{index}", f"vault:vault:decision-{index}:chunk-{index}") for index in range(5000))
-
-    context = _service(tmp_path, code=_Code(), evidence_mappings=mappings).build(
-        ProjectContextRequest(task="Find the implementation", max_tokens=512)
-    )
-
-    assert context.budget.used_tokens <= 512
-
-
-def test_project_context_falls_back_to_vault_evidence_when_code_index_is_missing(tmp_path: Path) -> None:
-    context = _service(tmp_path).build(ProjectContextRequest(task="Find the implementation"))
-
-    assert context.code_evidence == ()
-    assert context.vault_evidence
-    assert {warning.code for warning in context.warnings} == {"code_index_unavailable"}
-
-
 def test_project_context_applies_a_deterministic_output_budget(tmp_path: Path) -> None:
     context = _service(tmp_path, code=_Code()).build(
         ProjectContextRequest(task="Find the implementation", max_tokens=512)
@@ -473,3 +270,123 @@ def test_project_context_applies_a_deterministic_output_budget(tmp_path: Path) -
 
     assert context.budget.used_tokens <= 512
     assert context.budget.omitted_evidence == 0
+
+
+def test_vault_graph_relation_adapter_emits_stated_relation_for_an_explicit_evidence_identifier(
+    tmp_path: Path,
+) -> None:
+    class Retrieval:
+        def search(self, **_: object) -> object:
+            return type(
+                "Search",
+                (),
+                {
+                    "results": (
+                        type(
+                            "Result",
+                            (),
+                            {
+                                "evidence": (
+                                    type(
+                                        "Evidence",
+                                        (),
+                                        {"vault_id": "vault", "document_id": "decision-1", "chunk_id": "chunk-1"},
+                                    )(),
+                                )
+                            },
+                        )(),
+                    )
+                },
+            )()
+
+    class Graph:
+        def related(self, **_: object) -> object:
+            return object()
+
+    context = _service(tmp_path, code=_Code()).build(ProjectContextRequest(task="Find the implementation"))
+    code = replace(
+        context.code_evidence[0],
+        reasons=(*context.code_evidence[0].reasons, "vault-evidence:vault:vault:decision-1:chunk-1"),
+    )
+    relations = VaultGraphRelationLookup(retrieval_service=Retrieval(), graph_service=Graph()).find_relations(
+        task=context.task,
+        repository_id=context.repository_id,
+        vault_ids=("vault",),
+        content_scopes=("wiki",),
+        code_evidence=(code,),
+        vault_evidence=context.vault_evidence,
+    )
+
+    assert [(item.code_evidence_id, item.vault_evidence_id, item.status) for item in relations] == [
+        ("code:symbol-1", "vault:vault:decision-1:chunk-1", "stated")
+    ]
+
+
+def test_project_context_keeps_only_lookup_relations_between_selected_evidence(tmp_path: Path) -> None:
+    class Retrieval:
+        def search(self, **_: object) -> object:
+            return object()
+
+    class Graph:
+        def related(self, **_: object) -> object:
+            return object()
+
+    lookup = VaultGraphRelationLookup(retrieval_service=Retrieval(), graph_service=Graph())
+    context = _service(tmp_path, code=_Code(), graph_relation_lookup=lookup).build(
+        ProjectContextRequest(task="Find the implementation")
+    )
+
+    assert [(item.code_evidence_id, item.vault_evidence_id, item.status) for item in context.relations] == [
+        ("code:symbol-1", "vault:vault:decision-1:chunk-1", "unresolved")
+    ]
+
+
+def test_project_context_bounds_live_code_work_by_the_output_budget(tmp_path: Path) -> None:
+    class ManyCode(_Code):
+        def __init__(self) -> None:
+            self.limits: list[int] = []
+
+        def search(self, repository: LiveRepositoryRef, task: str, *, limit: int) -> _Search:
+            self.limits.append(limit)
+            return _Search(
+                hits=tuple(
+                    _Hit(
+                        kind="symbol",
+                        relative_path=f"src/demo_{index}.py",
+                        start_line=1,
+                        end_line=2,
+                        title=f"function run_{index}",
+                        summary="def run()",
+                        symbol_id=f"symbol-{index}",
+                    )
+                    for index in range(limit)
+                )
+            )
+
+    code = ManyCode()
+    context = _service(tmp_path, code=code).build(ProjectContextRequest(task="Find", max_tokens=512, limit=100))
+
+    assert code.limits == [8]
+    assert len(context.code_evidence) <= 8
+
+
+def test_truncated_live_read_downgrades_an_otherwise_fresh_code_authority(tmp_path: Path) -> None:
+    class TruncatedCode(_Code):
+        def search(self, repository: LiveRepositoryRef, task: str, *, limit: int) -> _Search:
+            found = super().search(repository, task, limit=limit)
+            return replace(found, warnings=("code_live_read_truncated",), truncated=True)
+
+    context = _service(tmp_path, code=TruncatedCode()).build(ProjectContextRequest(task="Find the implementation"))
+
+    assert context.authority_freshness[0].state == "partial"
+    assert context.freshness == "partial"
+    assert context.code_evidence[0].freshness == "partial"
+    assert {"code_live_read", "code_live_read_truncated"} <= {warning.code for warning in context.warnings}
+
+
+def test_project_context_compacts_long_authority_metadata_within_budget(tmp_path: Path) -> None:
+    context = _service(tmp_path, code=_Code(), authority_revision="revision-" + "z" * 1000).build(
+        ProjectContextRequest(task="Find the implementation", max_tokens=512)
+    )
+
+    assert context.budget.used_tokens <= 512

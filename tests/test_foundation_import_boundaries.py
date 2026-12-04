@@ -32,10 +32,8 @@ def test_foundation_policy_does_not_import_application_or_transport(package: str
     "owner",
     [
         "indexing.index_service",
-        "context.answer.answer_service",
         "operation.diagnostics.index_status_reader",
         "operation.diagnostics.projection_hygiene_service",
-        "operation.diagnostics.health_explorer",
     ],
 )
 def test_feature_owner_does_not_import_composition(owner: str) -> None:

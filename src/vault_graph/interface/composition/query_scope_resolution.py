@@ -22,12 +22,12 @@ from vault_graph.interface.composition.vault_labels import VaultLabel, vault_lab
 from vault_graph.operation.integration.vault_map import open_vault_map
 from vault_graph.operation.scope.query_scope_resolution import actual_query_scopes
 from vault_graph.operation.scope.vault_catalog import VaultCatalog
-from vault_graph.project.context.project_binding_reader import MappedVault, ProjectBindingReader, VaultMapReader
+from vault_graph.project.context.project_binding_reader import MappedVault, VaultMapReader
 from vault_graph.storage.interfaces.metadata_store import MetadataStore
 
 PROJECT_SCOPE_WARNING_CODE = "project_vault_scope"
 
-ProjectVaultSource = Literal["vault-map", "project-bindings"]
+ProjectVaultSource = Literal["vault-map"]
 
 
 @dataclass(frozen=True)
@@ -51,8 +51,6 @@ def resolve_project_vaults(
     *,
     vault_map: VaultMapReader | None,
     vault_catalog: VaultCatalog,
-    bindings: ProjectBindingReader | None = None,
-    repository_roots: Mapping[str, Path] | None = None,
 ) -> ProjectVaultResolution:
     reasons: list[str] = []
     if vault_map is not None:
@@ -70,14 +68,7 @@ def resolve_project_vaults(
             return ProjectVaultResolution(source=None, project_id=None, vault_ids=(), reason=match.reason)
         if match.reason is not None:
             reasons.append(match.reason)
-    repository_id = _bound_repository(cwd, bindings, repository_roots or {})
-    if bindings is not None and repository_id is not None:
-        return ProjectVaultResolution(
-            source="project-bindings",
-            project_id=repository_id,
-            vault_ids=bindings.resolve(repository_id).vault_ids,
-        )
-    reasons.append(f"{cwd} has no project binding.")
+    reasons.append(f"{cwd} is not inside a vault-map.json project.")
     return ProjectVaultResolution(source=None, project_id=None, vault_ids=(), reason=" ".join(reasons))
 
 
@@ -241,21 +232,6 @@ def empty_project_search_json(*, query_text: str, limit: int, warnings: tuple[st
 
 def _map_names_by_vault_id(vault_map: VaultMapReader | None, vault_catalog: VaultCatalog) -> dict[str, str]:
     return {vault_id: label.name for vault_id, label in vault_labels(vault_map, vault_catalog).items()}
-
-
-def _bound_repository(
-    cwd: Path, bindings: ProjectBindingReader | None, repository_roots: Mapping[str, Path]
-) -> str | None:
-    if bindings is None:
-        return None
-    bound = {binding.repository_id for binding in bindings.entries()}
-    folder = _real(cwd)
-    matches = [
-        repository_id
-        for repository_id, root in repository_roots.items()
-        if repository_id in bound and (folder == _real(root) or _real(root) in folder.parents)
-    ]
-    return matches[0] if len(matches) == 1 else None
 
 
 def _real(path: Path) -> Path:

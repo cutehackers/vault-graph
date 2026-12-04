@@ -5,11 +5,6 @@ from pathlib import Path
 
 from vault_graph.errors import CatalogError, SetupError
 from vault_graph.indexing.index_service import IndexRunReport
-from vault_graph.operation.integration.harness.harness_guidance import (
-    HarnessGuidanceReport,
-    HarnessGuidanceRequest,
-    HarnessGuidanceService,
-)
 from vault_graph.operation.integration.mcp.mcp_config_registration import (
     McpAgent,
     McpConfigRegistrar,
@@ -69,24 +64,6 @@ class SetupService:
         self._index_factory = index_factory
         self._mcp_renderer = mcp_renderer or McpConfigRenderer()
         self._mcp_registrar = mcp_registrar or McpConfigRegistrar(renderer=self._mcp_renderer)
-
-    def manage_harness_guidance(
-        self,
-        *,
-        action: str,
-        request: HarnessGuidanceRequest,
-        vault_roots: tuple[Path, ...],
-    ) -> HarnessGuidanceReport:
-        """Run an explicit instruction-file change without changing setup defaults."""
-
-        service = HarnessGuidanceService(vault_roots=vault_roots)
-        if action == "install":
-            return service.install(request)
-        if action == "remove":
-            return service.remove(request)
-        if action == "preview":
-            return service.preview(request)
-        raise SetupError("unsupported_harness_guidance_action")
 
     def setup(self, request: SetupRequest) -> SetupReport:
         resolver = GraphHomeResolver()

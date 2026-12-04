@@ -26,7 +26,30 @@ from vault_graph.project.code.code_models import CODE_PARSER_SPEC_VERSION, CodeF
 from vault_graph.project.code.dart_parser import DartCodeParserAdapter
 from vault_graph.project.code.parser_adapter import CodeParserAdapter
 from vault_graph.project.code.python_parser import PythonCodeParserAdapter
-from vault_graph.project.code.source_scanning import DEFAULT_EXCLUDED_DIRECTORIES
+
+DEFAULT_EXCLUDED_DIRECTORIES = frozenset(
+    {
+        ".git",
+        ".hg",
+        ".svn",
+        ".bzr",
+        ".venv",
+        "venv",
+        "env",
+        "node_modules",
+        "vendor",
+        "build",
+        "dist",
+        "out",
+        "coverage",
+        "generated",
+        ".dart_tool",
+        "__pycache__",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+    }
+)
 
 MAX_TERMS = 8
 GIT_COMMAND_TIMEOUT_S = 5.0

@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, NoReturn, Protocol
 
 from vault_graph.context.memory.memory_models import MemoryWarning, ProjectMemoryProjection
 from vault_graph.errors import MemoryProjectionError
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_errors import McpErrorPayload, McpProtocolError, map_exception_to_mcp_error
 from vault_graph.interface.mcp.mcp_resource_models import McpResourceBody as McpResourceBody
 from vault_graph.interface.mcp.mcp_resource_models import McpResourceContentMime as McpResourceContentMime
@@ -88,7 +87,6 @@ class McpResourceRegistry:
         catalog: VaultCatalog,
         metadata_reader: MetadataResources,
         graph_reader_factory: GraphResourceReaderFactory,
-        context_pack_cache: ContextPackResourceCache,
         current_context_reader: CurrentContextResourceReader,
         page_read_recorder: PageReadRecorder | None = None,
         services_holder: CurrentMcpServices | None = None,
@@ -98,7 +96,6 @@ class McpResourceRegistry:
         self._page_read_recorder = page_read_recorder
         self._metadata_reader = metadata_reader
         self._graph_reader_factory = graph_reader_factory
-        self._context_pack_cache = context_pack_cache
         self._current_context_reader = current_context_reader
 
     def read(self, request: McpResourceRequest) -> McpResourceBody:
@@ -137,30 +134,7 @@ class McpResourceRegistry:
             return self._current_context_reader.read_current_context(uri)
         if uri.kind == "timeline_recent":
             return self._current_context_reader.read_recent_timeline(uri)
-        if uri.kind == "context_pack":
-            return self._read_context_pack(uri)
         raise AssertionError(f"unsupported resource kind: {uri.kind}")
-
-    def _read_context_pack(self, uri: McpResourceUri) -> McpResourceBody:
-        pack_id = _required_value(uri.value)
-        cached = self._context_pack_cache.get(pack_id)
-        if cached is None:
-            _raise_resource_not_found(
-                message=f"context pack resource not found: {pack_id}",
-                recovery_hint="Call build_context_pack again to regenerate this in-process resource.",
-            )
-        return McpResourceBody(
-            uri=uri.normalized_uri,
-            content_mime_type="application/json",
-            text=cached.pack_json,
-            metadata={
-                "pack_id": cached.pack_id,
-                "generated_at": cached.generated_at,
-                "requested_scope_key": cached.requested_scope_key,
-                "actual_scope_keys": list(cached.actual_scope_keys),
-                "cached_at": cached.cached_at,
-            },
-        )
 
 
 def _server_project_memory_scope(catalog: VaultCatalog) -> ProjectMemoryScope | None:
@@ -177,11 +151,9 @@ class CurrentContextResourceReader:
         *,
         catalog: VaultCatalog,
         service_factory: McpServiceFactory,
-        context_pack_cache: ContextPackResourceCache,
     ) -> None:
         self._catalog = catalog
         self._service_factory = service_factory
-        self._context_pack_cache = context_pack_cache
 
     def read_current_context(self, uri: McpResourceUri) -> McpResourceBody:
         vault_id = _required_value(uri.vault_id)
@@ -269,7 +241,6 @@ def register_mcp_resources(
     *,
     services: McpServices,
     service_factory: McpServiceFactory,
-    context_pack_cache: ContextPackResourceCache,
     services_holder: CurrentMcpServices | None = None,
 ) -> McpResourceRegistry:
     holder = services_holder or CurrentMcpServices(services=services, service_factory=service_factory)
@@ -277,11 +248,9 @@ def register_mcp_resources(
         catalog=services.catalog,
         metadata_reader=GenerationMetadataResourceReader(services_holder=holder),
         graph_reader_factory=LazyGraphResourceReaderFactory(service_factory=service_factory, services_holder=holder),
-        context_pack_cache=context_pack_cache,
         current_context_reader=CurrentContextResourceReader(
             catalog=services.catalog,
             service_factory=service_factory,
-            context_pack_cache=context_pack_cache,
         ),
         page_read_recorder=UsagePageReadRecorder(usage_log=service_factory.open_usage_log()),
         services_holder=holder,
@@ -322,10 +291,6 @@ def register_mcp_resources(
     @server.resource("vault://{vault_id}/graph/entities/{id}", mime_type="application/json")
     def read_graph_entity_resource(vault_id: str, id: str) -> str:  # noqa: A002
         return registry.read_json(McpResourceRequest(uri=f"vault://{vault_id}/graph/entities/{id}"))
-
-    @server.resource("vault://context/packs/{pack_id}", mime_type="application/json")
-    def read_context_pack_resource(pack_id: str) -> str:
-        return registry.read_json(McpResourceRequest(uri=f"vault://context/packs/{pack_id}"))
 
     return registry
 
@@ -412,19 +377,6 @@ def _raise_resource_not_available_for_uri(uri: McpResourceUri) -> NoReturn:
         affected_vault_ids=(uri.vault_id,) if uri.vault_id else (),
         message=f"resource reader is not available for: {uri.normalized_uri}",
         recovery_hint="Complete the Phase 5B resource reader implementation.",
-    )
-
-
-def _raise_resource_not_found(*, message: str, recovery_hint: str | None = None) -> NoReturn:
-    raise McpProtocolError(
-        kind="not_found",
-        payload=McpErrorPayload(
-            code="resource_not_found",
-            message=message,
-            severity="error",
-            affected_vault_ids=(),
-            recovery_hint=recovery_hint,
-        ),
     )
 
 

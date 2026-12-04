@@ -119,6 +119,9 @@ class MemoryCandidatePackage:
         return sum(1 for candidate in self.candidates if candidate.kind == kind)
 
 
+_GIT_TIMEOUT_S = 5.0
+
+
 @dataclass(frozen=True)
 class CodeReference:
     path: str
@@ -127,7 +130,7 @@ class CodeReference:
 
 @dataclass(frozen=True)
 class ProjectedCode:
-    """Relative paths of the active code projection, each with its symbol names and qualified names."""
+    """Relative paths of the files git tracks in the project repository."""
 
     symbols_by_path: Mapping[str, frozenset[str]]
     suffixes: frozenset[str] = field(init=False)
@@ -258,7 +261,7 @@ def memory_candidate_package(
             page_vectors = _page_vectors(catalog_service, current, warnings)
         if "retire" in wanted:
             usage_events = _usage_events(descriptor.root_path, warnings)
-            projected = projected_code(catalog_service, warnings)
+            projected = projected_code(cwd, warnings)
             if projected is not None:
                 for page in current:
                     gone = missing_code_references(code_references(page.text), projected)
@@ -755,57 +758,33 @@ def code_references(text: str) -> tuple[CodeReference, ...]:
 
 
 def missing_code_references(references: Iterable[CodeReference], projected: ProjectedCode) -> tuple[str, ...]:
-    """References the code projection no longer has, as ``path`` or ``path::symbol``, sorted."""
+    """Cited paths the repository no longer tracks, sorted."""
     missing: set[str] = set()
     for reference in references:
         if PurePosixPath(reference.path).suffix not in projected.suffixes:
             continue
         if reference.path.split("/", 1)[0] not in projected.top_folders:
             continue
-        names = projected.symbols_by_path.get(reference.path)
-        if names is None:
+        if reference.path not in projected.symbols_by_path:
             missing.add(reference.path)
-        elif reference.symbol and not _has_symbol(names, reference.symbol):
-            missing.add(f"{reference.path}::{reference.symbol}")
     return tuple(sorted(missing))
 
 
-def _has_symbol(names: frozenset[str], symbol: str) -> bool:
-    return symbol in names or any(name.endswith(f".{symbol}") for name in names)
+def projected_code(cwd: Path, warnings: list[str]) -> ProjectedCode | None:
+    """The files git tracks in the repository of ``cwd``, or None outside a git repository.
 
+    Symbols are not read, so only a cited file that is gone makes a candidate.
+    """
+    from vault_graph.operation.scope.git_command import run_git
 
-def projected_code(catalog_service: CatalogService, warnings: list[str]) -> ProjectedCode | None:
-    """The active code projection of the enabled registered repositories, or None when there is none."""
-    from vault_graph.interface.composition.adapters.code_projection_storage import open_code_projection_reader
-    from vault_graph.project.code.code_generation import CodeProjectionGenerationManager
-    from vault_graph.project.code.code_models import CODE_PARSER_SPEC_VERSION, code_file_identity
-    from vault_graph.project.code.repository_catalog import CodeRepositoryCatalogService
-
-    try:
-        entries = CodeRepositoryCatalogService(catalog_service=catalog_service).load().entries()
-        repository_ids = tuple(sorted(entry.repository_id for entry in entries if entry.enabled))
-        if not repository_ids:
-            return None
-        layout = CodeProjectionGenerationManager(catalog_service.graph_home_path).active_layout(())
-        if layout is None or not layout.database_path.exists():
-            warnings.append("No code projection yet, so no gone-code candidates. Run `vg code index`.")
-            return None
-        store = open_code_projection_reader(layout.database_path, parser_spec_version=CODE_PARSER_SPEC_VERSION)
-        if not store.health().schema_compatible:
-            warnings.append("The code projection is incompatible, so no gone-code candidates. Run `vg code index`.")
-            return None
-        snapshots = store.file_snapshots(repository_ids)
-        symbols = store.symbols(repository_ids)
-    except (VaultGraphError, OSError, ValueError) as exc:
-        warnings.append(f"The code projection was not read, so no gone-code candidates: {_one_line(str(exc))}")
+    root = run_git(cwd, "rev-parse", "--show-toplevel", timeout_s=_GIT_TIMEOUT_S)
+    if not root:
         return None
-    paths = {code_file_identity(item.repository_id, item.relative_path): item.relative_path for item in snapshots}
-    names: dict[str, set[str]] = {item.relative_path: set() for item in snapshots}
-    for symbol in symbols:
-        path = paths.get(symbol.file_id)
-        if path is not None:
-            names[path].update((symbol.name, symbol.qualified_name))
-    return ProjectedCode({path: frozenset(values) for path, values in names.items()})
+    listed = run_git(Path(root), "ls-files", "-z", timeout_s=_GIT_TIMEOUT_S)
+    if listed is None:
+        warnings.append("git could not list the repository files, so no gone-code candidates.")
+        return None
+    return ProjectedCode({path: frozenset() for path in listed.split("\0") if path})
 
 
 # Comparison material ----------------------------------------------------------------------------

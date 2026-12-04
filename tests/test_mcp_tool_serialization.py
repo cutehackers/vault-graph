@@ -16,19 +16,10 @@ from vault_graph.context.pack.context_pack import (
     ContextPackSignal,
     ContextPackWarning,
 )
-from vault_graph.context.pack.context_pack_serialization import context_pack_to_dict
 from vault_graph.interface.mcp.mcp_tool_serialization import (
-    context_pack_to_payload,
     decision_trace_response_to_payload,
-    explanation_payload_to_resource_links,
-    explanation_records_for_context_pack,
-    explanation_records_for_decision_trace,
-    explanation_records_for_related,
-    explanation_records_for_search,
     query_scope_to_dict,
-    related_response_to_payload,
     resource_links_for_search,
-    status_report_to_payload,
 )
 from vault_graph.operation.scope.vault_catalog import QueryScope
 from vault_graph.retrieval.graph.graph_retrieval import (
@@ -248,48 +239,6 @@ def test_query_scope_to_dict_preserves_cross_vault_state() -> None:
     }
 
 
-def test_status_report_payload_includes_vector_and_graph_run_timestamps() -> None:
-    from tests.test_mcp_tools import make_status_report
-
-    payload = status_report_to_payload(
-        make_status_report(),
-        selected_scope=QueryScope(vault_ids=("main",), content_scopes=("wiki",)),
-    )
-    vector = cast(dict[str, object], payload["vector"])
-    graph = cast(dict[str, object], payload["graph"])
-
-    assert vector["last_success_at"] == "2026-06-18T01:00:00+00:00"
-    assert vector["last_error_at"] is None
-    assert graph["last_success_revision"] == "graph-1"
-    assert graph["last_success_at"] == "2026-06-18T02:00:00+00:00"
-    assert graph["last_error_at"] is None
-
-
-def test_status_payload_accepts_compact_health_explorer_section() -> None:
-    from tests.test_mcp_tools import make_status_report
-
-    payload = status_report_to_payload(
-        make_status_report(),
-        selected_scope=QueryScope(vault_ids=("main",), content_scopes=("wiki",)),
-        health_explorer={
-            "backends": [],
-            "runtime_caches": [],
-            "scale_up_adapters": [],
-            "warnings": [],
-            "generated_at": "now",
-        },
-    )
-
-    health = cast(dict[str, object], payload["health_explorer"])
-    assert health["backends"] == []
-
-
-def test_context_pack_payload_matches_canonical_context_pack_dict() -> None:
-    pack = replace(make_pack(), pack_id="pack-1")
-
-    assert context_pack_to_payload(pack) == context_pack_to_dict(pack)
-
-
 def test_search_resource_links_use_phase_5b_uri_encoding() -> None:
     response = make_search_response(path="wiki/decisions/phase 5.md")
 
@@ -299,51 +248,6 @@ def test_search_resource_links_use_phase_5b_uri_encoding() -> None:
         (link.rel, link.uri) for link in links
     }
     assert ("page", "vault://main/pages/wiki%2Fdecisions%2Fphase%205.md") in {(link.rel, link.uri) for link in links}
-
-
-def test_search_explanation_records_preserve_result_evidence_signals_and_revisions() -> None:
-    record = explanation_records_for_search(make_search_response())[0]
-
-    assert record.result_id == "main:chunk-1"
-    assert record.source_kind == "search_result"
-    assert record.evidence[0].document_id == "main:document"
-    assert record.signals[0].kind == "keyword"
-    assert {revision["kind"] for revision in record.store_revisions} == {"metadata", "vector"}
-    assert any(link["uri"] == "vault://main/documents/wiki%2Fpage.md" for link in record.resource_links)
-
-
-def test_context_pack_explanation_records_use_item_id_as_result_id() -> None:
-    record = explanation_records_for_context_pack(make_pack_with_item())[0]
-
-    assert record.result_id == "item-1"
-    assert record.source_kind == "context_pack_item"
-    assert record.title == "Current state"
-    assert record.evidence[0].chunk_id == "chunk-1"
-    assert record.signals[0].kind == "keyword"
-    assert record.relationship_status == "not_applicable"
-
-
-def test_related_payload_includes_result_id() -> None:
-    response = make_related_response()
-    payload = related_response_to_payload(response)
-    item = cast(list[dict[str, object]], payload["items"])[0]
-
-    result_id = cast(str, item["result_id"])
-    assert result_id.startswith("related:")
-    assert result_id.count(":") == 1
-    assert len(result_id) <= 40
-
-
-def test_related_explanation_records_preserve_graph_evidence_and_relationship_status() -> None:
-    response = make_related_response()
-    record = explanation_records_for_related(response)[0]
-
-    assert record.result_id.startswith("related:")
-    assert record.source_kind == "related_item"
-    assert record.summary == "GraphRAG depends_on Search"
-    assert record.relationship_status == "stated"
-    assert record.signals[0].kind == "graph"
-    assert record.store_revisions[0]["revision"] == "graph-1"
 
 
 def test_decision_trace_payload_includes_result_id() -> None:
@@ -358,52 +262,16 @@ def test_decision_trace_payload_includes_result_id() -> None:
 
 
 def test_graph_result_ids_are_fixed_length_for_unbounded_user_input() -> None:
-    related = replace(make_related_response(), target="GraphRAG:" + ("x" * 512))
     decision_trace = replace(make_decision_trace_response(), topic="Phase 5:" + ("x" * 512))
 
-    related_id = cast(str, cast(list[dict[str, object]], related_response_to_payload(related)["items"])[0]["result_id"])
     trace_id = cast(
         str,
         cast(list[dict[str, object]], decision_trace_response_to_payload(decision_trace)["steps"])[0]["result_id"],
     )
 
-    assert related_id.startswith("related:")
     assert trace_id.startswith("decision_trace:")
-    assert related_id.count(":") == 1
     assert trace_id.count(":") == 1
-    assert len(related_id) <= 40
     assert len(trace_id) <= 48
-
-
-def test_context_pack_explanation_records_preserve_warnings_for_later_vault_evidence() -> None:
-    record = explanation_records_for_context_pack(make_multi_vault_pack_with_warning())[0]
-
-    assert tuple(warning.code for warning in record.warnings) == ("other_vault_stale",)
-
-
-def test_decision_trace_explanation_records_preserve_step_evidence() -> None:
-    response = make_decision_trace_response()
-    record = explanation_records_for_decision_trace(response)[0]
-
-    assert record.source_kind == "decision_trace_step"
-    assert record.title == "decision: Phase 5"
-    assert record.relationship_status == "not_applicable"
-    assert record.evidence[0].vault_id == "main"
-    assert record.signals[0].explanation == "resolved decision"
-
-
-def test_explanation_payload_resource_links_round_trip() -> None:
-    record = explanation_records_for_search(make_search_response())[0]
-    payload: dict[str, object] = {
-        "resource_links": list(record.resource_links),
-    }
-
-    links = explanation_payload_to_resource_links(payload)
-
-    assert [(link.rel, link.uri) for link in links] == [
-        ("evidence", "vault://main/documents/wiki%2Fpage.md"),
-        ("page", "vault://main/pages/wiki%2Fpage.md"),
-    ]
 
 
 def test_tool_serialization_does_not_import_cli_helpers() -> None:

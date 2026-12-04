@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
-import typer
 from typer.testing import CliRunner
 
 from vault_graph.interface.cli.main import app
@@ -262,36 +261,3 @@ def test_commands_require_an_initialized_graph_home(hub: FakeHub, tmp_path: Path
     assert hub.download_calls() == []
 
 
-def test_help_adds_only_the_embedding_group() -> None:
-    command = cast(Any, typer.main.get_command(app))
-    assert set(command.commands) == {
-        "ask",
-        "context",
-        "decision-trace",
-        "dream",
-        "facts",
-        "index",
-        "init",
-        "projection-audit",
-        "related",
-        "search",
-        "serve",
-        "setup",
-        "status",
-        "watch",
-        "code",
-        "harness",
-        "hook",
-        "mcp",
-        "project",
-        "session",
-        "vault",
-        "embedding",
-        "doctor",
-        "reranker",
-        "review",
-        "concepts",
-    }
-    result = runner.invoke(app, ["--help"])
-    assert result.exit_code == 0
-    assert "embedding" in result.output

@@ -2,8 +2,7 @@
 
 Post-review fixes:
 - F7: ``remember``, ``update_memory`` and ``retire_memory`` default ``cwd`` to the server working folder.
-- F4: ``find_related``, ``get_decision_trace``, ``summarize_project_memory``, ``get_open_questions`` and
-  ``get_recent_changes`` accept ``cwd`` and use the project's Vaults when no scope is named.
+- F4: ``trace`` and ``recall`` accept ``cwd`` and use the project's Vaults when no scope is named.
 - F1: a ``published`` write starts a background index of that one Vault.
 - F8: the write tool schemas list the allowed ``basis``, ``kind`` and ``memory_kind`` values.
 """
@@ -31,14 +30,10 @@ from tests.test_mcp_tools import (
 )
 from tests.test_memory_write_service import DiskPageReader, RecordingWriter
 from vault_graph.interface.composition.adapters.temporary_draft_files import TemporaryDraftFiles
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_errors import McpProtocolError
 from vault_graph.interface.mcp.mcp_service_factory import McpServices
 from vault_graph.interface.mcp.mcp_tools import (
     DecisionTraceInput,
-    FindRelatedInput,
-    GetOpenQuestionsInput,
-    GetRecentChangesInput,
     McpToolRegistry,
     MemoryBasis,
     MemoryKind,
@@ -47,7 +42,6 @@ from vault_graph.interface.mcp.mcp_tools import (
     SummarizeProjectMemoryInput,
     register_mcp_tools,
 )
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 from vault_graph.operation.integration.vault_map import open_vault_map, vault_map_path
 from vault_graph.operation.memory.memory_ports import WriteOutcome
 from vault_graph.operation.memory.memory_requests import BASES, MEMORY_KINDS, REMEMBER_KINDS, MemoryWriteResult
@@ -62,8 +56,6 @@ def _registry(services: McpServices, factory: RecordingFactory) -> McpToolRegist
     return McpToolRegistry(
         services=services,
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
 
@@ -159,8 +151,6 @@ def test_page_tools_without_cwd_look_only_in_the_project_vaults(
         server,
         services=services,
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     kwargs: dict[str, object] = (
         {"path": PAGE, "body": "New body.", "evidence": ["E"], "basis": "stated"}
@@ -193,53 +183,25 @@ def test_write_tools_pass_the_server_working_folder_as_cwd(tmp_path: Path, monke
 
 
 def _call_read_tool(registry: McpToolRegistry, tool_name: str, *, cwd: str | None, scope: Any = None) -> object:
-    if tool_name == "find_related":
-        return registry.find_related(FindRelatedInput(target="GraphRAG", scope=scope, cwd=cwd))
-    if tool_name == "get_decision_trace":
+    if tool_name == "trace":
         return registry.get_decision_trace(DecisionTraceInput(decision_or_topic="Phase 5", scope=scope, cwd=cwd))
-    if tool_name == "summarize_project_memory":
-        return registry.summarize_project_memory(SummarizeProjectMemoryInput(scope=scope, cwd=cwd))
-    if tool_name == "get_open_questions":
-        return registry.get_open_questions(GetOpenQuestionsInput(scope=scope, cwd=cwd))
-    return registry.get_recent_changes(GetRecentChangesInput(scope=scope, cwd=cwd))
-
-
-class RecordingTimelineService:
-    def __init__(self) -> None:
-        self.calls: list[dict[str, object]] = []
-
-    def recent_changes(self, **kwargs: object) -> object:
-        from tests.test_mcp_memory_tools import make_recent_changes_projection
-
-        self.calls.append(kwargs)
-        return make_recent_changes_projection()
+    return registry.summarize_project_memory(SummarizeProjectMemoryInput(scope=scope, cwd=cwd))
 
 
 def _scope_factory() -> tuple[RecordingFactory, Callable[[str], QueryScope]]:
     factory = fake_factory()
-    timeline = RecordingTimelineService()
-    cast(Any, factory).open_timeline_memory_service = lambda: timeline
 
     def requested_scope(tool_name: str) -> QueryScope:
         calls: list[dict[str, object]] = {
-            "find_related": factory.graph_retrieval_service.related_calls,
-            "get_decision_trace": factory.graph_retrieval_service.decision_trace_calls,
-            "summarize_project_memory": factory.project_memory_service.calls,
-            "get_open_questions": factory.issue_memory_service.calls,
-            "get_recent_changes": timeline.calls,
+            "trace": factory.graph_retrieval_service.decision_trace_calls,
+            "recall": factory.project_memory_service.calls,
         }[tool_name]
         return cast(QueryScope, calls[-1]["requested_scope"])
 
     return factory, requested_scope
 
 
-PROJECT_READ_TOOLS = (
-    "find_related",
-    "get_decision_trace",
-    "summarize_project_memory",
-    "get_open_questions",
-    "get_recent_changes",
-)
+PROJECT_READ_TOOLS = ("trace", "recall")
 
 
 @pytest.mark.parametrize("tool_name", PROJECT_READ_TOOLS)
@@ -300,9 +262,7 @@ def test_read_tool_for_a_project_without_registered_vault_is_an_error(
     assert factory.issue_memory_calls == 0
 
 
-def test_find_related_cross_vault_works_over_the_project_vaults(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_trace_cross_vault_works_over_the_project_vaults(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, services = project_setup(tmp_path, monkeypatch)
     factory, requested_scope = _scope_factory()
     server = RecordingToolServer()
@@ -310,14 +270,12 @@ def test_find_related_cross_vault_works_over_the_project_vaults(
         server,
         services=services,
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
-    server.tools["find_related"](target="GraphRAG", include_cross_vault=True, cwd=str(repo))
+    server.tools["trace"](decision_or_topic="Phase 5", include_cross_vault=True, cwd=str(repo))
 
-    assert requested_scope("find_related").vault_ids == ("p-id", "t-id")
-    assert factory.graph_retrieval_service.related_calls[0]["include_cross_vault"] is True
+    assert requested_scope("trace").vault_ids == ("p-id", "t-id")
+    assert factory.graph_retrieval_service.decision_trace_calls[0]["include_cross_vault"] is True
 
 
 @pytest.mark.parametrize("tool_name", PROJECT_READ_TOOLS)
@@ -327,13 +285,8 @@ def test_read_tools_reject_a_bad_cwd(tmp_path: Path, tool_name: str) -> None:
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
-    required_inputs: dict[str, dict[str, object]] = {
-        "find_related": {"target": "t"},
-        "get_decision_trace": {"decision_or_topic": "t"},
-    }
+    required_inputs: dict[str, dict[str, object]] = {"trace": {"decision_or_topic": "t"}}
     required = required_inputs.get(tool_name, {})
 
     with pytest.raises(McpProtocolError) as exc_info:
@@ -584,8 +537,6 @@ def _fastmcp_tools(tmp_path: Path) -> dict[str, Any]:
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     return {tool.name: tool for tool in asyncio.run(server.list_tools())}
 
@@ -635,7 +586,7 @@ def test_project_read_tool_descriptions_explain_cwd(tmp_path: Path, tool_name: s
     assert "scope" in description
 
 
-SEARCH_TOOLS = ("search_vault", "ask_vault", "build_context_pack")
+SEARCH_TOOLS = ("search",)
 
 
 @pytest.mark.parametrize("tool_name", SEARCH_TOOLS)
@@ -650,7 +601,7 @@ def test_search_tool_descriptions_explain_the_query_form(tmp_path: Path, tool_na
 
 
 def test_search_vault_description_lists_the_modes(tmp_path: Path) -> None:
-    description = _fastmcp_tools(tmp_path)["search_vault"].description or ""
+    description = _fastmcp_tools(tmp_path)["search"].description or ""
 
     for mode in get_args(SearchMode):
         assert f'"{mode}"' in description, mode

@@ -382,7 +382,7 @@ def test_a5_search_results_show_vault_name_and_role(world: MemoryWorld) -> None:
     query = "deployment freeze"
 
     cli_results = world.search(query, cwd=world.project)["results"]
-    mcp_payload = world.mcp("search_vault", query=query, cwd=str(world.project), limit=10)
+    mcp_payload = world.mcp("search", query=query, cwd=str(world.project), limit=10)
     outside = world.home / "elsewhere"
     outside.mkdir()
     outside_results = world.search(query, cwd=outside)["results"]

@@ -128,10 +128,8 @@ def test_mcp_factory_opens_timeline_and_health_services_without_creating_memory_
     factory = McpServiceFactory(graph_home_path=graph_home_path)
 
     timeline = factory.open_timeline_memory_service()
-    health = factory.open_health_explorer_service()
 
     assert timeline is not None
-    assert health is not None
     assert not (graph_home_path / "memory").exists()
     assert not (graph_home_path / "data" / "memory").exists()
 

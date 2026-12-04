@@ -18,11 +18,9 @@ from tests.test_mcp_tool_serialization import make_search_response
 from tests.test_mcp_tools import RecordingRetrievalService, fake_factory, fake_services
 from tests.test_sqlite_metadata_store import make_chunk, make_document
 from vault_graph.interface.cli.main import _search_response_json, app
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_errors import McpProtocolError
 from vault_graph.interface.mcp.mcp_tool_serialization import search_response_to_payload
 from vault_graph.interface.mcp.mcp_tools import McpToolRegistry, SearchVaultInput, parse_search_vault_input
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 from vault_graph.operation.readiness.search_readiness import SearchReadinessReport
 from vault_graph.operation.scope.vault_catalog import QueryScope, VaultCatalog, VaultCatalogEntry
 from vault_graph.retrieval.search.retrieval_service import RetrievalService
@@ -146,8 +144,6 @@ def test_mcp_search_vault_passes_include_retired_to_retrieval(tmp_path: Path) ->
     registry = McpToolRegistry(
         services=fake_services(tmp_path, retrieval_service=retrieval),
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     registry.search_vault(SearchVaultInput(query="GraphRAG"))
@@ -205,21 +201,3 @@ def test_recall_and_l3_list_do_not_read_include_retired() -> None:
         source = inspect.getsource(module)
         assert "include_retired" not in source
         assert "retrieval_service" not in source
-
-
-def test_http_search_json_has_no_lifecycle_key_without_include_retired(tmp_path: Path) -> None:
-    from vault_graph.interface.http.http_serialization import domain_to_json_dict, search_response_json
-
-    default = _search(tmp_path / "a")
-    retired = _search(tmp_path / "b", include_retired=True)
-
-    for payload in (search_response_json(default, labels={}), domain_to_json_dict(default)):
-        results = cast(list[dict[str, object]], payload["results"])
-        assert all("lifecycle" not in result for result in results)
-    first = cast(list[dict[str, object]], search_response_json(retired, labels={})["results"])[0]
-    assert first["lifecycle"] == {
-        "status": "retired",
-        "retired_reason": "no longer true",
-        "retired_at": "2026-11-01",
-        "superseded_by": [],
-    }

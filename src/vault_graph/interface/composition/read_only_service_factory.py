@@ -13,22 +13,19 @@ from vault_graph.operation.scope.vault_catalog import QueryScope, VaultCatalog
 from vault_graph.storage.interfaces.metadata_store import MetadataStore
 
 if TYPE_CHECKING:
-    from vault_graph.context.answer.answer_service import AnswerService
     from vault_graph.context.memory.decision_memory import DecisionMemoryService
     from vault_graph.context.memory.issue_memory import IssueMemoryService
     from vault_graph.context.memory.memory_source_reader import MemorySourceReader
     from vault_graph.context.memory.project_memory import ProjectMemoryService
     from vault_graph.context.memory.timeline_memory import TimelineMemoryService
     from vault_graph.context.pack.context_pack_builder import ContextPackBuilder
-    from vault_graph.context.pack.context_pack_renderer import ContextPackRenderer
     from vault_graph.context.pack.recall import RecallPorts, RecallScope
     from vault_graph.indexing.index_service import IndexService
     from vault_graph.indexing.ingestion.document_normalizer import ChunkSnapshot, DocumentSnapshot
     from vault_graph.interface.composition.adapters.text_embeddings import FastEmbedTextEmbeddings
-    from vault_graph.operation.diagnostics.health_explorer import HealthExplorerService
     from vault_graph.operation.integration.vault_map import MappedVaultScope, VaultMap
     from vault_graph.operation.readiness.search_readiness import SearchReadiness
-    from vault_graph.project.context.project_binding_reader import ProjectBindingReader
+    from vault_graph.project.context.project_context_service import ProjectContextService
     from vault_graph.retrieval.evidence.evidence_linking import EvidenceLinker
     from vault_graph.retrieval.graph.graph_resource_service import GraphResourceService
     from vault_graph.retrieval.graph.graph_retrieval_service import GraphRetrievalService
@@ -72,7 +69,6 @@ class ReadOnlyServices:
     metadata_store: MetadataStore
     retrieval_service: RetrievalService
     context_pack_builder: ContextPackBuilder
-    context_pack_renderer: ContextPackRenderer
 
 
 @dataclass(frozen=True)
@@ -145,7 +141,6 @@ class ReadOnlyServiceFactory:
         )
 
     def open_read_only(self) -> ReadOnlyServices:
-        from vault_graph.context.pack.context_pack_renderer import DefaultContextPackRenderer
 
         components = self._open_retrieval_components()
         retrieval_service = self._build_retrieval_service(components=components, include_graph=False)
@@ -159,7 +154,6 @@ class ReadOnlyServiceFactory:
             metadata_store=components.metadata_store,
             retrieval_service=retrieval_service,
             context_pack_builder=context_pack_builder,
-            context_pack_renderer=DefaultContextPackRenderer(),
         )
 
     def open_retrieval_service(self, *, include_graph: bool = False) -> RetrievalService:
@@ -170,23 +164,6 @@ class ReadOnlyServiceFactory:
         components = self._open_retrieval_components()
         retrieval_service = self._build_retrieval_service(components=components, include_graph=include_graph)
         return self._build_context_pack_builder(components=components, retrieval_service=retrieval_service)
-
-    def open_answer_service(self, *, include_graph: bool = False) -> AnswerService:
-        from vault_graph.context.answer.answer_composer import ExtractiveAnswerComposer
-        from vault_graph.context.answer.answer_service import AnswerService
-        from vault_graph.context.answer.citation_guard import CitationGuard
-        from vault_graph.context.answer.evidence_planner import EvidencePlanner
-
-        return AnswerService(
-            planner=EvidencePlanner(
-                retrieval_service=self.open_retrieval_service(include_graph=include_graph),
-                graph_service=self.open_graph_retrieval_service() if include_graph else None,
-                project_memory_service=self.open_project_memory_service(),
-                open_questions_service=self.open_issue_memory_service(),
-            ),
-            composer=ExtractiveAnswerComposer(),
-            citation_guard=CitationGuard(),
-        )
 
     def open_status_service(self) -> IndexService:
         from vault_graph.indexing.index_service import IndexService
@@ -315,6 +292,40 @@ class ReadOnlyServiceFactory:
             status_service=self.open_status_service(),
         )
 
+    def open_project_context_service(self, *, vault_map_path: Path | None = None) -> ProjectContextService:
+        """Project context: the git repository of a folder read directly, plus evidence of its linked Vaults.
+
+        The Vaults come from ``vault-map.json`` only.
+        """
+
+        from vault_graph.operation.integration.vault_map import vault_map_path as default_vault_map_path
+        from vault_graph.project.code.live_repository_reader import LiveRepositoryReader
+        from vault_graph.project.context.project_context_service import (
+            IndexStatusVaultFreshness,
+            ProjectContextService,
+            VaultGraphRelationLookup,
+        )
+
+        vault_services = self.open_read_only()
+        return ProjectContextService(
+            context_pack_builder=vault_services.context_pack_builder,
+            vault_status_service=IndexStatusVaultFreshness(
+                catalog=vault_services.catalog, status_reader=self.open_status_service()
+            ),
+            graph_relation_lookup=VaultGraphRelationLookup(
+                retrieval_service=vault_services.retrieval_service,
+                graph_service=self.open_graph_retrieval_service(),
+            ),
+            live_code_reader=LiveRepositoryReader(),
+            vault_resolver=_FolderVaults(
+                _ProjectRecallScope(
+                    vault_map_path=vault_map_path if vault_map_path is not None else default_vault_map_path(),
+                    catalog_service=vault_services.catalog_service,
+                    catalog=vault_services.catalog,
+                )
+            ),
+        )
+
     def open_project_memory_service(self) -> ProjectMemoryService:
         from vault_graph.context.memory.decision_memory import DecisionMemoryService
         from vault_graph.context.memory.issue_memory import IssueMemoryService
@@ -350,15 +361,6 @@ class ReadOnlyServiceFactory:
         return TimelineMemoryService(
             catalog=catalog,
             metadata_store=SQLiteMetadataStore(catalog_service.metadata_path, initialize=False),
-            status_service=self.open_status_service(),
-        )
-
-    def open_health_explorer_service(self) -> HealthExplorerService:
-        from vault_graph.operation.diagnostics.health_explorer import HealthExplorerService
-
-        _, catalog = self._catalog()
-        return HealthExplorerService(
-            catalog=catalog,
             status_service=self.open_status_service(),
         )
 
@@ -540,8 +542,21 @@ def project_memory_scope(cwd: Path, *, vault_map_file: Path, catalog: VaultCatal
     return ProjectMemoryScope(project_id=resolution.project_id, vault_scopes=map_vault_scopes(vault_map, catalog))
 
 
+class _FolderVaults:
+    """Adapt the recall folder scope (vault-map.json) to the project Vault resolver."""
+
+    def __init__(self, scope: _ProjectRecallScope) -> None:
+        self._scope = scope
+
+    def resolve(self, path: Path) -> tuple[str, ...]:
+        try:
+            return tuple(self._scope.resolve(path).vault_ids)
+        except (OSError, ValueError, VaultGraphError):
+            return ()
+
+
 class _ProjectRecallScope:
-    """Find the registered Vaults of a folder: ``vault-map.json`` first, then project bindings."""
+    """Find the registered Vaults of a folder from ``vault-map.json``."""
 
     def __init__(self, *, vault_map_path: Path, catalog_service: CatalogService, catalog: VaultCatalog) -> None:
         self._vault_map_path = vault_map_path
@@ -557,19 +572,6 @@ class _ProjectRecallScope:
         opening = open_vault_map(self._vault_map_path)
         warnings = [opening.warning] if opening.warning else []
         resolution = resolve_project_vaults(cwd, vault_map=opening.vault_map, vault_catalog=self._catalog)
-        if resolution.source is None and self._bindings_path.exists():
-            try:
-                bindings, roots = self._bindings()
-            except (OSError, ValueError, VaultGraphError) as exc:
-                warnings.append(f"Project bindings were not read: {exc}")
-            else:
-                resolution = resolve_project_vaults(
-                    cwd,
-                    vault_map=opening.vault_map,
-                    vault_catalog=self._catalog,
-                    bindings=bindings,
-                    repository_roots=roots,
-                )
         unregistered = ", ".join(vault.name for vault in resolution.unregistered_vaults)
         if unregistered and resolution.vault_ids:
             warnings.append(f"Map Vault {unregistered} is not registered. Run `vg setup`.")
@@ -589,22 +591,6 @@ class _ProjectRecallScope:
             if resolution.source == "vault-map" and opening.vault_map is not None
             else {},
         )
-
-    @property
-    def _bindings_path(self) -> Path:
-        return self._catalog_service.graph_home_path / "configs" / "project-bindings.json"
-
-    def _bindings(self) -> tuple[ProjectBindingReader, dict[str, Path]]:
-        from vault_graph.operation.integration.project_binding_catalog import ProjectBindingCatalogService
-        from vault_graph.project.code.repository_catalog import CodeRepositoryCatalogService
-
-        repositories = CodeRepositoryCatalogService(catalog_service=self._catalog_service).load()
-        bindings = ProjectBindingCatalogService(
-            catalog_service=self._catalog_service,
-            repository_catalog=repositories,
-            vault_catalog=self._catalog,
-        ).load()
-        return bindings, {entry.repository_id: entry.root_path for entry in repositories.entries()}
 
 
 class _MetadataRecallDocuments:

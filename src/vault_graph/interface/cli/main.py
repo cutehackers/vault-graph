@@ -9,30 +9,17 @@ from typing import TYPE_CHECKING, cast
 
 import typer
 
-from vault_graph.context.pack import (
-    DEFAULT_CONTEXT_MAX_TOKENS,
-    DEFAULT_CONTEXT_RETRIEVAL_LIMIT,
-    ContextPackBudget,
-    ContextPackRenderer,
-    ContextPackRequest,
-    DefaultContextPackRenderer,
-    MetadataContextEvidenceResolver,
-    SearchContextPackBuilder,
-)
 from vault_graph.context.pack.recall_usage import RecallUsageSummary, recall_usage_summary
-from vault_graph.errors import CatalogError, VaultGraphError
+from vault_graph.errors import VaultGraphError
 from vault_graph.indexing.index_service import IndexRunReport, IndexService, IndexStatusReport
 from vault_graph.indexing.publication.projection_generation import ProjectionGenerationManager
 from vault_graph.indexing.vector_failure_log import clear_vector_failure, record_vector_failure
-from vault_graph.interface.cli.code_commands import code_app
 from vault_graph.interface.cli.concept_commands import concepts_app
 from vault_graph.interface.cli.doctor_commands import doctor
 from vault_graph.interface.cli.dream_commands import dream_app
 from vault_graph.interface.cli.embedding_commands import embedding_app
 from vault_graph.interface.cli.facts_commands import facts_app
-from vault_graph.interface.cli.harness_commands import harness_app
 from vault_graph.interface.cli.hook_commands import hook_app
-from vault_graph.interface.cli.project_commands import project_app
 from vault_graph.interface.cli.reranker_commands import reranker_app
 from vault_graph.interface.cli.review_commands import review_app
 from vault_graph.interface.cli.session_commands import session_app
@@ -44,7 +31,6 @@ from vault_graph.interface.composition.graph_store_factory import GraphBackend, 
 from vault_graph.interface.composition.local_index_service_factory import (
     LocalIndexServiceFactory,
     ProjectionCommitResult,
-    open_projection_hygiene_service,
 )
 from vault_graph.interface.composition.query_scope_resolution import (
     PROJECT_SCOPE_WARNING_CODE,
@@ -69,13 +55,11 @@ from vault_graph.retrieval.graph.graph_contracts import (
     RelationshipRecord,
     current_graph_extraction_spec,
 )
-from vault_graph.retrieval.graph.graph_identity import graph_scope_key
 from vault_graph.retrieval.graph.graph_retrieval import (
     DecisionTraceResponse,
     GraphOutputFormat,
     GraphRetrievalRevision,
     GraphRetrievalWarning,
-    RelatedResponse,
 )
 from vault_graph.retrieval.graph.graph_retrieval_service import GraphRetrievalService
 from vault_graph.retrieval.search import (
@@ -104,7 +88,6 @@ from vault_graph.storage.local.sqlite_metadata_store import SQLiteMetadataStore
 from vault_graph.storage.local.usage_log import JsonlUsageLog
 
 if TYPE_CHECKING:
-    from vault_graph.context.answer.answer_service import AnswerService
     from vault_graph.operation.runtime.setup_service import SetupReport
 
 VAULT_MAP_OPTION_HELP = (
@@ -117,9 +100,6 @@ vault_app = typer.Typer(no_args_is_help=True)
 mcp_app = typer.Typer(no_args_is_help=True)
 app.add_typer(vault_app, name="vault")
 app.add_typer(mcp_app, name="mcp")
-app.add_typer(code_app, name="code")
-app.add_typer(project_app, name="project")
-app.add_typer(harness_app, name="harness")
 app.add_typer(hook_app, name="hook")
 app.add_typer(embedding_app, name="embedding")
 app.add_typer(facts_app, name="facts")
@@ -216,29 +196,6 @@ def _read_only_search_components(
     )
 
 
-def _context_builder_service(
-    state: Path,
-    *,
-    config: CatalogService,
-    catalog: VaultCatalog,
-    include_graph: bool = False,
-) -> tuple[SearchContextPackBuilder, ContextPackRenderer]:
-    metadata_store, retrieval_service = _read_only_search_components(
-        state,
-        config=config,
-        catalog=catalog,
-        include_graph=include_graph,
-    )
-    return (
-        SearchContextPackBuilder(
-            catalog=catalog,
-            retrieval_service=retrieval_service,
-            evidence_resolver=MetadataContextEvidenceResolver(metadata_store=metadata_store),
-        ),
-        DefaultContextPackRenderer(),
-    )
-
-
 def _query_selection(
     catalog: VaultCatalog, *, explicit: bool, is_indexed: Callable[[str], bool] | None = None
 ) -> ProjectQuerySelection:
@@ -246,44 +203,6 @@ def _query_selection(
     return project_query_selection(
         None if explicit else Path.cwd(), catalog=catalog, vault_map_file=vault_map_path(), is_indexed=is_indexed
     )
-
-
-def _project_or_default_scope(catalog: VaultCatalog) -> QueryScope:
-    """Scope of `vg ask` and `vg context` without a Vault option: the cwd project's Vaults, else the active one.
-
-    Warnings go to stderr so JSON on stdout stays unchanged. A project with no searchable Vault is an
-    error here, because an answer or context pack needs at least one Vault.
-    """
-    selection = _query_selection(catalog, explicit=False)
-    for message in selection.warnings:
-        typer.echo(f"warning: {PROJECT_SCOPE_WARNING_CODE} {message}", err=True)
-    if selection.vault_ids is None:
-        return catalog.default_scope()
-    if not selection.vault_ids:
-        raise CatalogError(" ".join(selection.warnings))
-    return catalog.scope_for_vault_ids(selection.vault_ids)
-
-
-def _context_scope_for_flags(
-    catalog: VaultCatalog,
-    *,
-    vault_id: str | None,
-    all_vaults: bool,
-    include_cross_vault: bool,
-) -> QueryScope:
-    if all_vaults:
-        scope = catalog.scope_for_all_enabled()
-    elif vault_id is not None:
-        scope = catalog.scope_for_vault_ids([vault_id])
-    else:
-        scope = _project_or_default_scope(catalog)
-    if include_cross_vault:
-        return QueryScope(
-            vault_ids=scope.vault_ids,
-            content_scopes=scope.content_scopes,
-            include_cross_vault=True,
-        )
-    return scope
 
 
 def _graph_retrieval_service(state: Path) -> tuple[CatalogService, VaultCatalog, GraphRetrievalService]:
@@ -306,29 +225,6 @@ def _graph_retrieval_service(state: Path) -> tuple[CatalogService, VaultCatalog,
             graph_store=graph_store,
             graph_readiness=readiness,
             projection=VaultGraphProjectionAdapter(),
-        ),
-    )
-
-
-def _answer_service(
-    state: Path,
-    *,
-    include_graph: bool = False,
-) -> tuple[CatalogService, VaultCatalog, AnswerService]:
-    from vault_graph.context.answer.answer_composer import ExtractiveAnswerComposer
-    from vault_graph.context.answer.answer_service import AnswerService
-    from vault_graph.context.answer.citation_guard import CitationGuard
-    from vault_graph.context.answer.evidence_planner import EvidencePlanner
-
-    config, catalog, retrieval_service = _search_service(state, include_graph=include_graph)
-    graph_service = _graph_retrieval_service(state)[2] if include_graph else None
-    return (
-        config,
-        catalog,
-        AnswerService(
-            planner=EvidencePlanner(retrieval_service=retrieval_service, graph_service=graph_service),
-            composer=ExtractiveAnswerComposer(),
-            citation_guard=CitationGuard(),
         ),
     )
 
@@ -754,138 +650,6 @@ def _record_vector_outcome(graph_home: Path, report: IndexRunReport) -> None:
 
 
 @app.command()
-def ask(
-    question: str = typer.Argument(..., help="Natural-language question."),
-    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
-    vault_id: str | None = typer.Option(None, "--vault-id", help="Ask one registered Vault ID."),
-    all_vaults: bool = typer.Option(False, "--all-vaults", help="Ask all enabled registered Vaults."),
-    output_format: str = typer.Option("text", "--format", help="Output format: text or json."),
-    include_graph: bool = typer.Option(False, "--include-graph", help="Include explicit graph retrieval signals."),
-    include_cross_vault: bool = typer.Option(
-        False,
-        "--include-cross-vault",
-        help="Include explicit cross-Vault graph relationships.",
-    ),
-    limit: int = typer.Option(10, "--limit", help="Maximum retrieval results before answer composition."),
-    max_evidence_tokens: int = typer.Option(8000, "--max-evidence-tokens", help="Estimated evidence token budget."),
-) -> None:
-    if not question.strip():
-        typer.echo("empty_question")
-        raise typer.Exit(1)
-    if all_vaults and vault_id:
-        typer.echo("Use either --vault-id or --all-vaults, not both.")
-        raise typer.Exit(1)
-    if include_cross_vault and not (include_graph and all_vaults):
-        typer.echo("include_cross_vault_requires_multi_vault_graph_scope")
-        raise typer.Exit(1)
-    if output_format not in {"text", "json"}:
-        typer.echo("unsupported_format")
-        raise typer.Exit(1)
-    from vault_graph.context.answer.answer_plan import AnswerRequest
-    from vault_graph.context.answer.answer_renderer import DefaultAnswerRenderer
-
-    _, catalog, service = _exit_on_domain_error(lambda: _answer_service(state, include_graph=include_graph))
-    if all_vaults:
-        scope = _exit_on_domain_error(catalog.scope_for_all_enabled)
-    elif vault_id is not None:
-        selected_vault_id = vault_id
-        scope = _exit_on_domain_error(lambda: catalog.scope_for_vault_ids([selected_vault_id]))
-    else:
-        scope = _exit_on_domain_error(lambda: _project_or_default_scope(catalog))
-    if include_cross_vault:
-        scope = QueryScope(
-            vault_ids=scope.vault_ids,
-            content_scopes=scope.content_scopes,
-            include_cross_vault=True,
-        )
-    response = _exit_on_domain_error(
-        lambda: service.ask(
-            AnswerRequest(
-                question=question,
-                requested_scope=scope,
-                include_graph=include_graph,
-                include_cross_vault=include_cross_vault,
-                retrieval_limit=limit,
-                max_evidence_tokens=max_evidence_tokens,
-            )
-        )
-    )
-    renderer = DefaultAnswerRenderer()
-    if output_format == "json":
-        typer.echo(renderer.render_json(response), nl=False)
-    else:
-        typer.echo(renderer.render_text(response), nl=False)
-
-
-@app.command()
-def context(
-    goal: str = typer.Argument(..., help="Concrete task or goal."),
-    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
-    vault_id: str | None = typer.Option(None, "--vault-id", help="Build context for one registered Vault ID."),
-    all_vaults: bool = typer.Option(False, "--all-vaults", help="Build context for all enabled registered Vaults."),
-    output_format: str = typer.Option("markdown", "--format", help="Output format: json or markdown."),
-    max_tokens: int = typer.Option(DEFAULT_CONTEXT_MAX_TOKENS, "--max-tokens", help="Estimated context token budget."),
-    limit: int = typer.Option(DEFAULT_CONTEXT_RETRIEVAL_LIMIT, "--limit", help="Retrieval results before packing."),
-    include_graph: bool = typer.Option(False, "--include-graph", help="Include explicit graph retrieval signals."),
-    include_cross_vault: bool = typer.Option(
-        False,
-        "--include-cross-vault",
-        help="Include explicit cross-Vault graph relationships.",
-    ),
-) -> None:
-    if not goal.strip():
-        typer.echo("empty_goal")
-        raise typer.Exit(1)
-    if all_vaults and vault_id:
-        typer.echo("Use either --vault-id or --all-vaults, not both.")
-        raise typer.Exit(1)
-    if output_format not in {"json", "markdown"}:
-        typer.echo("unsupported_format")
-        raise typer.Exit(1)
-    if max_tokens < 1000:
-        typer.echo("context_budget_too_small")
-        raise typer.Exit(1)
-    if limit <= 0:
-        typer.echo("context_limit_must_be_positive")
-        raise typer.Exit(1)
-    if include_cross_vault and not (include_graph and all_vaults):
-        typer.echo("include_cross_vault_requires_multi_vault_graph_scope")
-        raise typer.Exit(1)
-    config, catalog = _exit_on_domain_error(lambda: _catalog(state))
-    scope = _exit_on_domain_error(
-        lambda: _context_scope_for_flags(
-            catalog,
-            vault_id=vault_id,
-            all_vaults=all_vaults,
-            include_cross_vault=include_cross_vault,
-        )
-    )
-    request = _exit_on_domain_error(
-        lambda: ContextPackRequest(
-            goal=goal,
-            requested_scope=scope,
-            budget=ContextPackBudget(max_tokens=max_tokens),
-            retrieval_limit=limit,
-            include_graph=include_graph,
-            include_cross_vault=include_cross_vault,
-        )
-    )
-    builder, renderer = _exit_on_domain_error(
-        lambda: _context_builder_service(
-            state,
-            config=config,
-            catalog=catalog,
-            include_graph=include_graph,
-        )
-    )
-    pack = _exit_on_domain_error(lambda: builder.build(request))
-    if output_format == "json":
-        typer.echo(renderer.render_json(pack), nl=False)
-    else:
-        typer.echo(renderer.render_markdown(pack), nl=False)
-
-
-@app.command()
 def search(
     query: str = typer.Argument(..., help="Search query text."),
     state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
@@ -1002,94 +766,8 @@ def _search_date_range(*, since: str | None, until: str | None, when: str | None
         raise typer.Exit(2) from exc
 
 
-@app.command("projection-audit")
-def projection_audit(
-    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
-    output_format: str = typer.Option("text", "--format", help="Output format: text or json."),
-) -> None:
-    if output_format not in {"text", "json"}:
-        typer.echo("unsupported_format")
-        raise typer.Exit(1)
-    config, catalog = _exit_on_domain_error(lambda: _catalog(state))
-    active_layout = _exit_on_domain_error(lambda: ProjectionGenerationManager(config.graph_home_path).active_layout())
-    report = _exit_on_domain_error(
-        lambda: open_projection_hygiene_service(config).audit(
-            scope=catalog.scope_for_all_enabled(),
-            active_generation_id=active_layout.generation_id if active_layout is not None else None,
-        )
-    )
-    if output_format == "json":
-        typer.echo(json.dumps(report.to_dict(), sort_keys=True, indent=2))
-        return
-    typer.echo(f"plaintext_amplification: {report.plaintext_amplification}")
-    typer.echo(f"canonical_blob_count: {report.canonical_blob_count}")
-    typer.echo(f"canonical_blob_bytes: {report.canonical_blob_bytes}")
-    typer.echo(f"logical_chunk_bytes: {report.logical_chunk_bytes}")
-    typer.echo(f"persisted_search_projection_plaintext_bytes: {report.persisted_search_projection_plaintext_bytes}")
-    typer.echo(f"dangling_keyword_refs: {report.dangling_keyword_refs}")
-    typer.echo(f"dangling_vector_refs: {report.dangling_vector_refs}")
-    typer.echo(f"dangling_graph_refs: {report.dangling_graph_refs}")
-    typer.echo(f"bundle_manifest_valid: {report.bundle_manifest_valid}")
-    typer.echo(f"component_capabilities: {', '.join(report.component_capabilities)}")
-    typer.echo(f"source_snapshot_id: {report.source_snapshot_id}")
-
-
 @app.command()
-def related(
-    target: str = typer.Argument(..., help="Graph target entity, path, alias, or entity ID."),
-    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
-    vault_id: str | None = typer.Option(None, "--vault-id", help="Search one registered Vault ID."),
-    all_vaults: bool = typer.Option(False, "--all-vaults", help="Search all enabled registered Vaults."),
-    include_cross_vault: bool = typer.Option(
-        False,
-        "--include-cross-vault",
-        help="Include explicit cross-Vault graph relationships.",
-    ),
-    depth: int = typer.Option(1, "--depth", help="Graph traversal depth, max 2."),
-    relationship_type: list[str] | None = typer.Option(
-        None,
-        "--relationship-type",
-        help="Relationship type filter.",
-    ),
-    limit: int = typer.Option(10, "--limit", help="Maximum related items."),
-    output_format: str = typer.Option("text", "--format", help="Output format: text or json."),
-) -> None:
-    if all_vaults and vault_id:
-        typer.echo("Use either --vault-id or --all-vaults, not both.")
-        raise typer.Exit(1)
-    if include_cross_vault and not all_vaults:
-        typer.echo("include_cross_vault_requires_multi_vault_graph_scope")
-        raise typer.Exit(1)
-    if output_format not in {"text", "json"}:
-        typer.echo("unsupported_format")
-        raise typer.Exit(1)
-    _, catalog, service = _exit_on_domain_error(lambda: _graph_retrieval_service(state))
-    if all_vaults:
-        scope = _exit_on_domain_error(catalog.scope_for_all_enabled)
-    elif vault_id is not None:
-        selected_vault_id = vault_id
-        scope = _exit_on_domain_error(lambda: catalog.scope_for_vault_ids([selected_vault_id]))
-    else:
-        scope = _exit_on_domain_error(catalog.default_scope)
-    response = _exit_on_domain_error(
-        lambda: service.related(
-            target=target,
-            requested_scope=scope,
-            depth=depth,
-            relationship_types=tuple(relationship_type or ()),
-            include_cross_vault=include_cross_vault,
-            limit=limit,
-            output_format=cast(GraphOutputFormat, output_format),
-        )
-    )
-    if output_format == "json":
-        typer.echo(json.dumps(_related_response_json(response), sort_keys=True, indent=2))
-    else:
-        _render_related_response(response)
-
-
-@app.command("decision-trace")
-def decision_trace(
+def trace(
     topic: str = typer.Argument(..., help="Decision entity, topic, path, alias, or entity ID."),
     state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
     vault_id: str | None = typer.Option(None, "--vault-id", help="Search one registered Vault ID."),
@@ -1132,47 +810,6 @@ def decision_trace(
         typer.echo(json.dumps(_decision_trace_response_json(response), sort_keys=True, indent=2))
     else:
         _render_decision_trace_response(response)
-
-
-@app.command()
-def watch(
-    state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
-    vault_id: str | None = typer.Option(None, "--vault-id", help="Watch one registered Vault ID."),
-    all_vaults: bool = typer.Option(False, "--all-vaults", help="Watch all enabled registered Vaults."),
-    interval: float = typer.Option(5.0, "--interval", help="Polling interval in seconds."),
-    full: bool = typer.Option(False, "--full", help="Run full indexing each iteration."),
-) -> None:
-    if all_vaults and vault_id:
-        typer.echo("Use either --vault-id or --all-vaults, not both.")
-        raise typer.Exit(1)
-    if interval <= 0:
-        typer.echo("watch_interval_must_be_positive")
-        raise typer.Exit(1)
-    from vault_graph.operation.runtime.watch_service import WatchService
-
-    _, catalog = _exit_on_domain_error(lambda: _catalog(state))
-    if all_vaults:
-        scope = _exit_on_domain_error(catalog.scope_for_all_enabled)
-    elif vault_id is not None:
-        selected_vault_id = vault_id
-        scope = _exit_on_domain_error(lambda: catalog.scope_for_vault_ids([selected_vault_id]))
-    else:
-        scope = _exit_on_domain_error(catalog.default_scope)
-    report = _exit_on_domain_error(
-        lambda: WatchService(graph_home_path=state).run(scope=scope, interval_seconds=interval, full=full)
-    )
-    for iteration in report.iterations:
-        typer.echo(f"iteration: {iteration.iteration}")
-        typer.echo(f"index_revision: {iteration.index_revision}")
-        typer.echo(f"changed: {iteration.changed}")
-        typer.echo(f"unchanged: {iteration.unchanged}")
-        typer.echo(f"deleted: {iteration.deleted}")
-        typer.echo(f"vector_failed: {iteration.vector_failed}")
-        typer.echo(f"graph_failed: {iteration.graph_failed}")
-    if report.interrupted:
-        typer.echo("interrupted: True")
-    if report.exit_code:
-        raise typer.Exit(report.exit_code)
 
 
 @app.command()
@@ -1321,24 +958,10 @@ def _vault_map_status(opening: VaultMapOpening, catalog: VaultCatalog) -> dict[s
 def serve(
     state: Path = typer.Option(Path.home() / ".vault-graph", "--graph-home", help="Vault Graph Data Home path."),
     mcp: bool = typer.Option(False, "--mcp", help="Start the local stdio MCP server."),
-    http: bool = typer.Option(False, "--http", help="Start the local read-only HTTP server."),
-    host: str = typer.Option("127.0.0.1", "--host", help="HTTP bind host. Only 127.0.0.1 is supported."),
-    port: int = typer.Option(8765, "--port", help="HTTP bind port."),
 ) -> None:
-    if mcp and http:
-        typer.echo("Use either --mcp or --http, not both.", err=True)
-        raise typer.Exit(1)
-    if http:
-        from vault_graph.interface.http.http_errors import HttpServerConfig
-        from vault_graph.interface.http.http_server import run_http_server
-
-        http_config = _exit_on_domain_error_stderr(
-            lambda: HttpServerConfig(graph_home_path=state, host=host, port=port)
-        )
-        _exit_on_domain_error_stderr(lambda: run_http_server(http_config))
-        return
+    """Start the local stdio MCP server. Agent MCP configs written by `vg mcp register` run this command."""
     if not mcp:
-        typer.echo("select one server transport: --mcp or --http", err=True)
+        typer.echo("select the server transport: --mcp", err=True)
         raise typer.Exit(1)
     from vault_graph.interface.mcp.mcp_server import McpServerConfig, create_mcp_server, run_mcp_server
 
@@ -1390,67 +1013,6 @@ def _render_search_response(response: SearchResponse, *, selection: ProjectQuery
             typer.echo(f"   status: {result.lifecycle.status}{reason}")
         signal_text = ", ".join(f"{signal.kind}:{signal.rank}" for signal in result.signals)
         typer.echo(f"   signals: {signal_text}")
-
-
-def _render_related_response(response: RelatedResponse) -> None:
-    if response.warnings:
-        for warning in response.warnings:
-            scope = ",".join(warning.affected_vault_ids)
-            scope_key = f" {warning.scope_key}" if warning.scope_key else ""
-            typer.echo(f"warning: {warning.code} [{scope}]{scope_key} {warning.message}")
-    typer.echo(f"target: {response.target}")
-    if response.resolved_target is not None:
-        typer.echo(f"resolved: {_entity_text(response.resolved_target)}")
-    for candidate in response.target_candidates:
-        if response.resolved_target is not None and (
-            candidate.vault_id,
-            candidate.entity_id,
-        ) == (
-            response.resolved_target.vault_id,
-            response.resolved_target.entity_id,
-        ):
-            continue
-        typer.echo(f"candidate: {_entity_text(candidate)}")
-    typer.echo(f"actual_scopes: {','.join(graph_scope_key(scope) for scope in response.actual_scopes)}")
-    build_id = response.projection_build_id or "none"
-    typer.echo(f"projection: {response.graph_projection_version} {build_id}")
-    typer.echo(f"results: {response.result_count}")
-    for item in response.items:
-        typer.echo(f"{item.rank}. {_entity_text(item.entity)}")
-        typer.echo(f"   score: {item.score:.4f}")
-        typer.echo(f"   depth: {len(item.relationship_path)}")
-        typer.echo(f"   relationship: {_relationship_path_text(item.relationship_path)}")
-        for evidence in item.evidence:
-            typer.echo(f"   evidence: {_evidence_ref_text(evidence)}")
-        typer.echo(f"   explanation: {item.explanation}")
-        typer.echo("   signals: graph")
-
-
-def _related_response_json(response: RelatedResponse) -> dict[str, object]:
-    return {
-        "target": response.target,
-        "resolved_target": _entity_json(response.resolved_target),
-        "target_candidates": [_entity_json(candidate) for candidate in response.target_candidates],
-        "requested_scope": _scope_json(response.requested_scope),
-        "actual_scopes": [_scope_json(scope) for scope in response.actual_scopes],
-        "projection_build_id": response.projection_build_id,
-        "graph_projection_version": response.graph_projection_version,
-        "result_count": response.result_count,
-        "items": [
-            {
-                "rank": item.rank,
-                "entity": _entity_json(item.entity),
-                "relationship_path": [_relationship_json(relationship) for relationship in item.relationship_path],
-                "evidence": [_evidence_json(evidence) for evidence in item.evidence],
-                "score": item.score,
-                "explanation": item.explanation,
-            }
-            for item in response.items
-        ],
-        "warnings": [_graph_warning_json(warning) for warning in response.warnings],
-        "store_revisions": [_graph_revision_json(revision) for revision in response.store_revisions],
-        "generated_at": response.generated_at,
-    }
 
 
 def _render_decision_trace_response(response: DecisionTraceResponse) -> None:

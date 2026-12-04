@@ -7,9 +7,7 @@ from typing import Any, cast
 from tests.test_mcp_explore_project import _context
 from tests.test_mcp_tools import fake_services
 from tests.test_read_only_boundary import file_bytes
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_tools import ExploreProjectInput, McpToolRegistry
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 
 
 @dataclass
@@ -42,11 +40,9 @@ def test_explore_project_adapter_does_not_write_vault_or_repository(tmp_path: Pa
     registry = McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, _Factory(_ProjectService(_context()))),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
-    registry.explore_project(ExploreProjectInput(task="Trace request", repository_id="demo"))
+    registry.explore_project(ExploreProjectInput(task="Trace request"))
 
     assert file_bytes(vault_root) == before_vault
     assert file_bytes(repository_root) == before_repository

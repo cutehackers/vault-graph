@@ -12,18 +12,6 @@ _ALLOWED_LAZY_DEFAULTS = {
         "vault_graph.interface.composition.adapters.runtime_indexing",
         {"default_index_factory"},
     ),
-    ("operation/runtime/watch_service.py", "__init__"): (
-        "vault_graph.interface.composition.adapters.runtime_indexing",
-        {"default_index_factory"},
-    ),
-    ("project/code/code_projection_service.py", "__init__"): (
-        "vault_graph.interface.composition.adapters.code_projection_storage",
-        {"open_code_projection_reader", "open_code_projection_writer"},
-    ),
-    ("project/code/code_freshness.py", "_open_store"): (
-        "vault_graph.interface.composition.adapters.code_projection_storage",
-        {"open_code_projection_reader"},
-    ),
 }
 
 
@@ -70,11 +58,9 @@ def assert_policy_imports(root: Path, *, forbidden: tuple[str, ...] = ()) -> Non
         "retrieval/search",
         "retrieval/graph",
         "context/pack",
-        "context/answer",
         "context/memory",
         "project/code",
         "project/context",
-        "retrieval/explanation",
         "operation/readiness",
         "operation/diagnostics",
         "operation/runtime",

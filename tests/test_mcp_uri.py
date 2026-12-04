@@ -54,15 +54,6 @@ def test_encoded_page_path_under_wiki_is_accepted(tmp_path: Path) -> None:
     assert parsed.value == "wiki/page.md"
 
 
-def test_context_pack_uri_has_no_vault_id(tmp_path: Path) -> None:
-    parsed = parse_mcp_resource_uri("vault://context/packs/pack-1", catalog=make_catalog(tmp_path))
-
-    assert parsed.kind == "context_pack"
-    assert parsed.vault_id is None
-    assert parsed.value == "pack-1"
-    assert parsed.normalized_uri == "vault://context/packs/pack-1"
-
-
 def test_segment_helpers_round_trip_slash_values() -> None:
     encoded = encode_resource_segment("wiki/spec.md")
 

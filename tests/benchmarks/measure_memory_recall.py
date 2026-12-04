@@ -1,4 +1,4 @@
-"""Memory quality measurement: answer pages in session start recall and `build_context_pack`, metrics 1-8.
+"""Memory quality measurement: answer pages in session start recall and the MCP tool `search`, metrics 1-8.
 
 Spec 2026-11-05-session-memory-indexing §4.4.10, A-28. Run from the repository root after `vg index`:
   uv run --python 3.12 --all-packages --all-extras python -m tests.benchmarks.measure_memory_recall \
@@ -20,9 +20,9 @@ Scoring is deterministic and uses no language model:
   catch-up index, and session id `SESSION_ID`. The page locations of the printed blocks are read,
   except block C (`## 변경 알림`), which reports replaced pages and is not memory injection.
   A question's `recall_found` is the number of its expected pages among them.
-- Context pack: the MCP tool `build_context_pack` runs in a subprocess per question with the
+- Context pack: the MCP tool the MCP tool `search` runs in a subprocess per question with the
   question as goal and `cwd` as project folder, so the project's Vault scope is the one the MCP
-  server picks (`vg context` takes only one `--vault-id`). `context_found` is the number of expected
+  server picks (`vg search` takes only one `--vault-id`). `context_found` is the number of expected
   pages among the pack evidence, `context_first_rank` the 1-based evidence rank of the first one.
 
 Metrics. 1 and 2 read only the recall output and the index, so they do not depend on the questions:
@@ -90,9 +90,9 @@ _CONTEXT_PACK = """
 import json, sys
 from pathlib import Path
 from vault_graph.interface.mcp.mcp_server import McpServerConfig, create_mcp_server
-from vault_graph.interface.mcp.mcp_tools import BuildContextPackInput
+from vault_graph.interface.mcp.mcp_tools import SearchVaultInput
 server = create_mcp_server(McpServerConfig(graph_home_path=Path(sys.argv[1])))
-body = server.tool_registry.build_context_pack(BuildContextPackInput(goal=sys.argv[2], cwd=sys.argv[3]))
+body = server.tool_registry.search_vault(SearchVaultInput(query=sys.argv[2], cwd=sys.argv[3]))
 sys.stdout.write(json.dumps(body.to_json_dict(), ensure_ascii=False))
 """
 
@@ -275,16 +275,18 @@ def recall_locations(recall_text: str) -> tuple[tuple[str | None, str], ...]:
 
 
 def context_pages(body: Mapping[str, object]) -> tuple[PageKey, ...]:
-    """Distinct (Vault id, path) of `build_context_pack` evidence, in evidence order."""
+    """Distinct (Vault id, path) of the MCP `search` results, in rank order."""
     payload = body.get("payload")
-    evidence = payload.get("evidence") if isinstance(payload, dict) else None
-    if not isinstance(evidence, list):
-        raise ValueError("build_context_pack returned no evidence list")
+    results = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(results, list):
+        raise ValueError("search returned no result list")
     found: dict[PageKey, None] = {}
-    for item in evidence:
-        ref = item.get("ref") if isinstance(item, dict) else None
-        if isinstance(ref, dict) and isinstance(item, dict):
-            found.setdefault((str(ref.get("vault_id", "")), str(item.get("path", ""))), None)
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+        for item in result.get("evidence") or ():
+            if isinstance(item, dict):
+                found.setdefault((str(result.get("vault_id", "")), str(item.get("path", ""))), None)
     return tuple(found)
 
 
@@ -602,10 +604,10 @@ def _recall_text(cwd: Path, *, graph_home: Path, vault_map: Path) -> str:
 
 def _context_pack(question: Question, *, graph_home: Path, vault_map: Path) -> tuple[PageKey, ...]:
     command = [sys.executable, "-c", _CONTEXT_PACK, str(graph_home), question.text, str(question.cwd)]
-    output = _run("build_context_pack", command, env={**os.environ, VAULT_MAP_ENV: str(vault_map)})
+    output = _run("search", command, env={**os.environ, VAULT_MAP_ENV: str(vault_map)})
     body = json.loads(output)
     if not isinstance(body, dict):
-        raise ValueError("build_context_pack output is not a JSON object")
+        raise ValueError("search output is not a JSON object")
     return context_pages(body)
 
 

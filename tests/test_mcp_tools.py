@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -14,18 +13,12 @@ from tests.test_mcp_memory_tools import make_open_questions_projection, make_pro
 from tests.test_mcp_tool_serialization import make_search_response
 from vault_graph.context.memory.project_memory import ProjectL3List
 from vault_graph.context.pack.context_pack import ContextPack, ContextPackRequest
-from vault_graph.context.pack.context_pack_renderer import DefaultContextPackRenderer
 from vault_graph.errors import MemoryProjectionError
 from vault_graph.interface.composition.read_only_service_factory import ReadOnlyServiceFactory
-from vault_graph.interface.mcp.context_pack_resource_cache import ContextPackResourceCache
 from vault_graph.interface.mcp.mcp_errors import McpProtocolError
 from vault_graph.interface.mcp.mcp_service_factory import McpServiceFactory, McpServices
 from vault_graph.interface.mcp.mcp_tools import (
-    BuildContextPackInput,
-    CheckIndexStatusInput,
     DecisionTraceInput,
-    FindRelatedInput,
-    GetOpenQuestionsInput,
     McpToolName,
     McpToolRegistry,
     RememberInput,
@@ -33,7 +26,6 @@ from vault_graph.interface.mcp.mcp_tools import (
     SummarizeProjectMemoryInput,
     register_mcp_tools,
 )
-from vault_graph.interface.mcp.result_explanation_cache import ResultExplanationCache
 from vault_graph.operation.diagnostics.index_status_reader import StatusReport
 from vault_graph.operation.memory.memory_requests import (
     MemoryWriteResult,
@@ -155,16 +147,6 @@ class RecordingIssueMemoryService:
         return self.response
 
 
-class RecordingHealthExplorerService:
-    def __init__(self) -> None:
-        self.calls: list[dict[str, object]] = []
-        self.response = make_health_explorer_report()
-
-    def inspect(self, **kwargs: object) -> object:
-        self.calls.append(kwargs)
-        return self.response
-
-
 class RecordingFactory:
     def __init__(
         self,
@@ -180,8 +162,6 @@ class RecordingFactory:
         self.context_pack_builder = context_pack_builder or RecordingContextPackBuilder(make_pack())
         self.project_memory_service = RecordingProjectMemoryService()
         self.issue_memory_service = RecordingIssueMemoryService()
-        self.health_explorer_service = RecordingHealthExplorerService()
-        self.answer_service: object | None = None
         self.memory_write_service: Any = None
         self.status_calls = 0
         self.graph_calls = 0
@@ -189,8 +169,6 @@ class RecordingFactory:
         self.context_builder_calls = 0
         self.project_memory_calls = 0
         self.issue_memory_calls = 0
-        self.health_calls = 0
-        self.answer_calls = 0
 
     def open_status_service(self) -> RecordingStatusService:
         self.status_calls += 1
@@ -218,19 +196,9 @@ class RecordingFactory:
         self.issue_memory_calls += 1
         return self.issue_memory_service
 
-    def open_health_explorer_service(self) -> RecordingHealthExplorerService:
-        self.health_calls += 1
-        return self.health_explorer_service
-
     def open_memory_write_service(self) -> Any:
         assert self.memory_write_service is not None
         return self.memory_write_service
-
-    def open_answer_service(self, *, include_graph: bool = False) -> object:
-        del include_graph
-        self.answer_calls += 1
-        assert self.answer_service is not None
-        return self.answer_service
 
 
 def test_register_mcp_tools_registers_exact_phase_6c_tools(tmp_path: Path) -> None:
@@ -240,21 +208,12 @@ def test_register_mcp_tools_registers_exact_phase_6c_tools(tmp_path: Path) -> No
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     assert registry.tool_names == (
-        "ask_vault",
-        "search_vault",
-        "build_context_pack",
-        "find_related",
-        "get_decision_trace",
-        "check_index_status",
-        "explain_result",
-        "summarize_project_memory",
-        "get_open_questions",
-        "get_recent_changes",
+        "search",
+        "trace",
+        "recall",
         "explore_project",
         "list_memory_candidates",
         "mark_candidates_reviewed",
@@ -265,18 +224,20 @@ def test_register_mcp_tools_registers_exact_phase_6c_tools(tmp_path: Path) -> No
         "supersede_claim",
         "restore_memory",
     )
-    # Spec 2026-11-05 §4.4.12: 14 tools become 19 (A-32).
-    assert len(registry.tool_names) == 19
+    # Spec 2026-11-05 §4.4.12 made 19 tools (A-32). Seven read tools were removed later, so 12 remain.
+    assert len(registry.tool_names) == 12
     assert tuple(server.tools) == registry.tool_names
     assert all(server.structured_output[name] is True for name in registry.tool_names)
 
 
-# sha256 of the input and output schemas of the 11 read tools as registered at commit 28f1c96
-# (canonical JSON: sort_keys, separators=(",", ":"), tools keyed by name). A-15 keeps them unchanged.
-SCHEMAS_AT_28F1C96 = "6792f9841887ea174fc1a82e7969fa1771ac3a18877a040d1b3c272121923840"
+# sha256 of the input and output schemas of the four read tools that remain of the 11 registered at commit
+# 28f1c96 (canonical JSON: sort_keys, separators=(",", ":"), tools keyed by name). A-15 keeps them unchanged.
+# The tools are keyed by their new names (`search_vault` is `search`, `get_decision_trace` is `trace`,
+# `summarize_project_memory` is `recall`). `explore_project` lost its optional input `repository_id`.
+SCHEMAS_AT_28F1C96 = "1b22bdb86db6aa13f84e281f17034fe1a4d74b07bec4bdb2ee766ed382037049"
 
 
-def test_existing_eleven_tool_schemas_match_commit_28f1c96(tmp_path: Path) -> None:
+def test_remaining_four_read_tool_schemas_match_commit_28f1c96(tmp_path: Path) -> None:
     import asyncio
     import copy
     import hashlib
@@ -289,13 +250,11 @@ def test_existing_eleven_tool_schemas_match_commit_28f1c96(tmp_path: Path) -> No
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
     read_tools = sorted(name for name in registry.tool_names if name not in (*WRITE_TOOLS, *CURATION_TOOLS))
     schemas = {name: {"input": tools[name].inputSchema, "output": tools[name].outputSchema} for name in read_tools}
-    # V2 adds one optional input `cwd` to eight query tools (docs/SPEC.md §5 allows optional fields).
+    # V2 adds one optional input `cwd` to the query tools (docs/SPEC.md §5 allows optional fields).
     # Remove it before hashing so the hash still proves every existing field is unchanged.
     for cwd_tool in CWD_READ_TOOLS:
         input_schema = copy.deepcopy(tools[cwd_tool].inputSchema)
@@ -303,26 +262,23 @@ def test_existing_eleven_tool_schemas_match_commit_28f1c96(tmp_path: Path) -> No
         assert cwd_schema["default"] is None
         assert "cwd" not in input_schema.get("required", [])
         schemas[cwd_tool]["input"] = input_schema
-    # Spec 2026-11-05 §4.4.13-1 adds one optional input `include_retired` to `search_vault` (A-32).
-    search_input = schemas["search_vault"]["input"]
+    # Spec 2026-11-05 §4.4.13-1 adds one optional input `include_retired` to `search` (A-32).
+    search_input = schemas["search"]["input"]
     assert search_input is not None
     retired_schema = search_input["properties"].pop("include_retired")
     assert retired_schema["default"] is False
     assert "include_retired" not in search_input.get("required", [])
-    # Spec 2026-11-16 D12 adds two optional inputs `since` and `until` to the three search tools (A9).
-    for date_tool in ("ask_vault", "search_vault", "build_context_pack"):
-        date_input = schemas[date_tool]["input"]
-        assert date_input is not None
-        for added in ("since", "until"):
-            assert date_input["properties"].pop(added)["default"] is None
-            assert added not in date_input.get("required", [])
+    # Spec 2026-11-16 D12 adds two optional inputs `since` and `until` to `search` (A9).
+    for added in ("since", "until"):
+        assert search_input["properties"].pop(added)["default"] is None
+        assert added not in search_input.get("required", [])
     # Spec 2026-11-25-explore-project-cwd-git-2 D8 adds one optional input `cwd` to `explore_project` (A8).
     explore_input = schemas["explore_project"]["input"]
     assert explore_input is not None
     assert explore_input["properties"].pop("cwd")["default"] is None
     assert "cwd" not in explore_input.get("required", [])
 
-    assert len(read_tools) == 11
+    assert len(read_tools) == 4
     digest = hashlib.sha256(json.dumps(schemas, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     assert digest == SCHEMAS_AT_28F1C96
     for name, required, optional in WRITE_TOOL_INPUTS:
@@ -352,14 +308,9 @@ CURATION_TOOLS = (
     "restore_memory",
 )
 CWD_READ_TOOLS: tuple[McpToolName, ...] = (
-    "ask_vault",
-    "search_vault",
-    "build_context_pack",
-    "find_related",
-    "get_decision_trace",
-    "summarize_project_memory",
-    "get_open_questions",
-    "get_recent_changes",
+    "search",
+    "trace",
+    "recall",
 )
 WRITE_TOOL_INPUTS = (
     ("remember", ("title", "kind", "body", "evidence", "basis"), ("cwd", "vault", "pin", "memory_kind")),
@@ -394,8 +345,6 @@ def register_with(tmp_path: Path, result: MemoryWriteResult) -> tuple[RecordingT
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     return server, factory
 
@@ -552,8 +501,6 @@ def test_remember_tool_returns_rejected_as_payload_not_protocol_error(tmp_path: 
     registry = McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     body = registry.remember(RememberInput(title="", kind="decision", body="B", evidence=("E",), basis="stated"))
@@ -565,19 +512,12 @@ def test_remember_tool_returns_rejected_as_payload_not_protocol_error(tmp_path: 
 @pytest.mark.parametrize(
     ("tool_name", "kwargs"),
     [
-        ("ask_vault", {"question": "   "}),
-        ("ask_vault", {"question": "q", "mode": "freeform"}),
-        ("ask_vault", {"question": "q", "max_evidence_tokens": 999}),
-        ("search_vault", {"query": "   "}),
-        ("build_context_pack", {"goal": ""}),
-        ("find_related", {"target": "", "depth": 1}),
-        ("get_decision_trace", {"decision_or_topic": ""}),
-        ("summarize_project_memory", {"limit": 0}),
-        ("get_open_questions", {"limit": 51}),
-        ("get_recent_changes", {"limit": 51}),
-        ("search_vault", {"query": "q", "limit": 51}),
-        ("build_context_pack", {"goal": "g", "max_tokens": 0}),
-        ("search_vault", {"query": "q", "include_cross_vault": True, "scope": {"include_cross_vault": False}}),
+        ("search", {"query": "   "}),
+        ("trace", {"decision_or_topic": ""}),
+        ("recall", {"limit": 0}),
+        ("recall", {"limit": 51}),
+        ("search", {"query": "q", "limit": 51}),
+        ("search", {"query": "q", "include_cross_vault": True, "scope": {"include_cross_vault": False}}),
     ],
 )
 def test_tool_validation_errors_are_structured(
@@ -590,8 +530,6 @@ def test_tool_validation_errors_are_structured(
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     with pytest.raises(McpProtocolError) as exc_info:
@@ -608,8 +546,6 @@ def test_search_vault_uses_base_retrieval_service_when_graph_false(tmp_path: Pat
     registry = McpToolRegistry(
         services=services,
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     body = registry.search_vault(SearchVaultInput(query="GraphRAG", limit=3))
@@ -617,68 +553,9 @@ def test_search_vault_uses_base_retrieval_service_when_graph_false(tmp_path: Pat
     assert retrieval.calls[0]["query_text"] == "GraphRAG"
     assert retrieval.calls[0]["limit"] == 3
     assert retrieval.calls[0]["include_graph"] is False
-    assert body.tool_name == "search_vault"
+    assert body.tool_name == "search"
     assert body.payload["result_count"] == 1
     assert any(link.uri.startswith("vault://main/documents/") for link in body.resource_links)
-
-
-def test_build_context_pack_renders_and_caches_pack_json(tmp_path: Path) -> None:
-    pack = replace(make_pack(), pack_id="pack-1")
-    cache = ContextPackResourceCache()
-    builder = RecordingContextPackBuilder(pack)
-    services = fake_services(tmp_path, context_pack_builder=builder)
-    registry = McpToolRegistry(
-        services=services,
-        service_factory=cast(Any, fake_factory()),
-        context_pack_cache=cache,
-        result_explanation_cache=ResultExplanationCache(),
-    )
-
-    body = registry.build_context_pack(BuildContextPackInput(goal="Implement MCP tools"))
-
-    assert cache.get("pack-1") is not None
-    assert any(link.uri == "vault://context/packs/pack-1" for link in body.resource_links)
-    assert body.payload["pack_id"] == "pack-1"
-
-
-def test_check_index_status_uses_status_service_without_indexing(tmp_path: Path) -> None:
-    factory = fake_factory(status_report=make_status_report())
-    registry = McpToolRegistry(
-        services=fake_services(tmp_path),
-        service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
-    )
-
-    body = registry.check_index_status(CheckIndexStatusInput())
-
-    assert factory.status_calls == 1
-    assert factory.health_calls == 1
-    assert factory.health_explorer_service.calls[0]["status_report"] is factory.status_service.report
-    metadata = cast(dict[str, object], body.payload["metadata"])
-    embedding = cast(dict[str, object], body.payload["embedding"])
-    assert metadata["ok"] is True
-    assert embedding["embedding_batch_size"] == 8
-    assert "health_explorer" in body.payload
-
-
-def test_find_related_opens_graph_service_after_validation(tmp_path: Path) -> None:
-    graph_service = RecordingGraphRetrievalService(related_response=make_related_response())
-    factory = fake_factory(graph_retrieval_service=graph_service)
-    registry = McpToolRegistry(
-        services=fake_services(tmp_path),
-        service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
-    )
-
-    body = registry.find_related(FindRelatedInput(target="GraphRAG", depth=1, kinds=("depends_on",), limit=5))
-
-    assert factory.graph_calls == 1
-    assert graph_service.related_calls[0]["target"] == "GraphRAG"
-    assert graph_service.related_calls[0]["relationship_types"] == ("depends_on",)
-    assert body.tool_name == "find_related"
-    assert body.payload["result_count"] == 1
 
 
 def test_decision_trace_opens_graph_service_after_validation(tmp_path: Path) -> None:
@@ -687,15 +564,13 @@ def test_decision_trace_opens_graph_service_after_validation(tmp_path: Path) -> 
     registry = McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     body = registry.get_decision_trace(DecisionTraceInput(decision_or_topic="Phase 5"))
 
     assert factory.graph_calls == 1
     assert graph_service.decision_trace_calls[0]["topic"] == "Phase 5"
-    assert body.tool_name == "get_decision_trace"
+    assert body.tool_name == "trace"
 
 
 def test_summarize_project_memory_uses_project_memory_service(tmp_path: Path) -> None:
@@ -703,32 +578,13 @@ def test_summarize_project_memory_uses_project_memory_service(tmp_path: Path) ->
     registry = McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     body = registry.summarize_project_memory(SummarizeProjectMemoryInput(limit=7))
 
     assert factory.project_memory_calls == 1
     assert factory.project_memory_service.calls[0]["limit"] == 7
-    assert body.tool_name == "summarize_project_memory"
-    assert body.payload["vaults"]
-
-
-def test_get_open_questions_uses_issue_memory_service(tmp_path: Path) -> None:
-    factory = fake_factory()
-    registry = McpToolRegistry(
-        services=fake_services(tmp_path),
-        service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
-    )
-
-    body = registry.get_open_questions(GetOpenQuestionsInput(limit=11))
-
-    assert factory.issue_memory_calls == 1
-    assert factory.issue_memory_service.calls[0]["limit"] == 11
-    assert body.tool_name == "get_open_questions"
+    assert body.tool_name == "recall"
     assert body.payload["vaults"]
 
 
@@ -739,13 +595,11 @@ def test_memory_tools_support_active_vault_explicit_vault_ids_and_all_vaults(tmp
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
-    server.tools["summarize_project_memory"]()
-    server.tools["summarize_project_memory"](scope={"vault_ids": ["main"]})
-    server.tools["summarize_project_memory"](scope={"all_vaults": True})
+    server.tools["recall"]()
+    server.tools["recall"](scope={"vault_ids": ["main"]})
+    server.tools["recall"](scope={"all_vaults": True})
 
     assert factory.project_memory_calls == 3
 
@@ -756,12 +610,10 @@ def test_memory_tools_reject_include_cross_vault_scope(tmp_path: Path) -> None:
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     with pytest.raises(McpProtocolError) as exc_info:
-        server.tools["summarize_project_memory"](scope={"include_cross_vault": True})
+        server.tools["recall"](scope={"include_cross_vault": True})
 
     assert exc_info.value.kind == "invalid_parameter"
 
@@ -777,8 +629,6 @@ def test_memory_tool_errors_map_memory_projection_error(tmp_path: Path) -> None:
     registry = McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     with pytest.raises(McpProtocolError) as exc_info:
@@ -793,12 +643,10 @@ def test_invalid_graph_tool_arguments_fail_before_opening_graph_service(tmp_path
     registry = McpToolRegistry(
         services=fake_services(tmp_path),
         service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     with pytest.raises(McpProtocolError):
-        registry.find_related(FindRelatedInput(target="", depth=1))
+        registry.get_decision_trace(DecisionTraceInput(decision_or_topic=""))
 
     assert factory.graph_calls == 0
 
@@ -824,7 +672,6 @@ def fake_services(
         metadata_store=cast(Any, object()),
         retrieval_service=cast(Any, retrieval_service or RecordingRetrievalService(make_search_response())),
         context_pack_builder=cast(Any, context_pack_builder or RecordingContextPackBuilder(make_pack())),
-        context_pack_renderer=DefaultContextPackRenderer(),
     )
 
 
@@ -941,20 +788,6 @@ def make_status_report() -> StatusReport:
     )
 
 
-def make_health_explorer_report() -> object:
-    from vault_graph.operation.diagnostics.health_explorer import HealthExplorerReport
-
-    return HealthExplorerReport(
-        requested_scope=QueryScope(vault_ids=("main",), content_scopes=("wiki",)),
-        actual_scopes=(QueryScope(vault_ids=("main",), content_scopes=("wiki",)),),
-        backends=(),
-        runtime_caches=(),
-        scale_up_adapters=(),
-        warnings=(),
-        generated_at="2026-06-18T00:00:00+00:00",
-    )
-
-
 # --- V2: search without scope covers the cwd project's Vaults; results carry vault_name and vault_role ---
 
 
@@ -1014,7 +847,6 @@ def project_setup(
         metadata_store=cast(Any, FakeDocumentStates(indexed)),
         retrieval_service=cast(Any, retrieval_service or RecordingRetrievalService(make_search_response())),
         context_pack_builder=cast(Any, context_pack_builder or RecordingContextPackBuilder(make_pack())),
-        context_pack_renderer=DefaultContextPackRenderer(),
     )
     return repo, services
 
@@ -1023,8 +855,6 @@ def _registry(services: McpServices, factory: RecordingFactory | None = None) ->
     return McpToolRegistry(
         services=services,
         service_factory=cast(Any, factory or fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
 
@@ -1128,29 +958,6 @@ def test_partly_indexed_project_names_the_missing_vaults(tmp_path: Path, monkeyp
     assert "personal" not in messages
 
 
-def test_build_context_pack_with_cwd_uses_the_project_vaults(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    builder = RecordingContextPackBuilder(replace(make_pack(), pack_id="pack-1"))
-    repo, services = project_setup(tmp_path, monkeypatch, context_pack_builder=builder)
-
-    _registry(services).build_context_pack(BuildContextPackInput(goal="Implement", cwd=str(repo)))
-
-    assert builder.requests[0].requested_scope.vault_ids == ("p-id", "t-id")
-
-
-def test_ask_vault_with_cwd_uses_the_project_vaults(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from tests.test_mcp_ask_vault import RecordingAnswerService
-    from vault_graph.interface.mcp.mcp_tools import AskVaultInput
-
-    service = RecordingAnswerService()
-    factory = fake_factory()
-    factory.answer_service = service
-    repo, services = project_setup(tmp_path, monkeypatch)
-
-    _registry(services, factory).ask_vault(AskVaultInput(question="Why?", cwd=str(repo)))
-
-    assert service.requests[0].requested_scope.vault_ids == ("p-id", "t-id")
-
-
 def test_three_query_tools_accept_cwd_and_pass_it_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     retrieval = RecordingRetrievalService(make_search_response())
     repo, services = project_setup(tmp_path, monkeypatch, retrieval_service=retrieval)
@@ -1159,20 +966,18 @@ def test_three_query_tools_accept_cwd_and_pass_it_on(tmp_path: Path, monkeypatch
         server,
         services=services,
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
-    server.tools["search_vault"](query="GraphRAG", cwd=str(repo))
+    server.tools["search"](query="GraphRAG", cwd=str(repo))
 
     assert cast(QueryScope, retrieval.calls[0]["requested_scope"]).vault_ids == ("p-id", "t-id")
     with pytest.raises(McpProtocolError):
-        server.tools["build_context_pack"](goal="g", cwd=3)
+        server.tools["trace"](decision_or_topic="g", cwd=3)
     with pytest.raises(McpProtocolError):
-        server.tools["ask_vault"](question="q", cwd="")
+        server.tools["recall"](cwd="")
 
 
-# --- F12: every read tool result names its source Vault (rule 4), not only search_vault ---
+# --- F12: every read tool result names its source Vault (rule 4), not only search ---
 
 
 def _vault_items(value: object) -> list[dict[str, object]]:
@@ -1187,41 +992,21 @@ def _vault_items(value: object) -> list[dict[str, object]]:
 
 @pytest.mark.parametrize(
     "tool_name",
-    [
-        "ask_vault",
-        "build_context_pack",
-        "find_related",
-        "get_decision_trace",
-        "summarize_project_memory",
-        "get_open_questions",
-    ],
+    ["trace", "recall"],
 )
 def test_read_tool_results_carry_vault_name_and_role(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool_name: str
 ) -> None:
-    from tests.test_mcp_ask_vault import RecordingAnswerService
     from vault_graph.interface.mcp.mcp_scope import McpScopeInput
-    from vault_graph.interface.mcp.mcp_tools import AskVaultInput
 
-    factory = fake_factory()
-    factory.answer_service = RecordingAnswerService()
-    builder = RecordingContextPackBuilder(replace(make_pack(), pack_id="pack-1"))
-    repo, services = project_setup(tmp_path, monkeypatch, context_pack_builder=builder)
-    registry = _registry(services, factory)
+    repo, services = project_setup(tmp_path, monkeypatch)
+    registry = _registry(services, fake_factory())
     scope = McpScopeInput(vault_ids=("main",))
     calls: dict[str, Callable[[], object]] = {
-        "ask_vault": lambda: registry.ask_vault(AskVaultInput(question="Why?", scope=scope, cwd=str(repo))),
-        "build_context_pack": lambda: registry.build_context_pack(
-            BuildContextPackInput(goal="Implement", scope=scope, cwd=str(repo))
-        ),
-        "find_related": lambda: registry.find_related(FindRelatedInput(target="GraphRAG", scope=scope, cwd=str(repo))),
-        "get_decision_trace": lambda: registry.get_decision_trace(
+        "trace": lambda: registry.get_decision_trace(
             DecisionTraceInput(decision_or_topic="Phase 5", scope=scope, cwd=str(repo))
         ),
-        "summarize_project_memory": lambda: registry.summarize_project_memory(
-            SummarizeProjectMemoryInput(scope=scope, cwd=str(repo))
-        ),
-        "get_open_questions": lambda: registry.get_open_questions(GetOpenQuestionsInput(scope=scope, cwd=str(repo))),
+        "recall": lambda: registry.summarize_project_memory(SummarizeProjectMemoryInput(scope=scope, cwd=str(repo))),
     }
 
     body = cast(Any, calls[tool_name]())
@@ -1233,7 +1018,7 @@ def test_read_tool_results_carry_vault_name_and_role(
         assert (item["vault_name"], item["vault_role"]) == expected
 
 
-# --- Spec 2026-11-16 A4: `search_vault` folds one session into one result with no new argument ---
+# --- Spec 2026-11-16 A4: `search` folds one session into one result with no new argument ---
 
 
 def test_search_vault_folds_one_session_into_one_result_by_default(
@@ -1258,12 +1043,10 @@ def test_search_vault_folds_one_session_into_one_result_by_default(
         cast(Any, server),
         services=factory.open_read_only(),
         service_factory=factory,
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
 
     # Only the existing arguments: the query, the evidence mode, and a folder outside any project.
-    body = cast(dict[str, Any], server.tools["search_vault"](query=SESSION_QUERY, mode="evidence", cwd=str(tmp_path)))
+    body = cast(dict[str, Any], server.tools["search"](query=SESSION_QUERY, mode="evidence", cwd=str(tmp_path)))
 
     results = body["payload"]["results"]
     sessions = sorted(SESSION_ONE if SESSION_ONE in item["evidence"][0]["path"] else SESSION_TWO for item in results)
@@ -1277,32 +1060,20 @@ def test_search_vault_folds_one_session_into_one_result_by_default(
     assert "session_exchanges_attached" in {warning["code"] for warning in one["warnings"]}
 
 
-# --- Spec 2026-11-16 D12, F5 (A8, A9): the three search tools take `since`·`until` ---
+# --- Spec 2026-11-16 D12, F5 (A8, A9): `search` takes `since`·`until` ---
 
-DATE_TOOLS: tuple[tuple[McpToolName, str, str], ...] = (
-    ("search_vault", "query", "query"),
-    ("ask_vault", "question", "question"),
-    ("build_context_pack", "goal", "goal"),
-)
+DATE_TOOLS: tuple[tuple[McpToolName, str, str], ...] = (("search", "query", "query"),)
 
 
-def _date_tool_server(tmp_path: Path) -> tuple[RecordingToolServer, RecordingRetrievalService, Any, Any]:
-    from tests.test_mcp_ask_vault import RecordingAnswerService
-
+def _date_tool_server(tmp_path: Path) -> tuple[RecordingToolServer, RecordingRetrievalService]:
     retrieval = RecordingRetrievalService(make_search_response())
-    builder = RecordingContextPackBuilder(replace(make_pack(), pack_id="pack-1"))
-    factory = fake_factory()
-    answer = RecordingAnswerService()
-    factory.answer_service = answer
     server = RecordingToolServer()
     register_mcp_tools(
         server,
-        services=fake_services(tmp_path, retrieval_service=retrieval, context_pack_builder=builder),
-        service_factory=cast(Any, factory),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
+        services=fake_services(tmp_path, retrieval_service=retrieval),
+        service_factory=cast(Any, fake_factory()),
     )
-    return server, retrieval, builder, answer
+    return server, retrieval
 
 
 def _forbid_date_resolver(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1314,50 +1085,34 @@ def _forbid_date_resolver(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(date_expression, "resolve_date_expression", fail)
 
 
-def test_three_search_tools_pass_since_and_until_to_the_search_request(
+def test_search_tool_passes_since_and_until_to_the_search_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from datetime import date
 
     _forbid_date_resolver(monkeypatch)
-    server, retrieval, builder, answer = _date_tool_server(tmp_path)
+    server, retrieval = _date_tool_server(tmp_path)
 
-    server.tools["search_vault"](query="search decision", since="2026-11-09", until="2026-11-15")
-    server.tools["ask_vault"](question="search decision", since="2026-11-09")
-    server.tools["build_context_pack"](goal="search decision", until="2026-11-15")
+    server.tools["search"](query="search decision", since="2026-11-09", until="2026-11-15")
 
     assert (retrieval.calls[0]["since"], retrieval.calls[0]["until"]) == (date(2026, 11, 9), date(2026, 11, 15))
-    assert (answer.requests[0].since, answer.requests[0].until) == (date(2026, 11, 9), None)
-    assert (builder.requests[0].since, builder.requests[0].until) == (None, date(2026, 11, 15))
 
 
-def test_three_search_tools_without_dates_pass_none(tmp_path: Path) -> None:
-    server, retrieval, builder, answer = _date_tool_server(tmp_path)
+def test_search_tool_without_dates_passes_none(tmp_path: Path) -> None:
+    server, retrieval = _date_tool_server(tmp_path)
 
-    server.tools["search_vault"](query="q")
-    server.tools["ask_vault"](question="q")
-    server.tools["build_context_pack"](goal="g")
+    server.tools["search"](query="q")
 
     assert (retrieval.calls[0]["since"], retrieval.calls[0]["until"]) == (None, None)
-    assert (answer.requests[0].since, answer.requests[0].until) == (None, None)
-    assert (builder.requests[0].since, builder.requests[0].until) == (None, None)
 
 
-def test_answer_and_context_pack_services_pass_dates_to_retrieval_search(tmp_path: Path) -> None:
+def test_context_pack_service_passes_dates_to_retrieval_search(tmp_path: Path) -> None:
     from datetime import date
 
     from tests.test_context_pack_builder import StaticResolver, fixed_clock, make_catalog
-    from tests.test_evidence_planner import RecordingRetrievalService as PlannerRetrieval
-    from vault_graph.context.answer.answer_plan import AnswerRequest
-    from vault_graph.context.answer.evidence_planner import EvidencePlanner
     from vault_graph.context.pack.context_pack_builder import ContextRetrievalService, SearchContextPackBuilder
 
     scope = make_search_response().requested_scope
-    planner_retrieval = PlannerRetrieval(make_search_response())
-    planner = EvidencePlanner(retrieval_service=planner_retrieval)
-    planner.gather(
-        planner.plan(AnswerRequest(question="q", requested_scope=scope, since=date(2026, 11, 9), until=None))
-    )
     pack_retrieval = RecordingRetrievalService(make_search_response())
     SearchContextPackBuilder(
         catalog=make_catalog(tmp_path),
@@ -1366,7 +1121,6 @@ def test_answer_and_context_pack_services_pass_dates_to_retrieval_search(tmp_pat
         clock=fixed_clock,
     ).build(ContextPackRequest(goal="g", requested_scope=scope, since=None, until=date(2026, 11, 15)))
 
-    assert (planner_retrieval.calls[0]["since"], planner_retrieval.calls[0]["until"]) == (date(2026, 11, 9), None)
     assert (pack_retrieval.calls[0]["since"], pack_retrieval.calls[0]["until"]) == (None, date(2026, 11, 15))
 
 
@@ -1386,14 +1140,14 @@ def test_invalid_date_arguments_are_mcp_input_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tool_name: str, text_arg: str, _: str, dates: dict[str, object]
 ) -> None:
     _forbid_date_resolver(monkeypatch)
-    server, retrieval, builder, answer = _date_tool_server(tmp_path)
+    server, retrieval = _date_tool_server(tmp_path)
 
     with pytest.raises(McpProtocolError) as exc_info:
         server.tools[tool_name](**{text_arg: "q"}, **dates)
 
     assert exc_info.value.kind == "invalid_parameter"
     assert exc_info.value.payload.code == "invalid_tool_arguments"
-    assert retrieval.calls == [] and builder.requests == [] and answer.requests == []
+    assert retrieval.calls == []
 
 
 def test_registry_rejects_since_after_until_as_input_error(tmp_path: Path) -> None:
@@ -1409,7 +1163,7 @@ def test_registry_rejects_since_after_until_as_input_error(tmp_path: Path) -> No
     assert retrieval.calls == []
 
 
-def test_three_search_tool_descriptions_say_how_to_pass_relative_dates(tmp_path: Path) -> None:
+def test_search_tool_description_says_how_to_pass_relative_dates(tmp_path: Path) -> None:
     import asyncio
 
     from mcp.server.fastmcp import FastMCP
@@ -1419,8 +1173,6 @@ def test_three_search_tool_descriptions_say_how_to_pass_relative_dates(tmp_path:
         server,
         services=fake_services(tmp_path),
         service_factory=cast(Any, fake_factory()),
-        context_pack_cache=ContextPackResourceCache(),
-        result_explanation_cache=ResultExplanationCache(),
     )
     tools = {tool.name: tool for tool in asyncio.run(server.list_tools())}
 
