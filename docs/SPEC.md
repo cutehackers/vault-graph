@@ -30,7 +30,7 @@ vault-graph는 지난 작업 경험에서 지금 유효한 뜻을 뽑아, Claude
 - 담기: 세션을 Vault에 저장한다(`vg hook capture`, `vg session export`). 사용자가 말한 사실을 MCP `remember`와 나머지 쓰기 도구로 저장한다.
 - 다듬기: 드리밍(`vg dream`)과 사실 추출(`vg facts`)이 제안과 관측을 만든다. 사람이 `vg review` 하나로 모든 제안을 수락하거나 거절한다.
 - 꺼내기: 세션 시작 회상(`vg hook session-start`), 프롬프트 회상(`vg hook prompt`), 찾기 도구 `recall`·`search`·`explore_project`·`trace`가 기억을 전달한다.
-- 개념 사전(`vg concepts`)은 다듬기와 꺼내기를 돕는다. 운영 명령(doctor, init, setup, index, status, serve, vault, mcp, embedding, reranker)은 설치와 색인을 맡는다.
+- 개념 사전(`vg concepts`)은 다듬기와 꺼내기를 돕는다. 운영 명령(init, setup, index, status, serve, vault, mcp, embedding, reranker)은 설치와 색인을 맡는다.
 
 1. 의도1 원천은 작업 경험이다. 세션의 대화와 행동, 바뀐 파일, 사용자가 직접 한 말, commit이 원천이다. 원천은 Vault `raw/`에 저장하고(세션, 자동 기억 노트 사본, 외부 문서), commit은 git에 두고 가리키기만 한다. 원천은 한 번 쓰면 바뀌지 않는다. wiki 페이지는 원천에서 뽑아 확정한 지식을 담고, 고치거나 대체하거나 폐기할 수 있다.
 2. 의도2 기억은 상태와 시간을 가진다. 모든 기억 단위는 관측, 제안, 확정, 대체됨 중 한 상태와 날짜를 가진다. 질의는 기본으로 지금 유효한 것을 답하고, 요청하면 이력을 답한다.
@@ -162,7 +162,7 @@ vault-graph는 Vault 위에서 도는 로컬 장기 기억 계층이다. Vault �
 | 다듬기 | `vg review [list\|show\|accept\|reject]`, `vg dream on\|off\|at\|status\|run`, `vg facts on\|off\|status\|worker\|backfill` | `list_memory_candidates`, `mark_candidates_reviewed`, prompt `curate_memory` |
 | 꺼내기 | `vg hook session-start`, `vg hook prompt`, `vg search`, `vg trace` | `recall`, `search`, `explore_project`, `trace` |
 | 개념 사전 | `vg concepts propose\|extract\|report\|query\|path\|explain` | 없음 |
-| 운영 | `vg doctor`, `vg init`, `vg setup`, `vg index`, `vg status`, `vg serve --mcp`, `vg vault add\|list`, `vg mcp register\|unregister`, `vg embedding list\|use`, `vg reranker use\|off` | 리소스 `vault://...` |
+| 운영 | `vg init`, `vg setup`, `vg index`, `vg status`, `vg serve --mcp`, `vg vault add\|list`, `vg mcp register\|unregister`, `vg embedding list\|use`, `vg reranker use\|off` | 리소스 `vault://...` |
 
 - MCP 도구는 12개다: `search`, `trace`, `recall`, `explore_project`, `list_memory_candidates`, `mark_candidates_reviewed`, `remember`, `update_memory`, `retire_memory`, `import_auto_memory`, `supersede_claim`, `restore_memory`.
 - `search`, `trace`, `recall`은 선택 입력 `cwd`와 `scope`를 받는다. `cwd`가 없으면 MCP 서버 프로세스의 작업 디렉터리를 쓰고, 그 프로젝트에 연결되고 등록된 Vault 전부를 범위로 쓴다. 결과 안에서 `vault_id`를 가진 객체에는 선택 필드 `vault_name`, `vault_role`이 붙는다. 지도에 없는 Vault는 둘 다 `null`이다(2026-11-03 F12, §0 결정13).

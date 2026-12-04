@@ -154,7 +154,6 @@ call no language model.
 
 | Goal | Command |
 | --- | --- |
-| Find setup problems | `vg doctor` |
 | Index all Vaults | `vg index --all-vaults` |
 | Check health | `vg status` |
 | Search | `vg search "query"` |

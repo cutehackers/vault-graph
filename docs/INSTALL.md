@@ -129,8 +129,7 @@ vg status --graph-home ~/.vault-graph
 ```
 
 Restart your agent after MCP registration so it loads the new server. Run
-`vg doctor` to find index, model and MCP problems. It prints one fix command
-for each and changes nothing.
+`vg status` to see index freshness and backend health.
 
 
 ## Connect An Agent Through MCP

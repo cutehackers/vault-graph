@@ -39,7 +39,6 @@ def test_cli_uses_graph_home_without_state_alias() -> None:
 # facts and dream making proposals) and recall (hook session-start, hook prompt, search, trace, concepts).
 # A new command belongs to one of them or it does not ship.
 EXPECTED_COMMANDS = {
-    "doctor": (),
     "init": (),
     "setup": (),
     "index": (),

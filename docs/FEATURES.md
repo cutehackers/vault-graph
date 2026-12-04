@@ -55,7 +55,7 @@ also reads linked Vaults that are not registered.
 | Refine | `vg review`, `vg dream on\|off\|at\|status\|run`, `vg facts on\|off\|status\|worker\|backfill` | `list_memory_candidates`, `mark_candidates_reviewed`, prompt `curate_memory` |
 | Recall | `vg hook session-start`, `vg hook prompt`, `vg search`, `vg trace` | `recall`, `search`, `explore_project`, `trace` |
 | Concept dictionary | `vg concepts propose\|extract\|report\|query\|path\|explain` | - |
-| Operating | `vg doctor`, `vg init`, `vg setup`, `vg index`, `vg status`, `vg serve --mcp`, `vg vault add\|list`, `vg mcp register\|unregister`, `vg embedding list\|use`, `vg reranker use\|off` | resources `vault://...` |
+| Operating | `vg init`, `vg setup`, `vg index`, `vg status`, `vg serve --mcp`, `vg vault add\|list`, `vg mcp register\|unregister`, `vg embedding list\|use`, `vg reranker use\|off` | resources `vault://...` |
 
 The MCP server has 12 tools: `search`, `trace`, `recall`, `explore_project`,
 `list_memory_candidates`, `mark_candidates_reviewed`, `remember`,
@@ -466,7 +466,6 @@ one JSON file per Vault under `concepts/graphs/` in the Data Home.
 
 | Command | What it does |
 | --- | --- |
-| `vg doctor` | Finds index, model, and MCP problems and prints one fix command for each. Changes nothing. |
 | `vg setup` | Registers every Vault in `vault-map.json` (or one with `--vault`), creates the Data Home, indexes, and with `--mcp` registers the MCP server for `--agent claude` or `codex`. `--no-index` skips indexing. `--dry-run` writes nothing. |
 | `vg init --vault PATH` | Creates the Data Home with one Vault. |
 | `vg vault add ID --path PATH`, `vg vault list` | Registers a Vault, lists registered Vaults. |
