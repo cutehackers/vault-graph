@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -98,6 +99,27 @@ def test_output_folder_is_per_project_under_the_data_folder(tmp_path: Path, monk
     # Outside a git repository the folder the command runs in is the project.
     monkeypatch.chdir(tmp_path / "b")
     assert launch.default_out("spec.md", settings).parent.name.startswith("b-")
+
+
+def test_a_worktree_shares_the_folder_of_its_repository(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setenv("ONTO_DATA_DIR", str(tmp_path / "data"))
+    repo = tmp_path / "shop"
+    (repo / "docs").mkdir(parents=True)
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+    git("worktree", "add", "-q", str(repo / ".worktrees" / "feat"))
+    elsewhere = tmp_path / "feat"
+    git("worktree", "add", "-q", "-b", "other", str(elsewhere))
+    settings = launch.Settings()
+    main = launch.default_out(str(repo / "docs" / "spec.md"), settings)
+    assert main.parent.name.startswith("shop-")
+    for worktree in (repo / ".worktrees" / "feat", elsewhere):
+        (worktree / "docs").mkdir(exist_ok=True)
+        assert launch.default_out(str(worktree / "docs" / "spec.md"), settings) == main
 
 
 def test_a_server_the_command_started_is_stopped_afterwards(tmp_path: Path) -> None:
