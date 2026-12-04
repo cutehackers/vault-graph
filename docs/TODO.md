@@ -5,19 +5,31 @@ future adapter directions. Keep `docs/SPEC.md` focused on the active product
 contract. Promote an item from this file into a focused SPEC or implementation
 plan before changing code.
 
+## Scope
+
+The product has one goal (decision 2026-12-04 in `docs/DECISIONS.md`): Claude
+does not miss a decision, rule, or correction that was already made. A TODO
+stays here only when it serves one of the three loops: capture (session
+capture, `remember`), refine (`vg review`, dreaming, fact extraction), or
+recall (session-start recall, prompt recall, `recall`, `search`,
+`explore_project`, `trace`). TODOs for removed features were deleted from this
+file on 2026-12-04: the code index (`vg code`, `explain_symbol`), the watch
+command, the HTTP server and browser UI, the answer composer (`vg ask`), and
+the `auto` fact extractor.
+
 ## Operating Rules
 
 - Vault remains the durable source of truth.
 - Vault Graph TODOs must preserve rebuildable, local-first behavior. Indexes stay
   derived data.
 - Vault Graph never creates, edits, renames, or deletes Vault files directly.
-  The only Vault write is `remember` running the Vault tool's publish-draft.
-  Vault Graph never writes to `raw/`.
+  It changes a Vault only by running the Vault's own tools, through the six
+  write paths in `AGENTS.md`. Vault Graph never writes to `raw/`.
 - Do not add default hosted services or hidden write paths.
 - Keep future adapters behind existing deep module interfaces when possible.
 - Every accepted TODO needs tests proving Vault is unchanged on every path
-  other than `remember`, plus multi-vault identity, stale-state handling, and
-  explicit warnings before implementation.
+  other than the six write paths, plus multi-vault identity, stale-state
+  handling, and explicit warnings before implementation.
 
 ## Active Roadmap: Local-Graph
 
@@ -49,23 +61,25 @@ Promote each item to its own spec before starting.
 - [ ] **n차-1:** Exclude superseded claims from default results and recall,
   weight recent memory (needs 의존4, 의존5)
 - [ ] **n차-2:** Interpret memory frontmatter and add `get_profile` (needs 의존5)
-- [ ] **n차-3:** Code and memory in one query, MCP `explain_symbol`, decide on
-  code chunk indexing (needs first pass)
 - [x] **n차-4:** The default embedding model is `arctic-m`, chosen from a
   measurement on the user's own Vaults against `e5-small` and `e5-base`
   (DECISIONS 2026-11-12)
-- [ ] **n차-5:** Replace polling watch with file change events (`watchfiles`)
 - [ ] **n차-6:** Classify `raw/sessions/<agent>/` by source and search them in
   evidence mode (needs 의존2)
 - [ ] **n차-7:** Replace `project-bindings.json` and own Vault registration with
   `vault-map.json` reading (needs 1차-2)
-- [ ] **n차-8:** MCP `recall` tool and question-based recall (needs 1차-3)
+- [x] **n차-8:** The MCP tool `recall` returns the project summary, or the full
+  text of the memories named in `ids`. Recall for a prompt is `vg hook prompt`
+  (see n차-11).
 - [ ] **n차-9:** Re-measure measurement 1 condition B with real collector
   output (needs 의존2)
 - [ ] **n차-10:** Read-only `vg memory review` over usage records (needs 1차-3
   and two weeks of usage records)
-- [ ] **n차-11:** UserPromptSubmit recall from the first prompt (needs
-  measurement 1 and an extended 의존1). Moved to 4d in
+- [ ] **n차-11:** UserPromptSubmit recall. `vg hook prompt` is built: it prints
+  at most five memories when the prompt strongly matches a term of the
+  concept dictionary. Open: vault-builder does not register the
+  UserPromptSubmit hook yet (an extended 의존1), so the command is not called
+  in a session. See 4d in
   [Memory Intent Redesign](#memory-intent-redesign-spec-2026-11-25).
 - [ ] **n차-12:** Count `m:` ID mentions in `raw/sessions/` to improve usage
   counts (needs 의존2)
@@ -106,8 +120,8 @@ measured in each implementation spec.
 ### 결정3 (decision 3): Fill The Observation Layer For Every Session
 
 - [x] **3a:** Re-capture v1 session parts as v2 parts with exchange metadata.
-  Done with `vg session migrate` (spec
-  `docs/specs/2026-11-25-v1-session-recapture/`, PR #45). It re-captured 53 v1
+  Done with `vg session migrate` (PR #45). The command was removed on
+  2026-12-04. It re-captured 53 v1
   sessions across 5 Vaults. Every v1 part whose original transcript still
   exists is now covered by a v2 part. Two bake sessions have no original and
   stay v1. The v1 files themselves stay in the Vault (see 후속8).
@@ -129,9 +143,11 @@ measured in each implementation spec.
   user's turns. Original item: drop lines that hold only tool names (`Tools: Bash`) before
   building the extraction prompt. Draft: prompt bytes for the same part go
   down and the number of extracted facts does not.
-- [x] **3e:** Done in the same spec and PR as 3d. The manual check A13 waits
-  for the next install (후속4). Original item: extractor `auto` becomes the
-  default. It uses llama-server when
+- [x] **3e:** Done in the same spec and PR as 3d, then replaced on 2026-12-04:
+  the `auto` extractor was removed, the default is the local `llama-server`
+  with Gemma 4, and `claude` runs only with `vg facts on --extractor claude`.
+  The rest of this item describes the removed `auto` behavior. Original item:
+  extractor `auto` becomes the default. It uses llama-server when
   `127.0.0.1:8080` answers and claude otherwise. A person changes it with
   `vg facts on --extractor auto|llama-server|claude` or `configs/facts.json`.
   `vg facts status` shows the setting, the extractor it picks now, and the
@@ -148,16 +164,12 @@ measured in each implementation spec.
 ### 결정5 (decision 5): `explore_project` Without Registration
 
 - [x] **결정5:** `explore_project` reads the git repository of cwd when no
-  repository is registered. It only reads the repository. A `repository_id`
-  still selects a registered repository. Outside a git repository it returns a
-  "not a git repository" error instead of the registration hint, and prompt
+  repository is registered. It only reads the repository. Since 2026-12-04
+  there is no repository registration and no `repository_id`. Outside a git
+  repository it returns a "not a git repository" error, and prompt
   injection works from concepts alone (F9). Draft: with zero registered
   repositories, `explore_project` returns results from a cwd inside a git
   repository. Done in spec `docs/specs/2026-11-25-explore-project-cwd-git-2/`.
-- [ ] **Follow-up:** the registered code scanner and registry validation walk
-  the whole tree with `rglob` and stop on an untracked symlink that points
-  outside the repository, such as `.venv/bin/python`, so `vg code index` fails
-  on a normal Python checkout. List files through git, as the live reader does.
 - [ ] **Follow-up:** `explore_project` on this repository spends 11.8 s on the
   first call and 6.7 s after that in the Vault context pack, while the live git
   read takes under 1 s. Make the Vault side of `explore_project` fast enough for
@@ -165,8 +177,9 @@ measured in each implementation spec.
 
 ### 결정4 (decision 4): Code Anchors
 
-- [ ] **4a:** An anchor is a repository-relative file path, a commit, and a
-  symbol (only when the code index resolves it). Start with files.
+- [ ] **4a:** An anchor is a repository-relative file path and a commit. Start
+  with files. Symbol anchors are out: the code index that would resolve them
+  was removed on 2026-12-04.
 - [ ] **4b:** Anchor sources: exchange metadata `files=` (absolute paths turned
   into paths relative to the git root), commits found in the text and
   verified, and anchors inherited from the exchanges a knowledge page cites.
@@ -174,12 +187,14 @@ measured in each implementation spec.
   Vault sources and git. Graph edges are concept to path, observation to path,
   claim to path, and supersedes.
 - [ ] **4d:** Delivery is option A. On UserPromptSubmit, when the prompt matches
-  a concept strongly, inject the current decisions and rules with their code
-  paths, within 200 tokens, once per prompt. With no strong match, inject
-  nothing. Never inject on each file read or edit. Add pull tools
-  `memory_for_path` and `memory_for_concept`. Needs the vault-builder hook
-  runner to handle UserPromptSubmit (an extended 의존1). This item replaces
-  n차-11.
+  a concept strongly, inject the current decisions and rules, once per prompt.
+  With no strong match, inject nothing. Never inject on each file read or
+  edit. Built as `vg hook prompt` (at most five memories, no embedding
+  model). Open: the vault-builder hook runner must register UserPromptSubmit
+  (an extended 의존1), and injected memories do not carry code paths yet. The
+  pull tools `memory_for_path` and `memory_for_concept` were not built. Under
+  the 2026-12-04 scope a new MCP tool needs its own decision. This item
+  replaces n차-11.
 - [ ] **4e:** Freshness follows the code path lookup rule in spec §4.2. When
   `git log <commit>..HEAD -- <path>` is not empty, the claim gets "code
   changed, check again" and stays in the results. When the commit is not in
@@ -223,19 +238,12 @@ code, except the manual check and the release steps.
   linked Vault with llama-server, and runs in the early morning hours.
   The sgp-981-app concept proposals were reviewed on 2026-11-30 (11 concept
   pages accepted), so the dictionary is ready.
-- [ ] **후속4:** Manual check A13 of spec
-  `2026-11-25-facts-extractor-auto` after the next install: capture one
-  session with llama-server stopped and one with it running, and compare
-  `vg facts status` (`extractor_now`, `last_job`) with the new `.facts.md`
-  `extractor`. The installed `vg` is still the release before `auto`.
 - [ ] **후속5:** Release vault-builder with `attach-facts` v2 and update the
   installed Vaults, so the Vault command accepts input `/2`. Proposed
   versions (2026-11-30): vault-builder 5.2.0, vault-graph stays on 0.8.x
   (next 0.8.2) at the user's request. Confirm both before tagging.
-- [ ] **후속6:** Symbol anchors (`anchors.symbols`, spec 4a) in a later contract
-  version, once the code index resolves symbols.
-- [ ] **후속7:** The 결정5 follow-ups above (`vg code index` stops on an
-  untracked symlink, slow Vault side of `explore_project`).
+- [ ] **후속7:** The 결정5 follow-up above (slow Vault side of
+  `explore_project`).
 - [ ] **후속8:** v1 session files stay in each Vault next to the v2 parts that
   cover them. Removing or archiving them needs a vault-builder command and
   결정필요5.
@@ -246,9 +254,9 @@ Each of these goes into its spec's `Open Decisions` with options and a
 recommendation. None is decided yet.
 
 - **결정필요1 (answered 2026-11-26, option 1B):** Built in spec
-  `docs/specs/2026-11-27-concept-dictionary-facts/` (`vg concepts pilot`,
-  `vg concepts propose`). Before the backfill (후속3), run the pilot on
-  `sgp-981-app` and accept its concept proposals with `vg review`. Seeded dictionary with
+  `docs/specs/2026-11-27-concept-dictionary-facts/` (`vg concepts propose`;
+  the pilot command of that spec was removed on 2026-12-04). The pilot ran on `sgp-981-app` and its concept proposals were accepted
+  with `vg review`. Seeded dictionary with
   candidates. Seed concepts from the Vault's wiki titles and `aliases`, run a
   pilot extraction on 15 to 20 sessions, cluster the tags, and let a person
   certify them through `vg review`. In the backfill, each exchange gets the
@@ -265,7 +273,7 @@ recommendation. None is decided yet.
   Vault. When llama-server is down, start it and extract locally. On
   2026-11-26 that Vault had 131 v2 parts, 92 of them without facts (2,657 user
   turns). Earlier question: which extractor and Vaults backfill uses. On 2026-11-25, before 3a, 70
-  of 79 parts in this project's Vault had no facts. 3a added more v2 parts. `auto` picks claude when llama-server is down, which spends the login
+  of 79 parts in this project's Vault had no facts. 3a added more v2 parts. At that time the `auto` extractor picked claude when llama-server was down, which spent the login
   quota. Local extraction took about 14 s per part.
 - **결정필요3 (answered 2026-11-26, as recommended):** The vault-builder hook
   launcher registers UserPromptSubmit, like the three hooks it installs now.
@@ -312,22 +320,6 @@ recommendation. None is decided yet.
 
 ## Deferred Product Candidates
 
-### Browser UI Layer
-
-Status: pruned from core contract per 2026-09-06 decision (`docs/SPEC.md` §9.2). Local CLI & stdio MCP are canonical.
-
-Phase 7B and Phase 7C remain optional browser UI work over existing services.
-The first UI should be a small local surface over HTTP JSON endpoints, not a new
-retrieval engine, answer engine, memory store, index backend, or Vault
-publication workflow.
-
-Required direction:
-
-- use existing application services only
-- preserve Vault IDs, evidence links, warnings, revisions, and freshness
-- keep `127.0.0.1` as the local default
-- avoid hosted UI, auth, and remote sharing until a separate security design
-
 ### OKF-Compatible Projection
 
 Status: deferred implementation candidate.
@@ -338,7 +330,7 @@ truth, or introduce a writable knowledge core.
 
 Required direction:
 
-- consume Vault-derived Markdown/frontmatter and graph/search/context outputs
+- consume Vault-derived Markdown/frontmatter and graph and search outputs
 - export portable projection records with evidence references
 - keep Vault Graph as consumer/compiler, not an OKF authoring system
 - keep implementation behind an explicit spec and feature flag
@@ -490,37 +482,7 @@ Status: pruned from core contract per 2026-09-06 decision (`docs/SPEC.md` §9.2)
 
 Postgres, Qdrant, and Neo4j backends are formally pruned to maintain a zero-infrastructure, local-first single-process architecture (SQLite WAL and rustworkx).
 
-## Serving, Security, And Agent Adapters
-
-### Remote HTTP And Authentication
-
-Status: future security design.
-
-Current HTTP serving is local-only and read-only. Remote serving, authentication,
-TLS, origin policy, and hosted deployment require a separate security design.
-
-Required direction:
-
-- keep `127.0.0.1` as the default bind address
-- document threat model before exposing remote access
-- preserve read-only behavior
-- avoid store-direct HTTP endpoints
-- keep HTTP as an adapter over application services
-
-### LLM-Backed Answer Composer
-
-Status: future answer adapter.
-
-The default answer composer remains deterministic and extractive. An LLM-backed
-composer may be added only behind `AnswerComposer`.
-
-Required direction:
-
-- preserve `CitationGuard`
-- label unsupported claims as partial or insufficient evidence
-- never write answer content into Vault Graph indexes as authority
-- keep hosted model usage optional and explicit
-- preserve deterministic fallback behavior
+## Agent Adapters
 
 ### External Memory Layer Adapter And Export Target
 
@@ -563,7 +525,7 @@ Required validation:
 - exported records are reproducible from the same Vault-derived state
 - deleting the external adapter loses no Vault Graph truth
 - no external memory dependency is imported by default
-- adapter failures do not break search, context packs, graph, or memory
+- adapter failures do not break search, recall, graph, or memory
   projections
 - cross-Vault exports preserve Vault IDs and never merge by title alone
 

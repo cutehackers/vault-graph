@@ -6,7 +6,7 @@
 - Intent Status: Hardened for design scope
 - Independent Design Review: Passed on 2026-10-04 — 상세 설계 제출 범위만 검토
 - Source: 현재 사용자 요청과 이 대화에서 확인한 도메인 독립성·연동 어댑터 요구
-- Product specification: [SPEC §10](../../SPEC.md#10-independent-graph-search-design-proposal)
+- Product specification: [SPEC §10](../../SPEC.md#81-independent-graph-search-design-proposal)
 - Supporting design: [기존 시스템 연동](2026-10-03-graph-search-integration-ko.md)
 - Decision records: §12의 제안 기록. 승인 전에는 `docs/DECISIONS.md`에 옮기지 않는다.
 - Glossary: §3
@@ -51,13 +51,13 @@
 
 | 사실 | 현재 근거 | 설계에 미치는 영향 |
 | --- | --- | --- |
-| 기존 투영은 도메인 객체를 받는다. | [graph_projection.py](../../../src/vault_graph/projection/graph_projection.py) | 기존 타입을 독립 패키지로 이동하지 않는다. |
-| 기존 구현은 여러 단순 경로를 열거한 뒤 점수를 매긴다. | [rustworkx_projection.py](../../../src/vault_graph/projection/rustworkx_projection.py) | BFS 대표 경로만으로 대체하면 호환성이 깨진다. |
-| 조회 서비스는 근거 없는 관계를 탐색 전에 제외한다. | [graph_retrieval_service.py](../../../src/vault_graph/app/graph_retrieval_service.py) | 근거 검사와 접근 범위는 코어 밖에서 유지한다. |
+| 기존 투영은 도메인 객체를 받는다. | [graph_projection.py](../../../src/vault_graph/retrieval/graph/projection/graph_projection.py) | 기존 타입을 독립 패키지로 이동하지 않는다. |
+| 기존 구현은 여러 단순 경로를 열거한 뒤 점수를 매긴다. | [rustworkx_projection.py](../../../src/vault_graph/retrieval/graph/projection/rustworkx_projection.py) | BFS 대표 경로만으로 대체하면 호환성이 깨진다. |
+| 조회 서비스는 근거 없는 관계를 탐색 전에 제외한다. | [graph_retrieval_service.py](../../../src/vault_graph/retrieval/graph/graph_retrieval_service.py) | 근거 검사와 접근 범위는 코어 밖에서 유지한다. |
 | 저장소는 Python 3.12+, rustworkx를 사용한다. | [pyproject.toml](../../../pyproject.toml) | Python 3.12를 최소 지원선으로 제안한다. |
 | CI는 lint·타입·pytest·wheel 검사를 수행한다. | [ci.yml](../../../.github/workflows/ci.yml) | 독립 wheel 검사와 연동 회귀 검사를 추가할 계획이다. |
 
-기존 [Phase 3C 계약](../../superpowers/specs/phase-3/2026-06-10-phase-3c-graph-projection-retrieval-design.md)은
+기존 Phase 3C 계약은
 변경하거나 폐기하지 않는다. 이 문서는 새 모듈의 제안이고, 연동 문서는
 그 계약을 유지하기 위한 변환·호환성 조건을 정의한다.
 

@@ -116,7 +116,7 @@ or Pydantic model.
 ## Tests
 
 - Add focused tests for parsing, indexing, retrieval ranking, graph projection,
-  and context pack assembly.
+  recall, and memory writes.
 - Tests should describe observable behavior, not implementation details.
 - Prefer deterministic fixtures over live services.
 - Keep tests close to the boundary they validate.

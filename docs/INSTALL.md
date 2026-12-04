@@ -124,9 +124,7 @@ The first indexing run may download the pinned local embedding model (see
 [Embedding Model](#embedding-model)). Then use the indexed Vaults:
 
 ```bash
-vg ask --graph-home ~/.vault-graph "What changed recently?"
 vg search --graph-home ~/.vault-graph "GraphRAG"
-vg context --graph-home ~/.vault-graph "Implement GraphRAG MVP"
 vg status --graph-home ~/.vault-graph
 ```
 
@@ -143,11 +141,11 @@ For explicit control:
 
 ```bash
 vg mcp register --agent codex --config-path $HOME/.codex/config.toml
-vg mcp config --agent codex --print
 vg mcp unregister --agent claude
 ```
 
-The JSON entry looks like this:
+`vg setup --mcp --print-mcp-config` prints the entry without writing it. The
+JSON entry looks like this:
 
 ```json
 {
@@ -160,11 +158,53 @@ The JSON entry looks like this:
 }
 ```
 
-The server exposes the tools in [FEATURES.md](FEATURES.md#features-in-detail), read-only resources such
-as `vault://{vault_id}/pages/{path}`, and prompts such as `curate_memory`. See
-[FEATURES.md](FEATURES.md) for the full resource and prompt list.
+The server exposes the 12 tools in
+[FEATURES.md](FEATURES.md#surface-at-a-glance), read-only resources such as
+`vault://{vault_id}/pages/{path}`, and the prompt `curate_memory`. See
+[FEATURES.md](FEATURES.md#mcp-resources-and-prompts) for the full resource
+list. The server speaks MCP over stdio only. There is no HTTP server.
 Treat all output as working context. Re-read source lines when a warning reports
 drift, and save durable conclusions with the memory write tools.
+
+
+## Local Model For Facts And Dreaming
+
+Session fact extraction (on by default) and dreaming (off by default) run a
+language model. Both use a local `llama-server` by default:
+
+- Address: `http://127.0.0.1:8080`.
+- Model: Gemma 4, `$HOME/llm/models/gemma-4-31B-it-Q4_K_M.gguf`.
+- `endpoint` and `model` in `configs/facts.json` and `configs/dream.json` in
+  the Data Home change them.
+
+When the server does not answer, a fact job fails and is tried again later,
+and session-start recall shows `- facts: llama-server (not answering)`. Vault
+Graph does not switch to Claude. `vg facts backfill run` starts the server
+itself when it does not answer and stops it after.
+
+To use the logged-in Claude Code instead, choose it yourself:
+
+```bash
+vg facts on --extractor claude
+vg dream on --judge claude
+```
+
+This runs `claude -p` with your login, without tools and without MCP servers.
+It does not use `ANTHROPIC_API_KEY`. `vg facts off` turns fact extraction off.
+
+`vg concepts extract` needs the `onto` command and the same local server:
+
+```bash
+uv tool install ./packages/ontology-extraction
+```
+
+## Prompt Recall Hook
+
+`vg hook prompt` prints memories for a prompt that names a known concept. It
+runs from the Claude Code UserPromptSubmit hook. vault-builder does not
+register that hook yet, so after a normal install the command is not called.
+The SessionStart, PreCompact, and SessionEnd hooks are registered by the
+vault-builder install.
 
 
 ## Embedding Model
