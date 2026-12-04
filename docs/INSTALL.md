@@ -75,6 +75,10 @@ vg --help
 
 Replace `vX.Y.Z` with a release tag. Without `@vX.Y.Z` uv installs `main`.
 
+To upgrade an existing install, run the same command with `--force`. uv then
+writes the `vg` script again. The script written by an older version still
+works, but `vg hook` starts faster only with the new one.
+
 Then run setup (next section).
 
 
@@ -129,7 +133,9 @@ vg status --graph-home ~/.vault-graph
 ```
 
 Restart your agent after MCP registration so it loads the new server. Run
-`vg status` to see index freshness and backend health.
+`vg status` to see problems with their fix and what waits for you: memory
+proposals to review and the memory cleanup backlog. `vg status --verbose` adds
+index freshness and backend health.
 
 
 ## Connect An Agent Through MCP

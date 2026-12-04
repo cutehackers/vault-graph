@@ -30,6 +30,12 @@ uv tool install --python 3.12 -e .
 vg --help
 ```
 
+The `vg` script calls `vault_graph.interface.cli.entry:main`. For `vg hook` it
+loads only the hook commands, so the hooks start faster. An editable install
+made before this entry point existed keeps a script that calls
+`vault_graph.interface.cli.main:app`. It still works, without the faster hook
+start. Run the install command again with `--force` to write the script again.
+
 The install command reinstalls `vg` from a release tag with `--force` and
 replaces an editable install. To keep your editable `vg`, install vault-builder
 with its own install command, then point its hooks at your `vg` and register

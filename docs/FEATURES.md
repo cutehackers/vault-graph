@@ -195,9 +195,10 @@ through it, whoever made it: an `inferred` memory write, a dream run, or
 
 - **What it does**: lists what should be saved, merged, or retired, so the agent
   can clean up memory with the user.
-- **When it runs**: when the user asks to clean up memory. Session-start recall
-  shows a backlog line when candidates wait. The `curate_memory` MCP prompt
-  gives the agent the steps.
+- **When it runs**: when the user asks to clean up memory. `vg status` shows
+  how many notes and session exchanges wait (see
+  [Operating Commands](#operating-commands)). Session-start recall does not
+  count them. The `curate_memory` MCP prompt gives the agent the steps.
 - **Tools**: `list_memory_candidates` returns candidates: `l1_note` (an
   auto-memory note no Vault keeps yet), `session_exchange` (a session exchange
   no page cites), `merge`, `retire`, and `brief`. Each call starts a new cleanup
@@ -318,10 +319,12 @@ does. Search, indexing, and recall call no language model.
 - **Command**: `vg hook session-start`. It reads the hook JSON on stdin.
   `--max-tokens` sets the token budget (default 1,500). The 9,000 character
   limit always applies. `--refresh-budget` sets how many seconds it may spend
-  updating the index first (default 5, `0` skips).
-- **Reads and writes**: reads `vault-map.json` and the index metadata of the
-  linked Vaults. It does not run a search and does not load embeddings. It
-  writes usage records and logs in the Data Home. It writes nothing in a Vault.
+  looking for changed files (default 2). `0` skips that scan and the
+  background index.
+- **Reads and writes**: reads `vault-map.json`, the index metadata of the
+  linked Vaults, and the Vault files it compares with the index. It does not
+  index, does not run a search, and does not load embeddings. It writes usage
+  records and logs in the Data Home. It writes nothing in a Vault.
 
 The bundle has these blocks, in order:
 
@@ -329,18 +332,29 @@ The bundle has these blocks, in order:
    their own 400-token budget.
 2. Project summary: the start of the project brief
    (`wiki/projects/<project>.md`) and the open items, decisions, and rules, in
-   their own 500-token budget.
-3. Memory list: the five newest remaining pages. Each line starts with an id
-   (`m:...`).
-4. Change notices.
+   their own 500-token budget. Each page line starts with the page's id:
+   `- [m:xxxxxxxx] title (location, day)`. A page that belongs to two of the
+   lists is printed once.
+3. Memory list: the five newest pages that the blocks above do not show. Each
+   line starts with an id (`m:...`).
+4. Change notices. They cover the pinned, summary, and listed pages.
 5. How to open a page (pass the ids to the MCP tool `recall`), how many
-   proposals wait for `vg review`, the cleanup backlog, a brief-update
-   reminder, the fact extractor line, and Vaults whose index keeps failing.
+   proposals wait for `vg review`, a brief-update reminder, the fact extractor
+   line, and Vaults whose index keeps failing.
 
-Before recall, the hook indexes changed files of the linked Vaults (metadata
-only). It also starts one detached `vg index` that adds embeddings after the
-hook ends. Only one such process runs at a time. Exit code 3 means recall is
-not possible, for example because the index is missing.
+No page is printed twice in one bundle. The pages of the project summary are
+recorded as `injected` usage events, like the pinned and listed pages (see
+[Recall usage](#recall-usage)).
+
+The hook never indexes. It prints memory from the index as it is, so it takes
+about half a second (measured 0.45 s). It only looks for changed files of the
+linked Vaults and then starts one detached `vg index` that brings them in,
+with embeddings, after the hook ends. Only one such process runs at a time. A
+file changed outside Vault Graph, such as a page you edited by hand or a saved
+session, reaches recall and search when that background run ends. A page
+written by `remember` or accepted with `vg review` is indexed by the command
+that wrote it. Exit code 3 means recall is not possible, for example because
+the index is missing.
 
 ### Prompt recall
 
@@ -468,7 +482,7 @@ one JSON file per Vault under `concepts/graphs/` in the Data Home.
 | --- | --- |
 | `vg setup` | Registers every Vault in `vault-map.json` (or one with `--vault`), creates the Data Home, indexes, and with `--mcp` registers the MCP server for `--agent claude` or `codex`. `--no-index` skips indexing. `--dry-run` writes nothing. |
 | `vg index` | Builds or refreshes the index. `--vault-id ID`, `--all-vaults`, `--full`, `--dry-run`, `--no-vector`, `--graph-backend`. Only changed files are read unless `--full`. |
-| `vg status` | Reports Vaults, index freshness, backend health, the project's default write Vault, and the recall usage line. `--format json`. It also lists each index, model, or MCP registration problem with the one command that fixes it. |
+| `vg status` | Reports Vaults, index freshness, backend health, the project's default write Vault, and the recall usage line. `--format json`. It also lists each index, model, or MCP registration problem with the one command that fixes it, and what waits for you (below). |
 | `vg serve --mcp` | Starts the local stdio MCP server. Agent MCP configs written by `vg mcp register` run this command. |
 | `vg mcp register`, `vg mcp unregister` | Adds or removes the `vault-graph` server in an agent MCP config file. |
 | `vg embedding list`, `vg embedding use NAME` | Shows or selects the embedding model. `use` downloads it if missing. |
@@ -476,6 +490,38 @@ one JSON file per Vault under `concepts/graphs/` in the Data Home.
 
 Indexing never changes Vault files. An index run that fails in the vector or
 graph step ends with a nonzero exit and keeps the completed earlier steps.
+
+`vg --help` lists the 15 commands in three groups, each with a one-line
+description:
+
+1. Memory: `review`, `search`, `trace`, `status`.
+2. Setup and settings: `setup`, `facts`, `dream`, `embedding`, `reranker`,
+   `concepts`.
+3. Run by hooks and agents: `hook`, `serve`, `mcp`, `index`, `session`.
+
+`vg status` is short by default: the recall usage line, the problems with
+their fix, the `waiting` section, and vault-map warnings. It reads no index.
+`vg status --verbose` adds every index, model and vault-map detail line, and
+takes a few seconds on a large Vault.
+
+The `waiting` section comes after the problems. It has two kinds of
+lines:
+
+1. `review`: one line per Vault with memory proposals that wait for approval.
+   The action is `vg review`.
+2. `cleanup`: the notes and session exchanges of the current folder's project
+   that wait for memory cleanup. The action is to say "기억 정리해" to Claude.
+   This count has a 3 second limit. Over it, the line says the count was
+   skipped.
+
+```text
+waiting: 2
+  review: my-vault 7 proposals. Run `vg review`.
+  cleanup: 4 notes, 480 session exchanges. Say "기억 정리해" to Claude.
+```
+
+With `--format json` the same items are in the `waiting` list, each with
+`kind`, `vault_id`, `count`, and `action`.
 
 ## MCP Resources And Prompts
 

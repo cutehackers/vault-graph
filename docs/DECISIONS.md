@@ -1116,3 +1116,15 @@ source of truth.
 **Limits:** `vg hook prompt` does nothing until the Claude Code UserPromptSubmit hook is registered, which is vault-builder work still open. `get_decision_trace` had 3 calls and stays as `trace`. Whether recall now reaches Claude is measured by the recall usage line in `vg status`.
 
 **Implications:** This narrows `2026-11-25 - Inject Memory On A Prompt Only When It Strongly Matches A Concept`: prompt recall is built on dictionary terms without embeddings, and the pull tools `memory_for_path` and `memory_for_concept` were not built. It replaces the extractor default in `2026-11-25 - Add Kinds And Concept Tags To Session Facts And Default The Extractor To auto`. The six write paths and SPEC principles 2 to 6 do not change. Earlier entries in this file that name removed commands and tools are history and are not edited.
+
+## 2026-12-04 - Session Start Never Indexes And Does Not Count The Cleanup Backlog
+
+**Question:** `vg hook session-start` indexed changed Vault files itself before it printed memory, and counted the cleanup backlog for one line of the bundle. Should the hook keep doing work that makes every session start wait?
+
+**Decision:** No. The hook prints memory from the index as it is. It only looks for changed files of the linked Vaults (time limit `--refresh-budget`, default 2 seconds, `0` skips the scan and the background index) and starts the detached background `vg index`, which is unchanged. It writes neither the index nor a Vault file. The bundle no longer has the cleanup backlog line or the overdue cleanup alert. `vg status` shows the backlog in its `waiting` section, next to the memory proposals that wait for `vg review`.
+
+**Reason:** Measured on real Vaults of 400 to 670 pages, indexing in the hook took 7 to 10 seconds per session start, because staging a new index generation copies the whole index. Counting the backlog read every session and took up to 1.5 s more. Session start went from 9.4 s on a first run and 2.4 s after that to 0.45 s.
+
+**Limits:** A file changed outside Vault Graph, such as a page edited by hand or a captured session, is not in the session-start bundle of the session that finds it. It reaches recall and search when the background run ends. Pages written by `remember` or accepted with `vg review` do not wait for it: the command that wrote them starts their index run. The cleanup backlog is no longer put in front of Claude at session start, so the user sees it only when they run `vg status`.
+
+**Implications:** The quick refresh and its rules are removed: the 5 second budget, the 200-file and 1,500-document limits, the 1 second wait for the publish lock, `logs/quick-refresh-times.json`, and the rule that two slow runs skip the next one. `IndexService.run_apply_paths` and `MetadataIndexer.apply_paths`, which only the quick refresh called, are deleted. `docs/SPEC.md` §4 and §5 describe the new behavior. Earlier entries and specs that describe the quick refresh are history and are not edited.

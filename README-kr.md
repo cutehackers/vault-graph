@@ -28,10 +28,11 @@ Vault 파일을 직접 고치는 일은 없습니다. 모든 변경은 Vault에 
   <img src="docs/assets/vault-graph-flow-ko-light.svg" alt="Vault Graph 흐름. 읽기: 세션을 시작하면 vg hook session-start 명령이 연결된 Vault 색인을 읽고 기억 요약을 세션에 넣는다. 작업 중에는 search, recall 도구가 같은 색인을 읽는다. 쓰기: basis 값이 stated인 remember 호출은 Vault의 publish-draft 검사를 거쳐 발행되고 백그라운드에서 다시 색인된다. inferred이면 Vault 검토 대기열에서 기다리고, 사람이 vg review 명령으로 승인해야 한다. 세션 종료: vg hook capture 명령이 세션을 Vault에 넘기고, 사실 추출 작업자가 날짜가 붙은 사실을 뽑으면 Vault가 .facts.md 파일로 첨부한다. 승인된 제안과 사실 파일은 다음 색인 때 색인에 들어간다." width="900">
 </picture>
 
-1. **세션을 시작하면** Vault Graph가 바뀐 Vault 파일을 먼저 반영하고, 이 프로젝트 기억의
-   짧은 요약을 Claude에게 줍니다. 고정(pin)한 기억이 맨 앞에 옵니다. 그다음 프로젝트
-   요약이 오고, 가장 최근 기억 5개의 목록이 옵니다. 새 파일의 임베딩은 그 뒤에
-   백그라운드에서 만들어집니다.
+1. **세션을 시작하면** Vault Graph가 이 프로젝트 기억의 짧은 요약을 Claude에게 줍니다.
+   고정(pin)한 기억이 맨 앞에 옵니다. 그다음 프로젝트 요약이 오고, 가장 최근 기억 5개의
+   목록이 옵니다. 같은 페이지는 한 번만 나옵니다. 이때는 색인을 하지 않고 지금 있는
+   색인을 그대로 읽으므로 0.5초쯤 걸립니다. Vault Graph 밖에서 바뀐 Vault 파일은 그 뒤에
+   백그라운드에서 색인하고, 그 색인이 끝나면 요약과 검색에 나옵니다.
    - 직접 실행: `echo '{}' | vg hook session-start`, 또는 MCP 도구 `recall`
 2. **세션이 끝나거나 Claude가 대화를 압축하면** Vault Graph가 대화를 Vault에 넘기고,
    Vault가 저장합니다.
@@ -140,7 +141,7 @@ Claude가 `search`, `recall` 도구를 부르게 하세요.
 | 하려는 일 | 명령 |
 | --- | --- |
 | 모든 Vault 색인 | `vg index --all-vaults` |
-| 상태 확인 | `vg status` |
+| 상태와 내가 처리할 일 확인 | `vg status` |
 | 검색 | `vg search "query"` |
 | 결정이 나온 과정 따라가기 | `vg trace "topic"` |
 | 사실 추출 상태 | `vg facts status` |

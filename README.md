@@ -101,10 +101,12 @@ command or tool if you want to run it yourself.
   <img src="docs/assets/vault-graph-flow-light.svg" alt="Vault Graph flow. Read: at session start, vg hook session-start reads the index of the linked Vaults and adds a memory summary to the session. During work, search and recall read the same index. Write: remember with basis stated goes through Vault publish-draft and a background reindex. With basis inferred it waits in the Vault review queue until a person accepts it with vg review. Session end: vg hook capture hands the session to the Vault, the fact worker extracts dated facts, and the Vault attaches a .facts.md file. Accepted proposals and fact files reach the index at the next index run." width="900">
 </picture>
 
-1. **When a session starts**, Vault Graph picks up Vault files that changed,
-   then gives Claude a short summary of this project's memory: pinned memories
-   first, then the project summary, then the five newest memories. Embeddings
-   for new files are built in the background after that.
+1. **When a session starts**, Vault Graph gives Claude a short summary of this
+   project's memory from the index as it is: pinned memories first, then the
+   project summary, then the five newest memories. No page appears twice. It
+   does not index at this point, so it takes about half a second. Vault files
+   that changed outside Vault Graph are indexed in the background after that
+   and show up when that run ends.
    - By hand: `echo '{}' | vg hook session-start`, or the MCP tool `recall`.
 2. **When a session ends or Claude compacts it**, Vault Graph hands the
    conversation to the Vault, and the Vault saves it.
@@ -155,7 +157,7 @@ call no language model.
 | Goal | Command |
 | --- | --- |
 | Index all Vaults | `vg index --all-vaults` |
-| Check health | `vg status` |
+| Check health and what waits for you | `vg status` |
 | Search | `vg search "query"` |
 | Trace a decision | `vg trace "topic"` |
 | Fact extraction status | `vg facts status` |
