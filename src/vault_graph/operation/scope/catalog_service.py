@@ -19,7 +19,6 @@ class CatalogService:
         GraphHomeResolver().resolve(self.graph_home_path)
         self.config_path = self.graph_home_path / "configs" / "vaults.yaml"
         self.embedding_config_path = self.graph_home_path / "configs" / "embedding.json"
-        self.code_config_path = self.graph_home_path / "configs" / "repositories.yaml"
         active = active_projection_layout(self.graph_home_path)
         projection_path = active.root_path if active is not None else self.graph_home_path
         self.metadata_path = projection_path / "metadata" / "metadata.sqlite3"

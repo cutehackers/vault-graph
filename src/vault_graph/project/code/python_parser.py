@@ -314,9 +314,6 @@ class PythonCodeParserAdapter:
         return tuple(sorted(references, key=_reference_sort_key))
 
 
-PythonParserAdapter = PythonCodeParserAdapter
-
-
 def _module_name(relative_path: str) -> str:
     path = relative_path.replace("\\", "/")
     if path.endswith(".py"):

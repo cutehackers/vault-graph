@@ -579,10 +579,6 @@ def _display_task(task: str, max_tokens: int) -> str:
     return task[: max(64, max_tokens * 2)]
 
 
-def _unique_evidence(evidence: list[ProjectEvidence]) -> tuple[ProjectEvidence, ...]:
-    return tuple({item.evidence_id: item for item in evidence}.values())
-
-
 def _bounded_symbol_work(request: ProjectContextRequest) -> int:
     """Bound source/impact reads before live work based on the requested output budget."""
 

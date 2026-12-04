@@ -11,9 +11,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, NewType
-
-CodeRepositoryId = NewType("CodeRepositoryId", str)
+from typing import Literal
 
 CODE_PROJECTION_SCHEMA_VERSION = "code-projection-v1"
 CODE_TREE_SITTER_RUNTIME_VERSION = "0.25.2"
@@ -88,9 +86,6 @@ CODE_FRESHNESS_STATES: tuple[CodeFreshnessState, ...] = (
     "unavailable",
     "unknown",
 )
-CodeIndexMode = Literal["full", "incremental"]
-CodeTraversalDirection = Literal["inbound", "outbound"]
-CodeOutputFormat = Literal["text", "json"]
 
 
 @dataclass(frozen=True)

@@ -33,3 +33,40 @@ def test_cli_uses_graph_home_without_state_alias() -> None:
     assert "--state" not in help_output
     assert legacy_result.exit_code != 0
     assert "No such option: --state" in legacy_output
+
+
+# The whole command surface. The product keeps three loops: save (session, hook capture), refine (review, with
+# facts and dream making proposals) and recall (hook session-start, hook prompt, search, trace, concepts).
+# A new command belongs to one of them or it does not ship.
+EXPECTED_COMMANDS = {
+    "doctor": (),
+    "init": (),
+    "setup": (),
+    "index": (),
+    "search": (),
+    "trace": (),
+    "status": (),
+    "serve": (),
+    "vault": ("add", "list"),
+    "mcp": ("register", "unregister"),
+    "hook": ("capture", "prompt", "session-start"),
+    "embedding": ("list", "use"),
+    "facts": ("backfill", "off", "on", "status", "worker"),
+    # scheduled and worker are hidden: the daily launchd job and the session-start hook run them.
+    "dream": ("at", "off", "on", "run", "scheduled", "status", "worker"),
+    "reranker": ("off", "use"),
+    "review": ("accept", "list", "reject", "show"),
+    "concepts": ("explain", "extract", "path", "propose", "query", "report"),
+    "session": ("export",),
+}
+
+
+def test_command_surface_is_exactly_the_three_loops() -> None:
+    import typer
+
+    root = typer.main.get_command(app)
+    found: dict[str, tuple[str, ...]] = {}
+    for name, command in getattr(root, "commands", {}).items():
+        found[name] = tuple(sorted(getattr(command, "commands", ())))
+
+    assert found == EXPECTED_COMMANDS
