@@ -1194,19 +1194,14 @@ def test_search_tool_description_says_how_to_pass_relative_dates(tmp_path: Path)
     for name, text_arg, _ in DATE_TOOLS:
         description = " ".join((tools[name].description or "").split())
         assert (
-            'turn relative dates such as "last week", "지난주" or "in May" into YYYY-MM-DD dates counted from '
-            f"today's date, pass them as ``since`` and ``until``, and leave them out of the {text_arg}."
+            'Turn relative dates ("last week", "지난주") into dates counted from today and leave them out of the '
+            f"{text_arg}."
         ) in description, name
-        assert 'Example: on 2026-11-16, "what did we decide last week about search"' in description, name
-        assert 'since "2026-11-09" and until "2026-11-15"' in description, name
+        assert 'Example: on 2026-11-16 "last week" is since "2026-11-09", until "2026-11-15".' in description, name
         # Spec 2026-11-16 D12, D30, D31: the range matches conversation dates and event dates, and in-range
         # results come first instead of being the only results.
-        assert (
-            "The range may describe when a conversation happened or when an event discussed in it happened."
-        ) in description, name
-        assert (
-            "Results in the range come first, and the other results, including results without a date, follow."
-        ) in description, name
+        assert "They match conversation and event dates." in description, name
+        assert "In-range results come first; the rest follow." in description, name
         assert "results without a date are left out" not in description, name
         for date_arg in ("since", "until"):
             schema = tools[name].inputSchema["properties"][date_arg]

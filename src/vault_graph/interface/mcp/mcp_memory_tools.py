@@ -319,45 +319,20 @@ def register_memory_tools(server: McpToolServer, registry: MemoryToolRunner) -> 
         aliases: list[str] | None = None,
         quote: str | None = None,
     ) -> dict[str, object]:
-        """Add one new memory page to a Vault. To change an existing page use update_memory.
+        """Add one memory page to a Vault.
 
-        ``kind`` is the page type and folder: ``decision`` (wiki/decisions/) or ``system`` (wiki/systems/).
-        ``project`` writes the one brief of the ``cwd`` project (goal, structure, constraints, next steps) at
-        wiki/projects/<project id>.md; the title does not change that path. A brief needs ``cwd`` inside a
-        project, and a project has one brief: if it already exists the result is ``rejected``, so change it
-        with update_memory.
-        ``memory_kind`` is optional and says what sort of memory it is: ``rule``, ``correction``, ``decision``
-        or ``preference``. It does not choose the Vault or the folder. ``evidence`` lists at least one source
-        such as a file path, URL or quote. ``pin`` puts the page first in session-start recall.
-
-        ``summary`` (one or two sentences, one line) and ``aliases`` (other names and keywords for the page)
-        go into the page frontmatter and search matches them. You write them; the tool never makes them up.
-        Search matches keywords in the language the user asks in, so when that differs from the page's language
-        write them in both: for an English page of a Korean-speaking user, add a Korean summary sentence and
-        Korean aliases, such as ``aliases=["SQLite 색인", "sqlite index"]``. A ``stated`` page without
-        ``summary`` is still published, with a warning in ``warnings``.
-
-        The result may hold ``similar_pages``: up to 3 existing pages like this one, with their ``status``
-        (``retired`` and ``deprecated`` pages included). It never blocks the write. If one holds the same
-        fact, consider update_memory on it or retire_memory(replaced_by=...).
-
-        ``basis`` (required): ``stated`` when the user said the fact; the page is published and the tool
-        returns ``published`` or ``rejected``. ``inferred`` when you concluded it yourself; nothing is published,
-        the tool returns ``proposed`` with a ``review_path`` in the Vault review queue, and the fact is not in
-        recall or search until a person accepts it.
-
-        ``quote`` is the user's own words, copied exactly from the session exchange that ``evidence`` names
-        (``<path> L<a>-L<b>``). It is required when ``basis`` is ``stated`` and the evidence names a session
-        exchange: the tool checks that the words are in what the user typed there and returns ``rejected``
-        when they are not. With ``inferred`` it is optional and checked when given.
-
-        ``cwd`` is the project folder; without it the server working folder is used. The target Vault must be
-        linked to that project in vault-map.json. ``vault`` names one of those Vaults. If the result status is
-        ``vault_required``, nothing was written: call the tool again with ``vault`` set to one of the names in
-        ``candidates``. The new page records the ``cwd`` project id in ``project``.
-
-        ``candidate_key`` (optional) is the ``key`` of the list_memory_candidates candidate this write handles.
-        A ``published`` or ``proposed`` result records it, so the candidate is not offered again.
+        kind: decision, system or project (the cwd project's one brief; rejected if it exists).
+        memory_kind: rule, correction, decision, preference.
+        evidence: at least one path, URL or quote. pin: first in session-start recall.
+        summary and aliases: search matches them. You write them; the tool never makes them up. Include the
+        language the user asks in, e.g. Korean for an English page.
+        basis: stated if the user said it (published or rejected); inferred if you concluded it (proposed
+        for review, not published).
+        quote: the user's exact words, required when stated evidence cites a session exchange (<path>
+        L<a>-L<b>); rejected if not found there.
+        similar_pages with the same fact: use update_memory or retire_memory(replaced_by=...).
+        Status vault_required: nothing written; retry with vault from candidates.
+        candidate_key: key of the cleanup candidate this write handles.
         """
         request = parse_remember_input(
             title=title,
@@ -394,35 +369,12 @@ def register_memory_tools(server: McpToolServer, registry: MemoryToolRunner) -> 
     ) -> dict[str, object]:
         """Replace the body of one existing memory page.
 
-        ``path`` is the Vault-relative page path, such as ``wiki/decisions/use-sqlite.md``, as returned in
-        ``written_paths`` or by search. ``title``, ``pin`` and ``memory_kind`` (``rule``, ``correction``,
-        ``decision`` or ``preference``) are optional; leaving them out keeps the page's current value.
-        Without ``vault``, the tool looks for ``path`` in the project's Vaults.
-
-        ``summary`` (one or two sentences, one line) and ``aliases`` (other names and keywords for the page)
-        are optional and replace the page's current values; leaving them out keeps them, and ``aliases=[]``
-        removes the aliases. You write them; the tool never makes them up. Search matches keywords in the
-        language the user asks in, so when that differs from the page's language write them in both: for an
-        English page of a Korean-speaking user, add a Korean summary sentence and Korean aliases, such as
-        ``aliases=["SQLite 색인", "sqlite index"]``.
-
-        ``basis`` (required): ``stated`` when the user said the fact; the page is published and the tool
-        returns ``published`` or ``rejected``. ``inferred`` when you concluded it yourself; nothing is published,
-        the tool returns ``proposed`` with a ``review_path`` in the Vault review queue, and the fact is not in
-        recall or search until a person accepts it.
-
-        ``quote`` is the user's own words, copied exactly from the session exchange that ``evidence`` names
-        (``<path> L<a>-L<b>``). It is required when ``basis`` is ``stated`` and the evidence names a session
-        exchange: the tool checks that the words are in what the user typed there and returns ``rejected``
-        when they are not. With ``inferred`` it is optional and checked when given.
-
-        ``cwd`` is the project folder; without it the server working folder is used. The target Vault must be
-        linked to that project in vault-map.json. ``vault`` names one of those Vaults. If the result status is
-        ``vault_required``, nothing was written: call the tool again with ``vault`` set to one of the names in
-        ``candidates``.
-
-        ``candidate_key`` (optional) is the ``key`` of the list_memory_candidates candidate this write handles.
-        A ``published`` or ``proposed`` result records it, so the candidate is not offered again.
+        path: Vault-relative, such as wiki/decisions/use-sqlite.md. Leaving out title, pin, memory_kind,
+        summary or aliases keeps the current value; aliases=[] removes them.
+        summary and aliases: you write them, the tool never makes them up. Include the language the user
+        asks in (e.g. Korean).
+        basis (stated or inferred), quote and candidate_key: same rules as remember.
+        Status vault_required: retry with vault from candidates of the cwd project.
         """
         request = parse_update_memory_input(
             path=path,
@@ -453,22 +405,10 @@ def register_memory_tools(server: McpToolServer, registry: MemoryToolRunner) -> 
     ) -> dict[str, object]:
         """Mark one existing memory page as retired. The file stays in the Vault.
 
-        ``path`` is the Vault-relative page path, such as ``wiki/decisions/use-sqlite.md``. ``reason`` is one
-        line. ``replaced_by`` is an optional ``wiki/...md`` path of the page that replaces it, in the same Vault.
-        Without ``vault``, the tool looks for ``path`` in the project's Vaults.
-
-        ``basis`` (required): ``stated`` when the user said the fact; the page is published and the tool
-        returns ``published`` or ``rejected``. ``inferred`` when you concluded it yourself; nothing is published,
-        the tool returns ``proposed`` with a ``review_path`` in the Vault review queue, and the fact is not in
-        recall or search until a person accepts it.
-
-        ``cwd`` is the project folder; without it the server working folder is used. The target Vault must be
-        linked to that project in vault-map.json. ``vault`` names one of those Vaults. If the result status is
-        ``vault_required``, nothing was written: call the tool again with ``vault`` set to one of the names in
-        ``candidates``.
-
-        ``candidate_key`` (optional) is the ``key`` of the list_memory_candidates candidate this write handles.
-        A ``published`` or ``proposed`` result records it, so the candidate is not offered again.
+        path: Vault-relative, such as wiki/decisions/use-sqlite.md. reason: one line. replaced_by:
+        wiki/...md path of the replacing page in the same Vault.
+        basis (stated or inferred) and candidate_key: same rules as remember.
+        Status vault_required: retry with vault from candidates of the cwd project.
         """
         request = parse_retire_memory_input(
             path=path,
@@ -490,18 +430,9 @@ def register_memory_tools(server: McpToolServer, registry: MemoryToolRunner) -> 
     ) -> dict[str, object]:
         """Keep a copy of one Claude Code auto-memory note in a Vault, to cite it as evidence.
 
-        ``note`` is the absolute path of the note file, the ``location`` of an ``l1_note`` candidate. The Vault's
-        own ``import-source`` copies the file under ``raw/imports/claude-memory/`` and makes a source page;
-        vault-graph does not change, move or delete the note. The result has ``raw_path`` (cite this path as
-        evidence) and ``source_page``. A note the Vault already holds returns the existing paths.
-
-        ``cwd`` is the project folder; without it the server working folder is used. The target Vault must be
-        linked to that project in vault-map.json. ``vault`` names one of those Vaults. If the result status is
-        ``vault_required``, nothing was written: call the tool again with ``vault`` set to one of the names in
-        ``candidates``.
-
-        ``candidate_key`` (optional) is the ``key`` of the list_memory_candidates candidate this write handles.
-        A ``published`` or ``proposed`` result records it, so the candidate is not offered again.
+        note: absolute path of the note, the location of an l1_note candidate. The note itself is never
+        changed. Cite the returned raw_path as evidence.
+        Status vault_required: retry with vault from candidates. candidate_key: as in remember.
         """
         request = parse_import_auto_memory_input(note=note, cwd=cwd, vault=vault, candidate_key=candidate_key)
         return registry.import_auto_memory(request).to_json_dict()
@@ -518,27 +449,12 @@ def register_memory_tools(server: McpToolServer, registry: MemoryToolRunner) -> 
         candidate_key: str | None = None,
         quote: str | None = None,
     ) -> dict[str, object]:
-        """Replace one claim row of an existing page with a new claim. The old row stays, marked superseded.
+        """Replace one claim row of an existing page. The old row stays, marked superseded.
 
-        ``path`` is the Vault-relative page path. ``claim`` is the text of the current claim row; it must match
-        exactly one row of the page's claim table. ``new_claim`` and ``evidence`` become the new row; each is one
-        line without ``|``. For a session exchange, write its location ``<path> L<a>-L<b>`` in ``evidence``.
-        A page without a claim table is rejected; to replace a whole page use retire_memory(replaced_by=...).
-
-        ``basis`` (required): ``stated`` when the user said the fact; the change is published and the tool
-        returns ``published`` or ``rejected``. ``inferred`` when you concluded it yourself; nothing is published,
-        the tool returns ``proposed`` with a ``review_path`` in the Vault review queue.
-
-        ``quote`` is the user's own words, copied exactly from the session exchange that ``evidence`` names
-        (``<path> L<a>-L<b>``). It is required when ``basis`` is ``stated`` and the evidence names a session
-        exchange: the tool checks that the words are in what the user typed there and returns ``rejected``
-        when they are not. With ``inferred`` it is optional and checked when given.
-
-        ``cwd`` is the project folder; without it the server working folder is used. Without ``vault``, the tool
-        looks for ``path`` in the project's Vaults.
-
-        ``candidate_key`` (optional) is the ``key`` of the list_memory_candidates candidate this write handles.
-        A ``published`` or ``proposed`` result records it, so the candidate is not offered again.
+        claim must match exactly one row of the page's claim table. new_claim and evidence form the new row:
+        one line each, no |. For a session exchange write <path> L<a>-L<b> in evidence. A page without a
+        claim table is rejected; to replace a whole page use retire_memory(replaced_by=...).
+        basis, quote and candidate_key: as in remember.
         """
         request = parse_supersede_claim_input(
             path=path,
@@ -564,19 +480,9 @@ def register_memory_tools(server: McpToolServer, registry: MemoryToolRunner) -> 
     ) -> dict[str, object]:
         """Make a retired, deprecated or superseded page current again. Only its frontmatter changes.
 
-        Use this instead of writing the same fact again when search with ``include_retired`` or the cleanup
-        comparison material shows the page as retired ("폐기됨"). ``path`` is the Vault-relative page path and
-        ``reason`` is one line. A page that is not retired is rejected.
-
-        ``basis`` (required): ``stated`` when the user said the fact; the change is published and the tool
-        returns ``published`` or ``rejected``. ``inferred`` when you concluded it yourself; nothing is published,
-        the tool returns ``proposed`` with a ``review_path`` in the Vault review queue.
-
-        ``cwd`` is the project folder; without it the server working folder is used. Without ``vault``, the tool
-        looks for ``path`` in the project's Vaults.
-
-        ``candidate_key`` (optional) is the ``key`` of the list_memory_candidates candidate this write handles.
-        A ``published`` or ``proposed`` result records it, so the candidate is not offered again.
+        Use it instead of rewriting a fact whose page search (include_retired) or a cleanup comparison shows
+        as retired ("폐기됨"). reason: one line. A page that is not retired is rejected.
+        basis and candidate_key: as in remember.
         """
         request = parse_restore_memory_input(
             path=path, reason=reason, basis=basis, cwd=cwd, vault=vault, candidate_key=candidate_key
