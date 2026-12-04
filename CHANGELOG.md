@@ -31,7 +31,8 @@ commit history, and `docs/PATCH_LOG.md`. Dates are the tag dates.
 - The MCP tool listing that every session loads is half the size. The descriptions and input schemas of the 12 tools went from 24,398 to 12,482 characters, and the server instructions from 1,596 to 889. Schema `title` labels are no longer sent. Tool names, parameters, and behavior are unchanged.
 - `vg hook ...` starts faster: the prompt hook went from 0.38 s to 0.30 s. The `vg` script now calls `vault_graph.interface.cli.entry:main`, which loads only the hook commands for `vg hook`. After upgrading, install the tool again (`uv tool install --force ...`) so the script is written again.
 - `vg status` is short by default: problems with their fix, what waits for you, and vault-map warnings. It reads no index and takes about 1 s (5 s before). `vg status --verbose` prints every index, model and vault-map line as before. `--format json` is unchanged.
-- Known issue: `vg search` from the terminal takes about 10 s, and `vg status --verbose` about 5 s. See `docs/TODO.md`.
+- `vg search` from the terminal is faster: about 10 s to about 3.7 s on an index of 43,000 chunks. The indexing run counts stale vectors once after it publishes and saves the result in the Data Home `cache/search-readiness.json`. A search reads it and uses it only while the store files are unchanged. A search still writes nothing.
+- Known issue: `vg search` from the terminal still takes about 4 s (model loading and reading every vector), and `vg status --verbose` about 5 s. See `docs/TODO.md`.
 - Docs: `docs/FEATURES.md` and the other current-state documents were rewritten for the three loops.
 
 ## v0.8.2 - 2026-12-01
