@@ -34,7 +34,14 @@ from pydantic import BaseModel, ValidationError
 
 from .boundary import trim_span
 from .chunking import Chunk, SourceDocument, split_document, split_passages
-from .llm import JsonCompleter, LlmError, ask_model
+from .llm import (
+    UNTRUSTED_NOTE,
+    JsonCompleter,
+    LlmError,
+    LlmTruncated,
+    ask_model,
+    wrap_untrusted,
+)
 from .merge import loose, name_key
 from .models import (
     ChunkFailure,
@@ -143,7 +150,7 @@ Kinds (choose one, use the Korean label):
 - 개념: any other abstract thing: theory, category, state, property, indicator, substance, natural object
 - 모름: the passage does not let you decide
 
-List every entity in the passage. Do not add anything that is not in the passage."""
+List every entity in the passage. Do not add anything that is not in the passage.""" + UNTRUSTED_NOTE
 
 _FACTUALITY_NOTE = (
     "factuality: asserted (stated as fact), negated (the passage says it is not so; write the "
@@ -174,6 +181,7 @@ Rules:
 For each relation also give:
 - sentence: the number of the sentence that states it (1 for S1)
 - {_FACTUALITY_NOTE}"""
+    + UNTRUSTED_NOTE
 )
 
 PAIRS_SYSTEM = """You read one passage of a Korean, English, or mixed document and a numbered list of its entities.
@@ -183,7 +191,7 @@ List every pair of listed entities that the passage directly relates to each oth
 Rules:
 - Use only what the passage says. Two entities that only appear in the same sentence are not a pair.
 - Give each pair once. The order of the two numbers does not matter.
-- sentence is the number of the sentence that states the relation (1 for S1)."""
+- sentence is the number of the sentence that states the relation (1 for S1).""" + UNTRUSTED_NOTE
 
 NAME_SYSTEM = f"""You name the relation between two entities of one passage of a Korean, English, or mixed document.
 
@@ -197,7 +205,7 @@ Rules:
 - If the passage states a relation but no definition fits, use {NOT_IN_LIST}. Do not force the nearest relation.
 - If the passage states no relation between the two, use {NONE}.
 
-{_FACTUALITY_NOTE}"""
+{_FACTUALITY_NOTE}{UNTRUSTED_NOTE}"""
 
 # GLiNER takes label names in English. Each maps to one kind.
 GLINER_LABELS = {
@@ -464,15 +472,20 @@ def _entities_from_gliner(text: str, config: TypedConfig) -> list[FoundEntity]:
     return [FoundEntity(surfaces=[s["text"]], kind=GLINER_LABELS[s["label"]]) for s in spans]
 
 
+OnCut = Literal["keep", "raise"]  # keep the complete items, or raise LlmTruncated
+
+
 def _entities_from_llm(
-    client: JsonCompleter | None, text: str, config: TypedConfig
+    client: JsonCompleter | None, text: str, config: TypedConfig, on_cut: OnCut
 ) -> list[FoundEntity]:
     if client is None:
         raise ValueError("the llm entity finder needs a client")
-    answer, _ = _ask(
-        client, ENTITY_SYSTEM, text, FoundEntityList, _ENTITY_SCHEMA, config,
+    answer, cut = _ask(
+        client, ENTITY_SYSTEM, wrap_untrusted(text), FoundEntityList, _ENTITY_SCHEMA, config,
         config.entity_max_tokens,
     )
+    if cut and on_cut == "raise":
+        raise LlmTruncated("entity answer was cut off")
     return answer.entities
 
 
@@ -497,16 +510,21 @@ def _surfaces_in_text(
 
 
 def find_entities(
-    client: JsonCompleter | None, text: str, config: TypedConfig = TypedConfig()
+    client: JsonCompleter | None,
+    text: str,
+    config: TypedConfig = TypedConfig(),
+    *,
+    on_cut: OnCut = "keep",
 ) -> list[FoundEntity]:
     """Entities of one passage. Surfaces that are not in the passage are dropped.
 
-    `client` may be None when `entity_finder` is "gliner".
+    `client` may be None when `entity_finder` is "gliner". With `on_cut="raise"` an answer
+    that hit the token limit raises `LlmTruncated` instead of keeping its complete items.
     """
     if config.entity_finder == "gliner":
         found = _entities_from_gliner(text, config)
     else:
-        found = _entities_from_llm(client, text, config)
+        found = _entities_from_llm(client, text, config, on_cut)
     return _surfaces_in_text(found, text, config)
 
 
@@ -527,13 +545,20 @@ _NAME_MAX_TOKENS = 200  # one relation line
 
 
 def _relations_in_one_call(
-    client: JsonCompleter, user: str, ids: Sequence[str], config: TypedConfig, warnings: list[str]
+    client: JsonCompleter,
+    user: str,
+    ids: Sequence[str],
+    config: TypedConfig,
+    warnings: list[str],
+    on_cut: OnCut,
 ) -> list[FoundRelation]:
     answer, cut = _ask(
         client, RELATION_SYSTEM, user, FoundRelationList, relation_schema(ids), config,
         config.relation_max_tokens,
     )
     if cut:
+        if on_cut == "raise":
+            raise LlmTruncated("relation answer was cut off")
         warnings.append("relation answer was cut off; kept the complete lines")
     return answer.relations
 
@@ -567,7 +592,10 @@ def _name_pair(
     names = candidates(entities[pair.a].kind, entities[pair.b].kind)
     two = entity_listing({n: entities[n] for n in (pair.a, pair.b)})
     definitions = "\n".join(f"- {n}: {RELATIONS[n]}" for n in names)
-    user = f"Passage:\n{passage}\n\nThe two entities:\n{two}\n\nRelations:\n{definitions}"
+    user = (
+        f"Passage:\n{wrap_untrusted(passage)}\n\nThe two entities:\n{two}\n\n"
+        f"Relations:\n{definitions}"
+    )
     named, _ = _ask(
         client, NAME_SYSTEM, user, NamedRelation, name_schema(pair.a, pair.b, names), config,
         _NAME_MAX_TOKENS,
@@ -584,6 +612,7 @@ def _relations_in_two_passes(
     entities: Mapping[str, FoundEntity],
     config: TypedConfig,
     warnings: list[str],
+    on_cut: OnCut,
 ) -> list[FoundRelation]:
     """Find the related pairs first, then name each pair with its own call."""
     answer, cut = _ask(
@@ -591,6 +620,8 @@ def _relations_in_two_passes(
         config.relation_max_tokens,
     )
     if cut:
+        if on_cut == "raise":
+            raise LlmTruncated("pair answer was cut off")
         warnings.append("pair answer was cut off; kept the complete pairs")
     relations: list[FoundRelation] = []
     for pair in _pairs_to_name(answer.pairs, config, warnings):
@@ -623,19 +654,26 @@ def find_relations(
     passage: str,
     entities: Mapping[str, FoundEntity],
     config: TypedConfig = TypedConfig(),
+    *,
+    on_cut: OnCut = "keep",
 ) -> tuple[list[FoundRelation], list[str]]:
     """Relations between the numbered entities of one passage, and warnings.
 
     `passage` is the numbered sentences (`numbered`). The keys of `entities` are their numbers.
+    With `on_cut="raise"` a list answer that hit the token limit raises `LlmTruncated`.
     """
     if len(entities) < 2:
         return [], []
     warnings: list[str] = []
-    user = f"Passage:\n{passage}\n\nEntities:\n{entity_listing(entities)}"
+    user = f"Passage:\n{wrap_untrusted(passage)}\n\nEntities:\n{entity_listing(entities)}"
     if config.relation_passes == 1:
-        relations = _relations_in_one_call(client, user, list(entities), config, warnings)
+        relations = _relations_in_one_call(
+            client, user, list(entities), config, warnings, on_cut
+        )
     else:
-        relations = _relations_in_two_passes(client, passage, user, entities, config, warnings)
+        relations = _relations_in_two_passes(
+            client, passage, user, entities, config, warnings, on_cut
+        )
     return _valid_once(relations, entities), warnings
 
 
@@ -649,23 +687,77 @@ def entity_ids(entities: Sequence[FoundEntity]) -> dict[str, FoundEntity]:
     return {f"E{i}": e for i, e in enumerate(entities, 1)}
 
 
+_SPLIT_WARNING = "an answer was cut off; the passage was split in half and each half extracted"
+
+
+def _joined(first: PassageResult, second: PassageResult) -> PassageResult:
+    """Two halves as one passage result. The second half's numbers move past the first's."""
+    entity_shift, sentence_shift = len(first.entities), len(first.sentences)
+
+    def moved(number: str) -> str:
+        return f"E{int(number[1:]) + entity_shift}"
+
+    relations = [
+        r.model_copy(
+            update={"a": moved(r.a), "b": moved(r.b), "sentence": r.sentence + sentence_shift}
+        )
+        for r in second.relations
+    ]
+    warnings = list(dict.fromkeys([_SPLIT_WARNING, *first.warnings, *second.warnings]))
+    return PassageResult(
+        sentences=[*first.sentences, *second.sentences],
+        entities=[*first.entities, *second.entities],
+        relations=[*first.relations, *relations],
+        warnings=warnings,
+    )
+
+
+def _extract_sentences(
+    client: JsonCompleter, sentences: Sequence[str], config: TypedConfig
+) -> PassageResult:
+    """The four stages on some sentences. A cut-off answer halves the sentences and tries again.
+
+    A single sentence cannot be halved, so there the complete items of a cut-off answer are kept.
+    Relations between an entity of one half and an entity of the other are not found.
+    """
+    on_cut: OnCut = "raise" if len(sentences) > 1 else "keep"
+    try:
+        entities = find_entities(client, " ".join(sentences), config, on_cut=on_cut)
+        try:
+            relations, warnings = find_relations(
+                client, numbered(sentences), entity_ids(entities), config, on_cut=on_cut
+            )
+        except LlmTruncated:
+            if on_cut == "raise":
+                raise
+            relations, warnings = [], [f"{_RELATIONS_FAILED}: relation answer was cut off"]
+        except LlmError as e:
+            relations, warnings = [], [f"{_RELATIONS_FAILED}: {e}"]
+    except LlmTruncated:
+        if on_cut == "keep":
+            raise
+        middle = len(sentences) // 2
+        return _joined(
+            _extract_sentences(client, sentences[:middle], config),
+            _extract_sentences(client, sentences[middle:], config),
+        )
+    return PassageResult(
+        sentences=list(sentences), entities=entities, relations=relations, warnings=warnings
+    )
+
+
 def extract_passage(
     client: JsonCompleter, text: str, config: TypedConfig = TypedConfig()
 ) -> PassageResult:
-    """Run the four stages on one passage. A failed relation stage keeps the entities."""
+    """Run the four stages on one passage. A failed relation stage keeps the entities.
+
+    When an answer hits the token limit, the passage is split in half and each half is
+    extracted on its own (`_extract_sentences`).
+    """
     sentences = split_passages(text)
     if not sentences:
         return PassageResult(sentences=[], entities=[], relations=[])
-    entities = find_entities(client, " ".join(sentences), config)
-    try:
-        relations, warnings = find_relations(
-            client, numbered(sentences), entity_ids(entities), config
-        )
-    except LlmError as e:
-        relations, warnings = [], [f"{_RELATIONS_FAILED}: {e}"]
-    return PassageResult(
-        sentences=sentences, entities=entities, relations=relations, warnings=warnings
-    )
+    return _extract_sentences(client, sentences, config)
 
 
 # --- Merge ---------------------------------------------------------------------------------

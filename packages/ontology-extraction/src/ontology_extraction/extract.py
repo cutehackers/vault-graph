@@ -41,16 +41,23 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
 from .canonicalize import merge_same_concepts
-from .chunking import Chunk, SourceDocument, split_document, split_passages
+from .chunking import Chunk, SourceDocument, split_document, split_in_half, split_passages
 from .confirm import confirm_relationships
-from .llm import JsonCompleter, LlmError, LlmTruncated, ask_model
+from .llm import (
+    UNTRUSTED_NOTE,
+    JsonCompleter,
+    LlmError,
+    LlmTruncated,
+    ask_model,
+    wrap_untrusted,
+)
 from .merge import DanglingPolicy, EndpointCheck, UnverifiedPolicy, loose, merge, name_key
 from .models import (
     ChunkFailure,
@@ -69,7 +76,7 @@ from .recheck import recheck_relationships
 from .reliability import decide
 from .schema import RelationSchema, classify_kinds, recheck_predicates
 
-PROMPT_VERSION = "3"
+PROMPT_VERSION = "4"
 
 SYSTEM_PROMPT = """\
 You are a domain ontology engineer. You read company documentation (PRD, wiki, meeting notes, \
@@ -101,7 +108,7 @@ reword it and do not replace its subject.
 the bare term on its own.
 - A relationship's evidence must be a sentence that mentions both of its entities.
 - If the text contains no domain knowledge, return an empty list.
-"""
+""" + UNTRUSTED_NOTE
 
 ENTITY_TASK = """\
 Step 1 - entities. List every domain entity in the {scope}. For each, give evidence, name, \
@@ -194,7 +201,7 @@ Return exactly one verdict per number."""
 ANCHOR_SYSTEM = """\
 You check one claim at a time against numbered sentences copied from a document. You are \
 strict.
-"""
+""" + UNTRUSTED_NOTE
 
 ANCHOR_TASK = """\
 Entities:
@@ -397,11 +404,11 @@ def _schemas_hash() -> str:
 def _context(chunk: Chunk, document: str | None) -> tuple[str, str]:
     """The shared user-message prefix and the name of what to extract from."""
     if document is None or document == chunk.text:
-        return f"Document: {chunk.doc_id}\n\n<<<\n{chunk.text}\n>>>", "document"
+        return f"Document: {chunk.doc_id}\n\n{wrap_untrusted(chunk.text)}", "document"
     heading = f" (section: {chunk.heading})" if chunk.heading else ""
     prefix = (
-        f"Document: {chunk.doc_id}\n\n<<<\n{document}\n>>>\n\n"
-        f"Focus excerpt{heading}:\n<<<\n{chunk.text}\n>>>"
+        f"Document: {chunk.doc_id}\n\n{wrap_untrusted(document)}\n\n"
+        f"Focus excerpt{heading}:\n{wrap_untrusted(chunk.text)}"
     )
     return prefix, "focus excerpt (use the rest of the document only to understand it)"
 
@@ -432,7 +439,13 @@ class _Run:
     note: ProgressFn = field(default=lambda _: None)
 
     def ask[M: BaseModel](
-        self, stage: str, task: str, model: type[M], schema: dict[str, Any]
+        self,
+        stage: str,
+        task: str,
+        model: type[M],
+        schema: dict[str, Any],
+        *,
+        raise_on_cut: bool = False,
     ) -> M:
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
@@ -442,6 +455,8 @@ class _Run:
             self.client, messages, model, schema, temperature=self.config.temperature,
             max_tokens=self.config.max_tokens, max_retries=self.config.max_retries,
         )
+        if cut and raise_on_cut:
+            raise LlmTruncated(f"{stage}: response was cut off")
         if cut:
             self.warnings.append(
                 f"{stage}: response was cut off at max_tokens={self.config.max_tokens}; "
@@ -469,7 +484,9 @@ def _add_new(entities: list[Entity], found: Sequence[Entity]) -> int:
     return added
 
 
-def _extract_entities(run: _Run, known_entities: Sequence[KnownEntity]) -> list[Entity]:
+def _extract_entities(
+    run: _Run, known_entities: Sequence[KnownEntity], *, raise_on_cut: bool = False
+) -> list[Entity]:
     config = run.config
     task = ENTITY_TASK.format(scope=run.scope)
     if known_entities:
@@ -481,7 +498,8 @@ def _extract_entities(run: _Run, known_entities: Sequence[KnownEntity]) -> list[
         )
     schema = EntityList.model_json_schema()
     entities: list[Entity] = []
-    _add_new(entities, run.ask("entities", task, EntityList, schema).entities)
+    first = run.ask("entities", task, EntityList, schema, raise_on_cut=raise_on_cut)
+    _add_new(entities, first.entities)
     if not entities:
         return entities
 
@@ -814,6 +832,49 @@ def _reanchor(
     return result
 
 
+SPLIT_WARNING = "entities: response was cut off; the text was split in half and each half extracted"
+
+
+def _extract_halves(
+    client: JsonCompleter,
+    chunk: Chunk,
+    halves: tuple[str, str],
+    config: ExtractionConfig,
+    known_entities: Sequence[KnownEntity],
+    note: ProgressFn,
+    mention_text: str,
+) -> DomainOntology:
+    """Extract each half as its own chunk and join the results.
+
+    The second half is offered the entities of the first, so one concept keeps one name.
+    A half reads only its own text, so a relationship stated across the two halves is not found.
+    """
+    entities: list[Entity] = []
+    relationships: dict[tuple[str, str], ChunkRelationship] = {}
+    warnings = [SPLIT_WARNING]
+    failed: tuple[str, str] | None = None
+    known = list(known_entities)
+    for text in halves:
+        try:
+            part = extract_chunk(
+                client, replace(chunk, text=text), config, known, None, note, mention_text
+            )
+        except PartialExtraction as e:
+            part = e.partial
+            failed = failed or (e.stage, str(e))
+        _add_new(entities, part.entities)
+        for rel in part.relationships:
+            relationships.setdefault((rel.source, rel.target), rel)
+        warnings += [w for w in part.warnings if w not in warnings]
+        known += [KnownEntity(e.name, e.label, e.description) for e in part.entities]
+    onto = DomainOntology(
+        entities=entities, relationships=list(relationships.values()), warnings=warnings
+    )
+    if failed is not None:
+        raise PartialExtraction(failed[0], onto, failed[1])
+    return onto
+
+
 def extract_chunk(
     client: JsonCompleter,
     chunk: Chunk,
@@ -829,11 +890,22 @@ def extract_chunk(
     term and definition so the same concept keeps its name. `document` is the whole document text when the chunk is one section of it.
 
     Raises `LlmError` when the entity stage fails and `PartialExtraction` when a later stage
-    fails; the latter carries the result of the stages that worked.
+    fails; the latter carries the result of the stages that worked. When the first entity answer
+    hits the token limit and the text can be halved, each half is extracted on its own.
     """
     prefix, scope = _context(chunk, document)
     run = _Run(client, prefix, scope, config, note=note)
-    entities = _extract_entities(run, known_entities)
+    halves = split_in_half(chunk.text)
+    try:
+        entities = _extract_entities(run, known_entities, raise_on_cut=halves is not None)
+    except LlmTruncated:
+        if halves is None:
+            raise
+        note("entities: answer was cut off, extracting each half")
+        return _extract_halves(
+            client, chunk, halves, config, known_entities, note,
+            mention_text or document or chunk.text,
+        )
     note(f"entities: {len(entities)}")
     relationships: list[ChunkRelationship] = []
     if entities and config.min_mentions > 0:

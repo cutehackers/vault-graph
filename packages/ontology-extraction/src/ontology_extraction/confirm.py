@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel
 
-from .llm import JsonCompleter, LlmError, ask_model
+from .llm import UNTRUSTED_NOTE, JsonCompleter, LlmError, ask_model, wrap_untrusted
 from .models import MergedEntity, MergedOntology, MergedRelationship
 from .recheck import passage_window
 from .reliability import check_relationship
@@ -37,14 +37,12 @@ MAX_TOKENS = 300
 
 CONFIRM_SYSTEM = (
     "You are a strict fact checker. You judge one claim against one passage of a document. "
-    "Use only the passage."
+    "Use only the passage." + UNTRUSTED_NOTE
 )
 
 CONFIRM_TASK = """\
 Passage:
-\"\"\"
 {passage}
-\"\"\"
 
 Concepts:
 - {source}{source_terms}: {source_description}
@@ -108,8 +106,8 @@ def confirm(
     evidence = found[0]
     source, target = entities[rel.source], entities[rel.target]
     task = CONFIRM_TASK.format(
-        passage=passage_window(
-            texts.get(evidence.document, ""), evidence.quote, config.recheck_window
+        passage=wrap_untrusted(
+            passage_window(texts.get(evidence.document, ""), evidence.quote, config.recheck_window)
         ),
         source=rel.source,
         predicate=rel.predicate,
