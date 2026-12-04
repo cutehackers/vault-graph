@@ -160,11 +160,6 @@ def location_warnings(path: Path, *, home: Path | None = None) -> tuple[str, ...
     return tuple(warnings)
 
 
-def normalize_claude_code_session(session: ClaudeCodeSession) -> NormalizedSession:
-    """Read the session's source files and normalize them. ``newest`` keeps the last exchange open."""
-    return _normalize(session, _read_sources(session))
-
-
 def export_claude_code_session(session: ClaudeCodeSession, out: Path, *, raw: bool) -> SessionExportResult:
     """Normalize one session and write it under ``out``. ``newest`` keeps the last exchange open."""
     sources = _read_sources(session)

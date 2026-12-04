@@ -62,10 +62,10 @@ from vault_graph.operation.scope.facts_settings import (
     read_facts_settings,
 )
 from vault_graph.operation.scope.vault_frontmatter import parse_vault_frontmatter, split_frontmatter
-from vault_graph.operation.sessions.v1_coverage import V2_SCHEMA
 
 SESSIONS_DIR = Path("raw") / "sessions"
 FACTS_SUFFIX = ".facts.md"
+V2_SCHEMA = "vault-session/v2"
 
 Attachment = Literal["none", "v1"]
 ATTACHMENT_ORDER: tuple[Attachment, ...] = ("none", "v1")
