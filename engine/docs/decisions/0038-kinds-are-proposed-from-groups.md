@@ -25,5 +25,5 @@ Only names are embedded, and the mean is removed, because of what the first real
 
 - Asking the large model for kinds straight from all terms: rejected. The answer changes from run to run and the request grows with the project.
 - The two thresholds come from one project and one model. Nothing measured them. The user evaluates models and thresholds later.
-- On a small set the method misses the largest group. In a real project with twelve terms without a kind, five of them data stores, the data stores shared so much of the mean vector that they were not grouped. A person cannot name a kind by hand, so those terms stay without one until more terms arrive.
+- On a small set the method misses the largest group. In a real project with twelve terms without a kind, five of them data stores, the data stores shared so much of the mean vector that they were not grouped. A person can name the kind for such terms, and the statement enters the review list ([decision 0046](0046-a-person-can-name-a-kind-as-a-proposal.md)).
 - A group can be wrong. The approval list shows three examples for that reason, and the viewer changes the kind of a single term.

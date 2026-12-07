@@ -626,3 +626,56 @@ fn a_fact_whose_direction_is_reversed_is_held_and_listed_with_its_reason() {
             .contains("[billing-api-owns-payments-team]")
     );
 }
+
+#[test]
+fn a_kind_the_user_names_in_the_conversation_is_proposed_and_not_approved_by_itself() {
+    let dir = project();
+    let store = small_graph(dir.path());
+
+    let unknown = mcp(
+        dir.path(),
+        "vg_review",
+        &json!({ "action": "propose_kind", "kind": "database", "terms": ["mongo"] }),
+    );
+    assert!(
+        unknown.contains("there is no term named `mongo`"),
+        "{unknown}"
+    );
+
+    let proposed = mcp(
+        dir.path(),
+        "vg_review",
+        &json!({
+            "action": "propose_kind", "kind": "database", "terms": ["postgres"],
+            "description": "A place where a service keeps its data.",
+        }),
+    );
+    assert!(
+        proposed.starts_with("Waiting in the review list"),
+        "{proposed}"
+    );
+    assert!(kinds(dir.path()).is_empty());
+    assert_eq!(store.load().unwrap().kinds.len(), 0);
+
+    let list = mcp(dir.path(), "vg_review", &json!({ "action": "list" }));
+    assert!(
+        list.contains("  1. kind database: A place where a service keeps its data. e.g. postgres"),
+        "{list}"
+    );
+    let without_words = mcp(
+        dir.path(),
+        "vg_review",
+        &json!({ "action": "approve_batch" }),
+    );
+    assert!(without_words.starts_with("Refused."), "{without_words}");
+
+    std::thread::sleep(Duration::from_millis(1100));
+    assert!(say(dir.path(), "s1", "승인").out.is_empty());
+    let done = mcp(
+        dir.path(),
+        "vg_review",
+        &json!({ "action": "approve_batch", "words": "승인" }),
+    );
+    assert!(done.starts_with("Approved 1, rejected 0."), "{done}");
+    assert_eq!(kinds(dir.path()), ["database"]);
+}

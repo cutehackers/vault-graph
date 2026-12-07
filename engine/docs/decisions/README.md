@@ -51,3 +51,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0043](0043-fact-lifetime.md) | A fact has a start date, can be replaced, and is reported when its sentence is gone | Confirmed by the user |
 | [0044](0044-vault-pages-are-nodes-in-the-cache.md) | A Vault page is one node, read into the cache and never written | Confirmed by the user |
 | [0045](0045-judgments-are-recorded.md) | Every judgment a person makes is recorded | Confirmed by the user |
+| [0046](0046-a-person-can-name-a-kind-as-a-proposal.md) | A person can name a kind, and it enters the review list as a proposal | Confirmed by the user |

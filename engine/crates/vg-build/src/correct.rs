@@ -37,6 +37,12 @@ pub enum Correction {
         term: String,
         value: String,
     },
+    ProposeKind {
+        term: String,
+        value: String,
+        #[serde(default)]
+        description: String,
+    },
     RenameTerm {
         term: String,
         value: String,
@@ -216,6 +222,29 @@ impl Work<'_> {
         self.put_term(term)?;
         self.drop_waiting_choice(&id);
         self.record("set_kind", id.as_str(), &details)
+    }
+
+    fn propose_kind(
+        &mut self,
+        name: &str,
+        value: &str,
+        description: &str,
+    ) -> Result<(), BuildError> {
+        let term = self.find_term(name)?.id.clone();
+        crate::frame::withdraw_term_from_proposed_kinds(self.store, &term)?;
+        crate::frame::propose_stated_kind(
+            self.store,
+            value,
+            description,
+            &[term.to_string()],
+            self.by,
+        )?;
+        self.recorded.push(Recorded {
+            at: now(),
+            action: "propose_kind".into(),
+            target: term.to_string(),
+        });
+        Ok(())
     }
 
     fn rename_term(&mut self, name: &str, value: &str) -> Result<(), BuildError> {
@@ -465,6 +494,11 @@ pub fn correct(
     };
     match correction {
         Correction::SetKind { term, value } => work.set_kind(term, value)?,
+        Correction::ProposeKind {
+            term,
+            value,
+            description,
+        } => work.propose_kind(term, value, description)?,
         Correction::RenameTerm { term, value } => work.rename_term(term, value)?,
         Correction::MergeTerms { term, into } => work.merge_terms(term, into)?,
         Correction::RejectTerm { term } => work.reject_term(term)?,
@@ -479,6 +513,11 @@ pub fn correct(
 
 pub fn undo(store: &Store, recorded: &[Recorded], by: Approver) -> Result<(), BuildError> {
     for made in recorded {
+        if made.action == "propose_kind"
+            && let Ok(term) = TermId::new(&made.target)
+        {
+            crate::frame::withdraw_term_from_proposed_kinds(store, &term)?;
+        }
         write_judgment(
             store,
             by,

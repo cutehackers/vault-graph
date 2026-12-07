@@ -95,13 +95,14 @@ enum ReviewAction {
     Edit,
     Approve,
     ApproveBatch,
+    ProposeKind,
     Reject,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ReviewParams {
     #[schemars(
-        description = "list: show what waits. approve_batch: approve the numbered list of kinds and relation definitions with the user's words. test: try a pending rule on `text`. edit: change a pending rule. approve, reject: decide one proposal."
+        description = "list: show what waits. approve_batch: approve the numbered list of kinds and relation definitions with the user's words. propose_kind: put a kind the user named for some terms into that list. test: try a pending rule on `text`. edit: change a pending rule. approve, reject: decide one proposal."
     )]
     action: ReviewAction,
     #[serde(default)]
@@ -142,6 +143,19 @@ struct ReviewParams {
         description = "For approve_batch: the kind the user named for an entry the two models judged differently, each as `<number>=<kind>` or `<number>=none`."
     )]
     choose: Option<Vec<String>>,
+    #[serde(default)]
+    #[schemars(
+        description = "For propose_kind: the name of the kind the user said, a short singular noun such as `database`."
+    )]
+    kind: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "For propose_kind: the terms the user said have this kind.")]
+    terms: Option<Vec<String>>,
+    #[serde(default)]
+    #[schemars(
+        description = "For propose_kind: one sentence that says what the kind is, from the user's words."
+    )]
+    description: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, schemars::JsonSchema)]
@@ -349,6 +363,19 @@ It waits for review as {id}. Ask the user to approve it."
                     crate::graph::format_outcome(&outcome)
                 ))
             }
+            ReviewAction::ProposeKind => {
+                let proposal = vg_build::propose_stated_kind(
+                    &store,
+                    params.kind.as_deref().unwrap_or_default(),
+                    params.description.as_deref().unwrap_or_default(),
+                    &params.terms.unwrap_or_default(),
+                    Approver::Conversation,
+                )?;
+                Ok(format!(
+                    "Waiting in the review list, nothing is approved yet: {}\nCall vg_review with action list, show the list to the user and ask.",
+                    proposal.summarize()
+                ))
+            }
             ReviewAction::Test => {
                 let proposal = store.read_proposal(&id()?)?;
                 let ProposalItem::Rule { action, rule } = &proposal.item else {
@@ -544,7 +571,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_review",
-        description = "What a model proposed and the user has not decided on. list shows it: kinds and relation definitions as one numbered list, rules one by one. approve_batch approves the numbered list with the user's own words, minus the numbers the user named. Rules: try one on a text, edit, approve or reject. vg asks the user to confirm the approval of a rule in a dialog."
+        description = "What a model proposed and the user has not decided on. list shows it: kinds and relation definitions as one numbered list, rules one by one. approve_batch approves the numbered list with the user's own words, minus the numbers the user named. propose_kind puts a kind the user named (\"postgres and mysql are databases\") into that list. Rules: try one on a text, edit, approve or reject. vg asks the user to confirm the approval of a rule in a dialog."
     )]
     async fn vg_review(
         &self,
@@ -569,7 +596,7 @@ impl VgServer {
 
 #[tool_handler(
     name = "vg",
-    instructions = "vg checks Claude's tool calls against the rules of this project. When the user states a project rule or fact (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. Before changing code that belongs to a named part of the project, such as a service, call vg_lookup with that name: it returns the facts and past decisions about it."
+    instructions = "vg checks Claude's tool calls against the rules of this project. When the user states a project rule or fact (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some terms are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service, call vg_lookup with that name: it returns the facts and past decisions about it."
 )]
 impl ServerHandler for VgServer {
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {

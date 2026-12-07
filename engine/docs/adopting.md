@@ -118,7 +118,7 @@ vg review
 vg review approve --all --except 3
 ```
 
-Not answering blocks nothing. Once kinds exist, the engine also proposes which relation goes from which kind to which. From then on a fact that contradicts an approved definition, for example with its direction reversed, is held back with the reason instead of being published. `vg facts held` lists those.
+When the engine proposes no kind for something, say it to Claude, for example "postgres and mysql are databases". The kind joins the same list and waits for your approval. Not answering blocks nothing. Once kinds exist, the engine also proposes which relation goes from which kind to which. From then on a fact that contradicts an approved definition, for example with its direction reversed, is held back with the reason instead of being published. `vg facts held` lists those.
 
 A model wrote the facts, so some are wrong. Every fact shows its sentence. To read the graph, write it as one file:
 
@@ -126,7 +126,7 @@ A model wrote the facts, so some are wrong. Every fact shows its sentence. To re
 vg view --open
 ```
 
-To correct it, run `vg review open`. It opens the same page with editing and runs until you press Enter. There you change the kind of a term, rename, merge or reject a term, confirm, reject, change or add a fact, and take the latest correction back. What you reject does not come back with the next build.
+To correct it, run `vg review open`. It opens the same page with editing and runs until you press Enter. There you change the kind of a term, or name a new kind for it when none fits, rename, merge or reject a term, confirm, reject, change or add a fact, and take the latest correction back. What you reject does not come back with the next build.
 
 Commit `terms.ttl`, `facts.ttl`, `frame.ttl` and `judgments.jsonl` like the rules. Held facts stay on your machine.
 

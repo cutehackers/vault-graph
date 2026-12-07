@@ -126,10 +126,26 @@ function buildEdgeActions(edge) {
 const confirmFact = (edge) => correct({ action: "confirm_fact", fact: nameTriple(edge) }, itemKey(edge));
 const rejectFact = (edge) => correct({ action: "reject_fact", fact: nameTriple(edge) }, null);
 
+const NEW_KIND = "새 종류 제안…";
+
+function proposeKind(node, select) {
+  const value = (window.prompt(`'${node.name}'의 종류 이름을 적어 주세요. 검토 목록에 제안으로 들어가고, 승인하면 붙습니다.`) || "").trim();
+  if (!value) {
+    select.value = kindOf(node);
+    return;
+  }
+  correct({ action: "propose_kind", term: node.name, value }, itemKey(node));
+}
+
 function buildKindSelect(node) {
-  const select = h("select", { class: "kind", title: "종류 바꾸기" }, buildOptions([NO_KIND, ...GRAPH_INPUT.edit.kinds], kindOf(node)));
-  select.onchange = () =>
+  const select = h("select", { class: "kind", title: "종류 바꾸기" }, buildOptions([NO_KIND, ...GRAPH_INPUT.edit.kinds, NEW_KIND], kindOf(node)));
+  select.onchange = () => {
+    if (select.value === NEW_KIND) {
+      proposeKind(node, select);
+      return;
+    }
     correct({ action: "set_kind", term: node.name, value: select.value === NO_KIND ? "" : select.value }, itemKey(node));
+  };
   return select;
 }
 
@@ -232,6 +248,7 @@ const CORRECTIONS_SHOWN = 40;
 const describeTriple = (triple) => `${triple.subject} ${triple.predicate} ${triple.object}`;
 const CORRECTION_TEXT = {
   set_kind: (made) => ["종류", `${made.term} → ${made.value || NO_KIND}`],
+  propose_kind: (made) => ["종류 제안", `${made.term} → ${made.value} (승인 대기)`],
   rename_term: (made) => ["이름", `${made.term} → ${made.value}`],
   merge_terms: (made) => ["합침", `${made.term} → ${made.into}`],
   reject_term: (made) => ["용어 아님", made.term],
