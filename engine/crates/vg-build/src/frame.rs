@@ -643,6 +643,15 @@ fn list_folded_names(ontology: &Ontology, id: &TermId) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn is_another_thing_named_with(longer: &str, name: &str) -> bool {
+    longer.len() > name.len()
+        && longer.contains(name)
+        && longer
+            .replacen(name, "", 1)
+            .chars()
+            .any(char::is_alphabetic)
+}
+
 fn cover_longer_names(ontology: &Ontology, sentence: &str, names: &[String]) -> String {
     let mut longer: Vec<String> = ontology
         .terms
@@ -651,7 +660,7 @@ fn cover_longer_names(ontology: &Ontology, sentence: &str, names: &[String]) -> 
         .filter(|other| {
             names
                 .iter()
-                .any(|name| other.len() > name.len() && other.contains(name.as_str()))
+                .any(|name| is_another_thing_named_with(other, name))
         })
         .filter(|other| !names.contains(other))
         .collect();

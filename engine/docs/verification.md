@@ -446,3 +446,11 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 - Rebuilt from the saved answers of a build above: 29 facts and 4 held, where it was 29 and 5. "vg runs Claude Code" is published once now.
 - Open: the model still returns nothing for about 5 of 12 chunks, and a fact about `vg verify` is often given to `vg`.
 - A relation whose subject the sentence shows only inside one piece of inline code gets that code as its subject: "vg checks for CI" from "`vg verify` is the check for CI." becomes "vg verify checks for CI". With two such pieces in the sentence nothing changes. A test covers both.
+
+### Commands merged into the tool (2026-12-08)
+
+- A build showed "vg is the check for CI" from the sentence "`vg verify` is the check for CI.". The stored term `vg` had the aliases "vg diff", "vg verify" and "vg build": the merger had joined them. "engine" was an alias of "older engine".
+- The merger now leaves apart a name and a name that adds a word to it, and two names that differ in one whole word. Rebuilt from the saved answers of two earlier builds: "vg writes files" became "vg setup writes files" and "vg takes terms and facts" became "vg build takes terms and facts". The number of facts stayed 29 and 31.
+- Tests: `vg`, `vg verify` and `vg build` stay three terms, "rule" joins "rules", "Claude" joins "Claude Code", "payment team" joins "payments team", and "vg rules edit" stays apart from "vg rules retire".
+- Tried and dropped: asking again only when the first answer for a chunk is empty. Two builds gave 30 facts each time, as without it, because the second answer was empty too.
+- A term named with a version, such as "Claude Code 2.1", no longer makes the engine hold a fact about "Claude Code".
