@@ -13,7 +13,7 @@ Status: Decided while building. It adds a cache and changes no result.
 
 ## Why
 
-Since [decision 0047](0047-two-requests-per-chunk-and-sentences-as-evidence.md) a document of 9000 characters needs 22 requests. A document is skipped only when its whole content is unchanged, so one corrected sentence sent all 22 again. The model runs at temperature 0, so the same request gives the same answer, and asking again buys nothing.
+Since [decision 0047](0047-two-requests-per-chunk-and-sentences-as-evidence.md) a document of 9000 characters needs 22 requests. A document is skipped only when its whole content is unchanged, so one corrected sentence sent all 22 again. The model runs at temperature 0, and three equal requests in a row gave the same answer. Later measurement showed that the answer of the local server can still differ after other requests: one chunk of `docs/adopting.md` gave 13 terms in one run and 2 in another. A saved answer therefore also makes a build repeatable.
 
 Measured on `docs/adopting.md` with the local model: the first build took 65 seconds. After one added line the build took 3 seconds and reused 21 answers.
 

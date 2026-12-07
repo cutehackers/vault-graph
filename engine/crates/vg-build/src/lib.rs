@@ -21,8 +21,9 @@ pub use extract::{ChatModel, extract};
 pub use filter::{Rejected, RuleTester, test_rule_on_examples, validate_rule};
 pub use frame::{
     FrameOptions, FrameReport, KindJudgment, Rejections, Settled, TermToJudge, cluster,
-    find_frame_problem, judge_kinds, list_untyped_terms, propose_definitions, propose_frame,
-    propose_kinds, propose_stated_kind, replay_rejections, settle_facts,
+    find_evidence_problem, find_frame_problem, judge_kinds, list_untyped_terms,
+    propose_definitions, propose_frame, propose_kinds, propose_stated_kind, replay_rejections,
+    settle_facts,
 };
 pub use http::{HttpChatModel, HttpEmbedder, list_served_models};
 pub use merge::{Embedder, EmbeddingMerger, TermMerger, measure_cosine};
