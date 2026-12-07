@@ -8,6 +8,8 @@ Status: Decided while building. It waits for the user's confirmation.
 - A fact is also held when the sentence shows its subject only inside the longer name of another term, with the reason "the sentence names X only inside the name of another term". The sentence "The `vg` MCP server gives Claude the tools" names `vg MCP server` and not `vg`. The object is not checked this way, because a sentence often names it with "it": "remove it with `vg rules retire`" is the evidence of "vg rules retire removes rules". Counted on 81 facts of six builds: the check for the subject holds 4 facts, all wrong. The same check for the object would hold 2 more, both right.
 - `vg doctor` names the facts published before this decision whose sentence names one term only. It removes nothing.
 - The merger does not join two names for a close embedding when both are written as code: a name with `/`, `.`, `_`, `-`, `*`, `:`, `\` or a digit. It joins them only when one is the path that ends with the other. A name in words is still joined with a name written as code, so "결제 서비스" can join "billing-api".
+- The merger does not join a name with a name that adds a word to it, such as "vg" and "vg verify" or "engine" and "older engine". The longer name is a part or a kind of the shorter one, not another name for it. A longer name whose words all begin with a capital letter is a proper name, so "Claude" still joins "Claude Code".
+- The merger does not join two names of the same length that differ in one whole word, such as "vg rules edit" and "vg rules retire". Two forms of one word, as in "payment team" and "payments team", are still joined.
 
 ## Why
 
@@ -19,4 +21,4 @@ A fact is held and not refused, because a pronoun can stand for a term ("It stor
 
 ## Limits
 
-The check compares letters without regard to case. A name inside a longer word counts as named. A fact about a term the sentence names only with a pronoun is held until a person confirms it. Two commands in words, such as "vg rules edit" and "vg rules retire", carry none of the marks and can still be merged for a close embedding. It did not happen in the measured builds.
+The check compares letters without regard to case. A name inside a longer word counts as named. A fact about a term the sentence names only with a pronoun is held until a person confirms it. A name the model itself lists as an alias is still joined without these checks.

@@ -918,7 +918,7 @@ fn a_held_fact_is_published_when_a_later_sentence_names_both_terms() {
 #[test]
 fn a_fact_whose_subject_is_only_part_of_a_longer_name_in_the_sentence_is_held() {
     let (_dir, store) = make_store();
-    let text = "The `vg` MCP server gives Claude Code the tools.\nEach hook runs `vg` from PATH.\n";
+    let text = "The `vg` MCP server gives Claude Code the tools.\nEach hook runs `vg` from PATH.\nIt needs Claude Code 2.1 or later for the tools.\n";
     let sentence = "The `vg` MCP server gives Claude Code the tools.";
     let chat = ScriptedChat {
         extraction: Extraction {
@@ -927,11 +927,22 @@ fn a_fact_whose_subject_is_only_part_of_a_longer_name_in_the_sentence_is_held() 
                 make_term("vg MCP server", sentence),
                 make_term("Claude Code", sentence),
                 make_term("PATH", "Each hook runs `vg` from PATH."),
+                make_term(
+                    "Claude Code 2.1",
+                    "It needs Claude Code 2.1 or later for the tools.",
+                ),
+                make_term("tools", "It needs Claude Code 2.1 or later for the tools."),
             ],
             relations: vec![
                 make_relation("vg", "gives", "Claude Code", sentence),
                 make_relation("vg MCP server", "gives", "Claude Code", sentence),
                 make_relation("vg", "runs from", "PATH", "Each hook runs `vg` from PATH."),
+                make_relation(
+                    "Claude Code",
+                    "has",
+                    "tools",
+                    "It needs Claude Code 2.1 or later for the tools.",
+                ),
             ],
             rules: vec![],
         },
@@ -941,7 +952,11 @@ fn a_fact_whose_subject_is_only_part_of_a_longer_name_in_the_sentence_is_held() 
 
     assert_eq!(
         report.published_facts,
-        ["vg MCP server gives Claude Code", "vg runs from PATH"]
+        [
+            "vg MCP server gives Claude Code",
+            "vg runs from PATH",
+            "Claude Code has tools"
+        ]
     );
     let held: Vec<(&str, &str)> = report
         .held_facts

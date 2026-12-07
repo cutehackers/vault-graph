@@ -55,7 +55,50 @@ fn is_path_ending_with(path: &str, name: &str) -> bool {
         .is_some_and(|folder| folder.ends_with('/'))
 }
 
+fn split_words(name: &str) -> Vec<String> {
+    name.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn is_a_proper_name(name: &str) -> bool {
+    name.split_whitespace()
+        .all(|word| word.chars().next().is_some_and(char::is_uppercase))
+}
+
+fn is_named_with_more_words(longer: &str, shorter: &str) -> bool {
+    if is_a_proper_name(longer) {
+        return false;
+    }
+    let longer = split_words(longer);
+    let shorter = split_words(shorter);
+    !shorter.is_empty()
+        && longer.len() > shorter.len()
+        && shorter.iter().all(|word| longer.contains(word))
+}
+
+fn is_differing_in_one_word(a: &str, b: &str) -> bool {
+    let a = split_words(a);
+    let b = split_words(b);
+    if a.len() < 2 || a.len() != b.len() {
+        return false;
+    }
+    let differing: Vec<(&String, &String)> = a.iter().zip(&b).filter(|(x, y)| x != y).collect();
+    match differing.as_slice() {
+        [(x, y)] => !x.starts_with(y.as_str()) && !y.starts_with(x.as_str()),
+        _ => false,
+    }
+}
+
 fn is_near(a: &ExtractedTerm, b: &ExtractedTerm, cosine: f32, threshold: f32) -> bool {
+    if is_named_with_more_words(&a.name, &b.name) || is_named_with_more_words(&b.name, &a.name) {
+        return is_path_ending_with(&a.name, &b.name) || is_path_ending_with(&b.name, &a.name);
+    }
+    if is_differing_in_one_word(&a.name, &b.name) {
+        return false;
+    }
     if is_written_as_code(&a.name) && is_written_as_code(&b.name) {
         return is_path_ending_with(&a.name, &b.name) || is_path_ending_with(&b.name, &a.name);
     }
@@ -148,6 +191,22 @@ mod tests {
         assert_eq!(file.len(), 1, "{file:?}");
         let services = merge_names(&["billing-api", "ledger-api"]);
         assert_eq!(services.len(), 2, "{services:?}");
+    }
+
+    #[test]
+    fn a_name_that_adds_a_word_to_another_name_is_another_term() {
+        let commands = merge_names(&["vg", "vg verify", "vg build"]);
+        assert_eq!(commands.len(), 3, "{commands:?}");
+        let engines = merge_names(&["engine", "older engine"]);
+        assert_eq!(engines.len(), 2, "{engines:?}");
+        let forms = merge_names(&["rule", "rules"]);
+        assert_eq!(forms.len(), 1, "{forms:?}");
+        let short = merge_names(&["Claude Code", "Claude"]);
+        assert_eq!(short.len(), 1, "{short:?}");
+        let teams = merge_names(&["payments team", "payment team"]);
+        assert_eq!(teams.len(), 1, "{teams:?}");
+        let siblings = merge_names(&["vg rules edit", "vg rules retire"]);
+        assert_eq!(siblings.len(), 2, "{siblings:?}");
     }
 
     #[test]
