@@ -1,6 +1,6 @@
 # GLiNER-Relex runs as a separate process at build time only
 
-Status: Assumption. The user has not answered. Not built yet
+Status: Confirmed by the user (2026-12-07). Not built yet
 
 ## Decision
 

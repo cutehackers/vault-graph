@@ -19,12 +19,12 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0011](0011-publish-without-approval-scope.md) | What the user stated and what passes code checks is published without approval | Confirmed by the user |
 | [0012](0012-decision-model-in-build.md) | Decision models belong to the build stage | Confirmed by the user |
 | [0013](0013-parent-concept-staged.md) | Parent concept judgment is introduced in stages | Confirmed by the user. Not built yet |
-| [0014](0014-decision-model-process.md) | GLiNER-Relex runs as a separate process at build time only | Assumption. The user has not answered. Not built yet |
-| [0015](0015-accept-mpl.md) | MPL 2.0 libraries are accepted | Assumption. The user has not answered |
+| [0014](0014-decision-model-process.md) | GLiNER-Relex runs as a separate process at build time only | Confirmed by the user. Not built yet |
+| [0015](0015-accept-mpl.md) | MPL 2.0 libraries are accepted | Confirmed by the user |
 | [0016](0016-mlx-scope.md) | The generative model and embeddings run on one MLX server | Confirmed by the user |
 | [0017](0017-model-folder.md) | Models live in one folder and the engine configuration points to it | Confirmed by the user |
-| [0018](0018-patched-reasonable.md) | reasonable is used as a vendored copy with a one-line patch | Decided while building the engine. Needs the user's confirmation |
-| [0019](0019-query-copy-in-memory.md) | The query copy is built in memory on every run | Decided while building the engine. Needs the user's confirmation |
+| [0018](0018-patched-reasonable.md) | reasonable is used as a vendored copy with a one-line patch | Confirmed by the user |
+| [0019](0019-query-copy-in-memory.md) | The query copy is built in memory on every run | In use today. The user decided to add a disk cache. Not built yet |
 | [0020](0020-rule-shape.md) | A rule is an action definition plus one of three constraints, rendered as SHACL | Decided while building the engine |
 | [0021](0021-approval-in-conversation.md) | Approval in the conversation needs an approval word in the user's latest prompt | Decided while building the engine. Needs the user's confirmation |
 | [0022](0022-proposals-are-json.md) | A pending proposal is one JSON file | Decided while building the engine |

@@ -1,6 +1,6 @@
 # reasonable is used as a vendored copy with a one-line patch
 
-Status: Decided while building the engine. Needs the user's confirmation
+Status: Confirmed by the user (2026-12-07)
 
 ## Decision
 
