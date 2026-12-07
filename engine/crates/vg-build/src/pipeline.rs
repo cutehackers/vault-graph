@@ -8,7 +8,7 @@ use vg_reason::Reasoner;
 use vg_store::{ChangeRecord, Store, format_date, read_clock};
 
 use crate::filter::{find_sentence_meant_by, is_grounded, is_heading, is_sentence_of};
-use crate::frame::{TermToJudge, find_frame_problem, judge_kinds, replay_rejections};
+use crate::frame::{TermToJudge, find_problem, judge_kinds, replay_rejections};
 use crate::{
     BuildError, ChatModel, ChunkOptions, Embedder, FrameOptions, Rejected, RuleTester, TermMerger,
     chunk, extract, test_rule_on_examples, validate_rule,
@@ -388,7 +388,7 @@ impl Builder<'_> {
                 continue;
             }
             fact.supersedes = find_replaced_fact(&ontology, &triple, path, text);
-            match find_frame_problem(&ontology, &triple) {
+            match find_problem(&ontology, &fact) {
                 None => {
                     self.store.publish_fact(&Published::wrap_verified(
                         fact.clone(),

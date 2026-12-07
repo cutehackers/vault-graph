@@ -410,3 +410,18 @@ Run on the project built from `docs/adopting.md` (22 terms, 14 facts), with `vg 
 
 - Tests: a prompt that names one plain word gets no facts, a short term inside a longer named term is not looked up, and the fact of the most exactly named term comes first ([decision 0049](decisions/0049-a-prompt-must-name-a-term-clearly.md)).
 - Not covered: a Korean ordinary word still makes the hook speak.
+
+### Wrong facts from merged names and one-term sentences (2026-12-07)
+
+Fresh projects, built with the saved answers of the local model, so the model output is the same as before and only the engine differs.
+
+| Document | Before | Now |
+| --- | --- | --- |
+| `docs/adopting.md` | ".vg/ontology/.gitattributes stops older engine" | ".vg/ontology/format stops older engine", 14 facts, none held |
+| Korean document of three sections | "main 브랜치 allows pull request" published | held: "the sentence of the document does not name main 브랜치", 8 facts published |
+
+- Cause of the first row: the merger joined `.vg/ontology/format` with `.vg/ontology/.gitattributes`. The saved answer of the model names them as two terms.
+- After the merger left code names apart, `.gitattributes` and `.vg/ontology/.gitattributes` became two terms with the same fact twice. A name is now joined with the path that ends with it.
+- Tests: two paths and two services with the same embedding stay apart, a file name joins its path, a name in words joins a name written as code, and a fact whose sentence names one term is held and stays held after the frame is settled ([decision 0050](decisions/0050-a-fact-needs-a-sentence-that-names-both-terms.md)).
+- Seen and not fixed: for the same Korean text the model returned "인증팀 owns auth-api" in one answer and left it out in another. One request per chunk misses relations that a second request finds.
+

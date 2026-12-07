@@ -304,7 +304,7 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
     match store.list_held_facts() {
         Ok(held) if held.is_empty() => {}
         Ok(held) => report.note_ok(&format!(
-            "{} fact(s) are held back because they do not fit the frame. See them with `vg facts held`",
+            "{} fact(s) are held back. See them and the reasons with `vg facts held`",
             held.len()
         )),
         Err(err) => report.fail(

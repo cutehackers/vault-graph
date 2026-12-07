@@ -51,7 +51,7 @@ Every data structure is defined once, in `vg-model`. The JSON schema sent to the
 | `RelationDefinition` | A relation and the two kinds it goes from and to. Part of the frame. |
 | `Triple` | Subject term, relation, object term. |
 | `Fact` | A statement and evidence. A fact from a relation also has a `Triple`. Optional: the day it became valid, the fact it replaces, and whether a person confirmed it. |
-| `HeldFact` | A fact that does not fit the frame, with the reason and whether its direction is reversed. |
+| `HeldFact` | A fact that does not fit the frame, or whose sentence names only one of its two terms, with the reason and whether its direction is reversed. |
 | `Judgment` | One decision of a person: time, who, action, target, details. |
 | `VaultPage` | One page of a linked Vault: title, type, date, status, summary and the terms it mentions. |
 | `ActionDefinition`                                               | States which tool, which input field and which regular expression make a tool call this action. Named groups of the expression become the parameters of the action.                  |
@@ -85,7 +85,7 @@ The originals are text files in the project folder. People can read them and ver
     facts.ttl        published facts (Turtle)
     judgments.jsonl  one line appended per decision of a person
     proposed/        review queue, one <id>.json per item
-    held/            facts that do not fit the frame, one <id>.json per fact with the reason
+    held/            facts held back, one <id>.json per fact with the reason
     log/
       verdicts.jsonl one line appended per check
       changes.jsonl  one line appended per publish, approval or rejection
@@ -117,8 +117,8 @@ The query copy is not a file. Every run parses the original text into an in-memo
 
 1. Chunk. Paragraphs are embedded, and the text is cut where the semantic distance between neighbours is large. A table or code block is cut only when it alone is larger than the chunk limit, and then at line ends. Embedding sits behind the `Embedder` trait and is requested in batches of 32 texts.
 2. Extract. The generative model is called twice per chunk. The first request asks for terms and relations with the JSON schema of `GraphExtraction`. The second asks for rules with the schema of `RuleExtraction`. Asked for all three at once, the model returned almost no relations. Each response is parsed into its type again, and the two are joined into one `Extraction`. The graph schema lists terms before relations, because the model fills the fields in that order and a relation can only use a term it already named. An answer that cannot be parsed costs that chunk only: it is listed in the report and the build goes on. The model sits behind the `ChatModel` trait.
-3. Filter. The `TermMerger` trait merges terms with the same meaning. Then code checks each item. Is the quote really in the chunk? A quote that differs from a passage of the chunk by a few words or by its markup is replaced by that passage, so the stored evidence is always text of the document. A quote that is only a section heading is not a sentence, and the item is refused. A term whose quote is missing or a heading takes the quote of a relation that names it, when that quote is a sentence of the chunk. The report shows the refused quote. Are the subject and object of a relation known terms? Do the tool and the input field look like names? Does the regular expression of an action compile? Is the parameter of a constraint a named group of that expression? Last, every rule runs its self-test: it must block its own `blocked_example` and let its `allowed_example` pass. A rule that fails is not queued, and the report says why. See [decision 0024](docs/decisions/0024-rules-test-themselves.md).
-4. Publish and reason. Terms that pass are published to `terms.ttl` immediately. A relation between two known terms becomes a fact with a triple, the original sentence and its evidence. The frame decides whether that fact is published to `facts.ttl` or held (see Frame). Rules and their action definitions go to `proposed/`. Finally the reasoner expands subclass relations into `cache/inferred.ttl`.
+3. Filter. The `TermMerger` trait merges terms with the same meaning. Two names written as code, such as paths, file names and names with a hyphen or a digit, are never merged for a close embedding. They are merged only when one is the path of the other, as `.gitattributes` and `.vg/ontology/.gitattributes` ([decision 0050](docs/decisions/0050-a-fact-needs-a-sentence-that-names-both-terms.md)). Then code checks each item. Is the quote really in the chunk? A quote that differs from a passage of the chunk by a few words or by its markup is replaced by that passage, so the stored evidence is always text of the document. A quote that is only a section heading is not a sentence, and the item is refused. A term whose quote is missing or a heading takes the quote of a relation that names it, when that quote is a sentence of the chunk. The report shows the refused quote. Are the subject and object of a relation known terms? Do the tool and the input field look like names? Does the regular expression of an action compile? Is the parameter of a constraint a named group of that expression? Last, every rule runs its self-test: it must block its own `blocked_example` and let its `allowed_example` pass. A rule that fails is not queued, and the report says why. See [decision 0024](docs/decisions/0024-rules-test-themselves.md).
+4. Publish and reason. Terms that pass are published to `terms.ttl` immediately. A relation between two known terms becomes a fact with a triple, the original sentence and its evidence. The frame decides whether that fact is published to `facts.ttl` or held (see Frame). A fact from a document is also held when its sentence names only one of its two terms, with the reason "the sentence of the document does not name ...". A person can confirm it in the viewer. Rules and their action definitions go to `proposed/`. Finally the reasoner expands subclass relations into `cache/inferred.ttl`.
 
 After the last document the build goes through all facts again, proposes kinds and relation definitions, and reads the linked Vaults.
 
@@ -146,7 +146,7 @@ The frame is the ontology: kinds and relation definitions in `frame.ttl`. Facts 
 
 **Proposing relation definitions.** When the same relation is seen between the same pair of kinds `definition_min_count` times, the engine proposes the definition.
 
-**Checking a fact.** A fact whose two terms both have a kind is checked. If its relation is defined from the subject's kind to the object's kind, it is published. If the relation is defined only the other way round, the fact is held as reversed. If the relation is not defined between these kinds, the fact is held. A fact with a term that has no kind is published without a check. A held fact stays in `ontology/held/` with its reason. After every change of the frame, held facts that fit are published and published facts that no longer fit are held, except those a person confirmed ([decision 0041](docs/decisions/0041-facts-publish-when-they-fit-the-frame.md)).
+**Checking a fact.** A fact whose two terms both have a kind is checked. If its relation is defined from the subject's kind to the object's kind, it is published. If the relation is defined only the other way round, the fact is held as reversed. If the relation is not defined between these kinds, the fact is held. A fact with a term that has no kind is published without a check. A held fact stays in `ontology/held/` with its reason. After every change of the frame, held facts that fit are published and published facts that no longer fit are held, except those a person confirmed. A fact held for its sentence stays held ([decision 0041](docs/decisions/0041-facts-publish-when-they-fit-the-frame.md)).
 
 **The review list.** Proposed kinds, relation definitions and differing judgments form one numbered list, one line per entry with three examples. `vg review` prints it, and `vg review approve --all [--except 3] [--choose 2=service]` decides it. In the conversation the Stop hook shows the list once per session, and `vg_review` with `approve_batch` decides it. The engine accepts that call only when the words Claude passes are in the user's latest recorded prompt and the prompt came after the list was shown. Approving is the default, an excepted entry is rejected, and an unanswered list blocks nothing ([decision 0040](docs/decisions/0040-batch-review-by-the-users-words.md)).
 
@@ -246,7 +246,7 @@ Everything that touches the outside is a trait. Tests plug in fakes.
 | ------------- | ----------- | ---------------------------------------------------------------- |
 | `ChatModel`   | `vg-build`  | `HttpChatModel`: OpenAI-compatible request with a JSON schema    |
 | `Embedder`    | `vg-build`  | `HttpEmbedder`: the embeddings address of the same server        |
-| `TermMerger`  | `vg-build`  | `EmbeddingMerger`: merges terms whose embeddings are close       |
+| `TermMerger`  | `vg-build`  | `EmbeddingMerger`: merges terms whose embeddings are close, except two names written as code |
 | `Reasoner`    | `vg-reason` | `OwlRlReasoner`: wraps reasonable                                |
 | `RuleChecker` | `vg-verify` | `ShaclChecker`: wraps the rudof shacl crate                      |
 | `RuleTester`  | `vg-build`  | `GateTester` in `vg-cli`: runs `vg_verify::is_blocking`               |
@@ -262,7 +262,7 @@ One thing has one name. Code, files, the command line, the viewer and these docu
 | relation definition | `RelationDefinition` | `ontology/frame.ttl` | A relation name with the kind it starts from and the kind it points to. 관계 정의 |
 | frame | `kinds` and `relation_definitions` of `Ontology` | `ontology/frame.ttl` | The kinds and relation definitions together. 틀 |
 | fact | `Fact`, `Triple` | `ontology/facts.ttl` | A subject, a relation name and an object, or one sentence, with its evidence. 사실 |
-| held fact | `HeldFact` | `ontology/held/` | A fact that does not fit the frame, kept with the reason. 보관된 사실 |
+| held fact | `HeldFact` | `ontology/held/` | A fact that does not fit the frame or whose sentence names only one of its terms, kept with the reason. 보관된 사실 |
 | evidence | `Evidence` | inside each item | The quoted sentence and where it stands. 근거 문장 |
 | rule | `Rule`, `StoredRule`, `ActionDefinition` | `ontology/rules.ttl`, `ontology/actions.ttl` | The only thing that blocks a tool call |
 | proposal | `Proposal`, `ProposalItem` | `ontology/proposed/` | Something that waits for a person: a rule, a kind, a relation definition, a kind choice |

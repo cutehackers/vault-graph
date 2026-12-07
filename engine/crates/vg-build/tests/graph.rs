@@ -819,3 +819,57 @@ fn a_term_that_only_a_relation_names_is_kept_when_its_sentence_names_it() {
         "vg setup writes .mcp.json at the top folder."
     );
 }
+
+#[test]
+fn a_fact_whose_sentence_names_only_one_of_its_terms_is_held_and_not_published() {
+    let (_dir, store) = make_store();
+    let text = "billing-api charges cards.\nIt needs an interactive session of Claude Code.\nplatform team owns gateway.\n";
+    let chat = ScriptedChat {
+        extraction: Extraction {
+            terms: vec![
+                make_term("billing-api", "billing-api charges cards."),
+                make_term(
+                    "Claude Code",
+                    "It needs an interactive session of Claude Code.",
+                ),
+                make_term("platform team", "platform team owns gateway."),
+                make_term("gateway", "platform team owns gateway."),
+            ],
+            relations: vec![
+                make_relation(
+                    "billing-api",
+                    "opens",
+                    "Claude Code",
+                    "It needs an interactive session of Claude Code.",
+                ),
+                make_relation(
+                    "platform team",
+                    "owns",
+                    "gateway",
+                    "platform team owns gateway.",
+                ),
+            ],
+            rules: vec![],
+        },
+        answers: BTreeMap::new(),
+    };
+    let report = build(&store, &chat, "docs/notes.md", text);
+
+    assert_eq!(report.published_facts, ["platform team owns gateway"]);
+    let held: Vec<(&str, &str)> = report
+        .held_facts
+        .iter()
+        .map(|held| (held.what.as_str(), held.reason.as_str()))
+        .collect();
+    assert_eq!(
+        held,
+        [(
+            "billing-api opens Claude Code",
+            "the sentence of the document does not name billing-api"
+        )]
+    );
+
+    let settled = vg_build::settle_facts(&store).unwrap();
+    assert!(settled.published.is_empty(), "{settled:?}");
+    assert_eq!(store.list_held_facts().unwrap().len(), 1);
+}

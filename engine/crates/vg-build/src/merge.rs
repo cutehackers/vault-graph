@@ -45,6 +45,23 @@ impl<'a> EmbeddingMerger<'a> {
     }
 }
 
+fn is_written_as_code(name: &str) -> bool {
+    name.chars()
+        .any(|c| c.is_ascii_digit() || matches!(c, '/' | '.' | '_' | '-' | '*' | '\\' | ':'))
+}
+
+fn is_path_ending_with(path: &str, name: &str) -> bool {
+    path.strip_suffix(name)
+        .is_some_and(|folder| folder.ends_with('/'))
+}
+
+fn is_near(a: &ExtractedTerm, b: &ExtractedTerm, cosine: f32, threshold: f32) -> bool {
+    if is_written_as_code(&a.name) && is_written_as_code(&b.name) {
+        return is_path_ending_with(&a.name, &b.name) || is_path_ending_with(&b.name, &a.name);
+    }
+    cosine >= threshold
+}
+
 fn fold(into: &mut ExtractedTerm, other: ExtractedTerm) {
     for name in std::iter::once(other.name).chain(other.aliases) {
         if name != into.name && !into.aliases.contains(&name) {
@@ -78,7 +95,12 @@ impl TermMerger for EmbeddingMerger<'_> {
                         .aliases
                         .iter()
                         .any(|alias| alias.to_lowercase() == term.name.to_lowercase())
-                    || measure_cosine(other_vector, &vector) >= self.threshold
+                    || is_near(
+                        other,
+                        &term,
+                        measure_cosine(other_vector, &vector),
+                        self.threshold,
+                    )
             });
             match same {
                 Some((other, _)) => fold(other, term),
@@ -86,5 +108,56 @@ impl TermMerger for EmbeddingMerger<'_> {
             }
         }
         Ok(kept.into_iter().map(|(term, _)| term).collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct SameForAll;
+    impl Embedder for SameForAll {
+        fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, BuildError> {
+            Ok(texts.iter().map(|_| vec![1.0, 0.0]).collect())
+        }
+    }
+
+    fn make_term(name: &str) -> ExtractedTerm {
+        ExtractedTerm {
+            name: name.into(),
+            aliases: vec![],
+            parent: String::new(),
+            quote: String::new(),
+        }
+    }
+
+    fn merge_names(names: &[&str]) -> Vec<(String, Vec<String>)> {
+        EmbeddingMerger::make(&SameForAll)
+            .merge(names.iter().map(|name| make_term(name)).collect())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|term| (term.name, term.aliases))
+            .collect()
+    }
+
+    #[test]
+    fn two_file_paths_with_near_embeddings_stay_two_terms() {
+        let merged = merge_names(&[".vg/ontology/.gitattributes", ".vg/ontology/format"]);
+        assert_eq!(merged.len(), 2, "{merged:?}");
+        let file = merge_names(&[".vg/ontology/.gitattributes", ".gitattributes"]);
+        assert_eq!(file.len(), 1, "{file:?}");
+        let services = merge_names(&["billing-api", "ledger-api"]);
+        assert_eq!(services.len(), 2, "{services:?}");
+    }
+
+    #[test]
+    fn a_name_in_words_still_joins_a_name_written_as_code() {
+        let merged = merge_names(&["billing-api", "결제 서비스"]);
+        assert_eq!(
+            merged,
+            [("billing-api".to_owned(), vec!["결제 서비스".to_owned()])]
+        );
+        let words = merge_names(&["payments team", "결제팀"]);
+        assert_eq!(words.len(), 1, "{words:?}");
     }
 }
