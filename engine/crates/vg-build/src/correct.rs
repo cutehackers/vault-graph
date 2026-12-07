@@ -4,7 +4,7 @@ use vg_model::{
     Approver, Evidence, Fact, FactId, HeldFact, ProposalId, Published, Source, Term, TermId,
     Triple, normalize_predicate,
 };
-use vg_store::{Ontology, Store, StoredTerm, format_date, now};
+use vg_store::{Ontology, Store, StoredTerm, format_date, read_clock};
 
 use crate::BuildError;
 use crate::frame::settle_facts;
@@ -19,7 +19,7 @@ pub struct NamedTriple {
 
 impl NamedTriple {
     #[must_use]
-    pub fn to_text(&self) -> String {
+    pub fn format_text(&self) -> String {
         format!("{} {} {}", self.subject, self.predicate, self.object)
     }
 }
@@ -104,9 +104,15 @@ impl Work<'_> {
         details: &[(&str, String)],
     ) -> Result<(), BuildError> {
         write_judgment(self.store, self.by, action, target, details)?;
-        log(self.store, action, "correction", target, self.by.as_str())?;
+        log(
+            self.store,
+            action,
+            "correction",
+            target,
+            self.by.read_text(),
+        )?;
         self.recorded.push(Recorded {
-            at: now(),
+            at: read_clock(),
             action: action.to_owned(),
             target: target.to_owned(),
         });
@@ -119,7 +125,7 @@ impl Work<'_> {
         terms
             .iter()
             .find(|term| term.label.to_lowercase() == wanted)
-            .or_else(|| terms.iter().find(|term| term.id.as_str() == name))
+            .or_else(|| terms.iter().find(|term| term.id.read_text() == name))
             .ok_or_else(|| refuse(format!("there is no term named `{name}`")))
     }
 
@@ -164,7 +170,7 @@ impl Work<'_> {
             .map(|held| &held.fact)
             .find(is)
             .map(|fact| (fact.clone(), true))
-            .ok_or_else(|| refuse(format!("there is no fact `{}`", named.to_text())))
+            .ok_or_else(|| refuse(format!("there is no fact `{}`", named.format_text())))
     }
 
     fn has_fact(&self, triple: &Triple) -> bool {
@@ -176,12 +182,12 @@ impl Work<'_> {
     }
 
     fn put_term(&self, term: Term) -> Result<(), BuildError> {
-        self.store.publish_term(&Published::from_original(term))?;
+        self.store.publish_term(&Published::wrap_original(term))?;
         Ok(())
     }
 
     fn put_fact(&self, fact: Fact) -> Result<(), BuildError> {
-        self.store.publish_fact(&Published::from_original(fact))?;
+        self.store.publish_fact(&Published::wrap_original(fact))?;
         Ok(())
     }
 
@@ -192,13 +198,13 @@ impl Work<'_> {
     }
 
     fn drop_waiting_choice(&self, id: &TermId) {
-        if let Ok(proposal) = ProposalId::new(&format!("kind of {id}")) {
+        if let Ok(proposal) = ProposalId::make(&format!("kind of {id}")) {
             let _ = self.store.take_proposal(&proposal);
         }
     }
 
     fn set_kind(&mut self, name: &str, value: &str) -> Result<(), BuildError> {
-        let mut term = self.find_term(name)?.to_term();
+        let mut term = self.find_term(name)?.make_term();
         let wanted = value.trim().to_lowercase();
         let kind = if wanted.is_empty() {
             None
@@ -207,7 +213,9 @@ impl Work<'_> {
                 self.ontology
                     .kinds
                     .iter()
-                    .find(|kind| kind.label.to_lowercase() == wanted || kind.id.as_str() == wanted)
+                    .find(|kind| {
+                        kind.label.to_lowercase() == wanted || kind.id.read_text() == wanted
+                    })
                     .map(|kind| kind.id.clone())
                     .ok_or_else(|| refuse(format!("there is no kind named `{value}`")))?,
             )
@@ -221,7 +229,7 @@ impl Work<'_> {
         let id = term.id.clone();
         self.put_term(term)?;
         self.drop_waiting_choice(&id);
-        self.record("set_kind", id.as_str(), &details)
+        self.record("set_kind", id.read_text(), &details)
     }
 
     fn propose_kind(
@@ -240,7 +248,7 @@ impl Work<'_> {
             self.by,
         )?;
         self.recorded.push(Recorded {
-            at: now(),
+            at: read_clock(),
             action: "propose_kind".into(),
             target: term.to_string(),
         });
@@ -252,10 +260,10 @@ impl Work<'_> {
         if value.is_empty() {
             return Err(refuse("the new name is empty".into()));
         }
-        let mut term = self.find_term(name)?.to_term();
+        let mut term = self.find_term(name)?.make_term();
         let wanted = value.to_lowercase();
         let taken = self.ontology.terms.iter().find(|other| {
-            other.id != term.id && other.names().any(|name| name.to_lowercase() == wanted)
+            other.id != term.id && other.list_names().any(|name| name.to_lowercase() == wanted)
         });
         if let Some(other) = taken {
             return Err(refuse(format!(
@@ -272,7 +280,7 @@ impl Work<'_> {
         self.put_term(term)?;
         self.record(
             "rename_term",
-            id.as_str(),
+            id.read_text(),
             &[("from", old), ("to", value.to_owned())],
         )
     }
@@ -291,7 +299,7 @@ impl Work<'_> {
         if new.subject == new.object {
             return Some(None);
         }
-        let id = FactId::for_triple(&new).ok()?;
+        let id = FactId::make_for_triple(&new).ok()?;
         Some(Some(Fact {
             id,
             statement: self.format_statement(&new),
@@ -302,11 +310,11 @@ impl Work<'_> {
 
     fn merge_terms(&mut self, name: &str, into: &str) -> Result<(), BuildError> {
         let gone = self.find_term(name)?.clone();
-        let mut kept = self.find_term(into)?.to_term();
+        let mut kept = self.find_term(into)?.make_term();
         if gone.id == kept.id {
             return Err(refuse("a term cannot be merged into itself".into()));
         }
-        for name in gone.names() {
+        for name in gone.list_names() {
             let known = name.to_lowercase() == kept.label.to_lowercase()
                 || kept.aliases.iter().any(|alias| alias == name);
             if !known {
@@ -321,7 +329,7 @@ impl Work<'_> {
         for other in &self.ontology.terms {
             if other.id != kept_id && other.id != gone.id && other.parent.as_ref() == Some(&gone.id)
             {
-                let mut child = other.to_term();
+                let mut child = other.make_term();
                 child.parent = Some(kept_id.clone());
                 self.put_term(child)?;
             }
@@ -353,7 +361,7 @@ impl Work<'_> {
         }
         self.record(
             "merge_terms",
-            gone.id.as_str(),
+            gone.id.read_text(),
             &[("into", kept_id.to_string()), ("label", gone.label.clone())],
         )
     }
@@ -373,7 +381,7 @@ impl Work<'_> {
         }
         for other in &self.ontology.terms {
             if other.parent.as_ref() == Some(&gone.id) {
-                let mut child = other.to_term();
+                let mut child = other.make_term();
                 child.parent = None;
                 self.put_term(child)?;
             }
@@ -382,7 +390,7 @@ impl Work<'_> {
         self.drop_waiting_choice(&gone.id);
         self.record(
             "reject_term",
-            gone.id.as_str(),
+            gone.id.read_text(),
             &[("label", gone.label.clone())],
         )
     }
@@ -396,7 +404,7 @@ impl Work<'_> {
         if held {
             self.store.release_held(&id)?;
         }
-        self.record("confirm_fact", id.as_str(), &[("statement", statement)])
+        self.record("confirm_fact", id.read_text(), &[("statement", statement)])
     }
 
     fn reject_fact(&mut self, named: &NamedTriple) -> Result<(), BuildError> {
@@ -404,7 +412,7 @@ impl Work<'_> {
         self.drop_fact(&fact.id)?;
         self.record(
             "reject_fact",
-            fact.id.as_str(),
+            fact.id.read_text(),
             &[("statement", fact.statement)],
         )
     }
@@ -415,11 +423,11 @@ impl Work<'_> {
         if self.has_fact(&triple) {
             return Err(refuse(format!(
                 "the fact `{}` is already there",
-                to.to_text()
+                to.format_text()
             )));
         }
         let new = Fact {
-            id: FactId::for_triple(&triple)?,
+            id: FactId::make_for_triple(&triple)?,
             statement: self.format_statement(&triple),
             triple: Some(triple),
             confirmed: true,
@@ -432,7 +440,7 @@ impl Work<'_> {
         self.put_fact(new)?;
         self.record(
             "reject_fact",
-            old.id.as_str(),
+            old.id.read_text(),
             &[
                 ("statement", old.statement),
                 ("changed_to", new_id.to_string()),
@@ -440,7 +448,7 @@ impl Work<'_> {
         )?;
         self.record(
             "add_fact",
-            new_id.as_str(),
+            new_id.read_text(),
             &[
                 ("statement", statement),
                 ("changed_from", old.id.to_string()),
@@ -453,7 +461,7 @@ impl Work<'_> {
         if self.has_fact(&triple) {
             return Err(refuse(format!(
                 "the fact `{}` is already there",
-                named.to_text()
+                named.format_text()
             )));
         }
         let quote = quote
@@ -461,7 +469,7 @@ impl Work<'_> {
             .ok_or_else(|| {
                 refuse("a fact needs a sentence from a document as its evidence".into())
             })?;
-        let mut fact = Fact::of_triple(
+        let mut fact = Fact::make_from_triple(
             triple.clone(),
             self.format_statement(&triple),
             Evidence {
@@ -472,11 +480,11 @@ impl Work<'_> {
             },
         )?;
         fact.confirmed = true;
-        fact.valid_from = Some(format_date(now()));
+        fact.valid_from = Some(format_date(read_clock()));
         let id = fact.id.clone();
         let statement = fact.statement.clone();
         self.put_fact(fact)?;
-        self.record("add_fact", id.as_str(), &[("statement", statement)])
+        self.record("add_fact", id.read_text(), &[("statement", statement)])
     }
 }
 
@@ -514,7 +522,7 @@ pub fn correct(
 pub fn undo(store: &Store, recorded: &[Recorded], by: Approver) -> Result<(), BuildError> {
     for made in recorded {
         if made.action == "propose_kind"
-            && let Ok(term) = TermId::new(&made.target)
+            && let Ok(term) = TermId::make(&made.target)
         {
             crate::frame::withdraw_term_from_proposed_kinds(store, &term)?;
         }

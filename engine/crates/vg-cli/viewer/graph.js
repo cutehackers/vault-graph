@@ -1,4 +1,4 @@
-const canvas = $("c");
+const canvas = findElement("c");
 const brush = canvas.getContext("2d");
 
 const graphEvents = {
@@ -13,13 +13,13 @@ let colors = {};
 
 function readColors() {
   const names = ["bg", "text", "muted", "edge", "ok", "warn", "bad", "accent"];
-  colors = Object.fromEntries(names.map((name) => [name, cssVar(`--${name}`)]));
-  colors.grid = cssVar("--line-2");
-  colors.kinds = Array.from({ length: 8 }, (_, i) => cssVar(`--k${i}`));
+  colors = Object.fromEntries(names.map((name) => [name, readCssVariable(`--${name}`)]));
+  colors.grid = readCssVariable("--line-2");
+  colors.kinds = Array.from({ length: 8 }, (_, i) => readCssVariable(`--k${i}`));
 }
 
-const kindColor = (kind) => colors.kinds[pickKindSlot(kind)];
-const toneColor = (tone) => (tone === "ok" ? colors.edge : colors[tone]);
+const pickKindColor = (kind) => colors.kinds[pickKindSlot(kind)];
+const pickToneColor = (tone) => (tone === "ok" ? colors.edge : colors[tone]);
 
 const space = { on: false, amount: 0, yaw: 0.55, pitch: -0.32 };
 
@@ -35,7 +35,7 @@ const SETTLED = 0.02;
 
 let heat = 1;
 
-const nodeRadius = (node) => 5 + Math.sqrt(node.degree) * 3.2;
+const measureNodeRadius = (node) => 5 + Math.sqrt(node.degree) * 3.2;
 
 function placeNodes() {
   const fresh = NODES.filter((node) => !node.placed);
@@ -117,7 +117,7 @@ function pullLinks() {
     const dy = target.y - source.y;
     const dz = space.on ? target.z - source.z : 0;
     const distance = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    const rest = LINK_LENGTH + nodeRadius(source) + nodeRadius(target);
+    const rest = LINK_LENGTH + measureNodeRadius(source) + measureNodeRadius(target);
     const force = ((distance - rest) / distance) * heat * LINK_STRENGTH;
 
     const sourceShare = target.degree / (source.degree + target.degree);
@@ -174,8 +174,8 @@ function resizeCanvas() {
   requestDraw();
 }
 
-const toWorld = (px, py) => [(px - camera.x) / camera.scale, (py - camera.y) / camera.scale];
-const toScreen = (x, y) => [x * camera.scale + camera.x, y * camera.scale + camera.y];
+const mapToWorld = (px, py) => [(px - camera.x) / camera.scale, (py - camera.y) / camera.scale];
+const mapToScreen = (x, y) => [x * camera.scale + camera.x, y * camera.scale + camera.y];
 
 function moveCameraTo(goal, animate = true, duration = 420) {
   if (!animate || isCalm) {
@@ -233,10 +233,10 @@ function project(amount = space.amount) {
   }
 }
 
-const drawnRadius = (node) => nodeRadius(node) * node.k;
+const measureDrawnRadius = (node) => measureNodeRadius(node) * node.k;
 
 const isActive = (node) => node === state.selected || node === state.hovered;
-const poppedRadius = (node) => drawnRadius(node) * (1 + 0.14 * node.pop);
+const measurePoppedRadius = (node) => measureDrawnRadius(node) * (1 + 0.14 * node.pop);
 
 function setSpace(on) {
   space.on = on;
@@ -245,7 +245,7 @@ function setSpace(on) {
   refitWhenSettled = true;
 }
 
-const freeWidth = () => width - ($("detail").classList.contains("open") ? 390 : 0);
+const measureFreeWidth = () => width - (findElement("detail").classList.contains("open") ? 390 : 0);
 
 function fitView(nodes, padding = 70, animate = true) {
   const targets = nodes && nodes.length ? nodes : visibleNodes;
@@ -262,14 +262,14 @@ function fitView(nodes, padding = 70, animate = true) {
     MIN_SCALE,
     Math.min(
       maxScale,
-      (freeWidth() - padding * 2) / Math.max(right - left, 60),
+      (measureFreeWidth() - padding * 2) / Math.max(right - left, 60),
       (height - padding * 2) / Math.max(bottom - top, 60),
     ),
   );
   moveCameraTo(
     {
       scale,
-      x: freeWidth() / 2 - ((left + right) / 2) * scale,
+      x: measureFreeWidth() / 2 - ((left + right) / 2) * scale,
       y: height / 2 - ((top + bottom) / 2) * scale,
     },
     animate,
@@ -277,10 +277,10 @@ function fitView(nodes, padding = 70, animate = true) {
 }
 
 function isInView(nodes) {
-  const right = freeWidth();
+  const right = measureFreeWidth();
   project();
   return nodes.every((node) => {
-    const [x, y] = toScreen(node.sx, node.sy);
+    const [x, y] = mapToScreen(node.sx, node.sy);
     return x > 20 && x < right - 20 && y > 20 && y < height - 20;
   });
 }
@@ -331,7 +331,7 @@ function stepMotion(focus) {
   }
 }
 
-function circlePath(x, y, radius) {
+function traceCirclePath(x, y, radius) {
   brush.beginPath();
   brush.arc(x, y, radius, 0, Math.PI * 2);
 }
@@ -343,7 +343,7 @@ function drawBackdrop() {
   const fine = (gap - 22) / 22;
   brush.fillStyle = colors.grid;
   const flat = 1 - 0.65 * space.amount;
-  const dots = (step, alpha) => {
+  const drawDots = (step, alpha) => {
     brush.globalAlpha = alpha * flat;
     const startX = ((camera.x % step) + step) % step;
     const startY = ((camera.y % step) + step) % step;
@@ -351,8 +351,8 @@ function drawBackdrop() {
       for (let y = startY; y < height; y += step) brush.fillRect(x - 0.6, y - 0.6, 1.2, 1.2);
     }
   };
-  dots(gap, 0.5 * fine);
-  dots(gap * 2, 0.5 * (1 - fine));
+  drawDots(gap, 0.5 * fine);
+  drawDots(gap * 2, 0.5 * (1 - fine));
   brush.globalAlpha = 1;
 }
 
@@ -405,7 +405,7 @@ function drawEdge(edge, focus) {
   const tone = edge.tone;
   const inFocus = Boolean(focus && focus.edges.has(edge));
   const control = findControlPoint(edge);
-  const color = toneColor(tone);
+  const color = pickToneColor(tone);
   const bright = tone === "ok" && !inFocus ? 0.6 : 0.95;
   const shown = Math.min(edge.source.shown, edge.target.shown);
   const near = (edge.source.k + edge.target.k) / 2;
@@ -426,7 +426,7 @@ function drawEdge(edge, focus) {
   const dy = edge.target.sy - control.y;
   const length = Math.sqrt(dx * dx + dy * dy) || 1;
   const [ux, uy] = [dx / length, dy / length];
-  const rim = drawnRadius(edge.target) + 2;
+  const rim = measureDrawnRadius(edge.target) + 2;
   const [tipX, tipY] = [edge.target.sx - ux * rim, edge.target.sy - uy * rim];
   const size = Math.max(5, 7 / Math.sqrt(scale)) * edge.target.k;
   brush.beginPath();
@@ -446,8 +446,8 @@ function drawFlow(focus) {
     const trip = (clock / FLOW_MS + edge.index * 0.137) % 1;
     const point = findPointOnCurve(edge, findControlPoint(edge), 0.12 + trip * 0.76);
     brush.globalAlpha = Math.sin(trip * Math.PI) * edge.lit;
-    brush.fillStyle = edge.tone === "ok" ? colors.accent : toneColor(edge.tone);
-    circlePath(point.x, point.y, radius);
+    brush.fillStyle = edge.tone === "ok" ? colors.accent : pickToneColor(edge.tone);
+    traceCirclePath(point.x, point.y, radius);
     brush.fill();
   }
 }
@@ -462,19 +462,19 @@ function drawRipples() {
     }
     moving = true;
     const at = isEdge(item) ? findPointOnCurve(item, findControlPoint(item), 0.5) : { x: item.sx, y: item.sy };
-    const from = isEdge(item) ? 4 : drawnRadius(item) + 3;
+    const from = isEdge(item) ? 4 : measureDrawnRadius(item) + 3;
     const spread = 1 - Math.pow(1 - t, 3);
     brush.globalAlpha = (1 - t) * 0.55;
     brush.strokeStyle = colors.accent;
     brush.lineWidth = 1.6 / Math.sqrt(camera.scale);
-    circlePath(at.x, at.y, from + spread * 30);
+    traceCirclePath(at.x, at.y, from + spread * 30);
     brush.stroke();
   }
 }
 
 function isOnScreen(x, y) {
   const margin = 80;
-  const [px, py] = toScreen(x, y);
+  const [px, py] = mapToScreen(x, y);
   return px > -margin && px < width + margin && py > -margin && py < height + margin;
 }
 
@@ -491,7 +491,7 @@ function drawEdgeLabel(edge, size) {
   brush.roundRect(middle.x - boxWidth / 2, middle.y - size * 0.75, boxWidth, size * 1.5, size * 0.5);
   brush.fill();
   brush.globalAlpha = 1;
-  brush.fillStyle = tone === "ok" ? colors.muted : toneColor(tone);
+  brush.fillStyle = tone === "ok" ? colors.muted : pickToneColor(tone);
   brush.fillText(text, middle.x, middle.y);
 }
 
@@ -527,18 +527,18 @@ function drawHalo(node, radius, color, alpha) {
   glow.addColorStop(1, "rgba(0,0,0,0)");
   brush.globalAlpha = alpha * 0.3 * node.pop;
   brush.fillStyle = glow;
-  circlePath(node.sx, node.sy, reach);
+  traceCirclePath(node.sx, node.sy, reach);
   brush.fill();
 }
 
 function drawNode(node) {
   const thin = Math.sqrt(camera.scale);
-  const radius = poppedRadius(node) * (0.5 + 0.5 * node.shown);
-  const color = kindColor(kindOf(node));
+  const radius = measurePoppedRadius(node) * (0.5 + 0.5 * node.shown);
+  const color = pickKindColor(findKindOf(node));
 
   const fog = node.pop > 0 ? 1 : node.fog;
   const alpha = (0.12 + 0.88 * node.lit) * node.shown * fog;
-  const circle = (r) => circlePath(node.sx, node.sy, r);
+  const traceCircle = (r) => traceCirclePath(node.sx, node.sy, r);
 
   if (node.pop > 0) drawHalo(node, radius, color, alpha);
   brush.globalAlpha = alpha;
@@ -546,11 +546,11 @@ function drawNode(node) {
     brush.strokeStyle = colors.warn;
     brush.lineWidth = 1.6 / thin;
     brush.setLineDash([3.5 / thin, 3 / thin]);
-    circle(radius + 4.5);
+    traceCircle(radius + 4.5);
     brush.stroke();
     brush.setLineDash([]);
   }
-  circle(radius);
+  traceCircle(radius);
   if (node.degree === 0) {
 
     brush.fillStyle = colors.bg;
@@ -569,7 +569,7 @@ function drawNode(node) {
     brush.globalAlpha = alpha * node.pop;
     brush.strokeStyle = colors.accent;
     brush.lineWidth = 2.4 / thin;
-    circle(radius + 3);
+    traceCircle(radius + 3);
     brush.stroke();
   }
 }
@@ -594,12 +594,12 @@ function drawNodeLabels(nodes) {
   brush.lineJoin = "round";
   brush.globalAlpha = 1;
 
-  const depthBand = (node) => Math.round(node.depth / 40);
-  nodes.sort((a, b) => isActive(b) - isActive(a) || depthBand(b) - depthBand(a) || b.degree - a.degree);
+  const pickDepthBand = (node) => Math.round(node.depth / 40);
+  nodes.sort((a, b) => isActive(b) - isActive(a) || pickDepthBand(b) - pickDepthBand(a) || b.degree - a.degree);
   for (const node of nodes) {
     const text = node.name.length > 26 ? `${node.name.slice(0, 25)}…` : node.name;
     const half = brush.measureText(text).width / 2;
-    const top = node.sy + poppedRadius(node) + 4 / scale + 3 * node.pop;
+    const top = node.sy + measurePoppedRadius(node) + 4 / scale + 3 * node.pop;
     const box = [node.sx - half, top, node.sx + half, top + size * 1.2];
     const overlaps = taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
     if (overlaps && !isActive(node)) continue;
@@ -664,11 +664,11 @@ function drawFrame(now) {
 }
 
 function findItemAt(px, py) {
-  const [x, y] = toWorld(px, py);
+  const [x, y] = mapToWorld(px, py);
   let best = null;
   let bestDistance = Infinity;
   for (const node of visibleNodes) {
-    const distance = Math.hypot(node.sx - x, node.sy - y) - drawnRadius(node);
+    const distance = Math.hypot(node.sx - x, node.sy - y) - measureDrawnRadius(node);
     if (distance >= 5 / camera.scale) continue;
 
     const rank = space.amount && distance <= 0 ? -1e6 - node.depth : distance;
@@ -792,9 +792,9 @@ canvas.addEventListener(
   { passive: false },
 );
 
-$("zin").onclick = () => zoomAt(width / 2, height / 2, 1.35);
-$("zout").onclick = () => zoomAt(width / 2, height / 2, 1 / 1.35);
-$("zfit").onclick = () => fitView();
+findElement("zin").onclick = () => zoomAt(width / 2, height / 2, 1.35);
+findElement("zout").onclick = () => zoomAt(width / 2, height / 2, 1 / 1.35);
+findElement("zfit").onclick = () => fitView();
 
 function startGraph() {
   readColors();

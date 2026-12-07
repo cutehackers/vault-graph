@@ -3,11 +3,11 @@ function showView(view) {
   for (const tab of document.querySelectorAll("#tabs button")) {
     tab.classList.toggle("on", tab.dataset.v === view);
   }
-  $("tTerms").classList.toggle("open", view === "terms");
-  $("tFacts").classList.toggle("open", view === "facts");
-  $("tFrame").classList.toggle("open", view === "frame");
+  findElement("tTerms").classList.toggle("open", view === "terms");
+  findElement("tFacts").classList.toggle("open", view === "facts");
+  findElement("tFrame").classList.toggle("open", view === "frame");
   canvas.style.visibility = view === "graph" ? "visible" : "hidden";
-  $("hud").hidden = $("space").hidden = view !== "graph";
+  findElement("hud").hidden = findElement("space").hidden = view !== "graph";
   renderEmpty();
   renderTables();
   requestDraw();
@@ -21,10 +21,10 @@ function renderHeader() {
   const title = GRAPH_INPUT.title || "project";
   const published = EDGES.filter((edge) => !isHeld(edge)).length;
   const share = EDGES.length ? `${Math.round((published / EDGES.length) * 100)}%` : "–";
-  const buildStat = (label, value) => h("span", {}, `${label} `, h("b", {}, value));
+  const buildStat = (label, value) => buildElement("span", {}, `${label} `, buildElement("b", {}, value));
   document.title = title;
-  $("title").textContent = title;
-  $("stats").replaceChildren(
+  findElement("title").textContent = title;
+  findElement("stats").replaceChildren(
     buildStat("용어", NODES.length),
     buildStat("사실", EDGES.length),
     buildStat("게시", share),
@@ -34,8 +34,8 @@ function renderHeader() {
 }
 
 function renderLegend() {
-  const buildLine = (css, text) => h("div", {}, h("i", { class: css }), text);
-  $("legend").replaceChildren(
+  const buildLine = (css, text) => buildElement("div", {}, buildElement("i", { class: css }), text);
+  findElement("legend").replaceChildren(
     buildLine("", "게시된 사실"),
     buildLine("rv", "근거 문장이 문서에서 사라진 사실"),
     buildLine("ng", "보관되었거나 충돌하는 사실"),
@@ -75,7 +75,7 @@ function setTheme(theme) {
   requestDraw();
 }
 
-$("theme").onclick = () => {
+findElement("theme").onclick = () => {
   setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
 };
 
@@ -84,7 +84,7 @@ const SPACE_KEY = "vg-space";
 const isSpaceRemembered = () => recall(SPACE_KEY) === "3d";
 
 function showSpace() {
-  const button = $("space");
+  const button = findElement("space");
   button.textContent = space.on ? "3D" : "2D";
   button.classList.toggle("on", space.on);
   button.title = space.on
@@ -95,13 +95,13 @@ function showSpace() {
 function toggleSpace() {
   setSpace(!space.on);
   showSpace();
-  if (space.on) toast("끌어서 돌리기 · Shift와 함께 끌어서 옮기기 · d로 2D");
+  if (space.on) showToast("끌어서 돌리기 · Shift와 함께 끌어서 옮기기 · d로 2D");
   remember(SPACE_KEY, space.on ? "3d" : "2d");
 }
 
-$("space").onclick = toggleSpace;
+findElement("space").onclick = toggleSpace;
 
-$("png").onclick = () => {
+findElement("png").onclick = () => {
 
   const copy = document.createElement("canvas");
   copy.width = canvas.width;
@@ -110,7 +110,7 @@ $("png").onclick = () => {
   copyBrush.fillStyle = colors.bg;
   copyBrush.fillRect(0, 0, copy.width, copy.height);
   copyBrush.drawImage(canvas, 0, 0);
-  const link = h("a", { download: `${GRAPH_INPUT.title || "project"}.png`, href: copy.toDataURL("image/png") });
+  const link = buildElement("a", { download: `${GRAPH_INPUT.title || "project"}.png`, href: copy.toDataURL("image/png") });
   link.click();
 };
 

@@ -63,7 +63,7 @@ Every data structure is defined once, in `vg-model`. The JSON schema sent to the
 | `Verdict`                                                 | `Allow`, or `Deny` with the list of violated rules.                                                                                                                                  |
 | `Extraction`                                              | The shape of the JSON the generative model returns for one chunk.                                                                                                                    |
 
-An item becomes `Published<T>` in one of four ways. A `Proposal` is approved with a person's `Approval`. The user stated it, proven by a `VerifiedQuote` found in what the user wrote. It passed the code checks of the filter stage, proven by `CodeVerified`. Or the store read it from the original files, which hold published items only (`Published::from_original`).
+An item becomes `Published<T>` in one of four ways. A `Proposal` is approved with a person's `Approval`. The user stated it, proven by a `VerifiedQuote` found in what the user wrote. It passed the code checks of the filter stage, proven by `CodeVerified`. Or the store read it from the original files, which hold published items only (`Published::wrap_original`).
 
 ## Files (layer 2)
 
@@ -122,7 +122,7 @@ The query copy is not a file. Every run parses the original text into an in-memo
 
 After the last document the build goes through all facts again, proposes kinds and relation definitions, and reads the linked Vaults.
 
-The self-test runs the real check of the verify layer. The build layer reaches it through the `RuleTester` trait, which the binary implements with `vg_verify::blocks`, so the two layers still do not depend on each other.
+The self-test runs the real check of the verify layer. The build layer reaches it through the `RuleTester` trait, which the binary implements with `vg_verify::is_blocking`, so the two layers still do not depend on each other.
 
 The model server is called through an OpenAI-compatible address. The default is `mlx-omni-server` on MLX. Address and model names are in `.vg/config.toml`. The model does not see the JSON schema, because the server uses it only to constrain the output. The extraction prompt therefore explains every field and shows one example. When the server does not answer, `vg build` stops and says to run `vg models start`. Each request opens its own connection, because a request can take minutes and the server closes a connection that waited.
 
@@ -249,7 +249,7 @@ Everything that touches the outside is a trait. Tests plug in fakes.
 | `TermMerger`  | `vg-build`  | `EmbeddingMerger`: merges terms whose embeddings are close       |
 | `Reasoner`    | `vg-reason` | `OwlRlReasoner`: wraps reasonable                                |
 | `RuleChecker` | `vg-verify` | `ShaclChecker`: wraps the rudof shacl crate                      |
-| `RuleTester`  | `vg-build`  | `GateTester` in `vg-cli`: runs `vg_verify::blocks`               |
+| `RuleTester`  | `vg-build`  | `GateTester` in `vg-cli`: runs `vg_verify::is_blocking`               |
 
 ## Names
 
@@ -276,7 +276,7 @@ Rules for every name in `crates/`, `xtask/` and the viewer:
 - A name does the work a comment would do. When a name cannot say it, split the function or rename it.
 - No suffix that says nothing (`Manager`, `Helper`, `Util`, `Data`, `Info`) and no abbreviation (`cfg`, `ctx`, `Def`). `cargo xtask ci` runs `cargo xtask names` and fails on the banned suffixes and on `cfg` and `ctx`.
 - A function is named with a verb for what it does: `read_config`, `list_proposals`, `find_term`, `write_fact`. A function that answers yes or no starts with `is_` or `has_`.
-- Three groups keep the name something outside the engine gives them: constructors and conversions in Rust's own style (`new`, `from_*`, `into_*`, `to_*`, `as_str`, `of_triple`), a method that only hands out a value its owner holds (`id`, `label`, `root`, `key`, `cache_path`), and a function that must carry a published name (the MCP tools `vg_lookup`, `vg_review`, `vg_rule`, `vg_state`, the hook kinds, trait methods of libraries).
+- This holds for constructors, conversions and value getters too: `Store::make`, `TermId::parse_iri`, `Published::wrap_original`, `Store::locate_root`. The only names without a verb are trait methods that Rust or a library fixes (`default`, `fmt`, `from`, `json_schema`), `main`, and tests, which are named with the sentence they prove. The MCP tools keep their published names `vg_lookup`, `vg_review`, `vg_rule` and `vg_state`.
 - A function does one thing. A state that must not exist is left out of the type instead of being checked later. Code nobody calls is removed.
 
 The Turtle files use the same words: a term is `vg:Term` under `urn:vg:term:`, and a relation definition is `vg:RelationDefinition`.

@@ -114,11 +114,11 @@ impl LocalConfig {
                 message: err.to_string(),
             }),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(err) => Err(StoreError::from_io(path)(err)),
+            Err(err) => Err(StoreError::wrap_io(path)(err)),
         }
     }
 
-    pub fn to_toml(&self) -> Result<String, StoreError> {
+    pub fn render_toml(&self) -> Result<String, StoreError> {
         toml::to_string_pretty(self).map_err(|err| StoreError::Config {
             path: "local.toml".into(),
             message: err.to_string(),
@@ -134,11 +134,11 @@ impl Config {
                 message: err.to_string(),
             }),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(err) => Err(StoreError::from_io(path)(err)),
+            Err(err) => Err(StoreError::wrap_io(path)(err)),
         }
     }
 
-    pub fn to_toml(&self) -> Result<String, StoreError> {
+    pub fn render_toml(&self) -> Result<String, StoreError> {
         toml::to_string_pretty(self).map_err(|err| StoreError::Config {
             path: "config.toml".into(),
             message: err.to_string(),

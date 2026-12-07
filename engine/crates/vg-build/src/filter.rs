@@ -22,7 +22,12 @@ pub(crate) fn is_grounded(quote: &str, text: &str) -> bool {
 }
 
 pub trait RuleTester {
-    fn blocks(&self, action: &ActionDefinition, rule: &Rule, text: &str) -> Result<bool, String>;
+    fn is_blocking(
+        &self,
+        action: &ActionDefinition,
+        rule: &Rule,
+        text: &str,
+    ) -> Result<bool, String>;
 }
 
 pub fn test_rule_on_examples(
@@ -32,7 +37,7 @@ pub fn test_rule_on_examples(
 ) -> Result<(), BuildError> {
     let run = |text: &str| {
         tester
-            .blocks(action, rule, text)
+            .is_blocking(action, rule, text)
             .map_err(BuildError::Invalid)
     };
     if rule.blocked_example.trim().is_empty() {

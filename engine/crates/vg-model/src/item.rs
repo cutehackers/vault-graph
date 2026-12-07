@@ -35,7 +35,7 @@ pub enum Basis {
 
 impl Basis {
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn read_text(self) -> &'static str {
         match self {
             Self::UserStated => "user_stated",
             Self::ModelExtracted => "model_extracted",
@@ -70,9 +70,9 @@ pub struct RelationDefinition {
 }
 
 impl RelationDefinition {
-    pub fn new(predicate: &str, from: &KindId, to: &KindId) -> Result<Self, crate::ModelError> {
+    pub fn make(predicate: &str, from: &KindId, to: &KindId) -> Result<Self, crate::ModelError> {
         Ok(Self {
-            id: RelationId::new(&format!("{predicate} from {from} to {to}"))?,
+            id: RelationId::make(&format!("{predicate} from {from} to {to}"))?,
             predicate: predicate.to_owned(),
             from: from.clone(),
             to: to.clone(),
@@ -82,8 +82,8 @@ impl RelationDefinition {
 
 #[must_use]
 pub fn normalize_predicate(predicate: &str) -> String {
-    crate::Slug::new(predicate)
-        .map_or_else(|_| "related".to_owned(), |slug| slug.as_str().to_owned())
+    crate::Slug::make(predicate)
+        .map_or_else(|_| "related".to_owned(), |slug| slug.read_text().to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -109,9 +109,9 @@ pub struct Fact {
 }
 
 impl Fact {
-    pub fn stated(statement: &str, evidence: Evidence) -> Result<Self, crate::ModelError> {
+    pub fn wrap_stated(statement: &str, evidence: Evidence) -> Result<Self, crate::ModelError> {
         Ok(Self {
-            id: FactId::new(statement)?,
+            id: FactId::make(statement)?,
             statement: statement.to_owned(),
             evidence,
             triple: None,
@@ -121,13 +121,13 @@ impl Fact {
         })
     }
 
-    pub fn of_triple(
+    pub fn make_from_triple(
         triple: Triple,
         statement: String,
         evidence: Evidence,
     ) -> Result<Self, crate::ModelError> {
         Ok(Self {
-            id: FactId::for_triple(&triple)?,
+            id: FactId::make_for_triple(&triple)?,
             statement,
             evidence,
             triple: Some(triple),

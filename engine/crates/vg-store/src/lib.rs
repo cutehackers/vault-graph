@@ -9,5 +9,5 @@ pub use config::{
 };
 pub use error::StoreError;
 pub use ontology::{FrameVerdict, Ontology, StoredRule, StoredTerm, Texts};
-pub use records::{ChangeRecord, PromptRecord, VerdictRecord, format_date, now};
+pub use records::{ChangeRecord, PromptRecord, VerdictRecord, format_date, read_clock};
 pub use store::{OriginalProblem, Snapshot, Store};

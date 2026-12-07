@@ -355,7 +355,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Command::Init => commands::init(cli.project.as_deref()),
-        Command::Setup { absolute } => setup::setup(cli.project.as_deref(), absolute),
+        Command::Setup { absolute } => setup::set_up(cli.project.as_deref(), absolute),
         Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),
         Command::Verify { base } => gitflow::verify(cli.project.as_deref(), base.as_deref()),
         Command::Install { bin_dir } => install::install(bin_dir),

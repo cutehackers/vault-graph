@@ -40,7 +40,7 @@ fn write_evidence_lines(out: &mut String, evidence: &Evidence) {
 
 fn make_param_iri(param: &str) -> String {
     let tail =
-        Slug::new(param).map_or_else(|_| "unnamed".to_owned(), |slug| slug.as_str().to_owned());
+        Slug::make(param).map_or_else(|_| "unnamed".to_owned(), |slug| slug.read_text().to_owned());
     format!("<{PARAM}{tail}>")
 }
 
@@ -53,17 +53,17 @@ fn format_value_list(values: &[String]) -> String {
 pub fn write_term(term: &Term) -> String {
     let mut out = format!(
         "<{}> a vg:Term ;\n    rdfs:label {}",
-        term.id.iri(),
+        term.id.format_iri(),
         write_literal(&term.label)
     );
     for alias in &term.aliases {
         let _ = write!(out, " ;\n    vg:alias {}", write_literal(alias));
     }
     if let Some(parent) = &term.parent {
-        let _ = write!(out, " ;\n    rdfs:subClassOf <{}>", parent.iri());
+        let _ = write!(out, " ;\n    rdfs:subClassOf <{}>", parent.format_iri());
     }
     if let Some(kind) = &term.kind {
-        let _ = write!(out, " ;\n    vg:kind <{}>", kind.iri());
+        let _ = write!(out, " ;\n    vg:kind <{}>", kind.format_iri());
     }
     write_evidence_lines(&mut out, &term.evidence);
     out.push_str(" .\n");
@@ -74,7 +74,7 @@ pub fn write_term(term: &Term) -> String {
 pub fn write_kind(kind: &Kind) -> String {
     format!(
         "<{}> a vg:Kind ;\n    rdfs:label {} ;\n    vg:description {} .\n",
-        kind.id.iri(),
+        kind.id.format_iri(),
         write_literal(&kind.label),
         write_literal(&kind.description)
     )
@@ -84,10 +84,10 @@ pub fn write_kind(kind: &Kind) -> String {
 pub fn write_relation_definition(definition: &RelationDefinition) -> String {
     format!(
         "<{}> a vg:RelationDefinition ;\n    vg:predicate {} ;\n    vg:from <{}> ;\n    vg:to <{}> .\n",
-        definition.id.iri(),
+        definition.id.format_iri(),
         write_literal(&definition.predicate),
-        definition.from.iri(),
-        definition.to.iri()
+        definition.from.format_iri(),
+        definition.to.format_iri()
     )
 }
 
@@ -98,31 +98,31 @@ pub fn write_fact(fact: &Fact) -> String {
         let _ = writeln!(
             out,
             "<{}> <{REL}{}> <{}> .",
-            triple.subject.iri(),
+            triple.subject.format_iri(),
             normalize_predicate(&triple.predicate),
-            triple.object.iri()
+            triple.object.format_iri()
         );
     }
     let _ = write!(
         out,
         "<{}> a vg:Fact ;\n    vg:statement {}",
-        fact.id.iri(),
+        fact.id.format_iri(),
         write_literal(&fact.statement)
     );
     if let Some(triple) = &fact.triple {
         let _ = write!(
             out,
             " ;\n    vg:subject <{}> ;\n    vg:predicate {} ;\n    vg:object <{}>",
-            triple.subject.iri(),
+            triple.subject.format_iri(),
             write_literal(&triple.predicate),
-            triple.object.iri()
+            triple.object.format_iri()
         );
     }
     if let Some(date) = &fact.valid_from {
         let _ = write!(out, " ;\n    vg:validFrom {}", write_literal(date));
     }
     if let Some(old) = &fact.supersedes {
-        let _ = write!(out, " ;\n    vg:supersedes <{}>", old.iri());
+        let _ = write!(out, " ;\n    vg:supersedes <{}>", old.format_iri());
     }
     if fact.confirmed {
         out.push_str(" ;\n    vg:confirmed \"true\"");
@@ -136,7 +136,7 @@ pub fn write_fact(fact: &Fact) -> String {
 pub fn write_action(action: &ActionDefinition) -> String {
     format!(
         "<{}> a vg:Action ;\n    rdfs:label {} ;\n    vg:tool {} ;\n    vg:field {} ;\n    vg:pattern {}{} .\n",
-        action.id.iri(),
+        action.id.format_iri(),
         write_literal(&action.label),
         write_literal(&action.tool),
         write_literal(&action.field),
@@ -151,7 +151,7 @@ pub fn write_action(action: &ActionDefinition) -> String {
 
 #[must_use]
 pub fn write_rule(rule: &Rule) -> String {
-    let target = rule.action.iri();
+    let target = rule.action.format_iri();
     let body = match &rule.constraint {
         Constraint::Never => format!("sh:not [ sh:class <{target}> ]"),
         Constraint::ParamNotIn { param, values } => format!(
@@ -167,9 +167,9 @@ pub fn write_rule(rule: &Rule) -> String {
     };
     let mut out = format!(
         "<{}> a sh:NodeShape, vg:Rule ;\n    vg:statement {} ;\n    vg:basis {}",
-        rule.id.iri(),
+        rule.id.format_iri(),
         write_literal(&rule.statement),
-        write_literal(rule.basis.as_str()),
+        write_literal(rule.basis.read_text()),
     );
     write_evidence_lines(&mut out, &rule.evidence);
     if !rule.blocked_example.is_empty() {
@@ -207,7 +207,7 @@ pub fn write_rule(rule: &Rule) -> String {
 pub fn call(actions: &[ActionId], params: &[(String, String)]) -> String {
     let mut out = String::new();
     for action in actions {
-        let _ = writeln!(out, "<{CURRENT_CALL}> a <{}> .", action.iri());
+        let _ = writeln!(out, "<{CURRENT_CALL}> a <{}> .", action.format_iri());
     }
     for (name, value) in params {
         let _ = writeln!(
@@ -233,9 +233,9 @@ mod tests {
     #[test]
     fn rule_names_its_target_and_constraint() {
         let rule = Rule {
-            id: RuleId::new("no force push to main").unwrap(),
+            id: RuleId::make("no force push to main").unwrap(),
             statement: "Never force push to main".into(),
-            action: ActionId::new("git force push").unwrap(),
+            action: ActionId::make("git force push").unwrap(),
             constraint: Constraint::ParamNotIn {
                 param: "branch".into(),
                 values: vec!["main".into()],

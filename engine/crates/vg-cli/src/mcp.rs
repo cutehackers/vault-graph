@@ -10,8 +10,8 @@ use rmcp::{RoleServer, ServerHandler, ServiceExt as _, schemars, tool, tool_hand
 use serde::Deserialize;
 use vg_build::{RuleEdit, StateOutcome, Stated};
 use vg_model::{Approval, Approver, ConstraintKind, ProposalItem, RuleDraft, Verdict};
-use vg_store::{Store, now};
-use vg_verify::lookup;
+use vg_store::{Store, read_clock};
+use vg_verify::look_up;
 
 use crate::project;
 use crate::rules::{
@@ -197,7 +197,7 @@ struct VgServer {
     explicit: Option<PathBuf>,
 }
 
-fn terminal_command_for(action: &str) -> &'static str {
+fn format_terminal_command(action: &str) -> &'static str {
     match action {
         "approve" => "run `vg review approve <id>` in a terminal",
         "fix" => "run `vg rules edit <id> --pattern '...'` in a terminal",
@@ -213,7 +213,7 @@ async fn ask_and_refuse(
     let cannot_ask = |why: &str| {
         Some(format!(
             "Refused. vg asks the user to confirm this in a dialog, and {why}. Ask the user to {}.",
-            terminal_command_for(action)
+            format_terminal_command(action)
         ))
     };
     if !context
@@ -237,22 +237,22 @@ async fn ask_and_refuse(
         Ok(answer) if answer.action == ElicitationAction::Accept => None,
         Ok(_) => Some(format!(
             "Not done. The user did not confirm it in the dialog. Do not ask again unless the user brings it up. If no dialog appeared, the user can {}.",
-            terminal_command_for(action)
+            format_terminal_command(action)
         )),
         Err(err) => cannot_ask(&format!("the dialog could not be shown: {err}")),
     }
 }
 
 impl VgServer {
-    fn store(&self) -> anyhow::Result<Store> {
+    fn open_store(&self) -> anyhow::Result<Store> {
         project::open_existing(self.explicit.as_deref())
     }
 
     fn format_lookup(&self, text: &str) -> anyhow::Result<String> {
-        let store = self.store()?;
+        let store = self.open_store()?;
         let ontology = store.load()?;
         let pages = store.read_vault_pages().unwrap_or_default();
-        let found = lookup(&ontology, &pages, text);
+        let found = look_up(&ontology, &pages, text);
         if found.is_empty() {
             return Ok("The project ontology has nothing about this text.".into());
         }
@@ -283,7 +283,7 @@ impl VgServer {
             })),
         };
         Ok(
-            match vg_build::state(&self.store()?, stated, &GateTester)? {
+            match vg_build::state(&self.open_store()?, stated, &GateTester)? {
                 StateOutcome::Published { id } => {
                     let what = if is_rule { "rule" } else { "fact" };
                     format!(
@@ -304,7 +304,7 @@ It waits for review as {id}. Ask the user to approve it."
         params: ReviewParams,
         context: &RequestContext<RoleServer>,
     ) -> anyhow::Result<String> {
-        let store = self.store()?;
+        let store = self.open_store()?;
         let id = || {
             find_pending_id(
                 &store,
@@ -420,7 +420,7 @@ It waits for review as {id}. Ask the user to approve it."
                 }
                 let approval = Approval {
                     by: Approver::Conversation,
-                    at: now(),
+                    at: read_clock(),
                 };
                 let proposal = vg_build::approve(&store, &id, approval)?;
                 Ok(format!(
@@ -436,12 +436,12 @@ Tell the user in one line that it reaches teammates through a pull request with 
         }
     }
 
-    async fn rule(
+    async fn handle_rule(
         &self,
         params: RuleParams,
         context: &RequestContext<RoleServer>,
     ) -> anyhow::Result<String> {
-        let store = self.store()?;
+        let store = self.open_store()?;
         let ontology = store.load()?;
         let id = || {
             find_rule_id(
@@ -557,7 +557,7 @@ impl VgServer {
         name = "vg_lookup",
         description = "Find the terms of the project in a text, for example the name of a service before changing its code. Returns the terms with their kinds, the rules about them, the facts one or two relations away with their quotes, and the Vault pages such as past decisions that mention them."
     )]
-    async fn vg_lookup(&self, Parameters(params): Parameters<LookupParams>) -> String {
+    async fn serve_lookup(&self, Parameters(params): Parameters<LookupParams>) -> String {
         format_result(self.format_lookup(&params.text))
     }
 
@@ -565,7 +565,7 @@ impl VgServer {
         name = "vg_state",
         description = "Record a project rule or fact the user stated in this conversation, so that vg enforces it from now on. This is the tool for \"make this a project rule\". It is published at once when the quote is found in the user's own messages. Otherwise it waits for review."
     )]
-    async fn vg_state(&self, Parameters(params): Parameters<StateParams>) -> String {
+    async fn serve_state(&self, Parameters(params): Parameters<StateParams>) -> String {
         format_result(self.state(params))
     }
 
@@ -573,7 +573,7 @@ impl VgServer {
         name = "vg_review",
         description = "What a model proposed and the user has not decided on. list shows it: kinds and relation definitions as one numbered list, rules one by one. approve_batch approves the numbered list with the user's own words, minus the numbers the user named. propose_kind puts a kind the user named (\"postgres and mysql are databases\") into that list. Rules: try one on a text, edit, approve or reject. vg asks the user to confirm the approval of a rule in a dialog."
     )]
-    async fn vg_review(
+    async fn serve_review_tool(
         &self,
         Parameters(params): Parameters<ReviewParams>,
         context: RequestContext<RoleServer>,
@@ -585,12 +585,12 @@ impl VgServer {
         name = "vg_rule",
         description = "Published rules: list them, try one on a text, fix one that blocked a call by mistake, or let one blocked call pass once. vg asks the user to confirm fix and allow_once in a dialog. Call them when the user asked for it. To add a new rule use vg_state."
     )]
-    async fn vg_rule(
+    async fn serve_rule(
         &self,
         Parameters(params): Parameters<RuleParams>,
         context: RequestContext<RoleServer>,
     ) -> String {
-        format_result(self.rule(params, &context).await)
+        format_result(self.handle_rule(params, &context).await)
     }
 }
 

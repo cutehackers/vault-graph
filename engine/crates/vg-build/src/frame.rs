@@ -6,7 +6,7 @@ use vg_model::{
     Approver, CodeVerified, EXAMPLES_SHOWN, Fact, HeldFact, Kind, KindId, Proposal, ProposalId,
     ProposalItem, Published, RelationDefinition, Slug, TermId, Triple, normalize_predicate,
 };
-use vg_store::{FrameVerdict, Ontology, Store, now};
+use vg_store::{FrameVerdict, Ontology, Store, read_clock};
 
 use crate::review::{log, write_judgment};
 use crate::{BuildError, ChatModel, Embedder, measure_cosine};
@@ -116,7 +116,7 @@ struct KindName {
 }
 
 fn is_same_name(a: &str, b: &str) -> bool {
-    match (Slug::new(a), Slug::new(b)) {
+    match (Slug::make(a), Slug::make(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
     }
@@ -222,7 +222,7 @@ pub fn judge_kinds(
                     .iter()
                     .find(|kind| {
                         is_same_name(&kind.label, &choice.kind)
-                            || is_same_name(kind.id.as_str(), &choice.kind)
+                            || is_same_name(kind.id.read_text(), &choice.kind)
                     })
                     .map(|kind| kind.id.clone())
             });
@@ -406,10 +406,10 @@ pub fn propose_kinds(
         let Ok(named) = serde_json::from_str::<KindName>(&answer) else {
             continue;
         };
-        let Ok(id) = KindId::new(&named.name) else {
+        let Ok(id) = KindId::make(&named.name) else {
             continue;
         };
-        if rejected.kinds.contains(id.as_str()) {
+        if rejected.kinds.contains(id.read_text()) {
             continue;
         }
         let kind = ontology
@@ -427,7 +427,7 @@ pub fn propose_kinds(
             .iter()
             .map(|index| terms[*index].label.clone())
             .collect();
-        let proposal_id = ProposalId::new(&format!("kind {id}"))?;
+        let proposal_id = ProposalId::make(&format!("kind {id}"))?;
         let earlier = proposed
             .iter_mut()
             .find(|proposal| proposal.id == proposal_id);
@@ -447,7 +447,7 @@ pub fn propose_kinds(
         }
         let mut proposal = Proposal {
             id: proposal_id,
-            created_at: now(),
+            created_at: read_clock(),
             announced: false,
             item: ProposalItem::Kind {
                 proposed: kind,
@@ -477,7 +477,13 @@ pub fn propose_kinds(
     }
     for proposal in &proposed {
         store.save_proposal(proposal)?;
-        log(store, "proposed", "kind", proposal.id.as_str(), "clustered")?;
+        log(
+            store,
+            "proposed",
+            "kind",
+            proposal.id.read_text(),
+            "clustered",
+        )?;
     }
     Ok(proposed)
 }
@@ -490,7 +496,7 @@ pub fn propose_stated_kind(
     by: Approver,
 ) -> Result<Proposal, BuildError> {
     let ontology = store.load()?;
-    let id = KindId::new(name)?;
+    let id = KindId::make(name)?;
     if ontology.kinds.iter().any(|kind| kind.id == id) {
         return Err(BuildError::Invalid(format!(
             "the kind `{id}` exists already. Give the term that kind instead"
@@ -504,8 +510,8 @@ pub fn propose_stated_kind(
             .terms
             .iter()
             .find(|term| {
-                term.id.as_str() == lowered
-                    || term.names().any(|name| name.to_lowercase() == lowered)
+                term.id.read_text() == lowered
+                    || term.list_names().any(|name| name.to_lowercase() == lowered)
             })
             .ok_or_else(|| BuildError::Invalid(format!("there is no term named `{wanted}`")))?;
         if !members.contains(&term.id) {
@@ -518,10 +524,10 @@ pub fn propose_stated_kind(
             "name at least one term that has this kind".into(),
         ));
     }
-    let proposal_id = ProposalId::new(&format!("kind {id}"))?;
+    let proposal_id = ProposalId::make(&format!("kind {id}"))?;
     let mut proposal = Proposal {
         id: proposal_id,
-        created_at: now(),
+        created_at: read_clock(),
         announced: false,
         item: ProposalItem::Kind {
             proposed: Kind {
@@ -567,14 +573,14 @@ pub fn propose_stated_kind(
         store,
         by,
         "propose_kind",
-        id.as_str(),
+        id.read_text(),
         &[("terms", named.join(", "))],
     )?;
     log(
         store,
         "proposed",
         "kind",
-        proposal.id.as_str(),
+        proposal.id.read_text(),
         "stated by a person",
     )?;
     Ok(proposal)
@@ -647,10 +653,10 @@ pub fn settle_facts(store: &Store) -> Result<Settled, BuildError> {
                 fact: fact.clone(),
                 reason: reason.clone(),
                 reversed,
-                held_at: now(),
+                held_at: read_clock(),
             })?;
             store.remove_fact(&fact.id)?;
-            log(store, "held", "fact", fact.id.as_str(), &reason)?;
+            log(store, "held", "fact", fact.id.read_text(), &reason)?;
             settled.held.push((fact.statement.clone(), reason));
         }
     }
@@ -660,16 +666,16 @@ pub fn settle_facts(store: &Store) -> Result<Settled, BuildError> {
         };
         match find_frame_problem(&ontology, triple) {
             None => {
-                store.publish_fact(&Published::verified(
+                store.publish_fact(&Published::wrap_verified(
                     held.fact.clone(),
-                    CodeVerified::by_filter(),
+                    CodeVerified::make_by_filter(),
                 ))?;
                 store.release_held(&held.fact.id)?;
                 log(
                     store,
                     "published",
                     "fact",
-                    held.fact.id.as_str(),
+                    held.fact.id.read_text(),
                     "fits the frame now",
                 )?;
                 settled.published.push(held.fact.statement);
@@ -705,8 +711,8 @@ pub fn propose_definitions(
             return;
         };
         let (Some(from), Some(to)) = (
-            ontology.kind_of(&triple.subject),
-            ontology.kind_of(&triple.object),
+            ontology.find_kind_of(&triple.subject),
+            ontology.find_kind_of(&triple.object),
         ) else {
             return;
         };
@@ -737,9 +743,9 @@ pub fn propose_definitions(
         if statements.len() < options.definition_min_count.max(1) {
             continue;
         }
-        let definition = RelationDefinition::new(&predicate, &from, &to)?;
-        let id = ProposalId::new(&format!("relation {}", definition.id))?;
-        if rejected.definitions.contains(definition.id.as_str())
+        let definition = RelationDefinition::make(&predicate, &from, &to)?;
+        let id = ProposalId::make(&format!("relation {}", definition.id))?;
+        if rejected.definitions.contains(definition.id.read_text())
             || ontology
                 .relation_definitions
                 .iter()
@@ -750,7 +756,7 @@ pub fn propose_definitions(
         let created_at = pending
             .iter()
             .find(|have| have.id == id)
-            .map_or_else(now, |have| have.created_at);
+            .map_or_else(read_clock, |have| have.created_at);
         let fresh = !pending.iter().any(|have| have.id == id);
         let proposal = Proposal {
             id,
@@ -768,7 +774,7 @@ pub fn propose_definitions(
                 store,
                 "proposed",
                 "relation_definition",
-                proposal.id.as_str(),
+                proposal.id.read_text(),
                 "seen several times",
             )?;
             proposed.push(proposal);

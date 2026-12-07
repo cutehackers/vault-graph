@@ -8,7 +8,7 @@ use vg_build::{
     vault,
 };
 use vg_model::{Approval, Approver, FactId, KindId, Proposal, ProposalItem, Source, VaultPage};
-use vg_store::{Config, FrameConfig, Ontology, Store, VaultRef, now};
+use vg_store::{Config, FrameConfig, Ontology, Store, VaultRef, read_clock};
 use vg_verify::Lookup;
 
 use crate::setup::Report;
@@ -30,8 +30,8 @@ pub(crate) fn read_frame_options(config: &FrameConfig) -> FrameOptions {
 pub(crate) fn connect_models(config: &Config) -> (HttpEmbedder, HttpChatModel) {
     let timeout = Duration::from_secs(config.model.timeout_secs);
     (
-        HttpEmbedder::new(&config.model.base_url, &config.model.embed_model, timeout),
-        HttpChatModel::new(&config.model.base_url, &config.model.chat_model, timeout),
+        HttpEmbedder::make(&config.model.base_url, &config.model.embed_model, timeout),
+        HttpChatModel::make(&config.model.base_url, &config.model.chat_model, timeout),
     )
 }
 
@@ -73,7 +73,7 @@ pub(crate) fn parse_choices(texts: &[String]) -> anyhow::Result<Vec<(usize, Opti
             let kind = if kind.eq_ignore_ascii_case("none") {
                 None
             } else {
-                Some(KindId::new(kind)?)
+                Some(KindId::make(kind)?)
             };
             Ok((number, kind))
         })
@@ -110,7 +110,10 @@ pub(crate) fn approve_all(
     };
     Ok(vg_build::approve_batch(
         store,
-        Approval { by, at: now() },
+        Approval {
+            by,
+            at: read_clock(),
+        },
         &decision,
     )?)
 }
@@ -300,7 +303,7 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
     }
     match store.list_held_facts() {
         Ok(held) if held.is_empty() => {}
-        Ok(held) => report.ok(&format!(
+        Ok(held) => report.note_ok(&format!(
             "{} fact(s) are held back because they do not fit the frame. See them with `vg facts held`",
             held.len()
         )),
@@ -405,14 +408,20 @@ pub(crate) fn run_facts(explicit: Option<&Path>, action: FactsAction) -> anyhow:
             }
         }
         FactsAction::Retire { id } => {
-            let id = FactId::new(&id)?;
+            let id = FactId::make(&id)?;
             let published = store.remove_fact(&id)?;
             let held = store.release_held(&id)?;
             anyhow::ensure!(
                 published || held,
                 "no fact has the id {id}. Run `vg facts` or `vg facts held` to see the ids."
             );
-            vg_build::write_judgment(&store, Approver::Terminal, "reject_fact", id.as_str(), &[])?;
+            vg_build::write_judgment(
+                &store,
+                Approver::Terminal,
+                "reject_fact",
+                id.read_text(),
+                &[],
+            )?;
             println!("Retired {id}. A later build does not bring it back.");
         }
     }

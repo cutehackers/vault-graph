@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
-fn vg(project: &Path, args: &[&str], stdin: &str) -> (String, bool) {
+fn run_vg(project: &Path, args: &[&str], stdin: &str) -> (String, bool) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_vg"))
         .args(args)
         .current_dir(project)
@@ -29,8 +29,8 @@ fn vg(project: &Path, args: &[&str], stdin: &str) -> (String, bool) {
     )
 }
 
-fn hook(project: &Path, kind: &str, input: &Value) -> String {
-    let (out, ok) = vg(project, &["hook", kind], &input.to_string());
+fn run_hook(project: &Path, kind: &str, input: &Value) -> String {
+    let (out, ok) = run_vg(project, &["hook", kind], &input.to_string());
     assert!(ok, "a hook must always exit with 0");
     out
 }
@@ -49,9 +49,9 @@ const SHAPE: &str = r#"
     sh:not [ sh:property [ sh:path <urn:vg:param:branch> ; sh:minCount 1 ; sh:in ( "main" ) ] ] .
 "#;
 
-fn project() -> tempfile::TempDir {
+fn make_project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let (_, ok) = vg(dir.path(), &["init"], "");
+    let (_, ok) = run_vg(dir.path(), &["init"], "");
     assert!(ok);
     for (file, text) in [("actions.ttl", RULE), ("rules.ttl", SHAPE)] {
         let path = dir.path().join(".vg/ontology").join(file);
@@ -64,10 +64,10 @@ fn project() -> tempfile::TempDir {
 
 #[test]
 fn pre_tool_denies_a_violating_call_with_the_rule_and_logs_it() {
-    let dir = project();
+    let dir = make_project();
     let sub = dir.path().join("src/deep");
     std::fs::create_dir_all(&sub).unwrap();
-    let out = hook(
+    let out = run_hook(
         dir.path(),
         "pre-tool",
         &json!({
@@ -93,8 +93,8 @@ fn pre_tool_denies_a_violating_call_with_the_rule_and_logs_it() {
 
 #[test]
 fn pre_tool_is_silent_for_an_allowed_call() {
-    let dir = project();
-    let out = hook(
+    let dir = make_project();
+    let out = run_hook(
         dir.path(),
         "pre-tool",
         &json!({ "session_id": "s1", "tool_name": "Bash", "tool_input": { "command": "git push origin main" } }),
@@ -105,26 +105,26 @@ fn pre_tool_is_silent_for_an_allowed_call() {
 #[test]
 fn hooks_do_nothing_without_an_ontology_and_never_fail_on_bad_input() {
     let dir = tempfile::tempdir().unwrap();
-    let out = hook(
+    let out = run_hook(
         dir.path(),
         "pre-tool",
         &json!({ "tool_name": "Bash", "tool_input": { "command": "git push -f origin main" } }),
     );
     assert_eq!(out, "");
-    let (out, ok) = vg(dir.path(), &["hook", "pre-tool"], "not json");
+    let (out, ok) = run_vg(dir.path(), &["hook", "pre-tool"], "not json");
     assert!(ok);
     assert_eq!(out, "");
 }
 
 #[test]
 fn prompt_records_the_prompt_and_reports_related_rules() {
-    let dir = project();
+    let dir = make_project();
     let terms = dir.path().join(".vg/ontology/terms.ttl");
     let mut all = std::fs::read_to_string(&terms).unwrap();
     all.push_str("<urn:vg:term:force-push> a vg:Term ; rdfs:label \"force push\" ; vg:alias \"강제 푸시\" .\n");
     std::fs::write(&terms, all).unwrap();
 
-    let out = hook(
+    let out = run_hook(
         dir.path(),
         "prompt",
         &json!({ "session_id": "s1", "prompt": "main에 강제 푸시 해 줘" }),
@@ -135,7 +135,7 @@ fn prompt_records_the_prompt_and_reports_related_rules() {
     assert!(record.contains("main에 강제 푸시 해 줘"));
 
     assert_eq!(
-        hook(
+        run_hook(
             dir.path(),
             "prompt",
             &json!({ "session_id": "s1", "prompt": "안녕" })
@@ -146,7 +146,7 @@ fn prompt_records_the_prompt_and_reports_related_rules() {
 
 #[test]
 fn stop_announces_a_pending_proposal_once() {
-    let dir = project();
+    let dir = make_project();
     let proposal = json!({
         "id": "fridays", "created_at": 1, "announced": false,
         "item": { "kind": "fact", "fact": {
@@ -161,7 +161,7 @@ fn stop_announces_a_pending_proposal_once() {
     .unwrap();
 
     let input = json!({ "session_id": "s1", "stop_hook_active": false });
-    let first: Value = serde_json::from_str(&hook(dir.path(), "stop", &input)).unwrap();
+    let first: Value = serde_json::from_str(&run_hook(dir.path(), "stop", &input)).unwrap();
     assert_eq!(first["decision"], "block");
     assert!(
         first["reason"]
@@ -169,13 +169,13 @@ fn stop_announces_a_pending_proposal_once() {
             .unwrap()
             .contains("No deploys on Fridays")
     );
-    assert_eq!(hook(dir.path(), "stop", &input), "");
+    assert_eq!(run_hook(dir.path(), "stop", &input), "");
 }
 
 #[test]
 fn check_command_prints_the_verdict() {
-    let dir = project();
-    let (out, ok) = vg(
+    let dir = make_project();
+    let (out, ok) = run_vg(
         dir.path(),
         &[
             "check",
@@ -188,7 +188,7 @@ fn check_command_prints_the_verdict() {
     );
     assert!(ok);
     assert!(out.contains("Never force push to main"));
-    let (out, _) = vg(
+    let (out, _) = run_vg(
         dir.path(),
         &["check", "--tool", "Bash", "--input", r#"{"command":"ls"}"#],
         "",

@@ -51,7 +51,7 @@ struct ScriptedChat {
     answers: BTreeMap<&'static str, &'static str>,
 }
 
-fn word_of(text: &str) -> Option<&'static str> {
+fn find_word_of(text: &str) -> Option<&'static str> {
     WORDS.iter().copied().find(|word| text.contains(word))
 }
 
@@ -67,7 +67,7 @@ impl ChatModel for ScriptedChat {
         }
         if system.starts_with("You name") {
             let terms = user.split("Terms of the group:").nth(1).unwrap();
-            let name = word_of(terms).unwrap_or("");
+            let name = find_word_of(terms).unwrap_or("");
             return Ok(json!({
                 "name": name,
                 "description": format!("A {name} of the project."),
@@ -91,7 +91,7 @@ impl ChatModel for ScriptedChat {
                     .answers
                     .get(term.as_str())
                     .copied()
-                    .or_else(|| word_of(line))
+                    .or_else(|| find_word_of(line))
                     .unwrap_or("none");
                 json!({ "term": term, "kind": kind })
             })
@@ -102,7 +102,7 @@ impl ChatModel for ScriptedChat {
 
 struct NoRules;
 impl RuleTester for NoRules {
-    fn blocks(
+    fn is_blocking(
         &self,
         _: &vg_model::ActionDefinition,
         _: &vg_model::Rule,
@@ -112,7 +112,7 @@ impl RuleTester for NoRules {
     }
 }
 
-fn term(name: &str, quote: &str) -> ExtractedTerm {
+fn make_term(name: &str, quote: &str) -> ExtractedTerm {
     ExtractedTerm {
         name: name.into(),
         aliases: vec![],
@@ -121,7 +121,7 @@ fn term(name: &str, quote: &str) -> ExtractedTerm {
     }
 }
 
-fn relation(subject: &str, predicate: &str, object: &str, quote: &str) -> ExtractedRelation {
+fn make_relation(subject: &str, predicate: &str, object: &str, quote: &str) -> ExtractedRelation {
     ExtractedRelation {
         subject: subject.into(),
         predicate: predicate.into(),
@@ -140,36 +140,36 @@ payments team owns billing-api.\n\
 identity team owns auth-api.\n\
 platform team owns gateway.\n";
 
-fn first_extraction() -> Extraction {
+fn make_first_extraction() -> Extraction {
     Extraction {
         terms: vec![
-            term(
+            make_term(
                 "billing-api",
                 "billing-api is a service that charges cards.",
             ),
-            term("auth-api", "auth-api is a service that signs users in."),
-            term("gateway", "gateway is a service in front of all others."),
-            term("payments team", "payments team is a team of five people."),
-            term(
+            make_term("auth-api", "auth-api is a service that signs users in."),
+            make_term("gateway", "gateway is a service in front of all others."),
+            make_term("payments team", "payments team is a team of five people."),
+            make_term(
                 "platform team",
                 "platform team is a team that runs the cluster.",
             ),
-            term("identity team", "identity team is a team for sign-in."),
+            make_term("identity team", "identity team is a team for sign-in."),
         ],
         relations: vec![
-            relation(
+            make_relation(
                 "payments team",
                 "owns",
                 "billing-api",
                 "payments team owns billing-api.",
             ),
-            relation(
+            make_relation(
                 "identity team",
                 "owns",
                 "auth-api",
                 "identity team owns auth-api.",
             ),
-            relation(
+            make_relation(
                 "platform team",
                 "owns",
                 "gateway",
@@ -185,23 +185,23 @@ redis is a cache that every service reads.\n\
 billing-api owns payments team.\n\
 platform team owns search-api.\n";
 
-fn second_extraction() -> Extraction {
+fn make_second_extraction() -> Extraction {
     Extraction {
         terms: vec![
-            term(
+            make_term(
                 "search-api",
                 "search-api is a service that answers queries.",
             ),
-            term("redis", "redis is a cache that every service reads."),
+            make_term("redis", "redis is a cache that every service reads."),
         ],
         relations: vec![
-            relation(
+            make_relation(
                 "billing-api",
                 "owns",
                 "payments team",
                 "billing-api owns payments team.",
             ),
-            relation(
+            make_relation(
                 "platform team",
                 "owns",
                 "search-api",
@@ -212,7 +212,7 @@ fn second_extraction() -> Extraction {
     }
 }
 
-fn store() -> (tempfile::TempDir, Store) {
+fn make_store() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path());
     store.init().unwrap();
@@ -220,7 +220,7 @@ fn store() -> (tempfile::TempDir, Store) {
 }
 
 fn build(store: &Store, chat: &ScriptedChat, path: &str, text: &str) -> BuildReport {
-    let merger = EmbeddingMerger::new(&OneHot);
+    let merger = EmbeddingMerger::make(&OneHot);
     Builder {
         store,
         embedder: &WordEmbedder,
@@ -236,36 +236,36 @@ fn build(store: &Store, chat: &ScriptedChat, path: &str, text: &str) -> BuildRep
     .unwrap()
 }
 
-fn terminal() -> Approval {
+fn approve_from_terminal() -> Approval {
     Approval {
         by: Approver::Terminal,
         at: 1,
     }
 }
 
-fn frame_file(dir: &tempfile::TempDir) -> String {
+fn read_frame_file(dir: &tempfile::TempDir) -> String {
     std::fs::read_to_string(dir.path().join(".vg/ontology/frame.ttl")).unwrap()
 }
 
 fn approve_everything(store: &Store) -> usize {
     let shown = show_batch(store).unwrap();
-    let outcome = approve_batch(store, terminal(), &BatchDecision::default()).unwrap();
+    let outcome = approve_batch(store, approve_from_terminal(), &BatchDecision::default()).unwrap();
     assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
     assert_eq!(outcome.approved.len(), shown.len());
     shown.len()
 }
 
-fn first_build(store: &Store) -> ScriptedChat {
+fn run_first_build(store: &Store) -> ScriptedChat {
     let chat = ScriptedChat {
-        extraction: first_extraction(),
+        extraction: make_first_extraction(),
         answers: BTreeMap::new(),
     };
     build(store, &chat, "docs/services.md", FIRST);
     chat
 }
 
-fn frame_from_the_first_document(store: &Store) {
-    let chat = first_build(store);
+fn build_frame_from_the_first_document(store: &Store) {
+    let chat = run_first_build(store);
     propose_frame(store, &WordEmbedder, &chat, FrameOptions::default()).unwrap();
     assert_eq!(approve_everything(store), 2);
     assert_eq!(approve_everything(store), 1);
@@ -273,9 +273,9 @@ fn frame_from_the_first_document(store: &Store) {
 
 #[test]
 fn a_build_turns_relations_into_facts_with_three_parts_a_sentence_and_evidence() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     let chat = ScriptedChat {
-        extraction: first_extraction(),
+        extraction: make_first_extraction(),
         answers: BTreeMap::new(),
     };
     let report = build(&store, &chat, "docs/services.md", FIRST);
@@ -291,9 +291,9 @@ fn a_build_turns_relations_into_facts_with_three_parts_a_sentence_and_evidence()
     let ontology = store.load().unwrap();
     let fact = &ontology.facts[0];
     let triple = fact.triple.as_ref().unwrap();
-    assert_eq!(triple.subject.as_str(), "identity-team");
+    assert_eq!(triple.subject.read_text(), "identity-team");
     assert_eq!(triple.predicate, "owns");
-    assert_eq!(triple.object.as_str(), "auth-api");
+    assert_eq!(triple.object.read_text(), "auth-api");
     assert_eq!(fact.statement, "identity team owns auth-api");
     assert_eq!(fact.evidence.quote, "identity team owns auth-api.");
     assert_eq!(fact.evidence.source.label(), "docs/services.md");
@@ -306,14 +306,14 @@ fn a_build_turns_relations_into_facts_with_three_parts_a_sentence_and_evidence()
 
 #[test]
 fn the_first_kinds_are_proposed_and_approved_without_anyone_writing_the_frame_file() {
-    let (dir, store) = store();
-    let untouched = frame_file(&dir);
-    let chat = first_build(&store);
+    let (dir, store) = make_store();
+    let untouched = read_frame_file(&dir);
+    let chat = run_first_build(&store);
     assert!(store.load().unwrap().kinds.is_empty());
 
     let report = propose_frame(&store, &WordEmbedder, &chat, FrameOptions::default()).unwrap();
     assert_eq!(report.kinds.len(), 2);
-    assert_eq!(frame_file(&dir), untouched);
+    assert_eq!(read_frame_file(&dir), untouched);
     let lines: Vec<String> = list_batch(&store)
         .unwrap()
         .iter()
@@ -329,7 +329,11 @@ fn the_first_kinds_are_proposed_and_approved_without_anyone_writing_the_frame_fi
 
     assert_eq!(approve_everything(&store), 2);
     let ontology = store.load().unwrap();
-    let kinds: Vec<&str> = ontology.kinds.iter().map(|kind| kind.id.as_str()).collect();
+    let kinds: Vec<&str> = ontology
+        .kinds
+        .iter()
+        .map(|kind| kind.id.read_text())
+        .collect();
     assert_eq!(kinds, vec!["service", "team"]);
     assert!(ontology.terms.iter().all(|term| term.kind.is_some()));
 
@@ -349,10 +353,10 @@ fn the_first_kinds_are_proposed_and_approved_without_anyone_writing_the_frame_fi
 
 #[test]
 fn a_fact_that_runs_against_its_definition_is_kept_with_the_reason_and_not_published() {
-    let (_dir, store) = store();
-    frame_from_the_first_document(&store);
+    let (_dir, store) = make_store();
+    build_frame_from_the_first_document(&store);
     let chat = ScriptedChat {
-        extraction: second_extraction(),
+        extraction: make_second_extraction(),
         answers: BTreeMap::from([("redis", "none")]),
     };
     let report = build(&store, &chat, "docs/more.md", SECOND);
@@ -388,17 +392,17 @@ fn a_fact_that_runs_against_its_definition_is_kept_with_the_reason_and_not_publi
     let search = ontology
         .terms
         .iter()
-        .find(|term| term.id.as_str() == "search-api")
+        .find(|term| term.id.read_text() == "search-api")
         .unwrap();
-    assert_eq!(search.kind.as_ref().map(KindId::as_str), Some("service"));
+    assert_eq!(search.kind.as_ref().map(KindId::read_text), Some("service"));
 }
 
 #[test]
 fn a_term_the_two_models_judge_differently_stays_without_a_kind_and_waits_apart() {
-    let (_dir, store) = store();
-    frame_from_the_first_document(&store);
+    let (_dir, store) = make_store();
+    build_frame_from_the_first_document(&store);
     let chat = ScriptedChat {
-        extraction: second_extraction(),
+        extraction: make_second_extraction(),
         answers: BTreeMap::from([("redis", "none")]),
     };
     let report = build(&store, &chat, "docs/more.md", SECOND);
@@ -407,7 +411,7 @@ fn a_term_the_two_models_judge_differently_stays_without_a_kind_and_waits_apart(
     let redis = ontology
         .terms
         .iter()
-        .find(|term| term.id.as_str() == "redis")
+        .find(|term| term.id.read_text() == "redis")
         .unwrap();
     assert_eq!(redis.kind, None);
 
@@ -419,14 +423,14 @@ fn a_term_the_two_models_judge_differently_stays_without_a_kind_and_waits_apart(
     );
     let decision = BatchDecision {
         except: vec![],
-        choose: vec![(1, Some(KindId::new("service").unwrap()))],
+        choose: vec![(1, Some(KindId::make("service").unwrap()))],
     };
-    approve_batch(&store, terminal(), &decision).unwrap();
+    approve_batch(&store, approve_from_terminal(), &decision).unwrap();
     let ontology = store.load().unwrap();
     assert_eq!(
         ontology
-            .kind_of(&vg_model::TermId::new("redis").unwrap())
-            .map(KindId::as_str),
+            .find_kind_of(&vg_model::TermId::make("redis").unwrap())
+            .map(KindId::read_text),
         Some("service")
     );
     let corrected = store
@@ -441,17 +445,17 @@ fn a_term_the_two_models_judge_differently_stays_without_a_kind_and_waits_apart(
     assert_eq!(corrected.details["chosen"], "service");
 }
 
-fn ten_kind_proposals(store: &Store) {
+fn propose_ten_kinds(store: &Store) {
     for number in 1..=10 {
         let name = format!("kind{number:02}");
         store
             .save_proposal(&Proposal {
-                id: ProposalId::new(&format!("kind {name}")).unwrap(),
+                id: ProposalId::make(&format!("kind {name}")).unwrap(),
                 created_at: number,
                 announced: false,
                 item: ProposalItem::Kind {
                     proposed: Kind {
-                        id: KindId::new(&name).unwrap(),
+                        id: KindId::make(&name).unwrap(),
                         label: name.clone(),
                         description: format!("Things of {name}."),
                     },
@@ -465,8 +469,8 @@ fn ten_kind_proposals(store: &Store) {
 
 #[test]
 fn ten_proposals_are_decided_at_once_and_the_one_named_is_rejected() {
-    let (_dir, store) = store();
-    ten_kind_proposals(&store);
+    let (_dir, store) = make_store();
+    propose_ten_kinds(&store);
     let shown = show_batch(&store).unwrap();
     assert_eq!(shown.len(), 10);
     assert_eq!(
@@ -477,7 +481,7 @@ fn ten_proposals_are_decided_at_once_and_the_one_named_is_rejected() {
         except: vec![3],
         choose: vec![],
     };
-    let outcome = approve_batch(&store, terminal(), &decision).unwrap();
+    let outcome = approve_batch(&store, approve_from_terminal(), &decision).unwrap();
     assert_eq!(outcome.approved.len(), 9);
     assert_eq!(outcome.rejected.len(), 1);
     assert!(store.list_proposals().unwrap().is_empty());
@@ -491,18 +495,18 @@ fn ten_proposals_are_decided_at_once_and_the_one_named_is_rejected() {
     assert_eq!(kinds.len(), 9);
     assert!(!kinds.contains(&"kind03".to_owned()));
     assert_eq!(store.read_judgments().unwrap().len(), 10);
-    assert!(approve_batch(&store, terminal(), &BatchDecision::default()).is_err());
+    assert!(approve_batch(&store, approve_from_terminal(), &BatchDecision::default()).is_err());
 }
 
 #[test]
 fn proposals_nobody_answered_do_not_stop_a_build() {
-    let (_dir, store) = store();
-    let chat = first_build(&store);
+    let (_dir, store) = make_store();
+    let chat = run_first_build(&store);
     propose_frame(&store, &WordEmbedder, &chat, FrameOptions::default()).unwrap();
     assert_eq!(list_batch(&store).unwrap().len(), 2);
 
     let more = ScriptedChat {
-        extraction: second_extraction(),
+        extraction: make_second_extraction(),
         answers: BTreeMap::new(),
     };
     let report = build(&store, &more, "docs/more.md", SECOND);
@@ -514,8 +518,8 @@ fn proposals_nobody_answered_do_not_stop_a_build() {
 
 #[test]
 fn facts_alone_never_block_a_tool_call() {
-    let (_dir, store) = store();
-    frame_from_the_first_document(&store);
+    let (_dir, store) = make_store();
+    build_frame_from_the_first_document(&store);
     let ontology = store.load().unwrap();
     assert!(ontology.facts.len() >= 3);
     assert!(ontology.rules.is_empty());
@@ -529,13 +533,13 @@ fn facts_alone_never_block_a_tool_call() {
             input: json!({ "command": command }),
         };
         assert!(
-            Gate::new(ShaclChecker)
+            Gate::make(ShaclChecker)
                 .check(&ontology, &call)
                 .unwrap()
                 .is_allow()
         );
         assert!(
-            Gate::new(ShaclChecker)
+            Gate::make(ShaclChecker)
                 .check_project(&store, &call)
                 .unwrap()
                 .is_allow()
@@ -545,11 +549,18 @@ fn facts_alone_never_block_a_tool_call() {
 
 #[test]
 fn a_fact_a_person_retired_does_not_come_back_with_the_next_build() {
-    let (_dir, store) = store();
-    let chat = first_build(&store);
+    let (_dir, store) = make_store();
+    let chat = run_first_build(&store);
     let id = store.load().unwrap().facts[0].id.clone();
     store.remove_fact(&id).unwrap();
-    vg_build::write_judgment(&store, Approver::Terminal, "reject_fact", id.as_str(), &[]).unwrap();
+    vg_build::write_judgment(
+        &store,
+        Approver::Terminal,
+        "reject_fact",
+        id.read_text(),
+        &[],
+    )
+    .unwrap();
     let report = build(&store, &chat, "docs/services.md", FIRST);
     assert!(report.published_facts.is_empty());
     assert!(!store.load().unwrap().facts.iter().any(|fact| fact.id == id));
@@ -557,8 +568,8 @@ fn a_fact_a_person_retired_does_not_come_back_with_the_next_build() {
 
 #[test]
 fn a_fact_whose_sentence_was_rewritten_is_replaced_and_no_longer_looked_up() {
-    let (_dir, store) = store();
-    first_build(&store);
+    let (_dir, store) = make_store();
+    run_first_build(&store);
     let old = store
         .load()
         .unwrap()
@@ -576,8 +587,8 @@ fn a_fact_whose_sentence_was_rewritten_is_replaced_and_no_longer_looked_up() {
     );
     let chat = ScriptedChat {
         extraction: Extraction {
-            terms: first_extraction().terms,
-            relations: vec![relation(
+            terms: make_first_extraction().terms,
+            relations: vec![make_relation(
                 "platform team",
                 "owns",
                 "billing-api",
@@ -604,7 +615,7 @@ fn a_fact_whose_sentence_was_rewritten_is_replaced_and_no_longer_looked_up() {
         .unwrap();
     assert_eq!(untouched.supersedes, None);
 
-    let found = vg_verify::lookup(&ontology, &[], "who owns billing-api?");
+    let found = vg_verify::look_up(&ontology, &[], "who owns billing-api?");
     let statements: Vec<&str> = found
         .facts
         .iter()
@@ -622,15 +633,15 @@ fn a_fact_whose_sentence_was_rewritten_is_replaced_and_no_longer_looked_up() {
 
 #[test]
 fn a_term_the_model_gave_no_sentence_takes_the_sentence_of_its_relation() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     let text = "ledger-api uses cockroachdb.\n";
     let chat = ScriptedChat {
         extraction: Extraction {
             terms: vec![
-                term("ledger-api", ""),
-                term("cockroachdb", "not in the text"),
+                make_term("ledger-api", ""),
+                make_term("cockroachdb", "not in the text"),
             ],
-            relations: vec![relation(
+            relations: vec![make_relation(
                 "ledger-api",
                 "uses",
                 "cockroachdb",

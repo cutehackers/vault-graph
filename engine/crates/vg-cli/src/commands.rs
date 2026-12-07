@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 use vg_build::{BuildError, BuildReport, Builder, ChunkOptions, EmbeddingMerger, hash_content};
 use vg_model::ToolCall;
-use vg_store::{Store, VerdictRecord, now};
+use vg_store::{Store, VerdictRecord, read_clock};
 use vg_verify::{Gate, ShaclChecker};
 
 use crate::project;
@@ -16,7 +16,7 @@ pub(crate) fn init(explicit: Option<&Path>) -> anyhow::Result<()> {
     };
     let store = Store::open(&dir);
     store.init()?;
-    println!("Created {}", store.root().display());
+    println!("Created {}", store.locate_root().display());
     Ok(())
 }
 
@@ -121,9 +121,13 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
     let config = store.read_config()?;
     let (embedder, chat) = crate::graph::connect_models(&config);
     let frame = crate::graph::read_frame_options(&config.frame);
-    let merger = EmbeddingMerger::new(&embedder).with_threshold(config.build.merge_threshold);
+    let merger = EmbeddingMerger::make(&embedder).make_with_threshold(config.build.merge_threshold);
     let reasoner = vg_build::DefaultReasoner::default();
-    let project_dir = store.root().parent().unwrap_or(store.root()).to_owned();
+    let project_dir = store
+        .locate_root()
+        .parent()
+        .unwrap_or(store.locate_root())
+        .to_owned();
 
     let (mut proposed, mut failed, mut skipped) = (0, 0, 0);
     let total = documents.len();
@@ -203,9 +207,9 @@ pub(crate) fn check_and_log(
     session_id: Option<String>,
     call: ToolCall,
 ) -> anyhow::Result<vg_model::Verdict> {
-    let verdict = Gate::new(ShaclChecker).check_project(store, &call)?;
+    let verdict = Gate::make(ShaclChecker).check_project(store, &call)?;
     if let Err(err) = store.log_verdict(&VerdictRecord {
-        at: now(),
+        at: read_clock(),
         session_id,
         call: trim_for_the_log(call, &verdict),
         verdict: verdict.clone(),
@@ -248,7 +252,7 @@ pub(crate) fn check(explicit: Option<&Path>, tool: String, input: &str) -> anyho
     let store = project::open_existing(explicit)?;
     let input = serde_json::from_str(input).context("--input is not valid JSON")?;
     let verdict = check_and_log(&store, None, ToolCall { tool, input })?;
-    match verdict.reason() {
+    match verdict.format_reason() {
         Some(reason) => println!("{reason}"),
         None => println!("allow"),
     }

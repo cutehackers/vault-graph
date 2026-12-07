@@ -5,7 +5,7 @@ use vg_model::{
     Proposal, ProposalId, ProposalItem, Published, RuleDraft, Source, Term, TermId, Triple,
 };
 use vg_reason::Reasoner;
-use vg_store::{ChangeRecord, Store, format_date, now};
+use vg_store::{ChangeRecord, Store, format_date, read_clock};
 
 use crate::filter::is_grounded;
 use crate::frame::{TermToJudge, find_frame_problem, judge_kinds, replay_rejections};
@@ -162,20 +162,20 @@ impl Builder<'_> {
         let mut labels: BTreeMap<TermId, String> = BTreeMap::new();
         for known in &existing.terms {
             labels.insert(known.id.clone(), known.label.clone());
-            for name in known.names() {
+            for name in known.list_names() {
                 names.insert(name.to_lowercase(), known.id.clone());
             }
         }
         let mut fresh: Vec<(ExtractedTerm, TermId)> = Vec::new();
         for term in merged {
-            let Ok(id) = TermId::new(&term.name) else {
+            let Ok(id) = TermId::make(&term.name) else {
                 report.rejected.push(Rejected {
                     what: format!("term {:?}", term.name),
                     reason: "the name cannot be an identifier".into(),
                 });
                 continue;
             };
-            if rejected.terms.contains(id.as_str()) {
+            if rejected.terms.contains(id.read_text()) {
                 report.rejected.push(Rejected {
                     what: format!("term {}", term.name),
                     reason: "a person rejected this term before".into(),
@@ -220,11 +220,11 @@ impl Builder<'_> {
                 }
                 continue;
             }
-            let id = ProposalId::new(&format!("kind of {}", judgment.term))?;
+            let id = ProposalId::make(&format!("kind of {}", judgment.term))?;
             report.kind_choices.push(judgment.label.clone());
             self.store.save_proposal(&Proposal {
                 id: id.clone(),
-                created_at: now(),
+                created_at: read_clock(),
                 announced: false,
                 item: ProposalItem::KindChoice {
                     term: judgment.term,
@@ -236,7 +236,7 @@ impl Builder<'_> {
             self.log(
                 "proposed",
                 "kind_choice",
-                id.as_str(),
+                id.read_text(),
                 "the two models differ",
             )?;
         }
@@ -256,11 +256,11 @@ impl Builder<'_> {
                 aliases,
                 evidence: make_evidence(&term.quote),
             };
-            self.store.publish_term(&Published::verified(
+            self.store.publish_term(&Published::wrap_verified(
                 item.clone(),
-                CodeVerified::by_filter(),
+                CodeVerified::make_by_filter(),
             ))?;
-            self.log("published", "term", item.id.as_str(), "code_verified")?;
+            self.log("published", "term", item.id.read_text(), "code_verified")?;
             report.published_terms.push(item.label);
         }
 
@@ -300,9 +300,9 @@ impl Builder<'_> {
                 object,
             };
             let mut fact =
-                Fact::of_triple(triple.clone(), statement, make_evidence(&relation.quote))?;
-            fact.valid_from = Some(format_date(now()));
-            if rejected.facts.contains(fact.id.as_str()) {
+                Fact::make_from_triple(triple.clone(), statement, make_evidence(&relation.quote))?;
+            fact.valid_from = Some(format_date(read_clock()));
+            if rejected.facts.contains(fact.id.read_text()) {
                 report.rejected.push(Rejected {
                     what,
                     reason: "a person rejected this fact before".into(),
@@ -318,15 +318,15 @@ impl Builder<'_> {
             fact.supersedes = find_replaced_fact(&ontology, &triple, path, text);
             match find_frame_problem(&ontology, &triple) {
                 None => {
-                    self.store.publish_fact(&Published::verified(
+                    self.store.publish_fact(&Published::wrap_verified(
                         fact.clone(),
-                        CodeVerified::by_filter(),
+                        CodeVerified::make_by_filter(),
                     ))?;
-                    self.log("published", "fact", fact.id.as_str(), "code_verified")?;
+                    self.log("published", "fact", fact.id.read_text(), "code_verified")?;
                     report.published_facts.push(fact.statement);
                 }
                 Some((reason, reversed)) => {
-                    self.log("held", "fact", fact.id.as_str(), &reason)?;
+                    self.log("held", "fact", fact.id.read_text(), &reason)?;
                     report.held_facts.push(Rejected {
                         what: fact.statement.clone(),
                         reason: reason.clone(),
@@ -335,7 +335,7 @@ impl Builder<'_> {
                         fact,
                         reason,
                         reversed,
-                        held_at: now(),
+                        held_at: read_clock(),
                     })?;
                 }
             }
@@ -346,7 +346,7 @@ impl Builder<'_> {
             let statement = draft.statement.clone();
             let quote = draft.quote.clone();
             let checked = draft
-                .into_items(make_evidence(&quote), Basis::ModelExtracted)
+                .take_items(make_evidence(&quote), Basis::ModelExtracted)
                 .map_err(BuildError::from)
                 .and_then(|(action, rule)| validate_rule(&action, &rule).map(|()| (action, rule)))
                 .and_then(|(action, rule)| {
@@ -362,17 +362,17 @@ impl Builder<'_> {
                     continue;
                 }
             };
-            let id = ProposalId::new(rule.id.as_str())?;
+            let id = ProposalId::make(rule.id.read_text())?;
             if ontology.rules.contains_key(&rule.id) || pending.iter().any(|p| p.id == id) {
                 continue;
             }
             self.store.save_proposal(&Proposal {
                 id: id.clone(),
-                created_at: now(),
+                created_at: read_clock(),
                 announced: false,
                 item: ProposalItem::Rule { action, rule },
             })?;
-            self.log("proposed", "rule", id.as_str(), "model_extracted")?;
+            self.log("proposed", "rule", id.read_text(), "model_extracted")?;
             report.proposed_rules.push(statement);
         }
 
@@ -385,7 +385,7 @@ impl Builder<'_> {
 
     fn log(&self, event: &str, kind: &str, id: &str, reason: &str) -> Result<(), BuildError> {
         self.store.log_change(&ChangeRecord {
-            at: now(),
+            at: read_clock(),
             event: event.into(),
             kind: kind.into(),
             id: id.into(),

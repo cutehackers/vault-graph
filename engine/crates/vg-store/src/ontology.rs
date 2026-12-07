@@ -22,7 +22,7 @@ pub struct StoredTerm {
 
 impl StoredTerm {
     #[must_use]
-    pub fn to_term(&self) -> Term {
+    pub fn make_term(&self) -> Term {
         Term {
             id: self.id.clone(),
             label: self.label.clone(),
@@ -33,7 +33,7 @@ impl StoredTerm {
         }
     }
 
-    pub fn names(&self) -> impl Iterator<Item = &String> {
+    pub fn list_names(&self) -> impl Iterator<Item = &String> {
         std::iter::once(&self.label).chain(&self.aliases)
     }
 }
@@ -148,7 +148,7 @@ impl Ontology {
     }
 
     #[must_use]
-    pub fn kind_of(&self, id: &TermId) -> Option<&KindId> {
+    pub fn find_kind_of(&self, id: &TermId) -> Option<&KindId> {
         self.find_term(id).and_then(|term| term.kind.as_ref())
     }
 
@@ -168,8 +168,10 @@ impl Ontology {
 
     #[must_use]
     pub fn check_against_frame(&self, triple: &Triple) -> FrameVerdict {
-        let (Some(from), Some(to)) = (self.kind_of(&triple.subject), self.kind_of(&triple.object))
-        else {
+        let (Some(from), Some(to)) = (
+            self.find_kind_of(&triple.subject),
+            self.find_kind_of(&triple.object),
+        ) else {
             return FrameVerdict::Unchecked;
         };
         let key = normalize_predicate(&triple.predicate);
@@ -201,7 +203,7 @@ impl Ontology {
         }
     }
 
-    pub fn from_texts(texts: Texts) -> Result<Self, StoreError> {
+    pub fn parse_texts(texts: Texts) -> Result<Self, StoreError> {
         let Texts {
             terms: terms_ttl,
             actions: actions_ttl,
@@ -214,21 +216,21 @@ impl Ontology {
         let mut relation_definitions = Vec::new();
         for (subject, props) in read_properties("frame.ttl", &frame_ttl)? {
             if is_a(&props, vocab::KIND_CLASS) {
-                let Some(id) = KindId::from_iri(&subject) else {
+                let Some(id) = KindId::parse_iri(&subject) else {
                     continue;
                 };
                 kinds.push(Kind {
                     label: take_first(&props, vocab::RDFS_LABEL)
-                        .unwrap_or_else(|| id.as_str().to_owned()),
+                        .unwrap_or_else(|| id.read_text().to_owned()),
                     description: take_first(&props, vocab::DESCRIPTION).unwrap_or_default(),
                     id,
                 });
             } else if is_a(&props, vocab::RELATION_DEFINITION) {
                 let (Some(id), Some(predicate), Some(from), Some(to)) = (
-                    RelationId::from_iri(&subject),
+                    RelationId::parse_iri(&subject),
                     take_first(&props, vocab::PREDICATE),
-                    take_first(&props, vocab::FROM).and_then(|iri| KindId::from_iri(&iri)),
-                    take_first(&props, vocab::TO).and_then(|iri| KindId::from_iri(&iri)),
+                    take_first(&props, vocab::FROM).and_then(|iri| KindId::parse_iri(&iri)),
+                    take_first(&props, vocab::TO).and_then(|iri| KindId::parse_iri(&iri)),
                 ) else {
                     continue;
                 };
@@ -246,16 +248,16 @@ impl Ontology {
             if !is_a(&props, vocab::TERM) {
                 continue;
             }
-            let Some(id) = TermId::from_iri(&subject) else {
+            let Some(id) = TermId::parse_iri(&subject) else {
                 continue;
             };
             terms.push(StoredTerm {
                 label: take_first(&props, vocab::RDFS_LABEL)
-                    .unwrap_or_else(|| id.as_str().to_owned()),
+                    .unwrap_or_else(|| id.read_text().to_owned()),
                 aliases: props.get(vocab::ALIAS).cloned().unwrap_or_default(),
                 parent: take_first(&props, vocab::RDFS_SUBCLASS_OF)
-                    .and_then(|iri| TermId::from_iri(&iri)),
-                kind: take_first(&props, vocab::KIND).and_then(|iri| KindId::from_iri(&iri)),
+                    .and_then(|iri| TermId::parse_iri(&iri)),
+                kind: take_first(&props, vocab::KIND).and_then(|iri| KindId::parse_iri(&iri)),
                 evidence: read_evidence(&props),
                 id,
             });
@@ -267,16 +269,16 @@ impl Ontology {
                 continue;
             }
             let (Some(id), Some(tool), Some(field), Some(pattern)) = (
-                ActionId::from_iri(&subject),
+                ActionId::parse_iri(&subject),
                 take_first(&props, vocab::TOOL),
                 take_first(&props, vocab::FIELD),
                 take_first(&props, vocab::PATTERN),
             ) else {
                 continue;
             };
-            actions.push(Published::from_original(ActionDefinition {
+            actions.push(Published::wrap_original(ActionDefinition {
                 label: take_first(&props, vocab::RDFS_LABEL)
-                    .unwrap_or_else(|| id.as_str().to_owned()),
+                    .unwrap_or_else(|| id.read_text().to_owned()),
                 id,
                 tool,
                 field,
@@ -290,16 +292,16 @@ impl Ontology {
             if !is_a(&props, vocab::RULE) {
                 continue;
             }
-            let Some(id) = RuleId::from_iri(&subject) else {
+            let Some(id) = RuleId::parse_iri(&subject) else {
                 continue;
             };
             let evidence = read_evidence(&props);
             let info = StoredRule {
                 id: id.clone(),
                 statement: take_first(&props, vocab::STATEMENT)
-                    .unwrap_or_else(|| id.as_str().to_owned()),
+                    .unwrap_or_else(|| id.read_text().to_owned()),
                 action: take_first(&props, vocab::SH_TARGET_CLASS)
-                    .and_then(|iri| ActionId::from_iri(&iri)),
+                    .and_then(|iri| ActionId::parse_iri(&iri)),
                 evidence,
                 alternative: take_first(&props, vocab::ALTERNATIVE).filter(|text| !text.is_empty()),
                 rule: take_first(&props, vocab::DEFINITION)
@@ -314,15 +316,15 @@ impl Ontology {
                 continue;
             }
             let (Some(id), Some(statement)) = (
-                FactId::from_iri(&subject),
+                FactId::parse_iri(&subject),
                 take_first(&props, vocab::STATEMENT),
             ) else {
                 continue;
             };
             let triple = match (
-                take_first(&props, vocab::SUBJECT).and_then(|iri| TermId::from_iri(&iri)),
+                take_first(&props, vocab::SUBJECT).and_then(|iri| TermId::parse_iri(&iri)),
                 take_first(&props, vocab::PREDICATE),
-                take_first(&props, vocab::OBJECT).and_then(|iri| TermId::from_iri(&iri)),
+                take_first(&props, vocab::OBJECT).and_then(|iri| TermId::parse_iri(&iri)),
             ) {
                 (Some(subject), Some(predicate), Some(object)) => Some(Triple {
                     subject,
@@ -338,7 +340,7 @@ impl Ontology {
                 triple,
                 valid_from: take_first(&props, vocab::VALID_FROM),
                 supersedes: take_first(&props, vocab::SUPERSEDES)
-                    .and_then(|iri| FactId::from_iri(&iri)),
+                    .and_then(|iri| FactId::parse_iri(&iri)),
                 confirmed: take_first(&props, vocab::CONFIRMED)
                     .is_some_and(|value| value == "true"),
             });

@@ -129,7 +129,7 @@ fn index_terms(ontology: &Ontology) -> Terms {
     let mut names = Vec::new();
     let mut owners = Vec::new();
     for term in &ontology.terms {
-        for name in term.names() {
+        for name in term.list_names() {
             let name = name.to_lowercase();
             if name.chars().count() >= MIN_NAME_CHARS {
                 names.push(name);
@@ -229,8 +229,11 @@ pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
     }
     let terms = index_terms(&store.load()?);
     let same_terms = old.terms == terms.hash;
-    let known: BTreeMap<String, &VaultPage> =
-        old.pages.iter().map(|page| (page.key(), page)).collect();
+    let known: BTreeMap<String, &VaultPage> = old
+        .pages
+        .iter()
+        .map(|page| (page.make_key(), page))
+        .collect();
     let mut pages: Vec<VaultPage> = Vec::new();
     for vault in &config.vault {
         let root = expand_home(&vault.path);

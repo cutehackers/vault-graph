@@ -42,7 +42,7 @@ fn load_ontology_at(dir: &Path, revision: &str) -> anyhow::Result<Ontology> {
         .unwrap_or_else(|| vocab::HEADER.to_owned())
     });
     let [terms, actions, rules, facts] = std::mem::take(&mut texts);
-    Ok(Ontology::from_texts(Texts {
+    Ok(Ontology::parse_texts(Texts {
         terms,
         actions,
         rules,

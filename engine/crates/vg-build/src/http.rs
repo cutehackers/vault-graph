@@ -34,7 +34,7 @@ pub struct HttpChatModel {
 
 impl HttpChatModel {
     #[must_use]
-    pub fn new(base_url: &str, model: &str, timeout: Duration) -> Self {
+    pub fn make(base_url: &str, model: &str, timeout: Duration) -> Self {
         Self {
             agent: make_agent(timeout),
             url: format!("{}/v1/chat/completions", base_url.trim_end_matches('/')),
@@ -84,7 +84,7 @@ impl HttpEmbedder {
     pub const BATCH: usize = 32;
 
     #[must_use]
-    pub fn new(base_url: &str, model: &str, timeout: Duration) -> Self {
+    pub fn make(base_url: &str, model: &str, timeout: Duration) -> Self {
         Self {
             agent: make_agent(timeout),
             url: format!("{}/v1/embeddings", base_url.trim_end_matches('/')),

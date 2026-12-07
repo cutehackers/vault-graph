@@ -94,12 +94,12 @@ pub struct RuleDraft {
 }
 
 impl RuleDraft {
-    pub fn into_items(
+    pub fn take_items(
         self,
         evidence: Evidence,
         basis: Basis,
     ) -> Result<(ActionDefinition, Rule), ModelError> {
-        let action_id = ActionId::new(&self.action_name)?;
+        let action_id = ActionId::make(&self.action_name)?;
         let constraint = match self.constraint {
             ConstraintKind::Never => Constraint::Never,
             ConstraintKind::ParamNotIn => {
@@ -132,7 +132,7 @@ impl RuleDraft {
             anywhere: self.anywhere,
         };
         let rule = Rule {
-            id: RuleId::new(&self.statement)?,
+            id: RuleId::make(&self.statement)?,
             statement: self.statement,
             action: action_id,
             constraint,
@@ -209,9 +209,9 @@ mod tests {
     #[test]
     fn draft_becomes_action_and_rule() {
         let (action, rule) = draft(ConstraintKind::ParamNotIn)
-            .into_items(make_evidence(), Basis::ModelExtracted)
+            .take_items(make_evidence(), Basis::ModelExtracted)
             .unwrap();
-        assert_eq!(action.id.as_str(), "git-force-push");
+        assert_eq!(action.id.read_text(), "git-force-push");
         assert_eq!(rule.action, action.id);
         assert_eq!(
             rule.constraint,
@@ -227,7 +227,7 @@ mod tests {
         let mut d = draft(ConstraintKind::ParamIn);
         d.values.clear();
         assert!(
-            d.into_items(make_evidence(), Basis::ModelExtracted)
+            d.take_items(make_evidence(), Basis::ModelExtracted)
                 .is_err()
         );
     }

@@ -31,7 +31,7 @@ impl<'a> EmbeddingMerger<'a> {
     pub const DEFAULT_THRESHOLD: f32 = 0.86;
 
     #[must_use]
-    pub fn new(embedder: &'a dyn Embedder) -> Self {
+    pub fn make(embedder: &'a dyn Embedder) -> Self {
         Self {
             embedder,
             threshold: Self::DEFAULT_THRESHOLD,
@@ -39,7 +39,7 @@ impl<'a> EmbeddingMerger<'a> {
     }
 
     #[must_use]
-    pub fn with_threshold(mut self, threshold: f32) -> Self {
+    pub fn make_with_threshold(mut self, threshold: f32) -> Self {
         self.threshold = threshold;
         self
     }

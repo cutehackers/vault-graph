@@ -31,7 +31,7 @@ impl Verdict {
     }
 
     #[must_use]
-    pub fn reason(&self) -> Option<String> {
+    pub fn format_reason(&self) -> Option<String> {
         let Self::Deny { violations } = self else {
             return None;
         };

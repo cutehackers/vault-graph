@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use vg_model::{ToolCall, Verdict};
 
 #[must_use]
-pub fn now() -> u64 {
+pub fn read_clock() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())

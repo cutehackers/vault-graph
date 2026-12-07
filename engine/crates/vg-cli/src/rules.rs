@@ -6,7 +6,7 @@ use vg_model::{
     ActionDefinition, Approval, Approver, Constraint, Proposal, ProposalId, ProposalItem,
     Published, Rule, RuleId,
 };
-use vg_store::{Ontology, Store, now};
+use vg_store::{Ontology, Store, read_clock};
 
 use crate::tester::GateTester;
 use crate::{EditArgs, ReviewAction, RulesAction, project};
@@ -27,7 +27,7 @@ fn format_constraint(constraint: &Constraint) -> String {
 }
 
 pub(crate) fn describe_outcome(action: &ActionDefinition, rule: &Rule, text: &str) -> String {
-    match GateTester.blocks(action, rule, text) {
+    match GateTester.is_blocking(action, rule, text) {
         Ok(true) => "blocked".into(),
         Ok(false) => "allowed".into(),
         Err(err) => format!("cannot be tried: {err}"),
@@ -99,8 +99,8 @@ fn pick<I: Clone + std::fmt::Display>(
     what: &str,
     list_command: &str,
 ) -> anyhow::Result<I> {
-    let wanted = vg_model::Slug::new(text)?;
-    let wanted = wanted.as_str();
+    let wanted = vg_model::Slug::make(text)?;
+    let wanted = wanted.read_text();
     if let Some(exact) = ids.iter().find(|id| id.to_string() == wanted) {
         return Ok(exact.clone());
     }
@@ -200,7 +200,7 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
             let id = id.context("give a proposal id, or --all for the whole list")?;
             let approval = Approval {
                 by: Approver::Terminal,
-                at: now(),
+                at: read_clock(),
             };
             let proposal = vg_build::approve(&store, &find_pending_id(&store, &id)?, approval)?;
             println!("Approved and in effect now: {}", proposal.summarize());

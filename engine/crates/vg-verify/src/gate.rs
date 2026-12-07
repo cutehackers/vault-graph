@@ -15,7 +15,7 @@ pub struct Gate<C> {
 }
 
 impl<C: RuleChecker> Gate<C> {
-    pub fn new(checker: C) -> Self {
+    pub fn make(checker: C) -> Self {
         Self { checker }
     }
 
@@ -45,7 +45,7 @@ impl<C: RuleChecker> Gate<C> {
         let verdict = match list_engine_blocks(&rules_ttl, &found.actions) {
             Some(blocks) => {
                 let shapes = format!("{}{blocks}", vocab::HEADER);
-                let rules = Ontology::from_texts(Texts {
+                let rules = Ontology::parse_texts(Texts {
                     rules: shapes,
                     ..Texts::default()
                 })?;
@@ -77,7 +77,7 @@ impl<C: RuleChecker> Gate<C> {
     ) -> Result<Verdict, VerifyError> {
         let mut violations: Vec<Violation> = Vec::new();
         for found in self.checker.find_violations(shapes, data)? {
-            let rule = found.source.as_deref().and_then(RuleId::from_iri);
+            let rule = found.source.as_deref().and_then(RuleId::parse_iri);
             let info = rule.as_ref().and_then(|id| rules.get(id));
             let violation = match info {
                 Some(info) => Violation {
@@ -144,7 +144,7 @@ pub fn find_hand_written_rule(rules_ttl: &str) -> Option<&str> {
 fn list_engine_blocks(rules_ttl: &str, matched: &[ActionId]) -> Option<String> {
     let targets: Vec<String> = matched
         .iter()
-        .map(|action| format!("<{}>", action.iri()))
+        .map(|action| format!("<{}>", action.format_iri()))
         .collect();
     let mut out = String::new();
     scan_blocks(rules_ttl, |text| {
@@ -156,12 +156,12 @@ fn list_engine_blocks(rules_ttl: &str, matched: &[ActionId]) -> Option<String> {
     Some(out)
 }
 
-pub fn blocks(
+pub fn is_blocking(
     action: &vg_model::ActionDefinition,
     rule: &vg_model::Rule,
     text: &str,
 ) -> Result<bool, VerifyError> {
-    let ontology = Ontology::from_texts(Texts {
+    let ontology = Ontology::parse_texts(Texts {
         actions: format!("{}{}", vocab::HEADER, turtle::write_action(action)),
         rules: format!("{}{}", vocab::HEADER, turtle::write_rule(rule)),
         ..Texts::default()
@@ -179,7 +179,7 @@ pub fn blocks(
         tool: action.tool.clone(),
         input: serde_json::Value::Object(input),
     };
-    Ok(!Gate::new(crate::ShaclChecker)
+    Ok(!Gate::make(crate::ShaclChecker)
         .check(&ontology, &call)?
         .is_allow())
 }
@@ -295,12 +295,12 @@ mod tests {
 
     #[test]
     fn engine_blocks_keeps_only_rules_of_matched_actions() {
-        let action = ActionId::new("push").unwrap();
-        let other = ActionId::new("deploy").unwrap();
+        let action = ActionId::make("push").unwrap();
+        let other = ActionId::make("deploy").unwrap();
         let text = format!(
             "@prefix sh: <x> .\n\n# vg:begin <urn:vg:rule:a>\n<urn:vg:rule:a> sh:targetClass <{}> .\n# vg:end <urn:vg:rule:a>\n\n# vg:begin <urn:vg:rule:b>\n<urn:vg:rule:b> sh:targetClass <{}> .\n# vg:end <urn:vg:rule:b>\n",
-            action.iri(),
-            other.iri()
+            action.format_iri(),
+            other.format_iri()
         );
         let blocks = list_engine_blocks(&text, std::slice::from_ref(&action)).unwrap();
         assert!(blocks.contains("urn:vg:rule:a"));

@@ -29,7 +29,7 @@ pub(crate) fn open(explicit: Option<&Path>, start: Option<&Path>) -> anyhow::Res
             find_project(&std::env::current_dir().context("cannot read the current folder")?)
         }
     };
-    Ok(Store::open(&project).with_personal(find_personal_dir()))
+    Ok(Store::open(&project).add_personal(find_personal_dir()))
 }
 
 pub(crate) fn open_existing(explicit: Option<&Path>) -> anyhow::Result<Store> {
@@ -37,7 +37,7 @@ pub(crate) fn open_existing(explicit: Option<&Path>) -> anyhow::Result<Store> {
     anyhow::ensure!(
         store.has_ontology(),
         "no ontology at {}. Run `vg init` in the project folder first.",
-        store.root().display()
+        store.locate_root().display()
     );
     Ok(store)
 }

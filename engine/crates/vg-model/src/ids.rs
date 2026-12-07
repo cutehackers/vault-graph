@@ -13,7 +13,7 @@ pub struct Slug(String);
 impl Slug {
     pub const MAX_CHARS: usize = 96;
 
-    pub fn new(text: &str) -> Result<Self, ModelError> {
+    pub fn make(text: &str) -> Result<Self, ModelError> {
         let mut out = String::new();
         let mut pending_dash = false;
         for ch in text.trim().chars() {
@@ -42,7 +42,7 @@ impl Slug {
     }
 
     #[must_use]
-    pub fn as_str(&self) -> &str {
+    pub fn read_text(&self) -> &str {
         &self.0
     }
 }
@@ -50,7 +50,7 @@ impl Slug {
 impl TryFrom<String> for Slug {
     type Error = ModelError;
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::new(&value)
+        Self::make(&value)
     }
 }
 
@@ -90,23 +90,23 @@ macro_rules! id_type {
         impl $name {
             pub const NAMESPACE: &'static str = $prefix;
 
-            pub fn new(text: &str) -> Result<Self, ModelError> {
-                Slug::new(text).map(Self)
+            pub fn make(text: &str) -> Result<Self, ModelError> {
+                Slug::make(text).map(Self)
             }
 
             #[must_use]
-            pub fn as_str(&self) -> &str {
-                self.0.as_str()
+            pub fn read_text(&self) -> &str {
+                self.0.read_text()
             }
 
             #[must_use]
-            pub fn iri(&self) -> String {
+            pub fn format_iri(&self) -> String {
                 format!("{}{}", Self::NAMESPACE, self.0)
             }
 
             #[must_use]
-            pub fn from_iri(iri: &str) -> Option<Self> {
-                iri.strip_prefix(Self::NAMESPACE).and_then(|tail| Self::new(tail).ok())
+            pub fn parse_iri(iri: &str) -> Option<Self> {
+                iri.strip_prefix(Self::NAMESPACE).and_then(|tail| Self::make(tail).ok())
             }
         }
 
@@ -137,7 +137,7 @@ pub fn shorten_hash(text: &str) -> String {
 }
 
 impl FactId {
-    pub fn for_triple(triple: &crate::Triple) -> Result<Self, ModelError> {
+    pub fn make_for_triple(triple: &crate::Triple) -> Result<Self, ModelError> {
         let text = format!(
             "{} {} {}",
             triple.subject,
@@ -145,10 +145,10 @@ impl FactId {
             triple.object
         );
         if text.chars().count() <= LONG_ID_CHARS {
-            return Self::new(&text);
+            return Self::make(&text);
         }
         let head: String = text.chars().take(LONG_ID_CHARS - 9).collect();
-        Self::new(&format!("{head} {}", shorten_hash(&text)))
+        Self::make(&format!("{head} {}", shorten_hash(&text)))
     }
 }
 
@@ -158,20 +158,20 @@ mod tests {
 
     #[test]
     fn slug_keeps_korean_and_drops_iri_breaking_characters() {
-        let slug = Slug::new("  Force Push <main> 금지\t규칙 ").unwrap();
-        assert_eq!(slug.as_str(), "force-push-main-금지-규칙");
+        let slug = Slug::make("  Force Push <main> 금지\t규칙 ").unwrap();
+        assert_eq!(slug.read_text(), "force-push-main-금지-규칙");
     }
 
     #[test]
     fn slug_rejects_text_without_usable_characters() {
-        assert!(matches!(Slug::new(" <> "), Err(ModelError::EmptySlug(_))));
+        assert!(matches!(Slug::make(" <> "), Err(ModelError::EmptySlug(_))));
     }
 
     #[test]
     fn id_round_trips_through_its_iri() {
-        let id = RuleId::new("no force push").unwrap();
-        assert_eq!(id.iri(), "urn:vg:rule:no-force-push");
-        assert_eq!(RuleId::from_iri(&id.iri()), Some(id));
-        assert_eq!(RuleId::from_iri("urn:vg:action:x"), None);
+        let id = RuleId::make("no force push").unwrap();
+        assert_eq!(id.format_iri(), "urn:vg:rule:no-force-push");
+        assert_eq!(RuleId::parse_iri(&id.format_iri()), Some(id));
+        assert_eq!(RuleId::parse_iri("urn:vg:action:x"), None);
     }
 }

@@ -364,3 +364,12 @@ In `scene`, with 10 terms without a kind, the same check warned and said "They a
 - Facts never block: a test builds 300 facts with no rule and checks tool calls, each in under 0.3 s and with 0 lines for an unrelated prompt.
 - Kinds without touching the frame file, ten entries approved in one sentence, refusal without the user's words, a held fact that is not published, a Vault that is not written and not committed: one test each in `crates/vg-build/tests/graph.rs`, `crates/vg-cli/tests/graph.rs` and `crates/vg-cli/tests/viewer.rs`.
 - Not verified here: what the list and the viewer look like in an interactive Claude Code session. Rows 9 to 17 of [checklist.md](checklist.md) are for that.
+
+### Every function named with a verb (2026-12-07)
+
+The user answered that every function is named with a verb ([decision 0036](decisions/0036-names.md)).
+
+- 106 function names changed in Rust and 32 in the viewer scripts. A script compared every string literal in the changed Rust files before and after and found no difference, so no command, option, MCP tool name, file name or message changed. `tools/list` still answers `vg_lookup`, `vg_review`, `vg_rule`, `vg_state`.
+- `cargo xtask ci` passes without a warning after the change.
+- The viewer was opened in the real browser on a project with 19 terms and 14 facts. The graph drew, a fact opened in the detail panel with its sentence, and the term, fact and frame tables filled. The console showed no error from this page.
+- The scratch projects built before the stored names changed loaded 0 terms, as decision 0036 says: an ontology built before the change is built again. The copy used for this check had `vg:Concept` replaced by `vg:Term` by hand.

@@ -168,7 +168,7 @@ fn merge_mcp(
     Ok(())
 }
 
-pub(crate) fn setup(explicit: Option<&Path>, absolute: bool) -> anyhow::Result<()> {
+pub(crate) fn set_up(explicit: Option<&Path>, absolute: bool) -> anyhow::Result<()> {
     let dir = find_project_dir(explicit)?;
     let binary = if absolute {
         Some(find_this_binary()?)
@@ -185,12 +185,12 @@ pub(crate) fn setup(explicit: Option<&Path>, absolute: bool) -> anyhow::Result<(
 
     let store = Store::open(&dir);
     store.init()?;
-    println!("ontology folder: {}", store.root().display());
+    println!("ontology folder: {}", store.locate_root().display());
     write_json(&settings_path, settings)?;
     println!("hooks: {}", settings_path.display());
     write_json(&mcp_path, mcp)?;
     println!("MCP server: {}", mcp_path.display());
-    setup_subfolder(explicit, &dir, binary.as_deref())?;
+    set_up_subfolder(explicit, &dir, binary.as_deref())?;
     if absolute {
         println!("\nThese settings name the vg of this machine. Do not commit them for a team.");
     } else {
@@ -207,7 +207,7 @@ Teammates then only install vg."
     Ok(())
 }
 
-fn setup_subfolder(
+fn set_up_subfolder(
     explicit: Option<&Path>,
     project: &Path,
     binary: Option<&Path>,
@@ -247,7 +247,7 @@ pub(crate) struct Report {
 
 impl Report {
     #[allow(clippy::unused_self)]
-    pub(crate) fn ok(&self, what: &str) {
+    pub(crate) fn note_ok(&self, what: &str) {
         println!("ok    {what}");
     }
 
@@ -302,7 +302,7 @@ fn check_binary(report: &mut Report) {
     };
     match find_on_path("vg") {
         Some(found) if is_same_file(&found, &binary) => {
-            report.ok(&format!("`vg` on PATH is this engine ({})", found.display()));
+            report.note_ok(&format!("`vg` on PATH is this engine ({})", found.display()));
         }
         Some(found) => report.warn(
             &format!(
@@ -376,7 +376,7 @@ fn check_merge_leftovers(report: &mut Report, store: &Store) {
 pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
     if !store.has_ontology() {
         report.fail(
-            &format!("no ontology folder at {}", store.root().display()),
+            &format!("no ontology folder at {}", store.locate_root().display()),
             "run `vg setup` in the project folder",
         );
         return;
@@ -401,7 +401,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
             return;
         }
     };
-    report.ok(&format!(
+    report.note_ok(&format!(
         "ontology loads: {} terms, {} kinds, {} relation definitions, {} facts, {} rules",
         ontology.terms.len(),
         ontology.kinds.len(),
@@ -437,7 +437,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         let fix = format!("run `vg rules edit {id} --pattern '<regex>'`");
         let failed_here = report.failed;
         if !rule.blocked_example.trim().is_empty() {
-            match GateTester.blocks(action, rule, &rule.blocked_example) {
+            match GateTester.is_blocking(action, rule, &rule.blocked_example) {
                 Ok(true) => {}
                 Ok(false) => report.fail(
                     &format!(
@@ -451,7 +451,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         }
         let allowed = std::iter::once(&rule.allowed_example).chain(&rule.also_allowed);
         for example in allowed.filter(|example| !example.trim().is_empty()) {
-            if GateTester.blocks(action, rule, example) == Ok(true) {
+            if GateTester.is_blocking(action, rule, example) == Ok(true) {
                 report.fail(
                     &format!("rule {id} blocks `{example}`, which must stay allowed"),
                     &fix,
@@ -478,7 +478,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         }
     }
     if tested > 0 {
-        report.ok(&format!("{tested} rule(s) pass their own test"));
+        report.note_ok(&format!("{tested} rule(s) pass their own test"));
     }
 }
 
@@ -487,7 +487,7 @@ fn check_queue(report: &mut Report, store: &Store) {
         return;
     }
     match store.list_proposals() {
-        Ok(pending) if pending.is_empty() => report.ok("nothing waits for review"),
+        Ok(pending) if pending.is_empty() => report.note_ok("nothing waits for review"),
         Ok(pending) => report.warn(
             &format!("{} proposal(s) wait for review", pending.len()),
             "run `vg review`, or decide in Claude Code when it asks",
@@ -538,7 +538,7 @@ fn check_update(report: &mut Report) {
                 &format!("vg {newest} is out, and this is {current}"),
                 &format!("update with: {INSTALL_LINE}"),
             ),
-        Some(_) => report.ok(&format!("vg {current} is the newest release")),
+        Some(_) => report.note_ok(&format!("vg {current} is the newest release")),
         None => {}
     }
 }
@@ -580,7 +580,7 @@ fn check_hooks(report: &mut Report, dir: &Path) {
                     "run `vg setup` in the project folder",
                 );
             }
-            Some(_) => report.ok(&format!("{event} hook is set")),
+            Some(_) => report.note_ok(&format!("{event} hook is set")),
         }
     }
 }
@@ -636,7 +636,7 @@ fn check_mcp(report: &mut Report, dir: &Path) {
             &format!("the `vg` MCP server runs `{command}`, which does not exist"),
             "run `vg setup` in the project folder",
         ),
-        Some(_) => report.ok("MCP server is set"),
+        Some(_) => report.note_ok("MCP server is set"),
     }
 }
 
@@ -666,7 +666,7 @@ fn check_models(report: &mut Report, store: &Store) {
             "start it in another terminal with `vg models start`",
         ),
         Ok(served) => {
-            report.ok(&format!(
+            report.note_ok(&format!(
                 "model server answers at {}",
                 config.model.base_url
             ));
@@ -675,7 +675,7 @@ fn check_models(report: &mut Report, store: &Store) {
                 ("embedding", &config.model.embed_model),
             ] {
                 if served.iter().any(|name| name == model) {
-                    report.ok(&format!("{role} model {model} is available"));
+                    report.note_ok(&format!("{role} model {model} is available"));
                 } else {
                     report.warn(
                         &format!("the server does not list the {role} model {model}"),

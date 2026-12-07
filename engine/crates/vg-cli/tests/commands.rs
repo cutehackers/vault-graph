@@ -17,7 +17,7 @@ struct Run {
     ok: bool,
 }
 
-fn vg(project: &Path, args: &[&str], stdin: &str) -> Run {
+fn run_vg(project: &Path, args: &[&str], stdin: &str) -> Run {
     let mut child = Command::new(env!("CARGO_BIN_EXE_vg"))
         .args(args)
         .current_dir(project)
@@ -42,15 +42,15 @@ fn vg(project: &Path, args: &[&str], stdin: &str) -> Run {
     }
 }
 
-fn project() -> tempfile::TempDir {
+fn make_project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    assert!(vg(dir.path(), &["setup"], "").ok);
+    assert!(run_vg(dir.path(), &["setup"], "").ok);
     dir
 }
 
 fn propose(project: &Path, name: &str) {
     let action = ActionDefinition {
-        id: ActionId::new(&format!("push {name}")).unwrap(),
+        id: ActionId::make(&format!("push {name}")).unwrap(),
         label: format!("push {name}"),
         tool: "Bash".into(),
         field: "command".into(),
@@ -58,7 +58,7 @@ fn propose(project: &Path, name: &str) {
         anywhere: false,
     };
     let rule = Rule {
-        id: RuleId::new(&format!("no force push to {name}")).unwrap(),
+        id: RuleId::make(&format!("no force push to {name}")).unwrap(),
         statement: format!("Never force push to {name}"),
         action: action.id.clone(),
         constraint: Constraint::ParamNotIn {
@@ -79,7 +79,7 @@ fn propose(project: &Path, name: &str) {
     };
     Store::open(project)
         .save_proposal(&Proposal {
-            id: ProposalId::new(rule.id.as_str()).unwrap(),
+            id: ProposalId::make(rule.id.read_text()).unwrap(),
             created_at: 1,
             announced: false,
             item: ProposalItem::Rule { action, rule },
@@ -87,11 +87,11 @@ fn propose(project: &Path, name: &str) {
         .unwrap();
 }
 
-fn pre_tool(project: &Path, command: &str) -> Run {
+fn run_pre_tool(project: &Path, command: &str) -> Run {
     let input = json!({
         "session_id": "s1", "tool_name": "Bash", "tool_input": { "command": command },
     });
-    vg(project, &["hook", "pre-tool"], &input.to_string())
+    run_vg(project, &["hook", "pre-tool"], &input.to_string())
 }
 
 #[test]
@@ -116,9 +116,9 @@ fn setup_keeps_existing_settings_and_can_run_twice() {
     )
     .unwrap();
 
-    assert!(vg(dir.path(), &["setup"], "").ok);
+    assert!(run_vg(dir.path(), &["setup"], "").ok);
     let first = std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap();
-    assert!(vg(dir.path(), &["setup"], "").ok);
+    assert!(run_vg(dir.path(), &["setup"], "").ok);
     let second = std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap();
     assert_eq!(first, second, "a second setup must change nothing");
 
@@ -158,7 +158,7 @@ fn setup_leaves_a_broken_settings_file_untouched() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join(".claude")).unwrap();
     std::fs::write(dir.path().join(".claude/settings.json"), "{ broken").unwrap();
-    let run = vg(dir.path(), &["setup"], "");
+    let run = run_vg(dir.path(), &["setup"], "");
     assert!(!run.ok);
     assert!(run.err.contains("not valid JSON"));
     assert_eq!(
@@ -170,37 +170,37 @@ fn setup_leaves_a_broken_settings_file_untouched() {
 
 #[test]
 fn doctor_passes_after_setup_and_names_the_fix_when_something_is_missing() {
-    let dir = project();
-    let run = vg(dir.path(), &["doctor"], "");
+    let dir = make_project();
+    let run = run_vg(dir.path(), &["doctor"], "");
     assert!(run.ok, "{}{}", run.out, run.err);
     assert!(run.out.contains("ok    PreToolUse hook is set"));
     assert!(run.out.contains("ok    MCP server is set"));
 
     std::fs::remove_file(dir.path().join(".mcp.json")).unwrap();
-    let run = vg(dir.path(), &["doctor"], "");
+    let run = run_vg(dir.path(), &["doctor"], "");
     assert!(!run.ok);
     assert!(run.out.contains("FAIL  the `vg` MCP server is not in"));
     assert!(run.out.contains("fix: run `vg setup`"));
 
     let empty = tempfile::tempdir().unwrap();
-    let run = vg(empty.path(), &["doctor"], "");
+    let run = run_vg(empty.path(), &["doctor"], "");
     assert!(!run.ok);
     assert!(run.out.contains("no ontology folder"));
 }
 
 #[test]
 fn a_pending_rule_can_be_tried_fixed_and_approved_from_the_terminal() {
-    let dir = project();
+    let dir = make_project();
     propose(dir.path(), "main");
     let id = "no-force-push-to-main";
 
-    let list = vg(dir.path(), &["review"], "").out;
+    let list = run_vg(dir.path(), &["review"], "").out;
     assert!(list.contains("quote: \"never force push to main\""));
     assert!(list.contains("must block: `git push --force origin main` -> blocked now"));
     assert!(list.contains("must allow: `git push --force origin feature/x` -> allowed now"));
 
     assert_eq!(
-        vg(
+        run_vg(
             dir.path(),
             &["review", "test", id, "git push -f origin main"],
             ""
@@ -210,7 +210,7 @@ fn a_pending_rule_can_be_tried_fixed_and_approved_from_the_terminal() {
         "blocked"
     );
     assert_eq!(
-        vg(
+        run_vg(
             dir.path(),
             &["review", "test", id, "git push -f origin dev"],
             ""
@@ -220,7 +220,7 @@ fn a_pending_rule_can_be_tried_fixed_and_approved_from_the_terminal() {
         "allowed"
     );
 
-    let bad = vg(
+    let bad = run_vg(
         dir.path(),
         &[
             "review",
@@ -234,21 +234,21 @@ fn a_pending_rule_can_be_tried_fixed_and_approved_from_the_terminal() {
     assert!(!bad.ok);
     assert!(bad.err.contains("does not block its own example"));
 
-    let good = vg(
+    let good = run_vg(
         dir.path(),
         &["review", "edit", id, "--values", "main,release"],
         "",
     );
     assert!(good.ok, "{}", good.err);
     assert!(
-        pre_tool(dir.path(), "git push -f origin release")
+        run_pre_tool(dir.path(), "git push -f origin release")
             .out
             .is_empty(),
         "not approved yet"
     );
-    assert!(vg(dir.path(), &["review", "approve", id], "").ok);
+    assert!(run_vg(dir.path(), &["review", "approve", id], "").ok);
     assert!(
-        pre_tool(dir.path(), "git push -f origin release")
+        run_pre_tool(dir.path(), "git push -f origin release")
             .out
             .contains("\"deny\"")
     );
@@ -256,16 +256,16 @@ fn a_pending_rule_can_be_tried_fixed_and_approved_from_the_terminal() {
 
 #[test]
 fn a_published_rule_can_be_listed_tried_fixed_and_retired() {
-    let dir = project();
+    let dir = make_project();
     propose(dir.path(), "main");
     let id = "no-force-push-to-main";
-    assert!(vg(dir.path(), &["review", "approve", id], "").ok);
+    assert!(run_vg(dir.path(), &["review", "approve", id], "").ok);
 
-    let list = vg(dir.path(), &["rules"], "").out;
+    let list = run_vg(dir.path(), &["rules"], "").out;
     assert!(list.contains("[no-force-push-to-main] Never force push to main"));
     assert!(list.contains("-> blocked now"));
     assert_eq!(
-        vg(
+        run_vg(
             dir.path(),
             &["rules", "test", id, "git push -f origin main"],
             ""
@@ -276,7 +276,7 @@ fn a_published_rule_can_be_listed_tried_fixed_and_retired() {
     );
 
     assert!(
-        vg(
+        run_vg(
             dir.path(),
             &[
                 "rules",
@@ -292,24 +292,24 @@ fn a_published_rule_can_be_listed_tried_fixed_and_retired() {
         .ok
     );
     assert!(
-        pre_tool(dir.path(), "git push -f origin main")
+        run_pre_tool(dir.path(), "git push -f origin main")
             .out
             .is_empty()
     );
     assert!(
-        pre_tool(dir.path(), "git push -f origin release")
+        run_pre_tool(dir.path(), "git push -f origin release")
             .out
             .contains("\"deny\"")
     );
 
-    assert!(vg(dir.path(), &["rules", "retire", id], "").ok);
+    assert!(run_vg(dir.path(), &["rules", "retire", id], "").ok);
     assert!(
-        pre_tool(dir.path(), "git push -f origin release")
+        run_pre_tool(dir.path(), "git push -f origin release")
             .out
             .is_empty()
     );
     assert!(
-        vg(dir.path(), &["rules"], "")
+        run_vg(dir.path(), &["rules"], "")
             .out
             .contains("No rule is published.")
     );
@@ -320,10 +320,10 @@ fn a_published_rule_can_be_listed_tried_fixed_and_retired() {
 
 #[test]
 fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
-    let dir = project();
+    let dir = make_project();
     propose(dir.path(), "main");
     assert!(
-        vg(
+        run_vg(
             dir.path(),
             &["review", "approve", "no-force-push-to-main"],
             ""
@@ -335,7 +335,7 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
     text.push_str("\n<urn:vg:rule:half a sh:NodeShape ;\n");
     std::fs::write(&rules, text).unwrap();
 
-    let run = pre_tool(dir.path(), "git push -f origin main");
+    let run = run_pre_tool(dir.path(), "git push -f origin main");
     assert!(run.ok, "the hook must exit with 0");
     let output: Value = serde_json::from_str(&run.out).unwrap();
     assert!(
@@ -346,10 +346,10 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
     assert!(message.contains("rules.ttl"));
     assert!(message.contains("vg doctor"));
 
-    assert_eq!(pre_tool(dir.path(), "git push -f origin main").out, "");
+    assert_eq!(run_pre_tool(dir.path(), "git push -f origin main").out, "");
 
     let prompt = json!({ "session_id": "s2", "prompt": "push to main" });
-    let run = vg(dir.path(), &["hook", "prompt"], &prompt.to_string());
+    let run = run_vg(dir.path(), &["hook", "prompt"], &prompt.to_string());
     assert!(run.ok);
     let output: Value = serde_json::from_str(&run.out).unwrap();
     assert!(
@@ -365,9 +365,9 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
     );
 
     let stop = json!({ "session_id": "s1", "stop_hook_active": false });
-    assert!(vg(dir.path(), &["hook", "stop"], &stop.to_string()).ok);
+    assert!(run_vg(dir.path(), &["hook", "stop"], &stop.to_string()).ok);
 
-    let doctor = vg(dir.path(), &["doctor"], "");
+    let doctor = run_vg(dir.path(), &["doctor"], "");
     assert!(!doctor.ok);
     assert!(doctor.out.contains("FAIL  the ontology cannot be read"));
 }
@@ -375,7 +375,7 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
 #[test]
 fn processes_that_write_at_the_same_time_lose_nothing() {
     const WRITERS: usize = 12;
-    let dir = project();
+    let dir = make_project();
     for i in 0..WRITERS {
         propose(dir.path(), &format!("branch{i}"));
     }
@@ -384,11 +384,11 @@ fn processes_that_write_at_the_same_time_lose_nothing() {
             let path = dir.path().to_owned();
             std::thread::spawn(move || {
                 let id = format!("no-force-push-to-branch{i}");
-                let approved = vg(&path, &["review", "approve", &id], "");
+                let approved = run_vg(&path, &["review", "approve", &id], "");
                 assert!(approved.ok, "{}", approved.err);
                 let prompt = json!({ "session_id": "shared", "prompt": format!("prompt {i}") });
-                assert!(vg(&path, &["hook", "prompt"], &prompt.to_string()).ok);
-                assert!(pre_tool(&path, &format!("echo {i}")).ok);
+                assert!(run_vg(&path, &["hook", "prompt"], &prompt.to_string()).ok);
+                assert!(run_pre_tool(&path, &format!("echo {i}")).ok);
             })
         })
         .collect();
@@ -407,14 +407,14 @@ fn processes_that_write_at_the_same_time_lose_nothing() {
     assert_eq!(store.read_verdicts().unwrap().len(), WRITERS);
     assert_eq!(store.read_changes().unwrap().len(), WRITERS);
     for i in 0..WRITERS {
-        let run = pre_tool(dir.path(), &format!("git push -f origin branch{i}"));
+        let run = run_pre_tool(dir.path(), &format!("git push -f origin branch{i}"));
         assert!(run.out.contains("\"deny\""), "rule {i} must block");
     }
 }
 
 #[test]
 fn build_says_how_to_start_the_model_server_when_it_is_down() {
-    let dir = project();
+    let dir = make_project();
     let config = dir.path().join(".vg/config.toml");
     let text = std::fs::read_to_string(&config).unwrap();
     std::fs::write(
@@ -424,15 +424,15 @@ fn build_says_how_to_start_the_model_server_when_it_is_down() {
     .unwrap();
     std::fs::write(dir.path().join("rules.md"), "Never force push to main.\n").unwrap();
 
-    let run = vg(dir.path(), &["build", "rules.md"], "");
+    let run = run_vg(dir.path(), &["build", "rules.md"], "");
     assert!(!run.ok);
     assert!(run.err.contains("vg models start"), "{}", run.err);
     let store = Store::open(dir.path());
     assert!(store.list_proposals().unwrap().is_empty());
     assert!(store.read_built_hashes().unwrap().is_empty());
-    assert!(pre_tool(dir.path(), "ls").ok);
+    assert!(run_pre_tool(dir.path(), "ls").ok);
 
-    let doctor = vg(dir.path(), &["doctor"], "");
+    let doctor = run_vg(dir.path(), &["doctor"], "");
     assert!(
         doctor.ok,
         "a missing model server is a warning, not a failure"
@@ -446,13 +446,13 @@ fn build_says_how_to_start_the_model_server_when_it_is_down() {
 
 #[test]
 fn an_id_can_be_shortened_to_its_start() {
-    let dir = project();
+    let dir = make_project();
     propose(dir.path(), "main");
     propose(dir.path(), "release");
-    let ambiguous = vg(dir.path(), &["review", "approve", "no-force"], "");
+    let ambiguous = run_vg(dir.path(), &["review", "approve", "no-force"], "");
     assert!(!ambiguous.ok);
     assert!(ambiguous.err.contains("is the start of 2 ids"));
-    assert!(vg(dir.path(), &["review", "approve", "no-force-push-to-m"], "").ok);
-    assert!(vg(dir.path(), &["rules", "retire", "no"], "").ok);
-    assert!(!vg(dir.path(), &["rules", "retire", "zzz"], "").ok);
+    assert!(run_vg(dir.path(), &["review", "approve", "no-force-push-to-m"], "").ok);
+    assert!(run_vg(dir.path(), &["rules", "retire", "no"], "").ok);
+    assert!(!run_vg(dir.path(), &["rules", "retire", "zzz"], "").ok);
 }

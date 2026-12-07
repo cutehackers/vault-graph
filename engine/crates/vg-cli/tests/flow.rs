@@ -40,7 +40,7 @@ fn run(mut command: Command, stdin: &str) -> Run {
     }
 }
 
-fn vg(project: &Path, args: &[&str], stdin: &str) -> Run {
+fn run_vg(project: &Path, args: &[&str], stdin: &str) -> Run {
     let mut command = Command::new(VG);
     command
         .args(args)
@@ -50,15 +50,15 @@ fn vg(project: &Path, args: &[&str], stdin: &str) -> Run {
     run(command, stdin)
 }
 
-fn project() -> tempfile::TempDir {
+fn make_project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    assert!(vg(dir.path(), &["setup"], "").ok);
+    assert!(run_vg(dir.path(), &["setup"], "").ok);
     dir
 }
 
 fn publish_rule(project: &Path, branch: &str) -> String {
     let action = ActionDefinition {
-        id: ActionId::new(&format!("force push {branch}")).unwrap(),
+        id: ActionId::make(&format!("force push {branch}")).unwrap(),
         label: format!("force push {branch}"),
         tool: "Bash".into(),
         field: "command".into(),
@@ -66,7 +66,7 @@ fn publish_rule(project: &Path, branch: &str) -> String {
         anywhere: false,
     };
     let rule = Rule {
-        id: RuleId::new(&format!("no force push to {branch}")).unwrap(),
+        id: RuleId::make(&format!("no force push to {branch}")).unwrap(),
         statement: format!("Never force push to {branch}"),
         action: action.id.clone(),
         constraint: Constraint::ParamNotIn {
@@ -88,34 +88,34 @@ fn publish_rule(project: &Path, branch: &str) -> String {
     let id = rule.id.to_string();
     Store::open(project)
         .save_proposal(&Proposal {
-            id: ProposalId::new(&id).unwrap(),
+            id: ProposalId::make(&id).unwrap(),
             created_at: 1,
             announced: false,
             item: ProposalItem::Rule { action, rule },
         })
         .unwrap();
-    assert!(vg(project, &["review", "approve", &id], "").ok);
+    assert!(run_vg(project, &["review", "approve", &id], "").ok);
     id
 }
 
-fn pre_tool_in(project: &Path, session: &str, command: &str) -> Run {
+fn run_pre_tool_in(project: &Path, session: &str, command: &str) -> Run {
     let input = json!({
         "session_id": session, "tool_name": "Bash", "tool_input": { "command": command },
     });
-    vg(project, &["hook", "pre-tool"], &input.to_string())
+    run_vg(project, &["hook", "pre-tool"], &input.to_string())
 }
 
-fn pre_tool(project: &Path, command: &str) -> Run {
-    pre_tool_in(project, "s1", command)
+fn run_pre_tool(project: &Path, command: &str) -> Run {
+    run_pre_tool_in(project, "s1", command)
 }
 
 fn is_blocked(project: &Path, command: &str) -> bool {
-    pre_tool(project, command).out.contains("\"deny\"")
+    run_pre_tool(project, command).out.contains("\"deny\"")
 }
 
 fn say(project: &Path, session: &str, prompt: &str) -> Run {
     let input = json!({ "session_id": session, "prompt": prompt });
-    vg(project, &["hook", "prompt"], &input.to_string())
+    run_vg(project, &["hook", "prompt"], &input.to_string())
 }
 
 #[derive(Clone, Copy)]
@@ -125,7 +125,12 @@ enum Dialog {
     Decline,
 }
 
-fn mcp_as(project: &Path, tool: &str, arguments: &Value, dialog: Dialog) -> (String, Vec<String>) {
+fn call_mcp_as(
+    project: &Path,
+    tool: &str,
+    arguments: &Value,
+    dialog: Dialog,
+) -> (String, Vec<String>) {
     let mut child = Command::new(VG)
         .arg("mcp")
         .current_dir(project)
@@ -180,32 +185,32 @@ fn mcp_as(project: &Path, tool: &str, arguments: &Value, dialog: Dialog) -> (Str
     (text, asked)
 }
 
-fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
-    let (text, asked) = mcp_as(project, tool, arguments, Dialog::None);
+fn call_mcp(project: &Path, tool: &str, arguments: &Value) -> String {
+    let (text, asked) = call_mcp_as(project, tool, arguments, Dialog::None);
     assert!(asked.is_empty(), "{asked:?}");
     text
 }
 
-fn user_allows(project: &Path, tool: &str, arguments: &Value) -> String {
-    let (text, asked) = mcp_as(project, tool, arguments, Dialog::Accept);
+fn call_as_allowing_user(project: &Path, tool: &str, arguments: &Value) -> String {
+    let (text, asked) = call_mcp_as(project, tool, arguments, Dialog::Accept);
     assert_eq!(asked.len(), 1, "{text}");
     text
 }
 
-fn user_declines(project: &Path, tool: &str, arguments: &Value) -> String {
-    let (text, asked) = mcp_as(project, tool, arguments, Dialog::Decline);
+fn call_as_declining_user(project: &Path, tool: &str, arguments: &Value) -> String {
+    let (text, asked) = call_mcp_as(project, tool, arguments, Dialog::Decline);
     assert_eq!(asked.len(), 1, "{text}");
     text
 }
 
-fn hook_answer(project: &Path, tool: &str, arguments: &Value) -> String {
+fn read_hook_answer(project: &Path, tool: &str, arguments: &Value) -> String {
     let input = json!({
         "session_id": "s1", "tool_name": format!("mcp__vg__{tool}"), "tool_input": arguments,
     });
-    vg(project, &["hook", "pre-tool"], &input.to_string()).out
+    run_vg(project, &["hook", "pre-tool"], &input.to_string()).out
 }
 
-fn git(dir: &Path, args: &[&str]) -> Run {
+fn run_git(dir: &Path, args: &[&str]) -> Run {
     let mut command = Command::new("git");
     command
         .arg("-C")
@@ -216,30 +221,30 @@ fn git(dir: &Path, args: &[&str]) -> Run {
 }
 
 fn commit_all(dir: &Path, message: &str) {
-    assert!(git(dir, &["add", "-A"]).ok);
-    let done = git(dir, &["commit", "-q", "-m", message]);
+    assert!(run_git(dir, &["add", "-A"]).ok);
+    let done = run_git(dir, &["commit", "-q", "-m", message]);
     assert!(done.ok, "{}", done.err);
 }
 
-fn repository() -> tempfile::TempDir {
-    let dir = project();
-    assert!(git(dir.path(), &["init", "-q", "-b", "main"]).ok);
+fn make_repository() -> tempfile::TempDir {
+    let dir = make_project();
+    assert!(run_git(dir.path(), &["init", "-q", "-b", "main"]).ok);
     commit_all(dir.path(), "set up vg");
     dir
 }
 
 #[test]
 fn work_that_touches_no_rule_produces_no_output() {
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
     Store::open(dir.path())
         .save_proposal(&Proposal {
-            id: ProposalId::new("waiting").unwrap(),
+            id: ProposalId::make("waiting").unwrap(),
             created_at: 1,
             announced: false,
             item: ProposalItem::Fact {
                 fact: vg_model::Fact {
-                    id: vg_model::FactId::new("waiting").unwrap(),
+                    id: vg_model::FactId::make("waiting").unwrap(),
                     statement: "Something waits".into(),
                     evidence: Evidence {
                         source: Source::Document {
@@ -264,7 +269,7 @@ fn work_that_touches_no_rule_produces_no_output() {
         "npm run build",
     ];
     for i in 0..100 {
-        let run = pre_tool(
+        let run = run_pre_tool(
             dir.path(),
             &format!("{} # {i}", commands[i % commands.len()]),
         );
@@ -292,7 +297,7 @@ fn work_that_touches_no_rule_produces_no_output() {
 
 #[test]
 fn the_prompt_note_is_short_and_only_about_related_rules() {
-    let dir = project();
+    let dir = make_project();
     let terms = dir.path().join(".vg/ontology/terms.ttl");
     let mut text = std::fs::read_to_string(&terms).unwrap();
     text.push_str("<urn:vg:term:force-push> a vg:Term ; rdfs:label \"force push\" .\n");
@@ -310,9 +315,9 @@ fn the_prompt_note_is_short_and_only_about_related_rules() {
 
 #[test]
 fn a_block_names_the_rule_its_source_and_the_alternative() {
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
-    let out = pre_tool(dir.path(), "git push --force origin main").out;
+    let out = run_pre_tool(dir.path(), "git push --force origin main").out;
     let reason = serde_json::from_str::<Value>(&out).unwrap()["hookSpecificOutput"]
         ["permissionDecisionReason"]
         .as_str()
@@ -327,7 +332,7 @@ fn a_block_names_the_rule_its_source_and_the_alternative() {
 
 #[test]
 fn a_command_that_only_mentions_the_forbidden_text_is_not_blocked() {
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
     let mentions = [
         r#"echo "git push --force origin main""#,
@@ -361,7 +366,7 @@ fn a_command_that_only_mentions_the_forbidden_text_is_not_blocked() {
 
 #[test]
 fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
-    let dir = project();
+    let dir = make_project();
     let id = publish_rule(dir.path(), "main");
     let wrong = "git push --force fork main";
     assert!(is_blocked(dir.path(), wrong));
@@ -371,11 +376,11 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
     });
 
     say(dir.path(), "s1", "이 규칙이 잘못 막았어. 고쳐 줘.");
-    let refused = mcp(dir.path(), "vg_rule", &fix);
+    let refused = call_mcp(dir.path(), "vg_rule", &fix);
     assert!(refused.starts_with("Refused."), "{refused}");
     assert!(refused.contains("vg rules edit"), "{refused}");
     assert!(is_blocked(dir.path(), wrong));
-    let (declined, asked) = mcp_as(dir.path(), "vg_rule", &fix, Dialog::Decline);
+    let (declined, asked) = call_mcp_as(dir.path(), "vg_rule", &fix, Dialog::Decline);
     assert!(asked[0].starts_with("vg: change rule"), "{asked:?}");
     assert!(
         asked[0].contains(wrong) && asked[0].contains("origin"),
@@ -383,29 +388,32 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
     );
     assert!(declined.starts_with("Not done."), "{declined}");
     assert!(is_blocked(dir.path(), wrong));
-    assert!(user_declines(dir.path(), "vg_rule", &fix).starts_with("Not done."));
-    let (_, asked) = mcp_as(
+    assert!(call_as_declining_user(dir.path(), "vg_rule", &fix).starts_with("Not done."));
+    let (_, asked) = call_mcp_as(
         dir.path(),
         "vg_rule",
         &json!({ "action": "list" }),
         Dialog::Accept,
     );
     assert!(asked.is_empty());
-    assert_eq!(hook_answer(dir.path(), "vg_rule", &fix), "");
+    assert_eq!(read_hook_answer(dir.path(), "vg_rule", &fix), "");
 
     let useless =
         json!({ "action": "fix", "id": id, "text": wrong, "values": ["main", "release"] });
-    assert!(user_allows(dir.path(), "vg_rule", &useless).contains("must stay allowed"));
+    assert!(call_as_allowing_user(dir.path(), "vg_rule", &useless).contains("must stay allowed"));
     assert!(is_blocked(dir.path(), wrong));
     let broken = json!({ "action": "fix", "id": id, "text": wrong, "pattern": r"git\s+pull\s+(?P<branch>\S+)" });
-    assert!(user_allows(dir.path(), "vg_rule", &broken).contains("does not block its own example"));
+    assert!(
+        call_as_allowing_user(dir.path(), "vg_rule", &broken)
+            .contains("does not block its own example")
+    );
 
-    let answer = user_allows(dir.path(), "vg_rule", &fix);
+    let answer = call_as_allowing_user(dir.path(), "vg_rule", &fix);
     assert!(answer.starts_with("Fixed."), "{answer}");
     assert!(!is_blocked(dir.path(), wrong));
     assert!(is_blocked(dir.path(), "git push --force origin main"));
     assert!(
-        vg(dir.path(), &["rules"], "")
+        run_vg(dir.path(), &["rules"], "")
             .out
             .contains("must allow: `git push --force fork main` -> allowed now")
     );
@@ -413,7 +421,7 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
 
 #[test]
 fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
     let command = "git push --force origin main";
     let allow = json!({ "action": "allow_once", "text": command });
@@ -421,19 +429,19 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
     say(dir.path(), "s1", "이번 한 번만 허용할게. 실행해.");
     assert!(is_blocked(dir.path(), command));
     assert!(
-        mcp(dir.path(), "vg_rule", &allow).starts_with("Refused."),
+        call_mcp(dir.path(), "vg_rule", &allow).starts_with("Refused."),
         "no dialog can be shown"
     );
-    assert!(user_declines(dir.path(), "vg_rule", &allow).starts_with("Not done."));
+    assert!(call_as_declining_user(dir.path(), "vg_rule", &allow).starts_with("Not done."));
     assert!(is_blocked(dir.path(), command));
 
     let never_blocked =
         json!({ "action": "allow_once", "text": "git push --force origin release" });
-    let (refused, asked) = mcp_as(dir.path(), "vg_rule", &never_blocked, Dialog::Accept);
+    let (refused, asked) = call_mcp_as(dir.path(), "vg_rule", &never_blocked, Dialog::Accept);
     assert!(refused.starts_with("Refused."), "{refused}");
     assert!(asked.is_empty(), "{asked:?}");
 
-    let (allowed, asked) = mcp_as(dir.path(), "vg_rule", &allow, Dialog::Accept);
+    let (allowed, asked) = call_mcp_as(dir.path(), "vg_rule", &allow, Dialog::Accept);
     assert!(allowed.starts_with("Allowed once."), "{allowed}");
     assert!(asked[0].contains(command), "{asked:?}");
 
@@ -447,10 +455,10 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
 
 #[test]
 fn the_stop_hook_asks_once_per_session_and_never_again() {
-    let dir = project();
+    let dir = make_project();
     let store = Store::open(dir.path());
     let action = ActionDefinition {
-        id: ActionId::new("npm publish").unwrap(),
+        id: ActionId::make("npm publish").unwrap(),
         label: "npm publish".into(),
         tool: "Bash".into(),
         field: "command".into(),
@@ -458,7 +466,7 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
         anywhere: false,
     };
     let rule = Rule {
-        id: RuleId::new("no npm publish").unwrap(),
+        id: RuleId::make("no npm publish").unwrap(),
         statement: "Never run npm publish".into(),
         action: action.id.clone(),
         constraint: Constraint::Never,
@@ -476,7 +484,7 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
     };
     store
         .save_proposal(&Proposal {
-            id: ProposalId::new("no-npm-publish").unwrap(),
+            id: ProposalId::make("no-npm-publish").unwrap(),
             created_at: 1,
             announced: false,
             item: ProposalItem::Rule { action, rule },
@@ -484,7 +492,7 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
         .unwrap();
     let stop = |session: &str| {
         let input = json!({ "session_id": session, "stop_hook_active": false });
-        vg(dir.path(), &["hook", "stop"], &input.to_string()).out
+        run_vg(dir.path(), &["hook", "stop"], &input.to_string()).out
     };
 
     let first: Value = serde_json::from_str(&stop("s1")).unwrap();
@@ -499,18 +507,18 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
         assert_eq!(stop("s1"), "", "the same session is not asked twice");
     }
     assert_eq!(say(dir.path(), "s1", "go on").out, "");
-    assert_eq!(pre_tool(dir.path(), "ls").out, "");
+    assert_eq!(run_pre_tool(dir.path(), "ls").out, "");
     assert!(stop("s2").contains("\"block\""));
     assert_eq!(stop("s2"), "");
 
     let test = json!({ "action": "test", "id": "no-npm", "text": "npm  publish --tag next" });
-    assert_eq!(mcp(dir.path(), "vg_review", &test), "blocked");
+    assert_eq!(call_mcp(dir.path(), "vg_review", &test), "blocked");
     let edit = json!({ "action": "edit", "id": "no-npm", "alternative": "Let the release pipeline publish." });
-    assert!(mcp(dir.path(), "vg_review", &edit).starts_with("Saved."));
+    assert!(call_mcp(dir.path(), "vg_review", &edit).starts_with("Saved."));
     let approve = json!({ "action": "approve", "id": "no-npm" });
     say(dir.path(), "s1", "npm 규칙 승인");
-    assert!(mcp(dir.path(), "vg_review", &approve).starts_with("Refused."));
-    let (declined, asked) = mcp_as(dir.path(), "vg_review", &approve, Dialog::Decline);
+    assert!(call_mcp(dir.path(), "vg_review", &approve).starts_with("Refused."));
+    let (declined, asked) = call_mcp_as(dir.path(), "vg_review", &approve, Dialog::Decline);
     assert!(declined.starts_with("Not done."), "{declined}");
     assert!(
         asked[0].starts_with("vg: approve this proposed rule?"),
@@ -518,17 +526,17 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
     );
     assert!(asked[0].contains("npm publish"), "{asked:?}");
     assert_eq!(
-        pre_tool(dir.path(), "npm publish").out,
+        run_pre_tool(dir.path(), "npm publish").out,
         "",
         "not approved yet"
     );
-    assert!(user_allows(dir.path(), "vg_review", &approve).starts_with("Approved"));
-    let out = pre_tool(dir.path(), "npm publish").out;
+    assert!(call_as_allowing_user(dir.path(), "vg_review", &approve).starts_with("Approved"));
+    let out = run_pre_tool(dir.path(), "npm publish").out;
     assert!(out.contains("Let the release pipeline publish."));
     assert_eq!(stop("s3"), "");
 }
 
-fn hook_commands(project: &Path) -> Vec<(String, String)> {
+fn list_hook_commands(project: &Path) -> Vec<(String, String)> {
     let text = std::fs::read_to_string(project.join(".claude/settings.json")).unwrap();
     let settings: Value = serde_json::from_str(&text).unwrap();
     settings["hooks"]
@@ -547,7 +555,7 @@ fn hook_commands(project: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
-fn shell(project: &Path, path: &str, command: &str, stdin: &str) -> Run {
+fn run_shell(project: &Path, path: &str, command: &str, stdin: &str) -> Run {
     let mut sh = Command::new("/bin/sh");
     sh.arg("-c")
         .arg(command)
@@ -560,9 +568,9 @@ fn shell(project: &Path, path: &str, command: &str, stdin: &str) -> Run {
 
 #[test]
 fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
-    let commands = hook_commands(dir.path());
+    let commands = list_hook_commands(dir.path());
     assert_eq!(commands.len(), 4);
     let settings = std::fs::read_to_string(dir.path().join(".claude/settings.json")).unwrap();
     let mcp_config = std::fs::read_to_string(dir.path().join(".mcp.json")).unwrap();
@@ -581,7 +589,7 @@ fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
     })
     .to_string();
     for (event, command) in &commands {
-        let run = shell(dir.path(), "/usr/bin:/bin", command, &call);
+        let run = run_shell(dir.path(), "/usr/bin:/bin", command, &call);
         assert!(run.ok, "{event} must exit with 0 without vg: {}", run.err);
         if event == "SessionStart" {
             let notice: Value = serde_json::from_str(&run.out).unwrap();
@@ -594,7 +602,7 @@ fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
     let bin: PathBuf = Path::new(VG).parent().unwrap().to_owned();
     let path = format!("{}:/usr/bin:/bin", bin.display());
     for (event, command) in &commands {
-        let run = shell(dir.path(), &path, command, &call);
+        let run = run_shell(dir.path(), &path, command, &call);
         assert!(run.ok);
         match event.as_str() {
             "PreToolUse" => assert!(run.out.contains("\"deny\"")),
@@ -606,7 +614,7 @@ fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
 
 #[test]
 fn a_session_started_in_a_subfolder_uses_the_rules_of_the_project() {
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
     let sub = dir.path().join("packages/api/src");
     std::fs::create_dir_all(&sub).unwrap();
@@ -633,17 +641,17 @@ fn a_session_started_in_a_subfolder_uses_the_rules_of_the_project() {
 
 #[test]
 fn two_branches_that_each_add_a_rule_merge_without_a_conflict() {
-    let dir = repository();
+    let dir = make_repository();
     let path = dir.path();
-    assert!(git(path, &["checkout", "-q", "-b", "alice"]).ok);
+    assert!(run_git(path, &["checkout", "-q", "-b", "alice"]).ok);
     publish_rule(path, "main");
     commit_all(path, "rule: no force push to main");
-    assert!(git(path, &["checkout", "-q", "main"]).ok);
-    assert!(git(path, &["checkout", "-q", "-b", "bob"]).ok);
+    assert!(run_git(path, &["checkout", "-q", "main"]).ok);
+    assert!(run_git(path, &["checkout", "-q", "-b", "bob"]).ok);
     publish_rule(path, "release");
     commit_all(path, "rule: no force push to release");
 
-    let merge = git(path, &["merge", "-q", "--no-edit", "alice"]);
+    let merge = run_git(path, &["merge", "-q", "--no-edit", "alice"]);
     assert!(
         merge.ok,
         "the merge must not conflict: {}{}",
@@ -656,20 +664,20 @@ fn two_branches_that_each_add_a_rule_merge_without_a_conflict() {
     assert_eq!(ontology.actions.len(), 2);
     assert!(is_blocked(path, "git push --force origin main"));
     assert!(is_blocked(path, "git push --force origin release"));
-    let verify = vg(path, &["verify"], "");
+    let verify = run_vg(path, &["verify"], "");
     assert!(verify.ok, "{}", verify.out);
     assert!(verify.out.contains("2 rule(s) pass their own test"));
 }
 
 #[test]
 fn leftovers_of_a_merge_are_named_with_their_repair() {
-    let dir = repository();
+    let dir = make_repository();
     let path = dir.path();
     let id = publish_rule(path, "main");
     commit_all(path, "rule");
-    assert!(git(path, &["checkout", "-q", "-b", "alice"]).ok);
+    assert!(run_git(path, &["checkout", "-q", "-b", "alice"]).ok);
     assert!(
-        vg(
+        run_vg(
             path,
             &["rules", "edit", &id, "--alternative", "Ask Alice."],
             ""
@@ -677,9 +685,9 @@ fn leftovers_of_a_merge_are_named_with_their_repair() {
         .ok
     );
     commit_all(path, "alice edits");
-    assert!(git(path, &["checkout", "-q", "main"]).ok);
+    assert!(run_git(path, &["checkout", "-q", "main"]).ok);
     assert!(
-        vg(
+        run_vg(
             path,
             &["rules", "edit", &id, "--alternative", "Ask Bob."],
             ""
@@ -687,9 +695,9 @@ fn leftovers_of_a_merge_are_named_with_their_repair() {
         .ok
     );
     commit_all(path, "bob edits");
-    let _ = git(path, &["merge", "-q", "--no-edit", "alice"]);
+    let _ = run_git(path, &["merge", "-q", "--no-edit", "alice"]);
 
-    let verify = vg(path, &["verify"], "");
+    let verify = run_vg(path, &["verify"], "");
     assert!(
         !verify.ok,
         "{}\n{}",
@@ -710,11 +718,11 @@ fn leftovers_of_a_merge_are_named_with_their_repair() {
     let marked =
         text.replacen("# vg:begin", "<<<<<<< HEAD\n# vg:begin", 1) + "=======\n>>>>>>> alice\n";
     std::fs::write(&rules, marked).unwrap();
-    let hook = pre_tool_in(path, "fresh", "git push --force origin main");
+    let hook = run_pre_tool_in(path, "fresh", "git push --force origin main");
     assert!(hook.ok);
     assert!(!hook.out.contains("\"deny\""));
     assert!(hook.out.contains("systemMessage"));
-    let verify = vg(path, &["verify"], "");
+    let verify = run_vg(path, &["verify"], "");
     assert!(!verify.ok);
     assert!(
         verify
@@ -727,24 +735,24 @@ fn leftovers_of_a_merge_are_named_with_their_repair() {
 
 #[test]
 fn a_branch_is_summarized_in_sentences_for_the_reviewer() {
-    let dir = repository();
+    let dir = make_repository();
     let path = dir.path();
     let kept = publish_rule(path, "main");
     let gone = publish_rule(path, "legacy");
     commit_all(path, "two rules");
-    assert!(git(path, &["checkout", "-q", "-b", "change"]).ok);
+    assert!(run_git(path, &["checkout", "-q", "-b", "change"]).ok);
     publish_rule(path, "release");
     assert!(
-        vg(
+        run_vg(
             path,
             &["rules", "edit", &kept, "--values", "main,trunk"],
             ""
         )
         .ok
     );
-    assert!(vg(path, &["rules", "retire", &gone], "").ok);
+    assert!(run_vg(path, &["rules", "retire", &gone], "").ok);
 
-    let diff = vg(path, &["diff", "--base", "main"], "");
+    let diff = run_vg(path, &["diff", "--base", "main"], "");
     assert!(diff.ok, "{}", diff.err);
     let out = diff.out;
     assert!(out.contains("### Added rules (1)"));
@@ -755,14 +763,14 @@ fn a_branch_is_summarized_in_sentences_for_the_reviewer() {
     assert!(out.contains("### Retired rules (1)"));
     assert!(out.contains("**Never force push to legacy**"));
     assert!(!out.contains("sh:NodeShape") && !out.contains("@prefix"));
-    let verify = vg(path, &["verify", "--base", "main"], "");
+    let verify = run_vg(path, &["verify", "--base", "main"], "");
     assert!(verify.ok);
     assert!(verify.out.contains("### Added rules (1)"));
 }
 
 #[test]
 fn a_rule_whose_source_sentence_is_gone_is_reported_and_still_applies() {
-    let dir = project();
+    let dir = make_project();
     let path = dir.path();
     let id = publish_rule(path, "main");
     std::fs::create_dir_all(path.join("docs")).unwrap();
@@ -771,7 +779,7 @@ fn a_rule_whose_source_sentence_is_gone_is_reported_and_still_applies() {
         "# Git\n\nNever force push to main.\n",
     )
     .unwrap();
-    let verify = vg(path, &["verify"], "");
+    let verify = run_vg(path, &["verify"], "");
     assert!(
         verify.ok && verify.out.contains("0 warning(s)"),
         "{}",
@@ -779,14 +787,14 @@ fn a_rule_whose_source_sentence_is_gone_is_reported_and_still_applies() {
     );
 
     std::fs::write(path.join("docs/git.md"), "# Git\n\nUse pull requests.\n").unwrap();
-    let verify = vg(path, &["verify"], "");
+    let verify = run_vg(path, &["verify"], "");
     assert!(verify.ok, "a changed document is a warning, not a failure");
     assert!(verify.out.contains(&format!(
         "the sentence rule {id} quotes is no longer in docs/git.md"
     )));
     assert!(verify.out.contains(&format!("vg rules retire {id}")));
     assert!(
-        vg(path, &["doctor"], "")
+        run_vg(path, &["doctor"], "")
             .out
             .contains("is no longer in docs/git.md")
     );
@@ -798,11 +806,11 @@ fn a_rule_whose_source_sentence_is_gone_is_reported_and_still_applies() {
 
 #[test]
 fn an_ontology_from_a_newer_engine_is_not_read_and_the_user_is_told_to_upgrade() {
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
     std::fs::write(dir.path().join(".vg/ontology/format"), "99\n").unwrap();
 
-    let hook = pre_tool(dir.path(), "git push --force origin main");
+    let hook = run_pre_tool(dir.path(), "git push --force origin main");
     assert!(hook.ok);
     assert!(
         !hook.out.contains("\"deny\""),
@@ -813,16 +821,20 @@ fn an_ontology_from_a_newer_engine_is_not_read_and_the_user_is_told_to_upgrade()
         .unwrap()
         .to_owned();
     assert!(message.contains("format 99") && message.contains("Install the newer vg"));
-    assert_eq!(pre_tool(dir.path(), "ls").out, "", "told once per session");
+    assert_eq!(
+        run_pre_tool(dir.path(), "ls").out,
+        "",
+        "told once per session"
+    );
 
-    let doctor = vg(dir.path(), &["doctor"], "");
+    let doctor = run_vg(dir.path(), &["doctor"], "");
     assert!(!doctor.ok);
     assert!(doctor.out.contains("install.sh"));
 }
 
 #[test]
 fn doctor_says_when_a_newer_release_is_out() {
-    let dir = project();
+    let dir = make_project();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/releases", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
@@ -857,7 +869,7 @@ fn doctor_says_when_a_newer_release_is_out() {
 #[test]
 fn a_blocked_call_stays_blocked_when_nothing_can_be_written() {
     use std::os::unix::fs::PermissionsExt as _;
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
     let folders = [".vg", ".vg/ontology", ".vg/ontology/log", ".vg/sessions"];
     let set = |mode: u32| {
@@ -869,8 +881,8 @@ fn a_blocked_call_stays_blocked_when_nothing_can_be_written() {
         }
     };
     set(0o555);
-    let denied = pre_tool(dir.path(), "git push --force origin main");
-    let allowed = pre_tool(dir.path(), "git status");
+    let denied = run_pre_tool(dir.path(), "git push --force origin main");
+    let allowed = run_pre_tool(dir.path(), "git status");
     set(0o755);
     assert!(
         denied.out.contains("\"deny\""),
@@ -884,14 +896,14 @@ fn a_blocked_call_stays_blocked_when_nothing_can_be_written() {
 
 #[test]
 fn a_file_written_by_claude_is_not_copied_into_the_verdict_log() {
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
     let input = json!({
         "session_id": "s1", "tool_name": "Write",
         "tool_input": { "file_path": "notes.md", "content": "x".repeat(50_000) },
     });
     assert!(
-        vg(dir.path(), &["hook", "pre-tool"], &input.to_string())
+        run_vg(dir.path(), &["hook", "pre-tool"], &input.to_string())
             .out
             .is_empty()
     );
@@ -904,9 +916,9 @@ fn a_file_written_by_claude_is_not_copied_into_the_verdict_log() {
 
 #[test]
 fn doctor_says_when_a_rule_written_by_hand_slows_every_check() {
-    let dir = project();
+    let dir = make_project();
     publish_rule(dir.path(), "main");
-    let quiet = vg(dir.path(), &["doctor"], "");
+    let quiet = run_vg(dir.path(), &["doctor"], "");
     assert!(!quiet.out.contains("did not write"), "{}", quiet.out);
 
     let rules = dir.path().join(".vg/ontology/rules.ttl");
@@ -915,7 +927,7 @@ fn doctor_says_when_a_rule_written_by_hand_slows_every_check() {
         "\n<urn:example:no-deploy> a sh:NodeShape ;\n    sh:targetClass <urn:vg:action:deploy> ;\n    sh:not [ sh:class <urn:vg:action:deploy> ] .\n",
     );
     std::fs::write(&rules, text).unwrap();
-    let doctor = vg(dir.path(), &["doctor"], "");
+    let doctor = run_vg(dir.path(), &["doctor"], "");
     assert!(
         doctor
             .out
@@ -928,8 +940,8 @@ fn doctor_says_when_a_rule_written_by_hand_slows_every_check() {
 
 #[test]
 fn doctor_says_when_a_hook_could_answer_the_confirmation_for_the_user() {
-    let dir = project();
-    let quiet = vg(dir.path(), &["doctor"], "");
+    let dir = make_project();
+    let quiet = run_vg(dir.path(), &["doctor"], "");
     assert!(!quiet.out.contains("Elicitation hook"), "{}", quiet.out);
     std::fs::write(
         dir.path().join(".claude/settings.local.json"),
@@ -937,7 +949,7 @@ fn doctor_says_when_a_hook_could_answer_the_confirmation_for_the_user() {
             .to_string(),
     )
     .unwrap();
-    let doctor = vg(dir.path(), &["doctor"], "");
+    let doctor = run_vg(dir.path(), &["doctor"], "");
     assert!(
         doctor
             .out
