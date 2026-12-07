@@ -6,7 +6,7 @@ pub enum VerifyError {
     /// The shapes or the data could not be read as RDF.
     #[error("cannot read {what} as Turtle: {message}")]
     Rdf {
-        /// `shapes` or `data`.
+        /// `shapes`, `data` or `rule`.
         what: &'static str,
         /// The parser message.
         message: String,

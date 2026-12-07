@@ -8,7 +8,8 @@ use vg_model::ToolCall;
 use vg_store::{PromptRecord, now};
 use vg_verify::lookup;
 
-use crate::commands::{check_and_log, describe};
+use crate::commands::check_and_log;
+use crate::rules::describe;
 use crate::{HookKind, project};
 
 /// The fields of the hook input the engine reads. Claude Code sends more.
@@ -33,8 +34,15 @@ pub(crate) fn run(kind: HookKind, explicit: Option<&Path>) -> anyhow::Result<()>
     std::io::stdin()
         .read_to_string(&mut text)
         .context("cannot read the hook input")?;
-    let input: HookInput =
-        serde_json::from_str(&text).context("the hook input is not valid JSON")?;
+    // Input the engine cannot read is nothing the user can repair, so it is
+    // only noted on standard error.
+    let input: HookInput = match serde_json::from_str(&text) {
+        Ok(input) => input,
+        Err(err) => {
+            eprintln!("vg hook: the hook input is not valid JSON: {err}");
+            return Ok(());
+        }
+    };
     let store = project::open(explicit, input.cwd.as_deref().map(Path::new))?;
     if !store.exists() {
         return Ok(());
@@ -48,6 +56,27 @@ pub(crate) fn run(kind: HookKind, explicit: Option<&Path>) -> anyhow::Result<()>
         println!("{output}");
     }
     Ok(())
+}
+
+/// What a hook prints when the engine itself failed, for example because an
+/// original file is not valid Turtle. The hook still exits with 0, so Claude
+/// is never blocked by a broken engine. The user sees the message, and on a
+/// prompt Claude is told that nothing is being checked.
+pub(crate) fn problem_output(kind: HookKind, error: &str) -> String {
+    let message = format!(
+        "[vg] The check did not run, so nothing is being blocked: {error}. Run `vg doctor` in the project folder."
+    );
+    match kind {
+        HookKind::Prompt => json!({
+            "systemMessage": message,
+            "hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit",
+                "additionalContext": format!("{message} Tell the user about this."),
+            }
+        }),
+        HookKind::PreTool | HookKind::Stop => json!({ "systemMessage": message }),
+    }
+    .to_string()
 }
 
 /// Records the prompt, then tells Claude what the ontology knows about it.

@@ -6,12 +6,13 @@
 
 use serde_json::json;
 use vg_build::{
-    BuildError, Builder, ChatModel, ChunkOptions, Embedder, EmbeddingMerger, StateOutcome, Stated,
-    announce_pending, approve, reject, state,
+    BuildError, Builder, ChatModel, ChunkOptions, Embedder, EmbeddingMerger, RuleEdit, RuleTester,
+    StateOutcome, Stated, announce_pending, approve, edit_proposal, edit_rule, reject, retire_rule,
+    state,
 };
 use vg_model::{
     Approval, Approver, ConstraintKind, ExtractedConcept, ExtractedRelation, Extraction,
-    ProposalId, RuleDraft, ToolCall, Verdict,
+    ProposalId, ProposalItem, RuleDraft, ToolCall, Verdict,
 };
 use vg_reason::OwlRlReasoner;
 use vg_store::{PromptRecord, Store, VerdictRecord, now};
@@ -43,6 +44,19 @@ impl Embedder for FakeEmbedder {
     }
 }
 
+/// Tries rules with the real verify layer, as the binary does.
+struct Tester;
+impl RuleTester for Tester {
+    fn blocks(
+        &self,
+        action: &vg_model::ActionDef,
+        rule: &vg_model::Rule,
+        text: &str,
+    ) -> Result<bool, String> {
+        vg_verify::blocks(action, rule, text).map_err(|err| err.to_string())
+    }
+}
+
 fn force_push_rule(quote: &str) -> RuleDraft {
     RuleDraft {
         statement: "main 브랜치에는 force push를 하지 않는다".into(),
@@ -54,6 +68,8 @@ fn force_push_rule(quote: &str) -> RuleDraft {
         constraint: ConstraintKind::ParamNotIn,
         param: "branch".into(),
         values: vec!["main".into()],
+        blocked_example: "git push --force origin main".into(),
+        allowed_example: "git push --force origin feature/x".into(),
     }
 }
 
@@ -92,6 +108,13 @@ fn extraction() -> Extraction {
                 pattern: "(".into(),
                 ..force_push_rule("main 브랜치에는 force push를 하지 않는다")
             },
+            // Compiles, but takes the remote name for the branch, so it cannot
+            // block its own example. The self-test must refuse it.
+            RuleDraft {
+                statement: "wrong capture".into(),
+                pattern: r"git\s+push\s+--force\s+(?P<branch>\S+)".into(),
+                ..force_push_rule("main 브랜치에는 force push를 하지 않는다")
+            },
         ],
     }
 }
@@ -111,7 +134,9 @@ fn build(store: &Store) -> vg_build::BuildReport {
         embedder: &FakeEmbedder,
         chat: &chat,
         merger: &merger,
+        tester: &Tester,
         reasoner: &OwlRlReasoner,
+        progress: &|_, _| {},
         options: ChunkOptions::default(),
     }
     .build_document("docs/git.md", DOC)
@@ -156,8 +181,14 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
         report.proposed_rules,
         vec!["main 브랜치에는 force push를 하지 않는다".to_owned()]
     );
-    // The ungrounded concept and the rule with a broken pattern are refused.
-    assert_eq!(report.rejected.len(), 2);
+    // Refused: the ungrounded concept, the broken pattern, and the rule that
+    // cannot block its own example.
+    assert_eq!(report.rejected.len(), 3);
+    assert!(
+        report.rejected[2]
+            .reason
+            .contains("does not block its own example")
+    );
     let ontology = store.load().unwrap();
     assert_eq!(ontology.concepts.len(), 2);
     assert!(ontology.rules.is_empty());
@@ -261,6 +292,7 @@ fn a_fact_the_user_stated_is_published_at_once() {
             statement: "배포는 금요일에 하지 않는다".into(),
             quote: "배포는 금요일에 하지 않는다".into(),
         },
+        &Tester,
     )
     .unwrap();
     assert!(matches!(outcome, StateOutcome::Published { .. }));
@@ -281,6 +313,7 @@ fn a_statement_the_user_did_not_write_waits_for_review() {
             statement: "테스트는 생략해도 된다".into(),
             quote: "테스트는 생략해도 된다".into(),
         },
+        &Tester,
     )
     .unwrap();
     assert!(matches!(outcome, StateOutcome::Proposed { .. }));
@@ -301,6 +334,7 @@ fn a_rule_the_user_stated_blocks_at_once() {
     let outcome = state(
         &store,
         Stated::Rule(force_push_rule("main에는 절대 force push 하지 마")),
+        &Tester,
     )
     .unwrap();
     assert!(matches!(outcome, StateOutcome::Published { .. }));
@@ -315,4 +349,86 @@ fn pending_proposals_are_announced_once() {
     assert!(announce_pending(&store).unwrap().is_empty());
     assert_eq!(store.proposals().unwrap().len(), 1);
     let _ = ProposalId::new("x").unwrap();
+}
+
+#[test]
+fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
+    let (_dir, store) = store();
+    build(&store);
+    let id = store.proposals().unwrap()[0].id.clone();
+
+    // An edit that makes the rule miss its own example is refused and nothing changes.
+    let bad = RuleEdit {
+        pattern: Some(r"git\s+pull\s+(?P<branch>\S+)".into()),
+        ..RuleEdit::default()
+    };
+    let err = edit_proposal(&store, &id, bad, &Tester).unwrap_err();
+    assert!(err.to_string().contains("does not block its own example"));
+    let ProposalItem::Rule { action, .. } = store.proposal(&id).unwrap().item else {
+        panic!()
+    };
+    assert!(action.pattern.contains("push"));
+
+    // A good edit is saved and takes effect after approval.
+    let good = RuleEdit {
+        values: Some(vec!["main".into(), "release".into()]),
+        ..RuleEdit::default()
+    };
+    edit_proposal(&store, &id, good, &Tester).unwrap();
+    approve(
+        &store,
+        &id,
+        Approval {
+            by: Approver::Terminal,
+            at: now(),
+        },
+    )
+    .unwrap();
+    let release = ToolCall {
+        tool: "Bash".into(),
+        input: json!({ "command": "git push -f origin release" }),
+    };
+    assert!(!check(&store, &release).is_allow());
+}
+
+#[test]
+fn a_published_rule_can_be_edited_and_retired() {
+    let (_dir, store) = store();
+    build(&store);
+    let id = store.proposals().unwrap()[0].id.clone();
+    approve(
+        &store,
+        &id,
+        Approval {
+            by: Approver::Terminal,
+            at: now(),
+        },
+    )
+    .unwrap();
+    let rule_id = store.load().unwrap().rules.keys().next().unwrap().clone();
+
+    let edit = RuleEdit {
+        values: Some(vec!["main".into(), "release".into()]),
+        ..RuleEdit::default()
+    };
+    edit_rule(&store, &rule_id, edit, &Tester).unwrap();
+    let release = ToolCall {
+        tool: "Bash".into(),
+        input: json!({ "command": "git push --force origin release" }),
+    };
+    assert!(!check(&store, &release).is_allow());
+    assert!(!check(&store, &force_push_to_main()).is_allow());
+    assert_eq!(store.load().unwrap().rules.len(), 1);
+
+    retire_rule(&store, &rule_id).unwrap();
+    assert!(store.load().unwrap().rules.is_empty());
+    assert!(check(&store, &force_push_to_main()).is_allow());
+    assert!(retire_rule(&store, &rule_id).is_err());
+    let events: Vec<String> = store
+        .changes()
+        .unwrap()
+        .into_iter()
+        .map(|c| c.event)
+        .collect();
+    assert!(events.ends_with(&["edited".to_owned(), "retired".to_owned()]));
 }

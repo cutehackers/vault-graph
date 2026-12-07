@@ -1,12 +1,13 @@
-use std::fs::{self, OpenOptions};
+use std::collections::BTreeMap;
+use std::fs::{self, File, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use vg_model::{
-    ActionDef, Concept, Fact, Proposal, ProposalId, Published, Relation, Rule, VerifiedQuote,
-    turtle, vocab,
+    ActionDef, Concept, Fact, Proposal, ProposalId, Published, Relation, Rule, RuleId,
+    VerifiedQuote, turtle, vocab,
 };
 
 use crate::{ChangeRecord, Config, Ontology, PromptRecord, StoreError, VerdictRecord};
@@ -17,6 +18,10 @@ const RULES: &str = "rules.ttl";
 const FACTS: &str = "facts.ttl";
 
 /// The files of one project: the `.vg` folder, plus the optional personal ontology.
+///
+/// Every operation that writes takes an exclusive lock on `.vg/.lock`, so
+/// several Claude Code sessions can use the same project at once. Whole files
+/// are replaced by writing a temporary file and renaming it.
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
@@ -28,6 +33,38 @@ fn normalize(text: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
+}
+
+fn begin_marker(iri: &str) -> String {
+    format!("# vg:begin <{iri}>\n")
+}
+
+fn end_marker(iri: &str) -> String {
+    format!("# vg:end <{iri}>\n")
+}
+
+/// Removes the block the engine wrote for `iri`. Returns `None` when there is no such block.
+fn without_block(text: &str, iri: &str) -> Option<String> {
+    let begin = begin_marker(iri);
+    let end = end_marker(iri);
+    let start = text.find(&begin)?;
+    let stop = start + text[start..].find(&end)? + end.len();
+    let mut out = String::with_capacity(text.len());
+    out.push_str(text[..start].trim_end_matches('\n'));
+    out.push('\n');
+    out.push_str(&text[stop..]);
+    Some(out)
+}
+
+fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
+    }
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(format!(".tmp{}", std::process::id()));
+    let temp = PathBuf::from(temp);
+    fs::write(&temp, text).map_err(StoreError::io(&temp))?;
+    fs::rename(&temp, path).map_err(StoreError::io(path))
 }
 
 impl Store {
@@ -80,6 +117,10 @@ impl Store {
         self.root.join("cache").join("inferred.ttl")
     }
 
+    fn built_path(&self) -> PathBuf {
+        self.root.join("cache").join("built.json")
+    }
+
     /// Path of the configuration file.
     #[must_use]
     pub fn config_path(&self) -> PathBuf {
@@ -94,7 +135,24 @@ impl Store {
         Config::load(&self.config_path())
     }
 
-    /// Creates the folders, the four original files and the configuration file.
+    /// Runs `work` while holding the exclusive lock of this store.
+    /// `work` must not call another locking method, or it would wait for itself.
+    fn locked<T>(&self, work: impl FnOnce() -> Result<T, StoreError>) -> Result<T, StoreError> {
+        fs::create_dir_all(&self.root).map_err(StoreError::io(&self.root))?;
+        let path = self.root.join(".lock");
+        let file: File = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(StoreError::io(&path))?;
+        file.lock().map_err(StoreError::io(&path))?;
+        // The lock is released when `file` is dropped.
+        work()
+    }
+
+    /// Creates the folders, the four original files, the configuration file
+    /// and a `.gitignore` that keeps prompts and caches out of git.
     /// Existing files are left alone.
     ///
     /// # Errors
@@ -116,6 +174,10 @@ impl Store {
         let config = self.config_path();
         if !config.exists() {
             fs::write(&config, Config::default().to_toml()?).map_err(StoreError::io(&config))?;
+        }
+        let ignore = self.root.join(".gitignore");
+        if !ignore.exists() {
+            fs::write(&ignore, "sessions/\ncache/\n.lock\n").map_err(StoreError::io(&ignore))?;
         }
         Ok(())
     }
@@ -156,21 +218,33 @@ impl Store {
         )
     }
 
-    fn append_original(&self, file: &str, block: &str) -> Result<(), StoreError> {
+    fn project_text(&self, file: &str) -> Result<String, StoreError> {
         let path = self.ontology_dir().join(file);
-        if !path.exists() {
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
-            }
-            fs::write(&path, vocab::HEADER).map_err(StoreError::io(&path))?;
+        match fs::read_to_string(&path) {
+            Ok(text) => Ok(text),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(vocab::HEADER.to_owned()),
+            Err(err) => Err(StoreError::io(path)(err)),
         }
-        let mut handle = OpenOptions::new()
-            .append(true)
-            .open(&path)
-            .map_err(StoreError::io(&path))?;
-        handle
-            .write_all(format!("\n{block}").as_bytes())
-            .map_err(StoreError::io(&path))
+    }
+
+    /// Appends one item between markers, so the engine can find and remove it later.
+    fn append_block(&self, file: &str, iri: &str, block: &str) -> Result<(), StoreError> {
+        let mut text = self.project_text(file)?;
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push('\n');
+        text.push_str(&begin_marker(iri));
+        text.push_str(block);
+        text.push_str(&end_marker(iri));
+        write_atomic(&self.ontology_dir().join(file), &text)
+    }
+
+    fn remove_block(&self, file: &str, iri: &str) -> Result<bool, StoreError> {
+        match without_block(&self.project_text(file)?, iri) {
+            Some(text) => write_atomic(&self.ontology_dir().join(file), &text).map(|()| true),
+            None => Ok(false),
+        }
     }
 
     /// Appends a published concept to `terms.ttl`.
@@ -178,7 +252,8 @@ impl Store {
     /// # Errors
     /// Fails when the file cannot be written.
     pub fn publish_concept(&self, concept: &Published<Concept>) -> Result<(), StoreError> {
-        self.append_original(TERMS, &turtle::concept(concept.get()))
+        let concept = concept.get();
+        self.locked(|| self.append_block(TERMS, &concept.id.iri(), &turtle::concept(concept)))
     }
 
     /// Appends a published relation to `terms.ttl`.
@@ -186,7 +261,14 @@ impl Store {
     /// # Errors
     /// Fails when the file cannot be written.
     pub fn publish_relation(&self, relation: &Published<Relation>) -> Result<(), StoreError> {
-        self.append_original(TERMS, &turtle::relation(relation.get()))
+        let relation = relation.get();
+        let iri = format!(
+            "{}#{}#{}",
+            relation.subject.iri(),
+            relation.predicate,
+            relation.object.iri()
+        );
+        self.locked(|| self.append_block(TERMS, &iri, &turtle::relation(relation)))
     }
 
     /// Appends a published fact to `facts.ttl`.
@@ -194,11 +276,23 @@ impl Store {
     /// # Errors
     /// Fails when the file cannot be written.
     pub fn publish_fact(&self, fact: &Published<Fact>) -> Result<(), StoreError> {
-        self.append_original(FACTS, &turtle::fact(fact.get()))
+        let fact = fact.get();
+        self.locked(|| self.append_block(FACTS, &fact.id.iri(), &turtle::fact(fact)))
     }
 
-    /// Appends a published rule to `rules.ttl` and its action definition to
-    /// `actions.ttl`. An action that is already defined is not written again.
+    fn put_rule(&self, rule: &Rule, action: &ActionDef) -> Result<(), StoreError> {
+        self.remove_block(RULES, &rule.id.iri())?;
+        self.remove_block(ACTIONS, &action.id.iri())?;
+        let known = self.load()?.actions.iter().any(|a| a.get().id == action.id);
+        if !known {
+            self.append_block(ACTIONS, &action.id.iri(), &turtle::action(action))?;
+        }
+        self.append_block(RULES, &rule.id.iri(), &turtle::rule(rule))
+    }
+
+    /// Writes a published rule to `rules.ttl` and its action definition to
+    /// `actions.ttl`. A rule or action the engine wrote before under the same
+    /// identifier is replaced, so this is also how a published rule is edited.
     ///
     /// # Errors
     /// Fails when a file cannot be read or written.
@@ -207,15 +301,37 @@ impl Store {
         rule: &Published<Rule>,
         action: &Published<ActionDef>,
     ) -> Result<(), StoreError> {
-        let known = self
-            .load()?
-            .actions
-            .iter()
-            .any(|a| a.get().id == action.get().id);
-        if !known {
-            self.append_original(ACTIONS, &turtle::action(action.get()))?;
-        }
-        self.append_original(RULES, &turtle::rule(rule.get()))
+        self.locked(|| self.put_rule(rule.get(), action.get()))
+    }
+
+    /// Removes a published rule the engine wrote. Its action definition goes
+    /// too when no other rule targets it. Returns false when the engine wrote
+    /// no rule with this identifier in this project.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read or written.
+    pub fn retire_rule(&self, id: &RuleId) -> Result<bool, StoreError> {
+        self.locked(|| {
+            let action = self
+                .load()?
+                .rules
+                .get(id)
+                .and_then(|info| info.action.clone());
+            if !self.remove_block(RULES, &id.iri())? {
+                return Ok(false);
+            }
+            if let Some(action) = action {
+                let still_used = self
+                    .load()?
+                    .rules
+                    .values()
+                    .any(|info| info.action.as_ref() == Some(&action));
+                if !still_used {
+                    self.remove_block(ACTIONS, &action.iri())?;
+                }
+            }
+            Ok(true)
+        })
     }
 
     /// Writes the reasoner output to the cache.
@@ -223,11 +339,34 @@ impl Store {
     /// # Errors
     /// Fails when the file cannot be written.
     pub fn write_inferred(&self, text: &str) -> Result<(), StoreError> {
-        let path = self.inferred_path();
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
+        self.locked(|| write_atomic(&self.inferred_path(), text))
+    }
+
+    /// Reads the content hashes of the documents that were built, by path.
+    ///
+    /// # Errors
+    /// Fails when the cache file exists but cannot be read or parsed.
+    pub fn built_hashes(&self) -> Result<BTreeMap<String, String>, StoreError> {
+        let path = self.built_path();
+        match fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text).map_err(StoreError::json(&path)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(err) => Err(StoreError::io(path)(err)),
         }
-        fs::write(&path, text).map_err(StoreError::io(&path))
+    }
+
+    /// Remembers the content hash of a built document.
+    ///
+    /// # Errors
+    /// Fails when the cache file cannot be read or written.
+    pub fn remember_built(&self, document: &str, hash: &str) -> Result<(), StoreError> {
+        self.locked(|| {
+            let mut hashes = self.built_hashes()?;
+            hashes.insert(document.to_owned(), hash.to_owned());
+            let path = self.built_path();
+            let text = serde_json::to_string_pretty(&hashes).map_err(StoreError::json(&path))?;
+            write_atomic(&path, &text)
+        })
     }
 
     fn proposal_path(&self, id: &ProposalId) -> PathBuf {
@@ -239,11 +378,24 @@ impl Store {
     /// # Errors
     /// Fails when the file cannot be written.
     pub fn save_proposal(&self, proposal: &Proposal) -> Result<(), StoreError> {
-        let dir = self.proposed_dir();
-        fs::create_dir_all(&dir).map_err(StoreError::io(&dir))?;
         let path = self.proposal_path(&proposal.id);
         let text = serde_json::to_string_pretty(proposal).map_err(StoreError::json(&path))?;
-        fs::write(&path, text).map_err(StoreError::io(&path))
+        self.locked(|| write_atomic(&path, &text))
+    }
+
+    /// Reads one proposal without removing it.
+    ///
+    /// # Errors
+    /// Fails when no proposal has this id or the file cannot be read.
+    pub fn proposal(&self, id: &ProposalId) -> Result<Proposal, StoreError> {
+        let path = self.proposal_path(id);
+        match fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text).map_err(StoreError::json(&path)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                Err(StoreError::UnknownProposal(id.to_string()))
+            }
+            Err(err) => Err(StoreError::io(path)(err)),
+        }
     }
 
     /// Reads the review queue, oldest first.
@@ -271,38 +423,36 @@ impl Store {
         Ok(out)
     }
 
-    /// Removes a proposal from the review queue and returns it.
+    /// Removes a proposal from the review queue and returns it. Of several
+    /// sessions that take the same proposal at once, exactly one gets it.
     ///
     /// # Errors
     /// Fails when no proposal has this id or the file cannot be removed.
     pub fn take_proposal(&self, id: &ProposalId) -> Result<Proposal, StoreError> {
-        let path = self.proposal_path(id);
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                return Err(StoreError::UnknownProposal(id.to_string()));
-            }
-            Err(err) => return Err(StoreError::io(path)(err)),
-        };
-        let proposal: Proposal = serde_json::from_str(&text).map_err(StoreError::json(&path))?;
-        fs::remove_file(&path).map_err(StoreError::io(&path))?;
-        Ok(proposal)
+        self.locked(|| {
+            let proposal = self.proposal(id)?;
+            let path = self.proposal_path(id);
+            fs::remove_file(&path).map_err(StoreError::io(&path))?;
+            Ok(proposal)
+        })
     }
 
-    fn append_json<T: Serialize>(path: &Path, record: &T) -> Result<(), StoreError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
-        }
+    fn append_json<T: Serialize>(&self, path: &Path, record: &T) -> Result<(), StoreError> {
         let mut line = serde_json::to_string(record).map_err(StoreError::json(path))?;
         line.push('\n');
-        let mut handle = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .map_err(StoreError::io(path))?;
-        handle
-            .write_all(line.as_bytes())
-            .map_err(StoreError::io(path))
+        self.locked(|| {
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
+            }
+            let mut handle = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+                .map_err(StoreError::io(path))?;
+            handle
+                .write_all(line.as_bytes())
+                .map_err(StoreError::io(path))
+        })
     }
 
     fn read_json_lines<T: DeserializeOwned>(path: &Path) -> Result<Vec<T>, StoreError> {
@@ -330,7 +480,7 @@ impl Store {
     /// # Errors
     /// Fails when the file cannot be written.
     pub fn log_verdict(&self, record: &VerdictRecord) -> Result<(), StoreError> {
-        Self::append_json(&self.verdict_log(), record)
+        self.append_json(&self.verdict_log(), record)
     }
 
     /// Reads the audit log of verdicts.
@@ -346,7 +496,7 @@ impl Store {
     /// # Errors
     /// Fails when the file cannot be written.
     pub fn log_change(&self, record: &ChangeRecord) -> Result<(), StoreError> {
-        Self::append_json(&self.change_log(), record)
+        self.append_json(&self.change_log(), record)
     }
 
     /// Reads the change log.
@@ -373,7 +523,7 @@ impl Store {
                 }
             })
             .collect();
-        Self::append_json(&self.sessions_dir().join(format!("{name}.jsonl")), record)
+        self.append_json(&self.sessions_dir().join(format!("{name}.jsonl")), record)
     }
 
     /// Reads every recorded user prompt of this project, oldest first.
@@ -470,6 +620,8 @@ mod tests {
             },
             evidence: evidence(),
             basis: Basis::ModelExtracted,
+            blocked_example: "git push --force origin main".into(),
+            allowed_example: String::new(),
         };
         (rule, action)
     }
@@ -504,6 +656,73 @@ mod tests {
         assert_eq!(info.statement, "Never force push to main");
         assert_eq!(info.action.as_ref(), Some(&action.id));
         assert_eq!(info.evidence.as_ref().unwrap().quote, evidence().quote);
+        assert_eq!(
+            info.rule.as_ref().unwrap().blocked_example,
+            "git push --force origin main"
+        );
+    }
+
+    #[test]
+    fn a_rule_is_replaced_on_republish_and_removed_with_its_action_on_retire() {
+        let (_dir, store) = store();
+        let (mut rule, mut action) = rule_and_action();
+        let publish = |rule: &Rule, action: &ActionDef| {
+            store
+                .publish_rule(
+                    &Published::from_original(rule.clone()),
+                    &Published::from_original(action.clone()),
+                )
+                .unwrap();
+        };
+        publish(&rule, &action);
+        action.pattern = "git push -f (?P<branch>.+)".into();
+        rule.statement = "edited".into();
+        publish(&rule, &action);
+        let ontology = store.load().unwrap();
+        assert_eq!(ontology.rules.len(), 1);
+        assert_eq!(ontology.rules[&rule.id].statement, "edited");
+        assert_eq!(ontology.actions.len(), 1);
+        assert_eq!(
+            ontology.actions[0].get().pattern,
+            "git push -f (?P<branch>.+)"
+        );
+
+        assert!(store.retire_rule(&rule.id).unwrap());
+        let ontology = store.load().unwrap();
+        assert!(ontology.rules.is_empty());
+        assert!(ontology.actions.is_empty());
+        assert!(!store.retire_rule(&rule.id).unwrap());
+    }
+
+    #[test]
+    fn concurrent_writers_lose_nothing() {
+        let (_dir, store) = store();
+        std::thread::scope(|scope| {
+            for worker in 0..8 {
+                let store = store.clone();
+                scope.spawn(move || {
+                    for i in 0..25 {
+                        store
+                            .log_change(&ChangeRecord {
+                                at: i,
+                                event: "published".into(),
+                                kind: "fact".into(),
+                                id: format!("w{worker}-{i}"),
+                                reason: "test".into(),
+                            })
+                            .unwrap();
+                        let fact = Fact {
+                            id: vg_model::FactId::new(&format!("w{worker} {i}")).unwrap(),
+                            statement: format!("fact {worker} {i}"),
+                            evidence: evidence(),
+                        };
+                        store.publish_fact(&Published::from_original(fact)).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(store.changes().unwrap().len(), 200);
+        assert_eq!(store.load().unwrap().facts.len(), 200);
     }
 
     #[test]

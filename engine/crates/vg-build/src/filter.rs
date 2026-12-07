@@ -25,6 +25,54 @@ pub(crate) fn grounded(quote: &str, text: &str) -> bool {
     !quote.is_empty() && squash(text).contains(&quote)
 }
 
+/// Tries a rule on an input text. The implementation lives above this layer,
+/// because trying a rule needs the verify layer.
+pub trait RuleTester {
+    /// Returns true when `rule` blocks a call of `action` whose input field holds `text`.
+    ///
+    /// # Errors
+    /// Returns a message when the rule cannot be tried.
+    fn blocks(&self, action: &ActionDef, rule: &Rule, text: &str) -> Result<bool, String>;
+}
+
+/// Self-test of a rule against its own examples.
+///
+/// The blocked example is required and must be blocked. The allowed example,
+/// when given, must pass. A rule that fails is useless or harmful, so it never
+/// reaches the review queue.
+///
+/// # Errors
+/// Returns [`BuildError::Invalid`] with what failed.
+pub fn self_test(
+    tester: &dyn RuleTester,
+    action: &ActionDef,
+    rule: &Rule,
+) -> Result<(), BuildError> {
+    let run = |text: &str| {
+        tester
+            .blocks(action, rule, text)
+            .map_err(BuildError::Invalid)
+    };
+    if rule.blocked_example.trim().is_empty() {
+        return Err(BuildError::Invalid(
+            "the rule has no example of what it must block".into(),
+        ));
+    }
+    if !run(&rule.blocked_example)? {
+        return Err(BuildError::Invalid(format!(
+            "the rule does not block its own example `{}`",
+            rule.blocked_example
+        )));
+    }
+    if !rule.allowed_example.trim().is_empty() && run(&rule.allowed_example)? {
+        return Err(BuildError::Invalid(format!(
+            "the rule blocks `{}`, which it says must stay allowed",
+            rule.allowed_example
+        )));
+    }
+    Ok(())
+}
+
 /// Code check of a rule and its action definition.
 ///
 /// The pattern must compile, the tool and field must look like names, and the

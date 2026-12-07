@@ -40,6 +40,12 @@ pub const STATEMENT: &str = "urn:vg:ns:statement";
 pub const QUOTE: &str = "urn:vg:ns:quote";
 /// Source of the evidence.
 pub const SOURCE: &str = "urn:vg:ns:source";
+/// Input text a rule must block.
+pub const BLOCKED_EXAMPLE: &str = "urn:vg:ns:blockedExample";
+/// Input text a rule must let pass.
+pub const ALLOWED_EXAMPLE: &str = "urn:vg:ns:allowedExample";
+/// The rule as JSON, so the engine can read it back for editing.
+pub const DEFINITION: &str = "urn:vg:ns:definition";
 /// How the item came to exist.
 pub const BASIS: &str = "urn:vg:ns:basis";
 

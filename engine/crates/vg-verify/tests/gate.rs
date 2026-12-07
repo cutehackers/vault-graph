@@ -38,6 +38,8 @@ fn rule(name: &str, action: &ActionDef, constraint: Constraint) -> Rule {
         constraint,
         evidence: evidence("main 브랜치에는 force push를 하지 않는다"),
         basis: Basis::ModelExtracted,
+        blocked_example: String::new(),
+        allowed_example: String::new(),
     }
 }
 
@@ -109,6 +111,22 @@ fn param_not_in_blocks_the_listed_value_and_names_the_rule() {
             .unwrap()
             .is_allow()
     );
+}
+
+#[test]
+fn blocks_tries_one_rule_on_one_text() {
+    let push = action("git force push", FORCE_PUSH);
+    let r = rule(
+        "Never force push to main",
+        &push,
+        Constraint::ParamNotIn {
+            param: "branch".into(),
+            values: vec!["main".into()],
+        },
+    );
+    assert!(vg_verify::blocks(&push, &r, "git push --force origin main").unwrap());
+    assert!(!vg_verify::blocks(&push, &r, "git push --force origin dev").unwrap());
+    assert!(!vg_verify::blocks(&push, &r, "ls").unwrap());
 }
 
 #[test]

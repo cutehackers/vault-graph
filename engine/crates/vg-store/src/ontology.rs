@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use oxrdf::{NamedOrBlankNode, Term};
 use oxttl::TurtleParser;
 use vg_model::{
-    ActionDef, ActionId, ConceptId, Evidence, FactId, Published, RuleId, Source, vocab,
+    ActionDef, ActionId, ConceptId, Evidence, FactId, Published, Rule, RuleId, Source, vocab,
 };
 
 use crate::StoreError;
@@ -30,6 +30,8 @@ pub struct RuleInfo {
     pub action: Option<ActionId>,
     /// Where the rule comes from.
     pub evidence: Option<Evidence>,
+    /// The full rule, when the engine wrote it. A hand-written shape has none.
+    pub rule: Option<Rule>,
 }
 
 /// A published fact as read from `facts.ttl`.
@@ -173,6 +175,8 @@ impl Ontology {
                 action: first(&props, vocab::SH_TARGET_CLASS)
                     .and_then(|iri| ActionId::from_iri(&iri)),
                 evidence,
+                rule: first(&props, vocab::DEFINITION)
+                    .and_then(|json| serde_json::from_str(&json).ok()),
             };
             rules.insert(id, info);
         }

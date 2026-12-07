@@ -84,6 +84,9 @@ pub struct HttpEmbedder {
 }
 
 impl HttpEmbedder {
+    /// Texts per request.
+    pub const BATCH: usize = 32;
+
     /// Makes a client for `base_url` (without `/v1`).
     #[must_use]
     pub fn new(base_url: &str, model: &str, timeout: Duration) -> Self {
@@ -97,19 +100,47 @@ impl HttpEmbedder {
 
 impl Embedder for HttpEmbedder {
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, BuildError> {
-        let answer = post(
-            &self.agent,
-            &self.url,
-            &json!({ "model": self.model, "input": texts }),
-        )?;
-        let rows = answer["data"].as_array().ok_or_else(|| {
-            BuildError::BadModelOutput(format!("no data in the response: {answer}"))
-        })?;
-        rows.iter()
-            .map(|row| {
-                serde_json::from_value::<Vec<f32>>(row["embedding"].clone())
-                    .map_err(|err| BuildError::BadModelOutput(err.to_string()))
-            })
-            .collect()
+        let mut out = Vec::with_capacity(texts.len());
+        // A large document has many blocks. Small batches keep each request short.
+        for batch in texts.chunks(Self::BATCH) {
+            let body = json!({ "model": self.model, "input": batch });
+            let answer = post(&self.agent, &self.url, &body)?;
+            let rows = answer["data"].as_array().ok_or_else(|| {
+                BuildError::BadModelOutput(format!("no data in the response: {answer}"))
+            })?;
+            for row in rows {
+                out.push(
+                    serde_json::from_value::<Vec<f32>>(row["embedding"].clone())
+                        .map_err(|err| BuildError::BadModelOutput(err.to_string()))?,
+                );
+            }
+        }
+        Ok(out)
     }
+}
+
+/// Asks the server which models it can serve. `vg doctor` uses this to tell
+/// whether the server is up and has the configured models.
+///
+/// # Errors
+/// Fails when the server cannot be reached or answers in an unknown shape.
+pub fn served_models(base_url: &str, timeout: Duration) -> Result<Vec<String>, BuildError> {
+    let url = format!("{}/v1/models", base_url.trim_end_matches('/'));
+    let fail = |message: String| BuildError::Server {
+        url: url.clone(),
+        message,
+    };
+    let answer = agent(timeout)
+        .get(&url)
+        .call()
+        .map_err(|err| fail(err.to_string()))?
+        .into_json::<Value>()
+        .map_err(|err| fail(err.to_string()))?;
+    let rows = answer["data"]
+        .as_array()
+        .ok_or_else(|| BuildError::BadModelOutput(format!("no data in the response: {answer}")))?;
+    Ok(rows
+        .iter()
+        .filter_map(|row| row["id"].as_str().map(str::to_owned))
+        .collect())
 }

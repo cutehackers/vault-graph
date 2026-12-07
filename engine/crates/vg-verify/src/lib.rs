@@ -11,5 +11,5 @@ mod lookup;
 
 pub use checker::{RuleChecker, ShaclChecker, ShapeViolation};
 pub use error::VerifyError;
-pub use gate::Gate;
+pub use gate::{Gate, blocks};
 pub use lookup::{Lookup, lookup};

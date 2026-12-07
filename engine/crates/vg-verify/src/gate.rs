@@ -68,6 +68,45 @@ impl<C: RuleChecker> Gate<C> {
     }
 }
 
+/// Tries a rule on one input text, without touching any project.
+///
+/// Builds an ontology that holds only this action and this rule, and checks a
+/// call of the action's tool whose input field holds `text`. Returns true
+/// when the rule blocks it.
+///
+/// # Errors
+/// Fails when the rule or action cannot be rendered into a valid ontology or
+/// validation cannot run.
+pub fn blocks(
+    action: &vg_model::ActionDef,
+    rule: &vg_model::Rule,
+    text: &str,
+) -> Result<bool, VerifyError> {
+    let ontology = Ontology::from_texts(
+        vocab::HEADER.to_owned(),
+        format!("{}{}", vocab::HEADER, turtle::action(action)),
+        format!("{}{}", vocab::HEADER, turtle::rule(rule)),
+        vocab::HEADER.to_owned(),
+        String::new(),
+    )
+    .map_err(|err| VerifyError::Rdf {
+        what: "rule",
+        message: err.to_string(),
+    })?;
+    let mut input = serde_json::Map::new();
+    input.insert(
+        action.field.clone(),
+        serde_json::Value::String(text.to_owned()),
+    );
+    let call = ToolCall {
+        tool: action.tool.clone(),
+        input: serde_json::Value::Object(input),
+    };
+    Ok(!Gate::new(crate::ShaclChecker)
+        .check(&ontology, &call)?
+        .is_allow())
+}
+
 type Matched = (Vec<ActionId>, Vec<(String, String)>);
 
 fn match_actions(ontology: &Ontology, call: &ToolCall) -> Result<Matched, VerifyError> {

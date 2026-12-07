@@ -134,6 +134,23 @@ pub fn rule(rule: &Rule) -> String {
         literal(rule.basis.as_str()),
     );
     evidence_lines(&mut out, &rule.evidence);
+    if !rule.blocked_example.is_empty() {
+        let _ = write!(
+            out,
+            " ;\n    vg:blockedExample {}",
+            literal(&rule.blocked_example)
+        );
+    }
+    if !rule.allowed_example.is_empty() {
+        let _ = write!(
+            out,
+            " ;\n    vg:allowedExample {}",
+            literal(&rule.allowed_example)
+        );
+    }
+    // The JSON form lets the engine read the rule back for editing.
+    let definition = serde_json::to_string(rule).unwrap_or_default();
+    let _ = write!(out, " ;\n    vg:definition {}", literal(&definition));
     let _ = write!(
         out,
         " ;\n    sh:targetClass <{target}> ;\n    sh:message {} ;\n    {body} .\n",
@@ -190,6 +207,8 @@ mod tests {
                 quote: "q".into(),
             },
             basis: Basis::ModelExtracted,
+            blocked_example: String::new(),
+            allowed_example: String::new(),
         };
         let text = super::rule(&rule);
         assert!(text.contains("sh:targetClass <urn:vg:action:git-force-push>"));

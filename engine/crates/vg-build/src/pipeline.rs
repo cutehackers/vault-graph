@@ -9,9 +9,21 @@ use vg_store::{ChangeRecord, Store, now};
 
 use crate::filter::grounded;
 use crate::{
-    BuildError, ChatModel, ChunkOptions, Embedder, Rejected, TermMerger, chunk, extract,
-    validate_rule,
+    BuildError, ChatModel, ChunkOptions, Embedder, Rejected, RuleTester, TermMerger, chunk,
+    extract, self_test, validate_rule,
 };
+
+/// A stable hash of a document's content (FNV-1a, 64 bit), as hex text.
+/// `vg build` uses it to skip documents that did not change.
+#[must_use]
+pub fn content_hash(text: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
 
 /// What one run of `vg build` did.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -42,8 +54,12 @@ pub struct Builder<'a> {
     pub chat: &'a dyn ChatModel,
     /// Stage 3: the decision model slot.
     pub merger: &'a dyn TermMerger,
+    /// Stage 3: tries each rule on its own examples.
+    pub tester: &'a dyn RuleTester,
     /// Stage 4: the reasoner.
     pub reasoner: &'a dyn Reasoner,
+    /// Called before each model call with the chunk number and the chunk count.
+    pub progress: &'a dyn Fn(usize, usize),
     /// Limits of stage 1.
     pub options: ChunkOptions,
 }
@@ -71,8 +87,20 @@ impl Builder<'_> {
         let mut concepts: Vec<ExtractedConcept> = Vec::new();
         let mut relations: Vec<ExtractedRelation> = Vec::new();
         let mut rules: Vec<RuleDraft> = Vec::new();
-        for piece in &chunks {
-            let extraction = extract(self.chat, piece)?;
+        for (index, piece) in chunks.iter().enumerate() {
+            (self.progress)(index + 1, chunks.len());
+            let extraction = match extract(self.chat, piece) {
+                Ok(extraction) => extraction,
+                // One unusable answer must not lose the rest of a large document.
+                Err(BuildError::BadModelOutput(message)) => {
+                    report.rejected.push(Rejected {
+                        what: format!("chunk {} of {}", index + 1, chunks.len()),
+                        reason: format!("the model output was unusable: {message}"),
+                    });
+                    continue;
+                }
+                Err(other) => return Err(other),
+            };
             let mut keep = |what: String, quote: &str| {
                 let ok = grounded(quote, piece);
                 if !ok {
@@ -180,7 +208,10 @@ impl Builder<'_> {
             let checked = draft
                 .into_items(evidence(&quote), Basis::ModelExtracted)
                 .map_err(BuildError::from)
-                .and_then(|(action, rule)| validate_rule(&action, &rule).map(|()| (action, rule)));
+                .and_then(|(action, rule)| validate_rule(&action, &rule).map(|()| (action, rule)))
+                .and_then(|(action, rule)| {
+                    self_test(self.tester, &action, &rule).map(|()| (action, rule))
+                });
             let (action, rule) = match checked {
                 Ok(items) => items,
                 Err(err) => {

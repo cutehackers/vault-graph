@@ -65,6 +65,10 @@ pub struct RuleDraft {
     pub param: String,
     /// Values of the parameter. Empty for `never`.
     pub values: Vec<String>,
+    /// One realistic content of `field` that the rule must block.
+    pub blocked_example: String,
+    /// One realistic content of `field` that is similar but must stay allowed. Empty when there is none.
+    pub allowed_example: String,
 }
 
 impl RuleDraft {
@@ -117,6 +121,8 @@ impl RuleDraft {
             constraint,
             evidence,
             basis,
+            blocked_example: self.blocked_example,
+            allowed_example: self.allowed_example,
         };
         Ok((action, rule))
     }
@@ -156,6 +162,8 @@ mod tests {
             constraint: kind,
             param: "branch".into(),
             values: vec!["main".into()],
+            blocked_example: "git push --force origin main".into(),
+            allowed_example: "git push --force origin dev".into(),
         }
     }
 

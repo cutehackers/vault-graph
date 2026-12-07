@@ -47,11 +47,32 @@ fn blocks(text: &str) -> Vec<String> {
     out
 }
 
+/// A block larger than the limit cannot be sent whole, so it is cut at line
+/// ends. This is the only case where a table or code block is cut.
+fn split_oversized(block: String, max_chars: usize) -> Vec<String> {
+    if block.chars().count() <= max_chars {
+        return vec![block];
+    }
+    let mut out = Vec::new();
+    let mut current = String::new();
+    for line in block.lines() {
+        if !current.is_empty() && current.chars().count() + line.chars().count() > max_chars {
+            out.push(std::mem::take(&mut current));
+        }
+        current.push_str(line);
+        current.push('\n');
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
 /// Stage 1: cuts a document where the meaning shifts.
 ///
 /// Blocks are embedded and a new chunk starts where two neighbours are less
 /// similar than the threshold, or where the size limit is reached. Tables
-/// and code blocks are never cut. A document with one block needs no embedding.
+/// and code blocks are cut only when one alone is larger than the limit. A document with one block needs no embedding.
 ///
 /// # Errors
 /// Fails when the embedder fails.
@@ -60,7 +81,10 @@ pub fn chunk(
     embedder: &dyn Embedder,
     options: ChunkOptions,
 ) -> Result<Vec<String>, BuildError> {
-    let blocks = blocks(text);
+    let blocks: Vec<String> = blocks(text)
+        .into_iter()
+        .flat_map(|block| split_oversized(block, options.max_chars))
+        .collect();
     if blocks.len() < 2 {
         return Ok(blocks);
     }
@@ -126,6 +150,29 @@ mod tests {
         assert!(chunks[0].contains("git push\n\ngit pull"));
         assert!(chunks[1].starts_with("| a | b |"));
         assert!(chunks[1].contains("deploy rule"));
+    }
+
+    #[test]
+    fn a_block_larger_than_the_limit_is_cut_at_line_ends() {
+        let text = (0..50)
+            .map(|i| format!("| git row {i} |"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let options = ChunkOptions {
+            max_chars: 200,
+            ..ChunkOptions::default()
+        };
+        let chunks = chunk(&text, &TopicEmbedder, options).unwrap();
+        assert!(chunks.len() > 1);
+        assert!(chunks.iter().all(|c| c.chars().count() <= 200));
+        assert_eq!(
+            chunks
+                .concat()
+                .lines()
+                .filter(|l| l.contains("git row"))
+                .count(),
+            50
+        );
     }
 
     #[test]
