@@ -8,7 +8,7 @@ use vg_model::{
     ActionDef, Approval, Approver, Constraint, Proposal, ProposalId, ProposalItem, Published, Rule,
     RuleId,
 };
-use vg_store::{Ontology, now};
+use vg_store::{Ontology, Store, now};
 
 use crate::tester::GateTester;
 use crate::{EditArgs, ReviewAction, RulesAction, project};
@@ -84,6 +84,50 @@ pub(crate) fn describe(proposal: &Proposal) -> String {
     }
 }
 
+/// Finds the one id that `text` names: the whole id, or the start of exactly
+/// one id. Ids are made from sentences and are long, so people type the start.
+fn pick<I: Clone + std::fmt::Display>(
+    text: &str,
+    ids: &[I],
+    what: &str,
+    list_command: &str,
+) -> anyhow::Result<I> {
+    let wanted = vg_model::Slug::new(text)?;
+    let wanted = wanted.as_str();
+    if let Some(exact) = ids.iter().find(|id| id.to_string() == wanted) {
+        return Ok(exact.clone());
+    }
+    let starts: Vec<&I> = ids
+        .iter()
+        .filter(|id| id.to_string().starts_with(wanted))
+        .collect();
+    match starts.as_slice() {
+        [one] => Ok((*one).clone()),
+        [] => anyhow::bail!(
+            "no {what} has an id that starts with `{text}`. Run `{list_command}` to see the ids."
+        ),
+        many => anyhow::bail!(
+            "`{text}` is the start of {} ids. Type more of the one you mean:\n  {}",
+            many.len(),
+            many.iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("\n  ")
+        ),
+    }
+}
+
+/// The pending proposal `text` names, by its id or the start of its id.
+pub(crate) fn pending_id(store: &Store, text: &str) -> anyhow::Result<ProposalId> {
+    let ids: Vec<ProposalId> = store.proposals()?.into_iter().map(|p| p.id).collect();
+    pick(text, &ids, "pending proposal", "vg review")
+}
+
+fn rule_id(ontology: &Ontology, text: &str) -> anyhow::Result<RuleId> {
+    let ids: Vec<RuleId> = ontology.rules.keys().cloned().collect();
+    pick(text, &ids, "published rule", "vg rules")
+}
+
 fn edit_of(args: EditArgs) -> anyhow::Result<RuleEdit> {
     let edit = RuleEdit {
         pattern: args.pattern,
@@ -111,7 +155,8 @@ pub(crate) fn review(explicit: Option<&Path>, action: ReviewAction) -> anyhow::R
                 println!("{}\n", describe(proposal));
             }
             println!(
-                "Try a command:  vg review test <id> '<text>'\n\
+                "An id can be shortened to its start, for example `vg review approve npm`.\n\
+Try a command:  vg review test <id> '<text>'\n\
 Fix a rule:     vg review edit <id> --pattern '<regex>'\n\
 Decide:         vg review approve <id>   or   vg review reject <id>"
             );
@@ -121,22 +166,22 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
                 by: Approver::Terminal,
                 at: now(),
             };
-            let proposal = vg_build::approve(&store, &ProposalId::new(&id)?, approval)?;
-            println!("Approved {}. It is in effect now.", proposal.summary());
+            let proposal = vg_build::approve(&store, &pending_id(&store, &id)?, approval)?;
+            println!("Approved and in effect now: {}", proposal.summary());
         }
         ReviewAction::Reject { id } => {
-            let proposal = vg_build::reject(&store, &ProposalId::new(&id)?)?;
-            println!("Rejected {}", proposal.summary());
+            let proposal = vg_build::reject(&store, &pending_id(&store, &id)?)?;
+            println!("Rejected: {}", proposal.summary());
         }
         ReviewAction::Test { id, text } => {
-            let proposal = store.proposal(&ProposalId::new(&id)?)?;
+            let proposal = store.proposal(&pending_id(&store, &id)?)?;
             let ProposalItem::Rule { action, rule } = &proposal.item else {
                 anyhow::bail!("{id} is a fact. Only rules can be tried.");
             };
             println!("{}", outcome(action, rule, &text));
         }
         ReviewAction::Edit { id, edit } => {
-            let id = ProposalId::new(&id)?;
+            let id = pending_id(&store, &id)?;
             vg_build::edit_proposal(&store, &id, edit_of(edit)?, &GateTester)?;
             println!(
                 "Saved. The rule passes its self-test.\n{}",
@@ -183,11 +228,12 @@ pub(crate) fn rules(explicit: Option<&Path>, action: RulesAction) -> anyhow::Res
             }
         }
         RulesAction::Test { id, text } => {
-            let (action, rule) = published(&store.load()?, &RuleId::new(&id)?)?;
+            let ontology = store.load()?;
+            let (action, rule) = published(&ontology, &rule_id(&ontology, &id)?)?;
             println!("{}", outcome(&action, &rule, &text));
         }
         RulesAction::Edit { id, edit } => {
-            let id = RuleId::new(&id)?;
+            let id = rule_id(&store.load()?, &id)?;
             vg_build::edit_rule(&store, &id, edit_of(edit)?, &GateTester)?;
             let (action, rule) = published(&store.load()?, &id)?;
             println!(
@@ -196,7 +242,8 @@ pub(crate) fn rules(explicit: Option<&Path>, action: RulesAction) -> anyhow::Res
             );
         }
         RulesAction::Retire { id } => {
-            vg_build::retire_rule(&store, &RuleId::new(&id)?)?;
+            let id = rule_id(&store.load()?, &id)?;
+            vg_build::retire_rule(&store, &id)?;
             println!("Retired {id}. It blocks nothing from now on.");
         }
     }

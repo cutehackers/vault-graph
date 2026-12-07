@@ -451,3 +451,16 @@ fn build_says_how_to_start_the_model_server_when_it_is_down() {
             .contains("warn  the model server does not answer")
     );
 }
+
+#[test]
+fn an_id_can_be_shortened_to_its_start() {
+    let dir = project();
+    propose(dir.path(), "main");
+    propose(dir.path(), "release");
+    let ambiguous = vg(dir.path(), &["review", "approve", "no-force"], "");
+    assert!(!ambiguous.ok);
+    assert!(ambiguous.err.contains("is the start of 2 ids"));
+    assert!(vg(dir.path(), &["review", "approve", "no-force-push-to-m"], "").ok);
+    assert!(vg(dir.path(), &["rules", "retire", "no"], "").ok);
+    assert!(!vg(dir.path(), &["rules", "retire", "zzz"], "").ok);
+}

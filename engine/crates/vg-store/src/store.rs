@@ -413,7 +413,12 @@ impl Store {
         for entry in entries {
             let path = entry.map_err(StoreError::io(&dir))?.path();
             if path.extension().is_some_and(|ext| ext == "json") {
-                let text = fs::read_to_string(&path).map_err(StoreError::io(&path))?;
+                let text = match fs::read_to_string(&path) {
+                    Ok(text) => text,
+                    // Another session approved or rejected it after the folder was listed.
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(err) => return Err(StoreError::io(&path)(err)),
+                };
                 let proposal: Proposal =
                     serde_json::from_str(&text).map_err(StoreError::json(&path))?;
                 out.push(proposal);

@@ -9,7 +9,8 @@ use crate::ModelError;
 /// A string that is safe as an identifier and as the tail of an IRI.
 ///
 /// Whitespace becomes `-`. Characters that cannot appear in an IRI are
-/// dropped. ASCII letters are lowercased. Other letters, Korean included, are kept.
+/// dropped, and so are full stops at the end. ASCII letters are lowercased.
+/// Other letters, Korean included, are kept.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Slug(String);
@@ -42,6 +43,9 @@ impl Slug {
                 break;
             }
         }
+        // A sentence used as a name ends with a full stop, which is awkward to type.
+        let kept = out.trim_end_matches('.').len();
+        out.truncate(kept);
         if out.is_empty() {
             return Err(ModelError::EmptySlug(text.to_owned()));
         }

@@ -28,3 +28,7 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0020](0020-rule-shape.md) | A rule is an action definition plus one of three constraints, rendered as SHACL | Decided while building the engine |
 | [0021](0021-approval-in-conversation.md) | Approval in the conversation needs an approval word in the user's latest prompt | Decided while building the engine. Needs the user's confirmation |
 | [0022](0022-proposals-are-json.md) | A pending proposal is one JSON file | Decided while building the engine |
+| [0023](0023-engine-takes-the-name-vg.md) | The engine takes the name `vg` and the Python tool becomes `vg-py` | Confirmed by the user |
+| [0024](0024-rules-test-themselves.md) | A rule carries examples and must pass its own test | Decided while building the engine |
+| [0025](0025-writes-are-locked-and-marked.md) | Writes take a lock, replace files whole, and mark each item | Decided while building the engine |
+| [0026](0026-hooks-fail-open-and-say-so.md) | A hook that cannot check lets the call pass and tells the user | Decided while building the engine |
