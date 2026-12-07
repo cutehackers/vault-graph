@@ -1,15 +1,18 @@
+use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::{ServerHandler, ServiceExt as _, schemars, tool, tool_handler, tool_router};
+use rmcp::model::{ElicitRequestParams, ElicitationAction, ElicitationSchema, ProtocolVersion};
+use rmcp::service::{ElicitationMode, RequestContext};
+use rmcp::{RoleServer, ServerHandler, ServiceExt as _, schemars, tool, tool_handler, tool_router};
 use serde::Deserialize;
 use vg_build::{RuleEdit, StateOutcome, Stated};
 use vg_model::{Approval, Approver, ConstraintKind, ProposalItem, RuleDraft, Verdict};
 use vg_store::{Store, now};
 use vg_verify::lookup;
 
-use crate::consent;
 use crate::project;
 use crate::rules::{describe, outcome, pending_id, published, rule_id, rule_lines};
 use crate::tester::GateTester;
@@ -137,27 +140,63 @@ struct VgServer {
     explicit: Option<PathBuf>,
 }
 
-/// True when the user confirmed exactly this request in the permission
-/// prompt the PreToolUse hook opened. Uses the confirmation up.
-fn confirmed(
-    store: &Store,
-    action: &str,
-    id: Option<&str>,
-    text: Option<&str>,
-    pattern: Option<&str>,
-    values: Option<&[String]>,
-) -> anyhow::Result<bool> {
-    let input = serde_json::json!({ "id": id, "text": text, "pattern": pattern, "values": values });
-    Ok(store.take_consent(&consent::key(action, &input))?)
+/// What the user can do instead when no dialog can be shown.
+fn in_a_terminal(action: &str) -> &'static str {
+    match action {
+        "approve" => "run `vg review approve <id>` in a terminal",
+        "fix" => "run `vg rules edit <id> --pattern '...'` in a terminal",
+        _ => "run the command themselves in a terminal",
+    }
 }
 
-/// The refusal when no permission prompt was shown for the call.
-fn not_confirmed(action: &str) -> String {
-    format!(
-        "Refused. The user confirms this in a Claude Code permission prompt that the vg hook opens, and no prompt was shown for this call. \
-The hooks of this project are not active in this session. Ask the user to {}.",
-        consent::in_a_terminal(action)
-    )
+/// Asks the user to confirm one request, in a dialog of Claude Code.
+///
+/// Three requests may only come from the user: approving a proposed rule,
+/// narrowing a published rule, and letting one blocked call pass once. The
+/// engine does not trust Claude's word that the user agreed. It asks the user
+/// itself, through MCP elicitation: Claude Code shows `message` with the
+/// choices to accept or decline, and hands the answer back to this call.
+/// Claude cannot answer it. See docs/decisions/0021-approval-in-conversation.md.
+///
+/// Returns `None` when the user accepted. Otherwise returns what to tell
+/// Claude, and the request must not run.
+async fn refusal(
+    context: &RequestContext<RoleServer>,
+    action: &str,
+    message: String,
+) -> Option<String> {
+    let cannot_ask = |why: &str| {
+        Some(format!(
+            "Refused. vg asks the user to confirm this in a dialog, and {why}. Ask the user to {}.",
+            in_a_terminal(action)
+        ))
+    };
+    if !context
+        .peer
+        .supported_elicitation_modes()
+        .contains(&ElicitationMode::Form)
+    {
+        return cannot_ask(
+            "this client cannot show one. It needs an interactive session of Claude Code 2.1.287 or later",
+        );
+    }
+    // No fields: the dialog is the description and the two choices.
+    let asked = context
+        .peer
+        .create_elicitation(ElicitRequestParams::FormElicitationParams {
+            meta: None,
+            message,
+            requested_schema: ElicitationSchema::new(BTreeMap::new()),
+        })
+        .await;
+    match asked {
+        Ok(answer) if answer.action == ElicitationAction::Accept => None,
+        Ok(_) => Some(format!(
+            "Not done. The user did not confirm it in the dialog. Do not ask again unless the user brings it up. If no dialog appeared, the user can {}.",
+            in_a_terminal(action)
+        )),
+        Err(err) => cannot_ask(&format!("the dialog could not be shown: {err}")),
+    }
 }
 
 impl VgServer {
@@ -237,7 +276,11 @@ It waits for review as {id}. Ask the user to approve it."
         )
     }
 
-    fn review(&self, params: ReviewParams) -> anyhow::Result<String> {
+    async fn review(
+        &self,
+        params: ReviewParams,
+        context: &RequestContext<RoleServer>,
+    ) -> anyhow::Result<String> {
         let store = self.store()?;
         let id = || {
             pending_id(
@@ -282,21 +325,19 @@ It waits for review as {id}. Ask the user to approve it."
                 ))
             }
             ReviewAction::Approve => {
-                if !confirmed(
-                    &store,
-                    "approve",
-                    params.id.as_deref(),
-                    params.text.as_deref(),
-                    params.pattern.as_deref(),
-                    params.values.as_deref(),
-                )? {
-                    return Ok(not_confirmed("approve"));
+                let id = id()?;
+                let message = format!(
+                    "vg: approve this proposed rule? It blocks from now on.\n{}",
+                    describe(&store.proposal(&id)?)
+                );
+                if let Some(refused) = refusal(context, "approve", message).await {
+                    return Ok(refused);
                 }
                 let approval = Approval {
                     by: Approver::Conversation,
                     at: now(),
                 };
-                let proposal = vg_build::approve(&store, &id()?, approval)?;
+                let proposal = vg_build::approve(&store, &id, approval)?;
                 Ok(format!(
                     "Approved and in effect now on this machine: {}\n\
 Tell the user in one line that it reaches teammates through a pull request with the `.vg/ontology` change.",
@@ -310,7 +351,11 @@ Tell the user in one line that it reaches teammates through a pull request with 
         }
     }
 
-    fn rule(&self, params: RuleParams) -> anyhow::Result<String> {
+    async fn rule(
+        &self,
+        params: RuleParams,
+        context: &RequestContext<RoleServer>,
+    ) -> anyhow::Result<String> {
         let store = self.store()?;
         let ontology = store.load()?;
         let id = || {
@@ -344,16 +389,6 @@ Tell the user in one line that it reaches teammates through a pull request with 
                 Ok(outcome(&action, &rule, text()?))
             }
             RuleAction::Fix => {
-                if !confirmed(
-                    &store,
-                    "fix",
-                    params.id.as_deref(),
-                    params.text.as_deref(),
-                    params.pattern.as_deref(),
-                    params.values.as_deref(),
-                )? {
-                    return Ok(not_confirmed("fix"));
-                }
                 let id = id()?;
                 let wrongly_blocked = text()?;
                 let (action, rule) = published(&ontology, &id)?;
@@ -366,6 +401,21 @@ Tell the user in one line that it reaches teammates through a pull request with 
                     params.pattern.is_some() || params.values.is_some(),
                     "fix needs a narrower `pattern` or new `values`"
                 );
+                let mut message = format!(
+                    "vg: change rule `{id}` so that it no longer blocks `{wrongly_blocked}`?"
+                );
+                if let Some(pattern) = &params.pattern {
+                    message.push_str(&format!("\nNew pattern: {pattern}"));
+                }
+                if let Some(values) = &params.values {
+                    message.push_str(&format!("\nNew values: {}", values.join(", ")));
+                }
+                message.push_str(
+                    "\nThe change is saved only if the rule still blocks its own example.",
+                );
+                if let Some(refused) = refusal(context, "fix", message).await {
+                    return Ok(refused);
+                }
                 let edit = RuleEdit {
                     pattern: params.pattern,
                     values: params.values,
@@ -384,16 +434,6 @@ Run the blocked call again. Tell the user in one line that the fix reaches teamm
                 ))
             }
             RuleAction::AllowOnce => {
-                if !confirmed(
-                    &store,
-                    "allow_once",
-                    params.id.as_deref(),
-                    params.text.as_deref(),
-                    params.pattern.as_deref(),
-                    params.values.as_deref(),
-                )? {
-                    return Ok(not_confirmed("allow_once"));
-                }
                 let wanted = text()?;
                 let verdicts = store.recent_verdicts(RECENT_VERDICTS)?;
                 let blocked = verdicts.iter().rev().find(|record| {
@@ -408,6 +448,12 @@ Run the blocked call again. Tell the user in one line that the fix reaches teamm
                             .into(),
                     );
                 };
+                let message = format!(
+                    "vg: let this blocked call run one time? The rule stays as it is.\n{wanted}"
+                );
+                if let Some(refused) = refusal(context, "allow_once", message).await {
+                    return Ok(refused);
+                }
                 store.allow_once(&blocked.call.tool, wanted)?;
                 Ok(
                     "Allowed once. Run exactly the same call again within ten minutes. It is recorded in the change log. The rule itself is unchanged."
@@ -442,18 +488,26 @@ impl VgServer {
 
     #[tool(
         name = "vg_review",
-        description = "Rules a model proposed and the user has not decided on: list them, try one on a text, edit one, approve or reject. Claude Code asks the user to confirm an approval."
+        description = "Rules a model proposed and the user has not decided on: list them, try one on a text, edit one, approve or reject. vg asks the user to confirm an approval in a dialog."
     )]
-    async fn vg_review(&self, Parameters(params): Parameters<ReviewParams>) -> String {
-        text(self.review(params))
+    async fn vg_review(
+        &self,
+        Parameters(params): Parameters<ReviewParams>,
+        context: RequestContext<RoleServer>,
+    ) -> String {
+        text(self.review(params, &context).await)
     }
 
     #[tool(
         name = "vg_rule",
-        description = "Published rules: list them, try one on a text, fix one that blocked a call by mistake, or let one blocked call pass once. Claude Code asks the user to confirm fix and allow_once. Call them when the user asked for it. To add a new rule use vg_state."
+        description = "Published rules: list them, try one on a text, fix one that blocked a call by mistake, or let one blocked call pass once. vg asks the user to confirm fix and allow_once in a dialog. Call them when the user asked for it. To add a new rule use vg_state."
     )]
-    async fn vg_rule(&self, Parameters(params): Parameters<RuleParams>) -> String {
-        text(self.rule(params))
+    async fn vg_rule(
+        &self,
+        Parameters(params): Parameters<RuleParams>,
+        context: RequestContext<RoleServer>,
+    ) -> String {
+        text(self.rule(params, &context).await)
     }
 }
 
@@ -463,7 +517,14 @@ impl VgServer {
     name = "vg",
     instructions = "vg checks Claude's tool calls against the rules of this project. When the user states a project rule or fact (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide rules waiting for review, use vg_review."
 )]
-impl ServerHandler for VgServer {}
+impl ServerHandler for VgServer {
+    // From 2026-07-28 on a server may not send a request to the client, and
+    // the confirmation dialog is such a request. So the server speaks the
+    // version before it, which Claude Code falls back to.
+    fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
+        Cow::Borrowed(ProtocolVersion::known_up_to(&ProtocolVersion::V_2025_11_25))
+    }
+}
 
 pub(crate) fn serve(explicit: Option<&Path>) -> anyhow::Result<()> {
     let server = VgServer {

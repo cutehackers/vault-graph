@@ -26,7 +26,7 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0018](0018-patched-reasonable.md) | reasonable is used as a vendored copy with a one-line patch | Confirmed by the user |
 | [0019](0019-query-copy-in-memory.md) | The query copy is built in memory on every run | In use today. The user decided to add a disk cache. Not built yet |
 | [0020](0020-rule-shape.md) | A rule is an action definition plus one of three constraints, rendered as SHACL | Decided while building the engine |
-| [0021](0021-approval-in-conversation.md) | The user confirms approvals in Claude Code's permission prompt | Confirmed by the user |
+| [0021](0021-approval-in-conversation.md) | The engine asks the user to confirm approvals in a dialog of its own | Confirmed by the user |
 | [0022](0022-proposals-are-json.md) | A pending proposal is one JSON file | Decided while building the engine |
 | [0023](0023-engine-takes-the-name-vg.md) | The engine takes the name `vg` and the Python tool becomes `vg-py` | Confirmed by the user |
 | [0024](0024-rules-test-themselves.md) | A rule carries examples and must pass its own test | Decided while building the engine |

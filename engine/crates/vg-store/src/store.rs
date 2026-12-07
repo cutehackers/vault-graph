@@ -34,9 +34,6 @@ const IGNORED: [&str; 5] = [
 /// file, instead of reporting a conflict.
 const ATTRIBUTES: &str = "*.ttl merge=union\n";
 
-/// Tool name under which consent records share the allowance file. No real
-/// tool has this name.
-const CONSENT: &str = "vg:consent";
 /// Seconds a one-time allowance stays valid.
 const ALLOWANCE_SECS: u64 = 600;
 /// Longest wait for the lock of the store. A writer holds it for a few
@@ -84,9 +81,6 @@ struct Allowance {
     tool: String,
     text: String,
     at: u64,
-    /// The session that opened a consent record. Empty for an allowance.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    session: String,
 }
 
 /// Turns any text into a file name. A long text is cut and gets a hash of
@@ -319,55 +313,7 @@ impl Store {
                 tool: tool.to_owned(),
                 text: text.to_owned(),
                 at: now,
-                session: String::new(),
             });
-            let json = serde_json::to_string(&all).map_err(StoreError::json(&path))?;
-            write_atomic(&path, &json)
-        })
-    }
-
-    /// Records that the user is being asked, in a Claude Code permission
-    /// prompt, to confirm one request to the engine. `key` names the request.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
-    pub fn open_consent(&self, key: &str, session_id: &str) -> Result<(), StoreError> {
-        let path = self.allowance_path();
-        self.locked(|| {
-            let now = crate::now();
-            let mut all = self.allowances();
-            // One session waits for one answer at a time, so an older record
-            // of the session belongs to a prompt the user did not confirm.
-            all.retain(|one| {
-                now.saturating_sub(one.at) < ALLOWANCE_SECS
-                    && !(one.tool == CONSENT && (one.session == session_id || one.text == key))
-            });
-            all.push(Allowance {
-                tool: CONSENT.to_owned(),
-                text: key.to_owned(),
-                at: now,
-                session: session_id.to_owned(),
-            });
-            let json = serde_json::to_string(&all).map_err(StoreError::json(&path))?;
-            write_atomic(&path, &json)
-        })
-    }
-
-    /// Drops the consent records this session opened and nobody used. The
-    /// Stop hook calls it: when a turn ends, every prompt of the turn has
-    /// been answered, so a record that is still there was declined.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
-    pub fn close_consents(&self, session_id: &str) -> Result<(), StoreError> {
-        let open = |one: &Allowance| one.tool == CONSENT && one.session == session_id;
-        if !self.allowances().iter().any(open) {
-            return Ok(());
-        }
-        let path = self.allowance_path();
-        self.locked(|| {
-            let mut all = self.allowances();
-            all.retain(|one| !open(one));
             let json = serde_json::to_string(&all).map_err(StoreError::json(&path))?;
             write_atomic(&path, &json)
         })
@@ -399,15 +345,6 @@ impl Store {
             }
         }
         removed
-    }
-
-    /// Uses up the record of [`Store::open_consent`]. Returns true when the
-    /// prompt for exactly this request was opened in the last ten minutes.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
-    pub fn take_consent(&self, key: &str) -> Result<bool, StoreError> {
-        self.take_allowance(CONSENT, key)
     }
 
     /// Uses up a one-time allowance for this call. Returns true when there was one.
@@ -1403,25 +1340,6 @@ mod tests {
         store.log_verdict(&verdict(1, "ls")).unwrap();
         drop(holder);
         store.allow_once("Bash", "ls").unwrap();
-    }
-
-    #[test]
-    fn a_consent_record_is_used_once_and_goes_when_the_session_moves_on() {
-        let (_dir, store) = store();
-        store.open_consent("approve|a", "s1").unwrap();
-        assert!(store.take_consent("approve|a").unwrap());
-        assert!(!store.take_consent("approve|a").unwrap());
-
-        // A second prompt of the same session replaces the first.
-        store.open_consent("approve|a", "s1").unwrap();
-        store.open_consent("approve|b", "s1").unwrap();
-        assert!(!store.take_consent("approve|a").unwrap());
-
-        // The end of the turn closes what is left, for that session only.
-        store.open_consent("approve|c", "s2").unwrap();
-        store.close_consents("s1").unwrap();
-        assert!(!store.take_consent("approve|b").unwrap());
-        assert!(store.take_consent("approve|c").unwrap());
     }
 
     #[test]

@@ -37,7 +37,7 @@ oxrdf = "0.3"
 oxttl = "0.2"
 reasonable = "0.4.4"
 regex = "1"
-rmcp = { version = "3.12", default-features = false, features = ["macros", "server", "transport-io"] }
+rmcp = { version = "3.12", default-features = false, features = ["macros", "server", "transport-io", "elicitation"] }
 rudof_rdf = { version = "0.3.42", default-features = false }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }

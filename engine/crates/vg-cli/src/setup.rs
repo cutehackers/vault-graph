@@ -616,6 +616,36 @@ fn check_hooks(report: &mut Report, dir: &Path) {
     }
 }
 
+/// A hook on the `Elicitation` event can answer the dialog in which vg asks
+/// the user to confirm an approval, so that the user never sees it.
+fn check_dialog_hooks(report: &mut Report, dir: &Path) {
+    let mut files = vec![
+        dir.join(".claude").join("settings.json"),
+        dir.join(".claude").join("settings.local.json"),
+    ];
+    if let Some(home) = std::env::var_os("HOME") {
+        files.push(Path::new(&home).join(".claude").join("settings.json"));
+    }
+    for path in files {
+        let answers = read_json(&path).ok().is_some_and(|settings| {
+            settings
+                .get("hooks")
+                .and_then(|hooks| hooks.get("Elicitation"))
+                .and_then(Value::as_array)
+                .is_some_and(|groups| !groups.is_empty())
+        });
+        if answers {
+            report.warn(
+                &format!(
+                    "{} has an Elicitation hook. Such a hook can answer the dialog in which vg asks you to confirm approving a rule, changing a rule or allowing a blocked call once, and then you never see the question",
+                    path.display()
+                ),
+                "make sure the hook does not answer for the MCP server `vg`, or remove it",
+            );
+        }
+    }
+}
+
 fn check_mcp(report: &mut Report, dir: &Path) {
     let path = dir.join(".mcp.json");
     let config = match read_json(&path) {
@@ -701,6 +731,7 @@ pub(crate) fn doctor(explicit: Option<&Path>) -> anyhow::Result<()> {
     check_ontology(&mut report, &store, &dir);
     check_queue(&mut report, &store);
     check_hooks(&mut report, &dir);
+    check_dialog_hooks(&mut report, &dir);
     check_mcp(&mut report, &dir);
     check_models(&mut report, &store);
     println!("\n{} failed, {} warning(s)", report.failed, report.warned);
