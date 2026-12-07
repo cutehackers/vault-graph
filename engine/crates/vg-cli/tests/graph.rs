@@ -939,3 +939,42 @@ fn a_fact_the_user_corrects_in_the_conversation_is_no_longer_looked_up() {
     );
     assert!(!found.contains("billing-api uses mysql"), "{found}");
 }
+
+fn change_file(project: &Path, session: &str, path: &str) -> String {
+    let input = json!({
+        "session_id": session,
+        "tool_name": "Edit",
+        "tool_input": { "file_path": path, "old_string": "a", "new_string": "b" },
+    });
+    run_vg(project, &["hook", "pre-tool"], &input.to_string()).out
+}
+
+#[test]
+fn changing_a_file_of_a_named_part_brings_its_facts_once_per_session() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "postgres", "docs"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "billing-api", "uses", "postgres");
+    add_fact(&store, "docs", "describe", "billing-api");
+
+    let first = change_file(dir.path(), "s1", "services/billing-api/src/main.rs");
+    assert!(
+        first.contains("What the project knows about the file being changed"),
+        "{first}"
+    );
+    assert!(first.contains("billing-api uses postgres"), "{first}");
+    assert!(first.contains("additionalContext"), "{first}");
+    assert!(!first.contains("permissionDecision"), "{first}");
+
+    let again = change_file(dir.path(), "s1", "services/billing-api/src/lib.rs");
+    assert_eq!(again, "");
+    let other_session = change_file(dir.path(), "s2", "services/billing-api/src/lib.rs");
+    assert!(other_session.contains("billing-api uses postgres"));
+
+    let plain = change_file(dir.path(), "s3", "docs/readme.md");
+    assert_eq!(plain, "");
+    let unrelated = change_file(dir.path(), "s3", "src/main.rs");
+    assert_eq!(unrelated, "");
+}
