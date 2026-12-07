@@ -458,3 +458,8 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 ### Facts in the summary of a branch (2026-12-08)
 
 - `vg diff` and `vg verify` printed only "facts: 2 -> 3" for a branch. They now list the added, changed and removed facts, each with its sentence and document, at most 20 per list. A test builds a branch that adds one fact and retires one, and reads both in the output.
+
+### A correction in the conversation (2026-12-08)
+
+- The prompt hook showed "billing-api uses mysql". After the prompt "no, billing-api uses postgres since last month" and a `vg_state` call with `replaces`, `vg_lookup` returned the new fact and not the old one. A second test refuses a `replaces` that names no current fact ([decision 0052](decisions/0052-a-stated-fact-can-replace-an-old-fact.md)).
+- Not run: a real Claude Code session in which Claude decides by itself to pass `replaces`.

@@ -365,7 +365,11 @@ pub fn list_pending_to_ask(store: &Store, session_id: &str) -> Result<Vec<Propos
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stated {
-    Fact { statement: String, quote: String },
+    Fact {
+        statement: String,
+        quote: String,
+        replaces: Option<String>,
+    },
     Rule(Box<RuleDraft>),
 }
 
@@ -373,6 +377,27 @@ pub enum Stated {
 pub enum StateOutcome {
     Published { id: String },
     Proposed { id: ProposalId },
+}
+
+fn find_fact_to_replace(store: &Store, named: &str) -> Result<vg_model::FactId, BuildError> {
+    let wanted = named.trim().trim_end_matches('.').to_lowercase();
+    let ontology = store.load()?;
+    let replaced = ontology.list_superseded();
+    ontology
+        .facts
+        .iter()
+        .filter(|fact| !replaced.contains(&fact.id))
+        .find(|fact| {
+            fact.id.read_text().to_lowercase() == wanted
+                || fact.statement.trim_end_matches('.').to_lowercase() == wanted
+        })
+        .map(|fact| fact.id.clone())
+        .ok_or_else(|| {
+            BuildError::Invalid(format!(
+                "no published fact is \"{}\". Give the old fact exactly as vg_lookup shows it",
+                named.trim()
+            ))
+        })
 }
 
 pub fn state(
@@ -394,9 +419,16 @@ pub fn state(
     };
 
     let item = match stated {
-        Stated::Fact { statement, .. } => {
+        Stated::Fact {
+            statement,
+            replaces,
+            ..
+        } => {
             let mut fact = Fact::wrap_stated(&statement, evidence)?;
             fact.valid_from = Some(format_date(read_clock()));
+            if let Some(named) = replaces.filter(|named| !named.trim().is_empty()) {
+                fact.supersedes = Some(find_fact_to_replace(store, &named)?);
+            }
             ProposalItem::Fact { fact }
         }
         Stated::Rule(draft) => {

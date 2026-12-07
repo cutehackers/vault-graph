@@ -904,3 +904,38 @@ fn a_branch_shows_the_reviewer_the_facts_it_adds_and_removes_with_their_sentence
     assert!(out.contains("- billing-api uses mysql"), "{out}");
     assert!(!out.contains("payments team owns billing-api"), "{out}");
 }
+
+#[test]
+fn a_fact_the_user_corrects_in_the_conversation_is_no_longer_looked_up() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "mysql", "postgres"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "billing-api", "uses", "mysql");
+    let shown = say(dir.path(), "s1", "what does billing-api store its data in?").out;
+    assert!(shown.contains("billing-api uses mysql"), "{shown}");
+
+    say(
+        dir.path(),
+        "s1",
+        "no, billing-api uses postgres since last month",
+    );
+    let recorded = call_mcp(
+        dir.path(),
+        "vg_state",
+        &json!({
+            "statement": "billing-api uses postgres since last month",
+            "quote": "billing-api uses postgres since last month",
+            "replaces": "billing-api uses mysql",
+        }),
+    );
+    assert!(recorded.starts_with("Published"), "{recorded}");
+
+    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    assert!(
+        found.contains("billing-api uses postgres since last month"),
+        "{found}"
+    );
+    assert!(!found.contains("billing-api uses mysql"), "{found}");
+}

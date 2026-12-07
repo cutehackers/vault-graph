@@ -132,7 +132,7 @@ Rules are reviewed one by one, in the terminal with `vg review` or in the conver
 
 A published rule is changed with `vg rules edit <id>` under the same self-test, and removed with `vg rules retire <id>`. Both append a line to `changes.jsonl`. A shape a person wrote by hand in `rules.ttl` is changed there.
 
-Facts and rules the user states in the conversation arrive through the MCP tool `vg_state`. A stated fact gets the day as its start of validity. A rule must come with a `blocked_example` and pass its self-test, otherwise the tool refuses it with the reason. The engine then checks that the quote is in the recorded user prompts under `sessions/`. If it is, the item is published immediately. If not, it goes to the review queue.
+Facts and rules the user states in the conversation arrive through the MCP tool `vg_state`. A stated fact gets the day as its start of validity. With `replaces` it names the old fact it corrects, and that fact is no longer looked up ([decision 0052](docs/decisions/0052-a-stated-fact-can-replace-an-old-fact.md)). A rule must come with a `blocked_example` and pass its self-test, otherwise the tool refuses it with the reason. The engine then checks that the quote is in the recorded user prompts under `sessions/`. If it is, the item is published immediately. If not, it goes to the review queue.
 
 ## Frame
 

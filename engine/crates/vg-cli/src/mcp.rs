@@ -82,6 +82,11 @@ struct StateParams {
     quote: String,
     #[serde(default)]
     #[schemars(
+        description = "Give this only when the user corrects a fact vg showed: the old fact, exactly as vg showed it. The new fact replaces it, and the old one is no longer looked up. Leave it out otherwise."
+    )]
+    replaces: Option<String>,
+    #[serde(default)]
+    #[schemars(
         description = "Give this only for a rule that should block tool calls. Leave it out for a fact."
     )]
     rule: Option<RuleShape>,
@@ -265,6 +270,7 @@ impl VgServer {
             None => Stated::Fact {
                 statement: params.statement,
                 quote: params.quote,
+                replaces: params.replaces,
             },
             Some(shape) => Stated::Rule(Box::new(RuleDraft {
                 statement: params.statement,
@@ -563,7 +569,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_state",
-        description = "Record a project rule or fact the user stated in this conversation, so that vg enforces it from now on. This is the tool for \"make this a project rule\". It is published at once when the quote is found in the user's own messages. Otherwise it waits for review."
+        description = "Record a project rule or fact the user stated in this conversation, so that vg enforces it from now on. This is the tool for \"make this a project rule\". It is published at once when the quote is found in the user's own messages. Otherwise it waits for review. When the user corrects a fact vg showed, give the old fact in replaces."
     )]
     async fn serve_state(&self, Parameters(params): Parameters<StateParams>) -> String {
         format_result(self.state(params))
@@ -596,7 +602,7 @@ impl VgServer {
 
 #[tool_handler(
     name = "vg",
-    instructions = "vg checks Claude's tool calls against the rules of this project. When the user states a project rule or fact (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some terms are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service, call vg_lookup with that name: it returns the facts and past decisions about it."
+    instructions = "vg checks Claude's tool calls against the rules of this project. When the user states a project rule or fact (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When the user says a fact vg showed is wrong or out of date, record what the user says with vg_state and name the old fact in replaces. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some terms are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service, call vg_lookup with that name: it returns the facts and past decisions about it."
 )]
 impl ServerHandler for VgServer {
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
