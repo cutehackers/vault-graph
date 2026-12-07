@@ -54,8 +54,8 @@ pub struct BuildConfig {
 impl Default for BuildConfig {
     fn default() -> Self {
         Self {
-            chunk_max_chars: 4000,
-            chunk_min_chars: 600,
+            chunk_max_chars: 1500,
+            chunk_min_chars: 300,
             chunk_threshold: 0.45,
             merge_threshold: 0.86,
         }

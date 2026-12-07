@@ -683,3 +683,25 @@ fn a_kind_the_user_names_in_the_conversation_is_proposed_and_not_approved_by_its
     assert!(done.starts_with("Approved 1, rejected 0."), "{done}");
     assert_eq!(list_kinds(dir.path()), ["database"]);
 }
+
+#[test]
+fn doctor_names_a_file_written_before_terms_were_renamed() {
+    let dir = make_project();
+    let clean = run_vg(dir.path(), &["doctor"], "").out;
+    assert!(
+        !clean.contains("was written before terms were renamed"),
+        "{clean}"
+    );
+
+    std::fs::write(
+        dir.path().join(".vg/ontology/terms.ttl"),
+        "@prefix vg: <urn:vg:> .\n<urn:vg:concept:billing-api> a vg:Concept .\n",
+    )
+    .unwrap();
+    let out = run_vg(dir.path(), &["doctor"], "").out;
+    assert!(
+        out.contains("terms.ttl in .vg/ontology was written before terms were renamed"),
+        "{out}"
+    );
+    assert!(out.contains("run `vg build <documents>` again"), "{out}");
+}

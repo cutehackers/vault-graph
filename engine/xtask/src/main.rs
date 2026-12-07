@@ -50,23 +50,28 @@ fn run_ci() -> anyhow::Result<()> {
 }
 
 fn write_schema(check_only: bool) -> anyhow::Result<()> {
-    let path = find_root().join("docs/schema/extraction.schema.json");
-    let mut text = serde_json::to_string_pretty(&vg_model::make_extraction_schema())?;
-    text.push('\n');
-    if check_only {
-        let current = std::fs::read_to_string(&path).unwrap_or_default();
-        ensure!(
-            current == text,
-            "{} is stale. Run `cargo xtask schema`.",
-            path.display()
-        );
-        return Ok(());
+    let folder = find_root().join("docs/schema");
+    let schemas = [
+        ("graph.schema.json", vg_model::make_graph_schema()),
+        ("rules.schema.json", vg_model::make_rule_schema()),
+    ];
+    for (name, schema) in schemas {
+        let path = folder.join(name);
+        let mut text = serde_json::to_string_pretty(&schema)?;
+        text.push('\n');
+        if check_only {
+            let current = std::fs::read_to_string(&path).unwrap_or_default();
+            ensure!(
+                current == text,
+                "{} is stale. Run `cargo xtask schema`.",
+                path.display()
+            );
+            continue;
+        }
+        std::fs::create_dir_all(&folder)?;
+        std::fs::write(&path, text)?;
+        println!("wrote {}", path.display());
     }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(&path, text)?;
-    println!("wrote {}", path.display());
     Ok(())
 }
 

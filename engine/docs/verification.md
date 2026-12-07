@@ -373,3 +373,22 @@ The user answered that every function is named with a verb ([decision 0036](deci
 - `cargo xtask ci` passes without a warning after the change.
 - The viewer was opened in the real browser on a project with 19 terms and 14 facts. The graph drew, a fact opened in the detail panel with its sentence, and the term, fact and frame tables filled. The console showed no error from this page.
 - The scratch projects built before the stored names changed loaded 0 terms, as decision 0036 says: an ontology built before the change is built again. The copy used for this check had `vg:Concept` replaced by `vg:Term` by hand.
+
+### Extraction from a large document (2026-12-07)
+
+The fourth goal recorded that two large documents gave 82 terms and 0 facts. This run looked for the cause with `docs/adopting.md` (about 9000 characters) and the local model `mlx-community/Qwen2.5-14B-Instruct-4bit`. Each row is a fresh project and one `vg build docs/adopting.md`.
+
+| Engine | Chunks | Requests | Terms | Facts |
+| --- | --- | --- | --- | --- |
+| Before: one request per chunk, 4000 characters | 4 | 4 | 8 | 0 |
+| New instructions for relations, still one request | 4 | 4 | 3 | 1 |
+| The same with 1500 characters | 11 | 11 | 8 | 0 |
+| Two requests per chunk, 4000 characters | 4 | 8 | 3 | 1 |
+| Two requests, 1500 characters, quote repair, terms named by relations | 11 | 22 | 22 | 14 |
+
+- The refused quotes are now in the report. The first run showed relations with an empty quote and one quote with "SHA-265" for "SHA-256".
+- One request for terms and relations only, sent by hand for the first 1500 characters, returned 10 terms and 9 relations with exact quotes. That is why the request was split ([decision 0047](decisions/0047-two-requests-per-chunk-and-sentences-as-evidence.md)).
+- Of the 14 facts, every one carries a sentence of the document. Their quality is mixed. Good: "vg rules retire removes rules" from "remove it with `vg rules retire`". Weak: ".mcp.json gives Claude Code", where the object should be the tools. Wrong: ".vg/ontology/.gitattributes stops older engine", whose sentence is about `.vg/ontology/format`. A wrong fact of this kind is what the viewer is for, and holding facts whose sentence does not name both terms is left to the user.
+- Tests: a quote with one wrong character, without the markup, and over two sentences is replaced by the text of the document. A heading is refused as evidence. A term only a relation names is kept when the sentence names it. The model is asked twice per chunk with two schemas. `vg doctor` names a file written with `vg:Concept`.
+- Not measured: `ARCHITECTURE.md`, other models, Korean documents with the new instructions, and how long a build of a whole repository takes with 22 requests for 9000 characters.
+

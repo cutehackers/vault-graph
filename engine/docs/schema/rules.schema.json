@@ -1,20 +1,6 @@
 {
   "type": "object",
   "properties": {
-    "terms": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/ExtractedTerm"
-      },
-      "description": "Terms found in the chunk."
-    },
-    "relations": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/ExtractedRelation"
-      },
-      "description": "Relations between those terms."
-    },
     "rules": {
       "type": "array",
       "items": {
@@ -24,73 +10,12 @@
     }
   },
   "required": [
-    "terms",
-    "relations",
     "rules"
   ],
-  "description": "Everything the generative model returns for one chunk.",
-  "title": "Extraction",
+  "description": "The rules the generative model returns for one chunk.",
+  "title": "RuleExtraction",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
-    "ExtractedTerm": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "Preferred name, as written in the text."
-        },
-        "aliases": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Other names in the text with the same meaning, for example the English or Korean form."
-        },
-        "parent": {
-          "type": "string",
-          "description": "Name of the broader term, or an empty string."
-        },
-        "quote": {
-          "type": "string",
-          "description": "Exact words copied from the text that show the term."
-        }
-      },
-      "required": [
-        "name",
-        "aliases",
-        "parent",
-        "quote"
-      ],
-      "description": "A term as the generative model returns it."
-    },
-    "ExtractedRelation": {
-      "type": "object",
-      "properties": {
-        "subject": {
-          "type": "string",
-          "description": "Name of the term the relation starts from."
-        },
-        "predicate": {
-          "type": "string",
-          "description": "Short name of the relation, for example `uses`."
-        },
-        "object": {
-          "type": "string",
-          "description": "Name of the term the relation points to."
-        },
-        "quote": {
-          "type": "string",
-          "description": "Exact words copied from the text that show the relation."
-        }
-      },
-      "required": [
-        "subject",
-        "predicate",
-        "object",
-        "quote"
-      ],
-      "description": "A relation as the generative model returns it."
-    },
     "RuleDraft": {
       "type": "object",
       "properties": {

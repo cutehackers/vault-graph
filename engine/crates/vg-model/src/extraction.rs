@@ -158,10 +158,30 @@ pub struct Extraction {
     pub rules: Vec<RuleDraft>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "The terms and relations the generative model returns for one chunk.")]
+pub struct GraphExtraction {
+    #[schemars(description = "Terms found in the chunk.")]
+    pub terms: Vec<ExtractedTerm>,
+    #[schemars(description = "Relations between those terms.")]
+    pub relations: Vec<ExtractedRelation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "The rules the generative model returns for one chunk.")]
+pub struct RuleExtraction {
+    #[schemars(description = "Rules that forbid or restrict an action.")]
+    pub rules: Vec<RuleDraft>,
+}
+
 #[must_use]
-pub fn make_extraction_schema() -> serde_json::Value {
-    let schema = schemars::schema_for!(Extraction);
-    serde_json::Value::from(schema)
+pub fn make_graph_schema() -> serde_json::Value {
+    serde_json::Value::from(schemars::schema_for!(GraphExtraction))
+}
+
+#[must_use]
+pub fn make_rule_schema() -> serde_json::Value {
+    serde_json::Value::from(schemars::schema_for!(RuleExtraction))
 }
 
 #[cfg(test)]
@@ -171,12 +191,12 @@ mod tests {
 
     #[test]
     fn the_schema_asks_for_terms_before_the_relations_that_use_them() {
-        let schema = make_extraction_schema();
+        let schema = make_graph_schema();
         let asked: Vec<&String> = schema["properties"]
             .as_object()
             .map(|properties| properties.keys().collect())
             .unwrap_or_default();
-        assert_eq!(asked, ["terms", "relations", "rules"]);
+        assert_eq!(asked, ["terms", "relations"]);
     }
 
     fn draft(kind: ConstraintKind) -> RuleDraft {
@@ -233,11 +253,13 @@ mod tests {
     }
 
     #[test]
-    fn schema_lists_the_three_parts() {
-        let schema = make_extraction_schema();
-        let props = &schema["properties"];
-        assert!(props["terms"].is_object());
-        assert!(props["relations"].is_object());
-        assert!(props["rules"].is_object());
+    fn the_graph_schema_and_the_rule_schema_share_no_part() {
+        let graph = make_graph_schema();
+        let rules = make_rule_schema();
+        assert!(graph["properties"]["terms"].is_object());
+        assert!(graph["properties"]["relations"].is_object());
+        assert!(graph["properties"]["rules"].is_null());
+        assert!(rules["properties"]["rules"].is_object());
+        assert!(rules["properties"]["terms"].is_null());
     }
 }

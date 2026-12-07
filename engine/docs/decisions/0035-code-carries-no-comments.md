@@ -15,7 +15,7 @@ Engine code has no comments. That covers line comments, block comments, doc comm
 
 The user set the rule. A comment says once what the code did when it was written, and nothing checks it afterwards. A name is checked by every reader and every compile, and a decision record carries a date and a status.
 
-When the comments were removed, the output of `--help` and `-h` of every command, the tool list of the MCP server and `docs/schema/extraction.schema.json` were compared before and after. They are the same byte for byte.
+When the comments were removed, the output of `--help` and `-h` of every command, the tool list of the MCP server and `docs/schema/extraction.schema.json` were compared before and after. They are the same byte for byte. That schema file was later split into `graph.schema.json` and `rules.schema.json` ([decision 0047](0047-two-requests-per-chunk-and-sentences-as-evidence.md)).
 
 ## Rejected alternatives and open points
 

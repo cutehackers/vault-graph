@@ -10,7 +10,8 @@ pub mod vocab;
 pub use call::{ToolCall, Verdict, Violation};
 pub use error::ModelError;
 pub use extraction::{
-    ConstraintKind, ExtractedRelation, ExtractedTerm, Extraction, RuleDraft, make_extraction_schema,
+    ConstraintKind, ExtractedRelation, ExtractedTerm, Extraction, GraphExtraction, RuleDraft,
+    RuleExtraction, make_graph_schema, make_rule_schema,
 };
 pub use ids::{
     ActionId, FactId, KindId, ProposalId, RelationId, RuleId, Slug, TermId, shorten_hash,
