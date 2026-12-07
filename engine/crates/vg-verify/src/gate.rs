@@ -1,6 +1,11 @@
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
 use regex::Regex;
-use vg_model::{ActionId, RuleId, ToolCall, Verdict, Violation, turtle, vocab};
-use vg_store::Ontology;
+use vg_model::{
+    ActionDef, ActionId, Published, RuleId, ToolCall, Verdict, Violation, turtle, vocab,
+};
+use vg_store::{Ontology, RuleInfo, Store};
 
 use crate::{RuleChecker, VerifyError};
 
@@ -19,31 +24,91 @@ impl<C: RuleChecker> Gate<C> {
     /// Checks one tool call against the published ontology.
     ///
     /// A call that matches no action definition is allowed. Otherwise the call
-    /// is added to a sandbox copy as one node and the copy is validated
-    /// against the published rules. The ontology itself is never changed.
+    /// becomes one node, and that node is validated against the rules that
+    /// target a matched action. The ontology itself is never changed.
+    ///
+    /// When `rules.ttl` holds a shape the engine did not write, the node is
+    /// validated against every shape, together with the terms and the
+    /// reasoner output, because such a shape may refer to any of them.
     ///
     /// # Errors
-    /// Fails when an action pattern is invalid or validation cannot run.
+    /// Fails when validation cannot run, or when an action pattern is invalid
+    /// and no other rule blocks the call.
     pub fn check(&self, ontology: &Ontology, call: &ToolCall) -> Result<Verdict, VerifyError> {
-        let (actions, params) = match_actions(ontology, call)?;
-        if actions.is_empty() {
-            return Ok(Verdict::Allow);
+        let found = match_actions(&ontology.actions, call);
+        if found.actions.is_empty() {
+            return found.settle(Verdict::Allow);
         }
+        let verdict = match engine_blocks(&ontology.rules_ttl, &found.actions) {
+            Some(blocks) => self.judge(
+                &format!("{}{blocks}", vocab::HEADER),
+                &found.call_only(),
+                &ontology.rules,
+            )?,
+            None => self.judge_whole(ontology, &found)?,
+        };
+        found.settle(verdict)
+    }
 
-        let sandbox = format!(
+    /// Checks one tool call against the files of a project, reading only what
+    /// the call needs.
+    ///
+    /// The action definitions are always read. The rules are read only when
+    /// the call matches an action, and then only the rules of that action are
+    /// parsed. Terms, facts and the reasoner output are read only when
+    /// `rules.ttl` holds a shape the engine did not write. The verdict is the
+    /// same as [`Gate::check`] gives for [`Store::load`].
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read, validation cannot run, or an action
+    /// pattern is invalid and no other rule blocks the call.
+    pub fn check_project(&self, store: &Store, call: &ToolCall) -> Result<Verdict, VerifyError> {
+        let actions = store.load_actions()?;
+        let found = match_actions(&actions, call);
+        if found.actions.is_empty() {
+            return found.settle(Verdict::Allow);
+        }
+        let rules_ttl = store.rules_text()?;
+        let verdict = match engine_blocks(&rules_ttl, &found.actions) {
+            Some(blocks) => {
+                let shapes = format!("{}{blocks}", vocab::HEADER);
+                let rules = Ontology::from_texts(
+                    String::new(),
+                    String::new(),
+                    shapes,
+                    String::new(),
+                    String::new(),
+                )?;
+                self.judge(&rules.rules_ttl, &found.call_only(), &rules.rules)?
+            }
+            None => self.judge_whole(&store.load()?, &found)?,
+        };
+        found.settle(verdict)
+    }
+
+    fn judge_whole(&self, ontology: &Ontology, found: &Found) -> Result<Verdict, VerifyError> {
+        let data = format!(
             "{}{}\n{}\n{}\n{}",
             vocab::HEADER,
             ontology.terms_ttl,
             ontology.actions_ttl,
             ontology.inferred_ttl,
-            turtle::call(&actions, &params),
+            turtle::call(&found.actions, &found.params),
         );
         let shapes = format!("{}{}", vocab::HEADER, ontology.rules_ttl);
+        self.judge(&shapes, &data, &ontology.rules)
+    }
 
+    fn judge(
+        &self,
+        shapes: &str,
+        data: &str,
+        rules: &BTreeMap<RuleId, RuleInfo>,
+    ) -> Result<Verdict, VerifyError> {
         let mut violations: Vec<Violation> = Vec::new();
-        for found in self.checker.violations(&shapes, &sandbox)? {
+        for found in self.checker.violations(shapes, data)? {
             let rule = found.source.as_deref().and_then(RuleId::from_iri);
-            let info = rule.as_ref().and_then(|id| ontology.rules.get(id));
+            let info = rule.as_ref().and_then(|id| rules.get(id));
             let violation = match info {
                 Some(info) => Violation {
                     rule: Some(info.id.clone()),
@@ -68,6 +133,46 @@ impl<C: RuleChecker> Gate<C> {
             Ok(Verdict::Deny { violations })
         }
     }
+}
+
+/// The blocks of `rules_ttl` that mention a matched action, as Turtle without
+/// prefixes. Returns `None` when the text holds anything the engine did not
+/// write between its markers, so the caller validates against everything.
+fn engine_blocks(rules_ttl: &str, matched: &[ActionId]) -> Option<String> {
+    let targets: Vec<String> = matched
+        .iter()
+        .map(|action| format!("<{}>", action.iri()))
+        .collect();
+    let mut out = String::new();
+    let mut block: Option<usize> = None;
+    let mut offset = 0;
+    for line in rules_ttl.split_inclusive('\n') {
+        let trimmed = line.trim();
+        match block {
+            Some(start) => {
+                if trimmed.starts_with("# vg:end <") {
+                    let text = &rules_ttl[start..offset];
+                    if targets.iter().any(|target| text.contains(target.as_str())) {
+                        out.push_str(text);
+                    }
+                    block = None;
+                }
+            }
+            None => {
+                if trimmed.starts_with("# vg:begin <") {
+                    block = Some(offset + line.len());
+                } else if !(trimmed.is_empty()
+                    || trimmed.starts_with('#')
+                    || trimmed.starts_with("@prefix"))
+                {
+                    return None;
+                }
+            }
+        }
+        offset += line.len();
+    }
+    // A block without its end marker is not something the engine wrote.
+    block.is_none().then_some(out)
 }
 
 /// Tries a rule on one input text, without touching any project.
@@ -137,39 +242,131 @@ pub fn action_regex(action: &vg_model::ActionDef) -> Result<Regex, VerifyError> 
     })
 }
 
-type Matched = (Vec<ActionId>, Vec<(String, String)>);
+/// What a tool call matched.
+struct Found {
+    /// The action definitions the call matched.
+    actions: Vec<ActionId>,
+    /// The named groups that took part in a match, with their values.
+    params: Vec<(String, String)>,
+    /// The first action whose pattern does not compile, if any.
+    broken: Option<VerifyError>,
+}
 
-fn match_actions(ontology: &Ontology, call: &ToolCall) -> Result<Matched, VerifyError> {
-    let mut actions = Vec::new();
-    let mut params: Vec<(String, String)> = Vec::new();
-    for action in &ontology.actions {
+impl Found {
+    /// The data graph that holds only the node of the call.
+    fn call_only(&self) -> String {
+        format!(
+            "{}{}",
+            vocab::HEADER,
+            turtle::call(&self.actions, &self.params)
+        )
+    }
+
+    /// A rule that blocks the call wins. Otherwise an invalid pattern is
+    /// reported, so the user learns that one action is not being checked.
+    fn settle(self, verdict: Verdict) -> Result<Verdict, VerifyError> {
+        match self.broken {
+            Some(err) if verdict.is_allow() => Err(err),
+            _ => Ok(verdict),
+        }
+    }
+}
+
+/// Text that every match of `pattern` must contain, found without compiling
+/// the pattern. Empty when this scan cannot tell.
+///
+/// Compiling is the expensive part of a check, and most calls have nothing to
+/// do with most actions. Only the leading run of plain characters is used,
+/// and only when the pattern has no alternation at all.
+fn required_text(pattern: &str) -> &str {
+    if pattern.contains('|') {
+        return "";
+    }
+    let end = pattern
+        .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_'))
+        .unwrap_or(pattern.len());
+    // A quantifier that allows zero applies to the last character before it.
+    let optional = matches!(pattern[end..].chars().next(), Some('?' | '*' | '{'));
+    &pattern[..end.saturating_sub(usize::from(optional))]
+}
+
+fn match_actions(actions: &[Published<ActionDef>], call: &ToolCall) -> Found {
+    let mut found = Found {
+        actions: Vec::new(),
+        params: Vec::new(),
+        broken: None,
+    };
+    for action in actions {
         let action = action.get();
         if action.tool != call.tool {
             continue;
         }
-        let text = match call.input.get(&action.field) {
-            Some(serde_json::Value::String(text)) => text.clone(),
-            Some(other) => other.to_string(),
+        let text: Cow<'_, str> = match call.input.get(&action.field) {
+            Some(serde_json::Value::String(text)) => Cow::Borrowed(text),
+            Some(other) => Cow::Owned(other.to_string()),
             None => continue,
         };
-        let pattern = action_regex(action)?;
+        if !text.contains(required_text(&action.pattern)) {
+            continue;
+        }
+        let pattern = match action_regex(action) {
+            Ok(pattern) => pattern,
+            Err(err) => {
+                found.broken.get_or_insert(err);
+                continue;
+            }
+        };
         let Some(captures) = pattern.captures(&text) else {
             continue;
         };
-        actions.push(action.id.clone());
+        found.actions.push(action.id.clone());
         for name in pattern.capture_names().flatten() {
             if let Some(value) = captures.name(name) {
-                // A value at the end of a command can carry the shell
-                // punctuation that follows it, as in `(git push origin main)`.
+                // A value can carry the quotes around it and the shell
+                // punctuation that follows it, as in `(git push origin "main")`.
                 let value = value
                     .as_str()
-                    .trim_end_matches([')', ';', '&', '|', '"', '\'', '`']);
+                    .trim_end_matches([')', ';', '&', '|', '"', '\'', '`'])
+                    .trim_start_matches(['"', '\'']);
                 let pair = (name.to_owned(), value.to_owned());
-                if !params.contains(&pair) {
-                    params.push(pair);
+                if !found.params.contains(&pair) {
+                    found.params.push(pair);
                 }
             }
         }
     }
-    Ok((actions, params))
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn required_text_is_only_what_every_match_must_contain() {
+        assert_eq!(required_text(r"git\s+push"), "git");
+        assert_eq!(required_text(r"gits?\s+push"), "git");
+        assert_eq!(required_text(r"rm*"), "r");
+        assert_eq!(required_text(r"git|hg"), "");
+        assert_eq!(required_text(r"(?i)drop\s+database"), "");
+        assert_eq!(required_text(r"terraform-apply\b"), "terraform-apply");
+        assert_eq!(required_text(""), "");
+    }
+
+    #[test]
+    fn engine_blocks_keeps_only_rules_of_matched_actions() {
+        let action = ActionId::new("push").unwrap();
+        let other = ActionId::new("deploy").unwrap();
+        let text = format!(
+            "@prefix sh: <x> .\n\n# vg:begin <urn:vg:rule:a>\n<urn:vg:rule:a> sh:targetClass <{}> .\n# vg:end <urn:vg:rule:a>\n\n# vg:begin <urn:vg:rule:b>\n<urn:vg:rule:b> sh:targetClass <{}> .\n# vg:end <urn:vg:rule:b>\n",
+            action.iri(),
+            other.iri()
+        );
+        let blocks = engine_blocks(&text, std::slice::from_ref(&action)).unwrap();
+        assert!(blocks.contains("urn:vg:rule:a"));
+        assert!(!blocks.contains("urn:vg:rule:b"));
+        // A shape outside the markers was written by hand.
+        let by_hand = format!("{text}<urn:x:shape> a sh:NodeShape .\n");
+        assert!(engine_blocks(&by_hand, &[action]).is_none());
+    }
 }

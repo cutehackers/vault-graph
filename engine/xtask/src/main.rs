@@ -87,12 +87,13 @@ fn measure() -> anyhow::Result<()> {
     let header = vg_model::vocab::HEADER;
     let mut actions = String::from(header);
     let mut rules = String::from(header);
+    // Rules stand between the markers the engine writes, as published rules do.
     for i in 0..RULES {
         actions.push_str(&format!(
             "<urn:vg:action:a{i}> a vg:Action ; rdfs:label \"action {i}\" ; vg:tool \"Bash\" ; vg:field \"command\" ; vg:pattern \"tool{i}\\\\s+(?P<target>\\\\S+)\" .\n"
         ));
         rules.push_str(&format!(
-            "<urn:vg:rule:r{i}> a sh:NodeShape, vg:Rule ; vg:statement \"rule {i}\" ; sh:targetClass <urn:vg:action:a{i}> ; sh:not [ sh:property [ sh:path <urn:vg:param:target> ; sh:minCount 1 ; sh:in ( \"main\" ) ] ] .\n"
+            "# vg:begin <urn:vg:rule:r{i}>\n<urn:vg:rule:r{i}> a sh:NodeShape, vg:Rule ; vg:statement \"rule {i}\" ; sh:targetClass <urn:vg:action:a{i}> ; sh:not [ sh:property [ sh:path <urn:vg:param:target> ; sh:minCount 1 ; sh:in ( \"main\" ) ] ] .\n# vg:end <urn:vg:rule:r{i}>\n"
         ));
     }
     std::fs::write(ontology.join("actions.ttl"), actions)?;

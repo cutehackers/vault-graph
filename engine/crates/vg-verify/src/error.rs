@@ -25,4 +25,7 @@ pub enum VerifyError {
         /// The regex error.
         message: String,
     },
+    /// A file of the project could not be read.
+    #[error(transparent)]
+    Store(#[from] vg_store::StoreError),
 }

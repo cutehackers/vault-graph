@@ -37,6 +37,14 @@ pub enum StoreError {
         /// The parser message.
         message: String,
     },
+    /// Another process holds the lock of the store and does not let go.
+    #[error(
+        "another vg process holds {path} and does not release it. End that process, then try again"
+    )]
+    Busy {
+        /// The lock file.
+        path: PathBuf,
+    },
     /// The ontology was written by a newer engine.
     #[error(
         "the ontology in {path} has format {found}, and this vg reads up to format {supported}. Install the newer vg"

@@ -17,3 +17,7 @@ The tech stack said Oxigraph without default features. Without them RocksDB is g
 ## Update of 2026-12-07
 
 Asked whether to keep building the query copy in memory on every run, the user chose to add a disk cache. It is not built yet and is listed under "Not built yet" in ARCHITECTURE.md. Until then every run parses the originals, which takes about 0.04 seconds for 200 rules. The cache must never be trusted over the originals: it has to be rebuilt whenever an original file changed.
+
+## Update after the performance review of 2026-12-07
+
+A check of a tool call no longer builds the whole query copy ([decision 0034](0034-a-check-reads-only-what-the-call-needs.md)). It takes 5 ms with 200 rules and 22 ms with 5,000. The disk cache the user chose is still not built. What it would speed up now is the prompt hook and the MCP tools, which read everything: 6 ms with 200 rules and 73 ms with 5,000.

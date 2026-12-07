@@ -25,3 +25,7 @@ The note closes the gap of a session without hooks: there the tool would otherwi
 - Terminal only: rejected. A wrong block must be repairable without leaving the conversation.
 - A user who added the `vg` tools to `permissions.allow`: the Claude Code documentation says that `ask` from a hook prompts the user, and does not say whether an allow rule suppresses that prompt. To be checked by hand, see `docs/checklist.md`.
 - If the user declines the prompt, the note stays until it expires. It can only be used by the same request, which again goes through a prompt.
+
+## Update after the safety review of 2026-12-07
+
+The note is written before the user answers, so a declined prompt used to leave a note behind for ten minutes. The note now names the session that opened it. A new prompt of the same session replaces the older notes of that session, and the Stop hook drops the notes of its session that nobody used. A note still expires after ten minutes.

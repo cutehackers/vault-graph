@@ -531,14 +531,20 @@ fn check_update(report: &mut Report) {
         return;
     }
     let url = std::env::var("VG_RELEASES_URL").unwrap_or_else(|_| RELEASES_URL.to_owned());
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(3))
-        .user_agent("vg")
-        .build();
-    let Ok(response) = agent.get(&url).call() else {
+    // The engine is built without a TLS library, and the releases are
+    // behind https. `curl` is part of macOS and is what the installer uses.
+    let Ok(answer) = std::process::Command::new("curl")
+        .args(["-fsSL", "--max-time", "3", "-A", "vg", "--"])
+        .arg(&url)
+        .stderr(std::process::Stdio::null())
+        .output()
+    else {
         return;
     };
-    let Ok(releases) = response.into_json::<Value>() else {
+    if !answer.status.success() {
+        return;
+    }
+    let Ok(releases) = serde_json::from_slice::<Value>(&answer.stdout) else {
         return;
     };
     let current = env!("CARGO_PKG_VERSION");

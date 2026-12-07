@@ -38,11 +38,25 @@ struct HookInput {
     permission_mode: String,
 }
 
+/// Sessions that did not write for this long lose their prompt records.
+const SESSION_DAYS: u64 = 30;
+
 /// Runs one hook. Never fails: a hook must not stop Claude Code.
 ///
 /// When the engine itself cannot work, for example because an original file
 /// is broken, the user is told once per session and nothing is blocked.
 pub(crate) fn run(kind: HookKind, explicit: Option<&Path>) {
+    // A defect in the engine must look like any other failure of a hook: one
+    // notice, and Claude Code goes on.
+    if std::panic::catch_unwind(|| run_checked(kind, explicit)).is_err() {
+        println!(
+            "{}",
+            problem_output(kind, "the engine hit a defect, see the terminal output")
+        );
+    }
+}
+
+fn run_checked(kind: HookKind, explicit: Option<&Path>) {
     let mut text = String::new();
     if let Err(err) = std::io::stdin().read_to_string(&mut text) {
         eprintln!("vg hook: cannot read the hook input: {err}");
@@ -114,6 +128,7 @@ fn problem_output(kind: HookKind, error: &str) -> String {
 /// Reads the ontology once when a session starts, so a broken or too new
 /// ontology is reported before the first tool call. Silent when all is well.
 fn session_start(store: &Store) -> anyhow::Result<Option<String>> {
+    let _ = store.prune_sessions(std::time::Duration::from_secs(SESSION_DAYS * 24 * 60 * 60));
     store.load()?;
     Ok(None)
 }
@@ -228,7 +243,7 @@ fn ask_the_user(store: &Store, input: &HookInput) -> anyhow::Result<Option<Strin
             ),
         )));
     }
-    store.open_consent(&request.key)?;
+    store.open_consent(&request.key, &input.session_id)?;
     Ok(Some(decision(
         "ask",
         &describe_request(store, &request, &input.tool_input),
@@ -250,7 +265,8 @@ fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
     // The user may have allowed exactly this call once.
     if let Some(fields) = call.input.as_object() {
         for text in fields.values().filter_map(serde_json::Value::as_str) {
-            if store.take_allowance(&call.tool, text)? {
+            // When the allowance cannot be read, the call stays blocked.
+            if store.take_allowance(&call.tool, text).unwrap_or(false) {
                 let rules = match &verdict {
                     Verdict::Deny { violations } => violations
                         .iter()
@@ -259,13 +275,17 @@ fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
                         .join(","),
                     Verdict::Allow => String::new(),
                 };
-                store.log_change(&ChangeRecord {
+                // The allowance is used up, so the call passes even when
+                // this cannot be written down.
+                if let Err(err) = store.log_change(&ChangeRecord {
                     at: now(),
                     event: "allowed_once".into(),
                     kind: "call".into(),
                     id: rules,
                     reason: text.to_owned(),
-                })?;
+                }) {
+                    eprintln!("vg hook: the allowance was not logged: {err}");
+                }
                 return Ok(None);
             }
         }
@@ -275,6 +295,8 @@ fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
 
 /// Sends Claude back to ask about the review queue, at most once per session.
 fn stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
+    // Every permission prompt of the turn has been answered by now.
+    let _ = store.close_consents(&input.session_id);
     if input.stop_hook_active {
         return Ok(None);
     }
