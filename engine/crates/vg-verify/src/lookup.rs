@@ -55,20 +55,24 @@ pub fn has_mention(haystack: &str, name: &str) -> bool {
     false
 }
 
+fn fold_text(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|c| if matches!(c, '-' | '_') { ' ' } else { c })
+        .collect()
+}
+
 fn cover_mentions(haystack: &str, name: &str) -> String {
     haystack.replace(name, &"\u{1}".repeat(name.len()))
 }
 
 #[must_use]
 pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
-    let mut haystack = text.to_lowercase();
+    let mut haystack = fold_text(text);
     let mut every_name: Vec<(String, &StoredTerm)> = ontology
         .terms
         .iter()
-        .flat_map(|term| {
-            term.list_names()
-                .map(move |name| (name.to_lowercase(), term))
-        })
+        .flat_map(|term| term.list_names().map(move |name| (fold_text(name), term)))
         .collect();
     every_name.sort_by(|a, b| {
         (b.0.chars().count(), &a.0, &a.1.id).cmp(&(a.0.chars().count(), &b.0, &b.1.id))
@@ -92,13 +96,13 @@ pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
         .collect();
     let found_names: Vec<String> = terms
         .iter()
-        .flat_map(|term| term.list_names().map(|name| name.to_lowercase()))
+        .flat_map(|term| term.list_names().map(|name| fold_text(name)))
         .collect();
     if named.is_empty() {
         return Lookup::default();
     }
     let about_a_term = |statement: &str| {
-        let statement = statement.to_lowercase();
+        let statement = fold_text(statement);
         found_names.iter().any(|name| has_mention(&statement, name))
     };
 
@@ -179,10 +183,10 @@ fn is_named_clearly(found: &Lookup, text: &str) -> bool {
     if found.terms.len() >= 2 {
         return true;
     }
-    let haystack = text.to_lowercase();
+    let haystack = fold_text(text);
     found.terms.iter().any(|term| {
         term.list_names()
-            .filter(|name| has_mention(&haystack, &name.to_lowercase()))
+            .filter(|name| has_mention(&haystack, &fold_text(name)))
             .any(|name| !is_one_plain_word(name))
     })
 }
