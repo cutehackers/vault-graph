@@ -65,7 +65,7 @@ fn hook_command(kind: &str, absolute: Option<&Path>) -> String {
     if kind == "session-start" {
         let notice = json!({
             "systemMessage": format!(
-                "[vg] This project checks the commands of Claude against team rules with vg. vg is not installed on this machine, so nothing is checked. Install it with: {INSTALL_LINE}"
+                "[vg] This project checks the commands of Claude against team rules with vg. vg is not installed on this machine or not on PATH, so nothing is checked. Install it with: {INSTALL_LINE}"
             )
         });
         format!("{present} && vg hook {kind} || echo '{notice}'")
@@ -207,6 +207,7 @@ pub(crate) fn setup(explicit: Option<&Path>, absolute: bool) -> anyhow::Result<(
     println!("hooks: {}", settings_path.display());
     write_json(&mcp_path, mcp)?;
     println!("MCP server: {}", mcp_path.display());
+    setup_subfolder(explicit, &dir, binary.as_deref())?;
     if absolute {
         println!("\nThese settings name the vg of this machine. Do not commit them for a team.");
     } else {
@@ -219,6 +220,42 @@ Teammates then only install vg."
         "\nNext:\n  1. Restart Claude Code in this folder and allow the `vg` MCP server when it asks.\n  \
 2. Tell Claude a rule in your own words.\n  \
 3. Run `vg doctor` when something does not work."
+    );
+    Ok(())
+}
+
+/// Claude Code reads `.claude/settings.json` only from the folder a session
+/// starts in, never from a folder above it. So when `vg setup` runs in a
+/// subfolder of the project, that folder gets the same hooks and MCP entry.
+/// The hooks find `.vg` in the folders above by themselves.
+fn setup_subfolder(
+    explicit: Option<&Path>,
+    project: &Path,
+    binary: Option<&Path>,
+) -> anyhow::Result<()> {
+    if explicit.is_some() {
+        return Ok(());
+    }
+    let here = std::env::current_dir().context("cannot read the current folder")?;
+    let same = match (here.canonicalize(), project.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => here == project,
+    };
+    if same {
+        return Ok(());
+    }
+    let settings_path = here.join(".claude").join("settings.json");
+    let mcp_path = here.join(".mcp.json");
+    let mut settings = read_json(&settings_path)?;
+    let mut mcp = read_json(&mcp_path)?;
+    merge_hooks(&mut settings, binary, &settings_path)?;
+    merge_mcp(&mut mcp, binary, &mcp_path)?;
+    write_json(&settings_path, settings)?;
+    write_json(&mcp_path, mcp)?;
+    println!(
+        "this subfolder: {} and {}\n  Claude Code reads settings only from the folder it starts in, so sessions opened here now use the project rules too.",
+        settings_path.display(),
+        mcp_path.display()
     );
     Ok(())
 }

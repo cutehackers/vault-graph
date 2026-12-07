@@ -213,7 +213,24 @@ enum HookKind {
     Stop,
 }
 
+/// `vg rules | head` closes the pipe early. Rust then panics in `println!`.
+/// Ending quietly is what a command-line tool is expected to do.
+fn end_quietly_on_a_closed_pipe() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let closed = info
+            .payload()
+            .downcast_ref::<String>()
+            .is_some_and(|message| message.contains("failed printing to stdout"));
+        if closed {
+            std::process::exit(141);
+        }
+        default(info);
+    }));
+}
+
 fn main() -> ExitCode {
+    end_quietly_on_a_closed_pipe();
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(err) => {

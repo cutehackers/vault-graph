@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::{ServiceExt as _, schemars, tool, tool_router};
+use rmcp::{ServerHandler, ServiceExt as _, schemars, tool, tool_handler, tool_router};
 use serde::Deserialize;
 use vg_build::{RuleEdit, StateOutcome, Stated};
 use vg_model::{Approval, Approver, ConstraintKind, ProposalItem, RuleDraft, Verdict};
@@ -65,7 +65,7 @@ struct RuleShape {
     /// What to do instead of the forbidden action, as one sentence. Claude reads it when the rule blocks a call. Empty when the user named nothing.
     #[serde(default)]
     alternative: String,
-    /// Set true only when the pattern must match in the middle of a command, not where a command starts.
+    /// Leave this false for a command. The pattern then matches only where a command starts (also after `&&`, `;`, `|`, `sudo` or `VAR=x`), so `echo`, `grep` or a commit message that only mentions the text is not blocked. Set true only when the forbidden text is an argument inside another command, such as SQL given to `psql -c`.
     #[serde(default)]
     match_anywhere: bool,
 }
@@ -322,7 +322,10 @@ Tell the user in one line that it reaches teammates through a pull request with 
         match params.action {
             RuleAction::List => {
                 if ontology.rules.is_empty() {
-                    return Ok("No rule is published.".into());
+                    return Ok(
+                        "No rule is published. To record a rule the user states, call vg_state."
+                            .into(),
+                    );
                 }
                 let mut out = String::new();
                 for (id, info) in &ontology.rules {
@@ -411,7 +414,7 @@ fn text(result: anyhow::Result<String>) -> String {
     result.unwrap_or_else(|err| format!("vg error: {err:#}"))
 }
 
-#[tool_router(server_handler)]
+#[tool_router]
 impl VgServer {
     #[tool(
         name = "vg_lookup",
@@ -423,7 +426,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_state",
-        description = "Record a fact or a rule the user stated in this conversation. It is published at once when the quote is found in the user's own messages. Otherwise it waits for review."
+        description = "Record a project rule or fact the user stated in this conversation, so that vg enforces it from now on. This is the tool for \"make this a project rule\". It is published at once when the quote is found in the user's own messages. Otherwise it waits for review."
     )]
     async fn vg_state(&self, Parameters(params): Parameters<StateParams>) -> String {
         text(self.state(params))
@@ -439,12 +442,20 @@ impl VgServer {
 
     #[tool(
         name = "vg_rule",
-        description = "Published rules: list them, try one on a text, fix one that blocked a call by mistake, or let one blocked call pass once. Fix and allow_once work only after the user said so in their latest message."
+        description = "Published rules: list them, try one on a text, fix one that blocked a call by mistake, or let one blocked call pass once. Fix and allow_once work only after the user said so in their latest message. To add a new rule use vg_state."
     )]
     async fn vg_rule(&self, Parameters(params): Parameters<RuleParams>) -> String {
         text(self.rule(params))
     }
 }
+
+// Claude Code shows these instructions even while the tools themselves are
+// not loaded yet, so they say which tool belongs to which moment.
+#[tool_handler(
+    name = "vg",
+    instructions = "vg checks Claude's tool calls against the rules of this project. When the user states a project rule or fact (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide rules waiting for review, use vg_review."
+)]
+impl ServerHandler for VgServer {}
 
 pub(crate) fn serve(explicit: Option<&Path>) -> anyhow::Result<()> {
     let server = VgServer {

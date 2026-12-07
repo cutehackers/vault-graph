@@ -572,6 +572,16 @@ fn a_session_started_in_a_subfolder_uses_the_rules_of_the_project() {
     assert!(run(command, &input.to_string()).out.contains("\"deny\""));
     // The record goes to the project, not to a new folder inside the subfolder.
     assert!(!sub.join(".vg").exists());
+
+    // Claude Code reads settings only from the folder a session starts in.
+    // `vg setup` in the subfolder gives it the hooks, and no second `.vg`.
+    let mut setup = Command::new(VG);
+    setup.arg("setup").current_dir(&sub);
+    assert!(run(setup, "").ok);
+    assert!(!sub.join(".vg").exists());
+    let settings = std::fs::read_to_string(sub.join(".claude/settings.json")).unwrap();
+    assert!(settings.contains("vg hook pre-tool"));
+    assert!(sub.join(".mcp.json").exists());
 }
 
 // ---- Scenes 7, 8, 9: rules in git.
