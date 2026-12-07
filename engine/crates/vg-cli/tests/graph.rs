@@ -707,6 +707,46 @@ fn doctor_names_a_file_written_before_terms_were_renamed() {
 }
 
 #[test]
+fn doctor_names_a_published_fact_whose_sentence_names_one_term_only() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "postgres", "payments team"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "billing-api", "uses", "postgres");
+    let clean = run_vg(dir.path(), &["doctor"], "").out;
+    assert!(
+        !clean.contains("names only one of their two terms"),
+        "{clean}"
+    );
+
+    let triple = Triple {
+        subject: TermId::make("payments team").unwrap(),
+        predicate: "owns".into(),
+        object: TermId::make("billing-api").unwrap(),
+    };
+    let fact = Fact::make_from_triple(
+        triple,
+        "payments team owns billing-api".into(),
+        make_evidence("docs/services.md", "They own billing-api."),
+    )
+    .unwrap();
+    store
+        .publish_fact(&Published::wrap_verified(
+            fact,
+            CodeVerified::make_by_filter(),
+        ))
+        .unwrap();
+    let out = run_vg(dir.path(), &["doctor"], "").out;
+    assert!(
+        out.contains(
+            "1 fact(s) quote a sentence that names only one of their two terms: payments team owns billing-api"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
 fn a_prompt_that_names_only_one_plain_word_gets_no_facts() {
     let dir = make_project();
     let store = Store::open(dir.path());

@@ -301,6 +301,34 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
             "if a fact still holds, leave it. If the document changed its mind, correct it in `vg review open`, or run `vg facts retire <id>`",
         );
     }
+    let thin: Vec<String> = ontology
+        .facts
+        .iter()
+        .filter(|fact| !fact.confirmed)
+        .filter(|fact| vg_build::find_evidence_problem(ontology, fact).is_some())
+        .map(|fact| format!("{} [{}]", fact.statement, fact.id.read_text()))
+        .collect();
+    if !thin.is_empty() {
+        let more = thin.len().saturating_sub(SHOWN_IN_A_LIST);
+        let shown: Vec<&str> = thin
+            .iter()
+            .take(SHOWN_IN_A_LIST)
+            .map(String::as_str)
+            .collect();
+        report.warn(
+            &format!(
+                "{} fact(s) quote a sentence that names only one of their two terms: {}{}. A build no longer publishes such a fact",
+                thin.len(),
+                shown.join("; "),
+                if more > 0 {
+                    format!(" and {more} more")
+                } else {
+                    String::new()
+                }
+            ),
+            "read them in `vg review open`. Confirm a fact that holds, or run `vg facts retire <id>`",
+        );
+    }
     match store.list_held_facts() {
         Ok(held) if held.is_empty() => {}
         Ok(held) => report.note_ok(&format!(

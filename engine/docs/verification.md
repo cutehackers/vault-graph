@@ -423,5 +423,6 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 - Cause of the first row: the merger joined `.vg/ontology/format` with `.vg/ontology/.gitattributes`. The saved answer of the model names them as two terms.
 - After the merger left code names apart, `.gitattributes` and `.vg/ontology/.gitattributes` became two terms with the same fact twice. A name is now joined with the path that ends with it.
 - Tests: two paths and two services with the same embedding stay apart, a file name joins its path, a name in words joins a name written as code, and a fact whose sentence names one term is held and stays held after the frame is settled ([decision 0050](decisions/0050-a-fact-needs-a-sentence-that-names-both-terms.md)).
+- `vg doctor` on the project built before this change names its 2 such facts: "vg opens Claude Code" and "vg writes vg setup files". A test covers the warning.
 - Seen and not fixed: for the same Korean text the model returned "인증팀 owns auth-api" in one answer and left it out in another. One request per chunk misses relations that a second request finds.
 
