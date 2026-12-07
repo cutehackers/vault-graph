@@ -36,6 +36,12 @@ Claude proposes a narrower rule, and `vg` asks you to confirm the change in a di
 
 Tell Claude the rule in your own words, for example "Team rule: never run terraform destroy. Ask the infra team instead." It is in effect on your machine at once. For the team it is a change to the files in `.vg/ontology/`, so commit it on a branch and open a pull request like any code change. `vg diff` prints what your branch changes in plain sentences. Paste it into the pull request.
 
+## What vg knows about the project
+
+Besides rules, the repository holds facts taken from its documents, such as which service reads which database. When your prompt names one of the terms, Claude gets the facts around it. They never block anything. `vg view --open` shows them as a graph with the sentence behind each fact, and `vg review open` lets you correct a wrong one. Corrections are changes to the files in `.vg/ontology/`, so they go through a pull request too.
+
+Sometimes Claude shows a short numbered list of proposed kinds at the end of an answer. Say "approve", or "approve, but not 2". Saying nothing is fine.
+
 ## If something looks wrong
 
 Run `vg doctor` in the project. It names each problem and its fix, and it says when a newer `vg` is out. Details for the person who maintains the setup are in [adopting.md](adopting.md).

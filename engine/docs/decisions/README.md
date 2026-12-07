@@ -15,7 +15,7 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0007](0007-same-repo-new-folder.md) | Build in a new folder of the same repository and delete Python as it is replaced | Confirmed by the user |
 | [0008](0008-model-drafts-person-approves.md) | The model drafts rules and a person approves them | Confirmed by the user |
 | [0009](0009-one-per-project-plus-personal.md) | One ontology per project plus one personal ontology | Confirmed by the user |
-| [0010](0010-viewer.md) | Reuse the current viewer and read it as a single file | Confirmed by the user. Not built yet |
+| [0010](0010-viewer.md) | Reuse the current viewer and read it as a single file | Confirmed by the user. Built ([0042](0042-viewer-is-built.md)) |
 | [0011](0011-publish-without-approval-scope.md) | What the user stated and what passes code checks is published without approval | Confirmed by the user |
 | [0012](0012-decision-model-in-build.md) | Decision models belong to the build stage | Confirmed by the user |
 | [0013](0013-parent-concept-staged.md) | Parent concept judgment is introduced in stages | Confirmed by the user. Not built yet |
@@ -42,3 +42,12 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0034](0034-a-check-reads-only-what-the-call-needs.md) | A check reads only what the call needs | Decided while building the engine, after the performance and safety review |
 | [0035](0035-code-carries-no-comments.md) | Code carries no comments | Confirmed by the user |
 | [0036](0036-names.md) | One thing has one name, and names follow fixed rules | Confirmed by the user. Two points wait for the user's answer |
+| [0037](0037-frame-and-facts.md) | The knowledge graph is a frame and the facts that fill it | Confirmed by the user |
+| [0038](0038-kinds-are-proposed-from-groups.md) | Kinds are proposed from groups of similar terms | Confirmed by the user. The thresholds are not tuned |
+| [0039](0039-kind-judgment.md) | A new term gets a kind when two models agree | Confirmed by the user. The threshold is not tuned |
+| [0040](0040-batch-review-by-the-users-words.md) | Kinds and relation definitions are approved as one list, with the user's words | Confirmed by the user |
+| [0041](0041-facts-publish-when-they-fit-the-frame.md) | A fact is published when it fits the frame, and held when it does not | Confirmed by the user |
+| [0042](0042-viewer-is-built.md) | The viewer is built: one file to read, a short-lived process to correct | Confirmed by the user. Built |
+| [0043](0043-fact-lifetime.md) | A fact has a start date, can be replaced, and is reported when its sentence is gone | Confirmed by the user |
+| [0044](0044-vault-pages-are-nodes-in-the-cache.md) | A Vault page is one node, read into the cache and never written | Confirmed by the user |
+| [0045](0045-judgments-are-recorded.md) | Every judgment a person makes is recorded | Confirmed by the user |

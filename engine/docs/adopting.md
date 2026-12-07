@@ -107,6 +107,33 @@ Until the file is repaired, the hooks let every call pass and say so at the star
 
 A rule taken from a document quotes one sentence of it. When that sentence is no longer in the document, `vg doctor` and `vg verify` warn and name the rule. The rule keeps blocking. A person decides: leave it, change it with `vg rules edit`, or remove it with `vg rules retire`.
 
+## 8. Facts, kinds and the viewer
+
+`vg build` also takes terms and facts from the documents. A fact is "term, relation, term" with the sentence it comes from. Facts never block. When a prompt names a term, Claude gets the facts around that term as context, and nothing otherwise.
+
+You do not write a list of kinds. After a build the engine groups the terms and proposes kinds such as "service" or "database", each with three examples. They appear as one numbered list, in `vg review` or once at the end of an answer in Claude Code. Approving is the default. Answer in one sentence, for example "approve, but not 3", or in a terminal:
+
+```sh
+vg review
+vg review approve --all --except 3
+```
+
+Not answering blocks nothing. Once kinds exist, the engine also proposes which relation goes from which kind to which. From then on a fact that contradicts an approved definition, for example with its direction reversed, is held back with the reason instead of being published. `vg facts held` lists those.
+
+A model wrote the facts, so some are wrong. Every fact shows its sentence. To read the graph, write it as one file:
+
+```sh
+vg view --open
+```
+
+To correct it, run `vg review open`. It opens the same page with editing and runs until you press Enter. There you change the kind of a term, rename, merge or reject a term, confirm, reject, change or add a fact, and take the latest correction back. What you reject does not come back with the next build.
+
+Commit `terms.ttl`, `facts.ttl`, `frame.ttl` and `judgments.jsonl` like the rules. Held facts stay on your machine.
+
+To bring your own notes in, link a Vault: `vg vault add ~/vaults/my-vault`. Each page becomes one entry that is offered to Claude when a prompt names a term the page mentions. `vg` reads the Vault and never writes to it. The link and the entries are personal and are not committed.
+
+When a sentence a fact quotes is rewritten, the next build replaces the fact if the new sentence says the same kind of thing about one of the two terms. When the sentence is gone, `vg doctor` and `vg verify` warn and name the fact. Remove it with `vg facts retire <id>` or correct it in the viewer.
+
 ## When something does not work
 
 Run `vg doctor` first. It checks the installed binary, the rule files, every rule against its examples, the hooks, the MCP server and the model server, and says when a newer release is out (`VG_NO_UPDATE_CHECK=1` turns that off).
@@ -132,5 +159,8 @@ Run `vg doctor` first. It checks the installed binary, the rule files, every rul
 - Approving a rule, narrowing a rule and "allow once" need your answer in a dialog that `vg` opens in Claude Code. It needs an interactive session of Claude Code 2.1.287 or later. In headless runs (`claude -p`) and older versions they are refused, and the terminal commands (`vg review approve`, `vg rules edit`) are the way. A hook on the `Elicitation` event could answer the dialog for you. `vg doctor` warns when your settings have one.
 - Engines older than the first release do not know the format number and may read newer files without noticing. From the first release on, an engine that meets a newer format stops checking and tells the user to update.
 - Claude Code loads hooks only from the folder a session starts in. See step 2 for subfolders.
+- The numbers that decide how terms are grouped into kinds, and when a term gets a kind without asking, are not tuned. Expect to correct some kinds by hand.
+- A fact whose terms have no kind is published without a check. The viewer is where a wrong one is corrected.
+- The viewer page is in Korean.
 
 How the engine works inside is in [ARCHITECTURE.md](../ARCHITECTURE.md).

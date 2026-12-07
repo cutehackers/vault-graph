@@ -1,15 +1,17 @@
 # Vault-Graph engine architecture
 
-The vg engine builds the terms, relations, rules and facts of a project in advance, and checks Claude's work against them while Claude works.
+The vg engine builds a knowledge graph of a project in advance: terms, the kinds they belong to, facts with their evidence, and rules. While Claude works, the engine gives Claude the facts and past decisions that relate to the prompt, and checks Claude's tool calls against the rules.
 This folder (`engine/`) is the whole engine, written from scratch in Rust. The Python code and the Vault in this repository are reference material only.
 
 Each decision, with its reason and the rejected alternatives, is in [docs/decisions/](docs/decisions/). A mismatch between this document and the code is a bug.
 
-## Three principles
+## Five principles
 
-1. Building goes through four model-based stages: chunk, extract, filter, reason. The large generative model is called once per chunk.
+1. Building goes through four model-based stages: chunk, extract, filter, reason. The large generative model is called once per chunk, and after that only to judge the kind of new terms and to name a group of terms.
 2. Checking never calls a model. The same input always gets the same verdict.
 3. Only what can block work needs approval. What the user stated and terms that pass the code checks are published immediately. A rule extracted by a model blocks nothing until a person approves it.
+4. Only a rule blocks. A fact informs and never stops a tool call, however many facts there are ([decision 0037](docs/decisions/0037-frame-and-facts.md)).
+5. The Vault is the original of what a person remembers. The engine reads it and never writes to it. Everything the engine reads from it can be made again.
 
 ## Six layers
 
@@ -17,11 +19,11 @@ An upper layer calls lower layers only. Each layer is one crate, and each crate'
 
 | Layer     | Crate       | Does                                                                                                                | Does not                           |
 | --------- | ----------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 6 surface | `vg-cli`    | The binary `vg`: terminal commands, four Claude Code hooks, four MCP tools. Takes input and calls the layers below. | Hold verdict logic.                |
-| 5 verify  | `vg-verify` | Turns a tool call into an action. Puts the action into a sandbox copy and checks the rules. Finds terms in text.     | Call a model server. Write files.  |
-| 4 build   | `vg-build`  | Chunks a document, extracts, filters, then publishes or queues for review. Handles approval and rejection.           | Produce verdicts.                  |
+| 6 surface | `vg-cli`    | The binary `vg`: terminal commands, four Claude Code hooks, four MCP tools, the viewer. Takes input and calls the layers below. | Hold verdict logic.                |
+| 5 verify  | `vg-verify` | Turns a tool call into an action. Puts the action into a sandbox copy and checks the rules. Finds terms in text and the facts and Vault pages around them.     | Call a model server. Write files.  |
+| 4 build   | `vg-build`  | Chunks a document, extracts, filters, then publishes or queues for review. Proposes the frame, checks facts against it, reads Vault pages. Handles approval, rejection and corrections.           | Produce verdicts.                  |
 | 3 reason  | `vg-reason` | Expands hidden subclass relations from published terms. Reports contradictions.                                   | Change the originals.              |
-| 2 store   | `vg-store`  | Reads and writes the original text files, the review queue, the verdict log and the record of user prompts.          | Judge whether content is right.    |
+| 2 store   | `vg-store`  | Reads and writes the original text files, the review queue, the held facts, the logs, the cache and the record of user prompts.          | Judge whether content is right.    |
 | 1 model   | `vg-model`  | Data structures and vocabulary. Pure functions that render items as Turtle and SHACL text.                           | Touch files or the network.        |
 
 Dependencies:
@@ -42,15 +44,20 @@ Every data structure is defined once, in `vg-model`. The JSON schema sent to the
 | Type                                                      | Meaning                                                                                                                                                                              |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Slug`                                                    | A string that is safe as an identifier. Whitespace and characters not allowed in an IRI are removed on construction.                                                                 |
-| `TermId`, `RuleId`, `FactId`, `ActionId`, `ProposalId` | Newtypes around `Slug`. They cannot be mixed up.                                                                                                                                     |
+| `TermId`, `KindId`, `RelationId`, `RuleId`, `FactId`, `ActionId`, `ProposalId` | Newtypes around `Slug`. They cannot be mixed up.                                                                                                                                     |
 | `Evidence`                                                | A source (a document path or a user prompt) and a quote.                                                                                                                             |
-| `Term`                                                    | A name, aliases, an optional parent term, evidence.                                                                                                                               |
-| `Relation`                                                | Subject, predicate, object, evidence.                                                                                                                                                |
-| `Fact`                                                    | A statement and evidence.                                                                                                                                                            |
+| `Term` | A name, aliases, an optional parent term, an optional kind, evidence. |
+| `Kind` | A name and a one-sentence description. Part of the frame. |
+| `RelationDefinition` | A relation and the two kinds it goes from and to. Part of the frame. |
+| `Triple` | Subject term, relation, object term. |
+| `Fact` | A statement and evidence. A fact from a relation also has a `Triple`. Optional: the day it became valid, the fact it replaces, and whether a person confirmed it. |
+| `HeldFact` | A fact that does not fit the frame, with the reason and whether its direction is reversed. |
+| `Judgment` | One decision of a person: time, who, action, target, details. |
+| `VaultPage` | One page of a linked Vault: title, type, date, status, summary and the terms it mentions. |
 | `ActionDefinition`                                               | States which tool, which input field and which regular expression make a tool call this action. Named groups of the expression become the parameters of the action.                  |
 | `Rule` | A statement, a target action, a constraint, evidence, and two example texts: one the rule must block and one it must let pass. |
 | `Constraint`                                              | `Never` (the action is always forbidden), `ParamNotIn` (forbidden when the parameter has one of these values), `ParamIn` (allowed only when the parameter has one of these values). |
-| `Proposal`                                                | An item waiting for review: a rule with its action definition, or a fact. Stored as one JSON file.                                                                                   |
+| `Proposal`                                                | An item waiting for review: a rule with its action definition, a fact, a kind with its member terms, a relation definition, or a kind two models judged differently. Stored as one JSON file.                                                                                   |
 | `Published<T>`                                            | A published item. The verify layer accepts only this type.                                                                                                                           |
 | `ToolCall`                                                | A tool call Claude Code is about to make: tool name and input.                                                                                                                       |
 | `Verdict`                                                 | `Allow`, or `Deny` with the list of violated rules.                                                                                                                                  |
@@ -65,16 +72,20 @@ The originals are text files in the project folder. People can read them and ver
 ```text
 .vg/
   config.toml        model server address, model names, model folder, build limits
-  .gitignore         keeps the personal files out of git: sessions/, cache/, .lock, ontology/log/, ontology/proposed/
+  local.toml         personal: the Vault folders linked to this project
+  .gitignore         keeps the personal files out of git: sessions/, cache/, .lock, local.toml, ontology/log/, ontology/proposed/, ontology/held/
   .lock              taken by every write, so sessions do not overwrite each other
   ontology/
     format           format number of these files, `1` today
-    .gitattributes   `*.ttl merge=union`, so branches that each add an item merge without a conflict
-    terms.ttl        terms (Turtle)
+    .gitattributes   `*.ttl merge=union` and `*.jsonl merge=union`, so branches that each add an item merge without a conflict
+    terms.ttl        terms, each with its kind when it has one (Turtle)
+    frame.ttl        the frame: kinds and relation definitions (Turtle)
     actions.ttl      action definitions (Turtle)
     rules.ttl        published rules: SHACL shapes with vg annotations (Turtle)
     facts.ttl        published facts (Turtle)
+    judgments.jsonl  one line appended per decision of a person
     proposed/        review queue, one <id>.json per item
+    held/            facts that do not fit the frame, one <id>.json per fact with the reason
     log/
       verdicts.jsonl one line appended per check
       changes.jsonl  one line appended per publish, approval or rejection
@@ -85,15 +96,18 @@ The originals are text files in the project folder. People can read them and ver
   cache/
     inferred.ttl     facts expanded by the reasoner; safe to delete
     built.json       content hash of every built document, so unchanged ones are skipped
+    vault.json       the pages read from the linked Vaults
+    batch.json       the entries of the review list as last shown
+    graph.html       the page `vg view` writes
 ```
 
 The personal ontology has the same layout in `$VG_PERSONAL_DIR`, or `$HOME/.vg/ontology` when the variable is not set. A check reads it together with the project ontology.
 
-Names are URNs. `urn:vg:ns:` is the vocabulary of the engine. `urn:vg:concept:`, `urn:vg:action:`, `urn:vg:rule:`, `urn:vg:fact:` and `urn:vg:param:` are the namespaces of items.
+Names are URNs. `urn:vg:ns:` is the vocabulary of the engine. `urn:vg:concept:` (terms), `urn:vg:kind:`, `urn:vg:relation:`, `urn:vg:action:`, `urn:vg:rule:`, `urn:vg:fact:` and `urn:vg:param:` are the namespaces of items.
 
 Every write of a whole file takes the lock on `.vg/.lock`, writes the new text to a temporary file with a name of its own, flushes it to disk and renames it over the original. A process waits at most two seconds for the lock and then reports that another process holds it. A log line is appended in one write without the lock, so a hook never waits for another process to log. A log file that is a link is refused. The verdict log is set aside as `verdicts.jsonl.1` when it passes 4 MB, and a call that passed is logged with long input texts cut to 400 characters. A line that a dead process left half written is skipped when a log is read. Each item the engine writes sits between `# vg:begin <iri>` and `# vg:end <iri>` comment lines, and a rule also carries itself as JSON in `vg:definition`. This is how the engine edits or retires one rule without touching what people wrote by hand. See [decision 0025](docs/decisions/0025-writes-are-locked-and-marked.md).
 
-The published ontology, `.gitattributes`, `format` and `config.toml` are committed. Logs, proposals, sessions and the cache are personal ([decision 0029](docs/decisions/0029-personal-files-and-union-merge.md)). An engine that finds a higher format number than it knows does not read the ontology ([decision 0032](docs/decisions/0032-format-number.md)).
+The published ontology with the frame, `judgments.jsonl`, `.gitattributes`, `format` and `config.toml` are committed. Logs, proposals, held facts, sessions, the Vault links and the cache are personal ([decision 0029](docs/decisions/0029-personal-files-and-union-merge.md)). An engine that finds a higher format number than it knows does not read the ontology ([decision 0032](docs/decisions/0032-format-number.md)).
 
 The query copy is not a file. Every run parses the original text into an in-memory graph. See [decision 0019](docs/decisions/0019-query-copy-in-memory.md).
 
@@ -102,21 +116,59 @@ The query copy is not a file. Every run parses the original text into an in-memo
 `vg build <paths>` takes documents and folders. A folder means every `.md`, `.markdown` and `.txt` file in it. A document whose content hash is in `cache/built.json` is skipped unless `--force` is given. Each document runs four stages in order.
 
 1. Chunk. Paragraphs are embedded, and the text is cut where the semantic distance between neighbours is large. A table or code block is cut only when it alone is larger than the chunk limit, and then at line ends. Embedding sits behind the `Embedder` trait and is requested in batches of 32 texts.
-2. Extract. The generative model is called once per chunk. The JSON schema of `Extraction` is attached to the request, and the response is parsed into the same type again. An answer that cannot be parsed costs that chunk only: it is listed in the report and the build goes on. The model sits behind the `ChatModel` trait.
-3. Filter. The `TermMerger` trait merges terms with the same meaning. Then code checks each item. Is the quote really in the chunk? Are the subject and object of a relation known concepts? Do the tool and the input field look like names? Does the regular expression of an action compile? Is the parameter of a constraint a named group of that expression? Last, every rule runs its self-test: it must block its own `blocked_example` and let its `allowed_example` pass. A rule that fails is not queued, and the report says why. See [decision 0024](docs/decisions/0024-rules-test-themselves.md).
-4. Publish and reason. Terms and facts that pass are published to `terms.ttl` immediately. Rules and their action definitions go to `proposed/`. Finally the reasoner expands subclass relations into `cache/inferred.ttl`.
+2. Extract. The generative model is called once per chunk. The JSON schema of `Extraction` is attached to the request, and the response is parsed into the same type again. The schema lists the fields in the order of the type, terms before relations, because the model fills them in that order and a relation can only use a term it already named. An answer that cannot be parsed costs that chunk only: it is listed in the report and the build goes on. The model sits behind the `ChatModel` trait.
+3. Filter. The `TermMerger` trait merges terms with the same meaning. Then code checks each item. Is the quote really in the chunk? A term whose quote is not takes the quote of a relation that names it, when that quote is in the chunk. Are the subject and object of a relation known terms? Do the tool and the input field look like names? Does the regular expression of an action compile? Is the parameter of a constraint a named group of that expression? Last, every rule runs its self-test: it must block its own `blocked_example` and let its `allowed_example` pass. A rule that fails is not queued, and the report says why. See [decision 0024](docs/decisions/0024-rules-test-themselves.md).
+4. Publish and reason. Terms that pass are published to `terms.ttl` immediately. A relation between two known terms becomes a fact with a triple, the original sentence and its evidence. The frame decides whether that fact is published to `facts.ttl` or held (see Frame). Rules and their action definitions go to `proposed/`. Finally the reasoner expands subclass relations into `cache/inferred.ttl`.
+
+After the last document the build goes through all facts again, proposes kinds and relation definitions, and reads the linked Vaults.
 
 The self-test runs the real check of the verify layer. The build layer reaches it through the `RuleTester` trait, which the binary implements with `vg_verify::blocks`, so the two layers still do not depend on each other.
 
-The model server is called through an OpenAI-compatible address. The default is `mlx-omni-server` on MLX. Address and model names are in `.vg/config.toml`. The model does not see the JSON schema, because the server uses it only to constrain the output. The extraction prompt therefore explains every field and shows one example. When the server does not answer, `vg build` stops and says to run `vg models start`.
+The model server is called through an OpenAI-compatible address. The default is `mlx-omni-server` on MLX. Address and model names are in `.vg/config.toml`. The model does not see the JSON schema, because the server uses it only to constrain the output. The extraction prompt therefore explains every field and shows one example. When the server does not answer, `vg build` stops and says to run `vg models start`. Each request opens its own connection, because a request can take minutes and the server closes a connection that waited.
 
 The thresholds of the chunk and merge steps are in the `[build]` section of the configuration. The defaults are not tuned for any model.
 
-Review happens in the terminal with `vg review`, or in the conversation with the MCP tool `vg_review`. The list shows, for each rule, the quote, what the rule matches, and both examples with the result of trying them at that moment. `vg review test <id> '<text>'` tries any other text. `vg review edit <id>` changes the pattern, the values or the examples before approval, and saves only a rule that still passes its self-test. On approval the rule goes to `rules.ttl`, its action definition to `actions.ttl`, and a line to `changes.jsonl`.
+Rules are reviewed one by one, in the terminal with `vg review` or in the conversation with the MCP tool `vg_review`. Kinds and relation definitions are reviewed as one list (see Frame). The list shows, for each rule, the quote, what the rule matches, and both examples with the result of trying them at that moment. `vg review test <id> '<text>'` tries any other text. `vg review edit <id>` changes the pattern, the values or the examples before approval, and saves only a rule that still passes its self-test. On approval the rule goes to `rules.ttl`, its action definition to `actions.ttl`, and a line to `changes.jsonl`.
 
 A published rule is changed with `vg rules edit <id>` under the same self-test, and removed with `vg rules retire <id>`. Both append a line to `changes.jsonl`. A shape a person wrote by hand in `rules.ttl` is changed there.
 
-Facts and rules the user states in the conversation arrive through the MCP tool `vg_state`. A rule must come with a `blocked_example` and pass its self-test, otherwise the tool refuses it with the reason. The engine then checks that the quote is in the recorded user prompts under `sessions/`. If it is, the item is published immediately. If not, it goes to the review queue.
+Facts and rules the user states in the conversation arrive through the MCP tool `vg_state`. A stated fact gets the day as its start of validity. A rule must come with a `blocked_example` and pass its self-test, otherwise the tool refuses it with the reason. The engine then checks that the quote is in the recorded user prompts under `sessions/`. If it is, the item is published immediately. If not, it goes to the review queue.
+
+## Frame
+
+The frame is the ontology: kinds and relation definitions in `frame.ttl`. Facts fill it ([decision 0037](docs/decisions/0037-frame-and-facts.md)). No person writes the frame and none is built into the engine.
+
+**Proposing kinds.** For the terms without a kind, the embedding model embeds their names. The engine subtracts the mean vector, groups terms that are close, and asks the large model for a name and a one-sentence description per group. Each group becomes a proposal with its member terms ([decision 0038](docs/decisions/0038-kinds-are-proposed-from-groups.md)). This runs at the end of `vg build`, in `vg frame propose`, and in `vg doctor` once `untyped_notice` terms have no kind.
+
+**Judging the kind of a new term.** When kinds exist, the embedding model finds the closest kinds for each new term and the large model picks one or none. If both name the same kind, the term gets it. If both say none, the term stays without a kind. If they differ, an entry with both answers joins the review list ([decision 0039](docs/decisions/0039-kind-judgment.md)).
+
+**Proposing relation definitions.** When the same relation is seen between the same pair of kinds `definition_min_count` times, the engine proposes the definition.
+
+**Checking a fact.** A fact whose two terms both have a kind is checked. If its relation is defined from the subject's kind to the object's kind, it is published. If the relation is defined only the other way round, the fact is held as reversed. If the relation is not defined between these kinds, the fact is held. A fact with a term that has no kind is published without a check. A held fact stays in `ontology/held/` with its reason. After every change of the frame, held facts that fit are published and published facts that no longer fit are held, except those a person confirmed ([decision 0041](docs/decisions/0041-facts-publish-when-they-fit-the-frame.md)).
+
+**The review list.** Proposed kinds, relation definitions and differing judgments form one numbered list, one line per entry with three examples. `vg review` prints it, and `vg review approve --all [--except 3] [--choose 2=service]` decides it. In the conversation the Stop hook shows the list once per session, and `vg_review` with `approve_batch` decides it. The engine accepts that call only when the words Claude passes are in the user's latest recorded prompt and the prompt came after the list was shown. Approving is the default, an excepted entry is rejected, and an unanswered list blocks nothing ([decision 0040](docs/decisions/0040-batch-review-by-the-users-words.md)).
+
+**Judgments.** Every decision of a person is one line in `judgments.jsonl`. A build reads it so that a rejected kind, relation definition, term or fact does not come back ([decision 0045](docs/decisions/0045-judgments-are-recorded.md)).
+
+**Lifetime of a fact.** A fact carries the day it became valid and can name the fact it replaces. A build replaces a fact on its own when a sentence of the same document was rewritten: same relation, one term in common, and the old quote gone. A replaced fact is no longer looked up. A fact whose quote left its document without a replacement is reported by `vg doctor` and `vg verify` as a warning ([decision 0043](docs/decisions/0043-fact-lifetime.md)).
+
+The thresholds are in the `[frame]` section of the configuration. They are not tuned.
+
+## Vault pages
+
+`vg vault add <folder>` links a Vault. The link is in the personal file `local.toml`. Each page of the Vault becomes one node in `cache/vault.json`: title, type, date, status, summary and the terms of the project that the page mentions. The engine extracts no fact from a page, calls no model on it, and writes nothing to the Vault. A page is read again only when it changed ([decision 0044](docs/decisions/0044-vault-pages-are-nodes-in-the-cache.md)).
+
+## Lookup
+
+`vg_lookup` and the prompt hook find the terms a text names. They return the facts that have one of those terms as subject or object, then the facts one step further (those that touch a term reached in the first step), then facts without a triple whose statement names a term. They also return the rules about those terms and the Vault pages that mention them, most mentions first, without pages whose status is retired, superseded, deprecated, archived, rejected or draft. Replaced facts are left out. Lookup reads files only and calls no model.
+
+## Viewer
+
+`vg view` writes `cache/graph.html`, one file with styles, scripts and data that opens without a process or a network. It shows the graph, the terms, the facts with their evidence, the held facts with their reasons, and the frame.
+
+`vg review open` serves the same page with editing from a process on 127.0.0.1 that ends on Enter or after 30 minutes without a request. The page changes the kind of a term, renames, merges or rejects a term, confirms, rejects, changes or adds a fact, and takes the latest correction back. Each request needs the random token of the address and a `Host` header for the local machine. Each correction is written to the originals at once and recorded in `judgments.jsonl` ([decision 0042](docs/decisions/0042-viewer-is-built.md)).
+
+The viewer files are in `crates/vg-cli/viewer/` and are compiled into the binary. The text on the page is Korean.
 
 ## Verify (layer 5)
 
@@ -142,12 +194,17 @@ There is one binary, `vg`. The install script or `cargo xtask install` installs 
 | Command | Does |
 | --- | --- |
 | `vg setup [--absolute]` | Creates `.vg/ontology`, adds the four hooks to `.claude/settings.json` and the MCP server to `.mcp.json`. Settings that are already there are kept. Safe to run again. In a subfolder of a project it also writes the two settings files there. |
-| `vg doctor` | Checks the installed binary, the ontology, leftovers of a merge, every published rule against its examples, quotes that left their document, the review queue, the hooks, the MCP server, the model server and whether a newer release is out. Each problem comes with its fix. |
+| `vg doctor` | Checks the installed binary, the ontology, leftovers of a merge, every published rule against its examples, quotes that left their document, terms without a kind, the review queue, the hooks, the MCP server, the model server and whether a newer release is out. Each problem comes with its fix. |
 | `vg verify [--base <rev>]` | The ontology part of `vg doctor` for CI, followed by the summary of `vg diff`. Exits with 1 on a failure. |
 | `vg diff [--base <rev>]` | Says in Markdown sentences which rules the branch adds, changes or retires, with their examples. The base defaults to where the branch left the main branch. |
 | `vg init` | Creates `.vg/ontology` and the configuration file only. |
-| `vg build <paths> [--force]` | Builds the ontology from documents and folders. |
-| `vg review [list]`, `test`, `edit`, `approve`, `reject` | Shows and decides the review queue. |
+| `vg build <paths> [--force]` | Builds terms, facts and rule proposals from documents and folders, then proposes the frame. |
+| `vg review [list]`, `test`, `edit`, `approve`, `reject` | Shows and decides the review queue. `approve --all` decides the list of kinds and relation definitions. |
+| `vg review open [--port] [--no-browser]` | Opens the graph in the browser to correct it. |
+| `vg view [--out] [--open]` | Writes the graph as one HTML file to read. |
+| `vg facts [list]`, `held`, `retire` | Shows the published facts, the facts held back with their reasons, or removes one for good. |
+| `vg frame [show]`, `propose` | Shows the kinds and relation definitions, or proposes new ones. |
+| `vg vault add`, `remove`, `list`, `sync` | Links a Vault folder and reads its pages. |
 | `vg rules [list]`, `test`, `edit`, `retire` | Shows, tries, changes or removes published rules. |
 | `vg check --tool <name> --input <JSON>` | Checks one tool call against all rules and prints the verdict. |
 | `vg models start` | Starts the model server with the configured model folder as `HF_HUB_CACHE`. |
@@ -157,14 +214,14 @@ There is one binary, `vg`. The install script or `cargo xtask install` installs 
 
 `vg setup` writes hook commands that run `vg` from `PATH` and do nothing when it is missing, so the settings files are the same for every teammate and are committed ([decision 0028](docs/decisions/0028-shared-settings-run-vg-from-path.md)). A `vg` hook that is already there is replaced instead of being added twice. A settings file that is not valid JSON stops the setup before anything is written.
 
-The four hooks read JSON from standard input. They print nothing unless a rule is involved ([decision 0030](docs/decisions/0030-quiet-by-default.md)).
+The four hooks read JSON from standard input. They print nothing unless a rule, a fact or a Vault page relates to what happens ([decision 0030](docs/decisions/0030-quiet-by-default.md)).
 
 | Hook | Does | Emits |
 | --- | --- | --- |
 | session-start | Nothing when the engine is installed. The shell line of the hook prints the install notice when `vg` is not on `PATH`. | Nothing, or the notice. |
-| prompt | Records the prompt under `sessions/`. Finds terms in it. | Only when the prompt relates to published rules or facts: at most five of each, 1200 characters, as context for Claude. |
+| prompt | Records the prompt under `sessions/`. Reads the Vault pages that changed. Finds terms in the prompt. | Only when the prompt names a term: the rules, the facts one or two steps from the term and the Vault pages that mention it. At most five of each, 1200 characters, as context for Claude. |
 | pre-tool | Asks the verify layer for a verdict and logs it. A denied call that the user allowed once passes and uses the allowance up. | Only when a rule blocks the call: `permissionDecision: "deny"` with the rule, its source and the alternative. |
-| stop | Looks for pending proposals. | Once per session, `decision: "block"` with at most five proposals. Claude then asks the user: approve, reject or later. |
+| stop | Looks for pending proposals. | Once per session, `decision: "block"` with the numbered list of kinds and relation definitions and at most five other proposals. Claude then asks the user. |
 
 A hook never blocks Claude Code because of an internal error. When it cannot check, for example because a file it needs is not valid Turtle or has a newer format, it exits with 0, denies nothing, and tells the user once per session that the check did not run and to run `vg doctor`. A defect inside the engine is caught and reported the same way. A verdict that cannot be written to the log still stands: a blocked call stays blocked on a full or read-only disk. The session start also removes prompt records of sessions that did not write for 30 days. See [decision 0026](docs/decisions/0026-hooks-fail-open-and-say-so.md).
 
@@ -172,9 +229,9 @@ There are four MCP tools. The server instructions tell Claude which one belongs 
 
 | Tool | Does |
 | --- | --- |
-| `vg_lookup` | Finds terms in a text and returns the terms, related rules and facts. |
+| `vg_lookup` | Finds terms in a text and returns the terms, the rules about them, the facts one or two steps away and the Vault pages that mention them. |
 | `vg_state` | Publishes a fact or rule the user stated, with examples and an alternative. If the quote is not in the recorded user prompts, the item goes to the review queue. The answer tells Claude to mention that teammates get the rule through a pull request. |
-| `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Before an approval the server asks the user to confirm it in a dialog ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). |
+| `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Before the approval of a rule the server asks the user to confirm it in a dialog ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides the list of kinds and relation definitions with the user's own words. |
 | `vg_rule` | Lists and tries published rules, narrows a rule that blocked by mistake (`fix`), or lets one blocked call pass once (`allow_once`). Before either of the two the server asks the user to confirm it in a dialog. |
 
 The dialog is an MCP elicitation: the server sends the description of the request to Claude Code, Claude Code shows it to the user with the choices to accept or decline, and the answer comes back to the same tool call. Claude cannot answer it. The server speaks MCP protocol 2025-11-25 at most, because later versions do not let a server send a request to the client. A client that cannot show the dialog gets a refusal that names the terminal command.
@@ -230,7 +287,7 @@ Stored names that still differ from the word above: the Turtle files write a ter
 - Code carries no comments: no line or block comments, no doc comments (`///`, `//!`), none in tests. A name says what a thing is, and this file or a decision record says why. Sentences a program reads, such as help texts and JSON schema descriptions, are attributes (`#[arg(help = "...")]`, `#[schemars(description = "...")]`). `cargo xtask ci` fails when a Rust file under `crates/` or `xtask/`, or a script, style sheet or page of the viewer, has a comment. `vendor/` holds another project's code and is not checked. See decision 0035.
 - Lint configuration lives in one place, the workspace `Cargo.toml`. Every crate inherits it.
 - `cargo deny check` checks licenses. A crate that allows only LGPL, GPL or AGPL fails the check.
-- Repeated tasks live in `cargo xtask`. `cargo xtask ci` runs the comment check, fmt, clippy, test and deny, and checks that the generated schema file is current. `cargo xtask measure` times a check. `cargo xtask schema` rewrites the JSON schema of `Extraction` in `docs/schema/`. `cargo xtask install` builds the release binary and installs it as `vg`. `cargo xtask dist` packs the release asset and its checksum into `target/dist`.
+- Repeated tasks live in `cargo xtask`. `cargo xtask ci` runs the comment check, the name check, fmt, clippy, test and deny, and checks that the generated schema file is current. `cargo xtask measure` times a check. `cargo xtask schema` rewrites the JSON schema of `Extraction` in `docs/schema/`. `cargo xtask install` builds the release binary and installs it as `vg`. `cargo xtask dist` packs the release asset and its checksum into `target/dist`.
 - Two workflows in `.github/workflows` cover the engine: `engine-ci.yml` runs `cargo xtask ci` and the install script on pull requests that touch `engine/`, and `engine-release.yml` builds the asset for a tag `engine-vX.Y.Z`.
 
 ## Measurements and verification
@@ -241,7 +298,6 @@ Measured times and what was verified in a real Claude Code session are in [docs/
 
 These are decided but not built.
 
-- The viewer: bringing the Python-side viewer into the engine ([decision 0010](docs/decisions/0010-viewer.md)).
 - The separate process that merges terms with GLiNER-Relex. The `TermMerger` slot holds an embedding-based implementation today ([decision 0014](docs/decisions/0014-decision-model-process.md)).
 - Parent term judgment ([decision 0013](docs/decisions/0013-parent-concept-staged.md)).
 - Answer checking in the Stop hook: finding undefined terms or out-of-range values in Claude's answer.
@@ -253,4 +309,11 @@ These are decided but not built.
 - Repairing a rule block that a merge mixed from two versions. `vg doctor` names it and a person repairs it.
 - A shared record of "allow once". The change log is a personal file.
 - Loading the hooks in a session that starts in a subfolder without its own settings. Claude Code decides that, and `vg setup` in the subfolder is the way around it.
+- Tuned thresholds for grouping terms into kinds and for judging the kind of a term. The defaults come from one project and one model, and nothing measured them.
+- Editing a kind or a relation definition itself in the viewer, and naming a new kind by hand. They change through proposals and the review list. When the engine proposes no kind for a group of terms, those terms stay without one.
+- Grouping that works on a small set of terms. With about ten terms, removing the mean vector removes what the largest group has in common, and that group is not proposed ([verification](docs/verification.md), fourth goal, scene 2).
+- Taking back a correction that is not the latest one.
+- A command that marks one fact as replacing another. Only a build does that, in one narrow case.
+- Finding a Vault page that describes a term without naming it. Pages are matched by the names of terms.
+- Extracting facts from Vault pages. This is decided against, not postponed ([decision 0044](docs/decisions/0044-vault-pages-are-nodes-in-the-cache.md)).
 - Deleting the Python code the engine replaces ([decision 0007](docs/decisions/0007-same-repo-new-folder.md)).
