@@ -155,4 +155,10 @@ pub struct Rule {
     pub evidence: Evidence,
     /// How the rule came to exist.
     pub basis: Basis,
+    /// Text of the action's input field that the rule must block. Empty when unknown.
+    #[serde(default)]
+    pub blocked_example: String,
+    /// Text of the action's input field that the rule must let pass. Empty when unknown.
+    #[serde(default)]
+    pub allowed_example: String,
 }

@@ -4,9 +4,15 @@ use vg_model::{
 };
 use vg_store::{ChangeRecord, Store, now};
 
-use crate::{BuildError, validate_rule};
+use crate::{BuildError, RuleTester, self_test, validate_rule};
 
-fn log(store: &Store, event: &str, kind: &str, id: &str, reason: &str) -> Result<(), BuildError> {
+pub(crate) fn log(
+    store: &Store,
+    event: &str,
+    kind: &str,
+    id: &str,
+    reason: &str,
+) -> Result<(), BuildError> {
     store.log_change(&ChangeRecord {
         at: now(),
         event: event.into(),
@@ -24,7 +30,7 @@ fn kind(item: &ProposalItem) -> &'static str {
     }
 }
 
-fn publish(store: &Store, item: Published<ProposalItem>) -> Result<(), BuildError> {
+pub(crate) fn publish(store: &Store, item: Published<ProposalItem>) -> Result<(), BuildError> {
     match item.into_inner() {
         ProposalItem::Rule { action, rule } => {
             store.publish_rule(
@@ -121,11 +127,16 @@ pub enum StateOutcome {
 }
 
 /// Publishes what the user stated, or queues it when the engine cannot find
-/// the quote in its own record of user prompts.
+/// the quote in its own record of user prompts. A rule must pass its
+/// self-test first, so a rule that blocks nothing is refused with the reason.
 ///
 /// # Errors
 /// Fails when the item is not usable or the store fails.
-pub fn state(store: &Store, stated: Stated) -> Result<StateOutcome, BuildError> {
+pub fn state(
+    store: &Store,
+    stated: Stated,
+    tester: &dyn RuleTester,
+) -> Result<StateOutcome, BuildError> {
     let quote = match &stated {
         Stated::Fact { quote, .. } => quote.clone(),
         Stated::Rule(draft) => draft.quote.clone(),
@@ -150,6 +161,7 @@ pub fn state(store: &Store, stated: Stated) -> Result<StateOutcome, BuildError> 
         Stated::Rule(draft) => {
             let (action, rule) = draft.into_items(evidence, Basis::UserStated)?;
             validate_rule(&action, &rule)?;
+            self_test(tester, &action, &rule)?;
             ProposalItem::Rule { action, rule }
         }
     };

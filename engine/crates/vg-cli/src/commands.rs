@@ -1,13 +1,17 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::Context as _;
-use vg_build::{Builder, ChunkOptions, EmbeddingMerger, HttpChatModel, HttpEmbedder};
-use vg_model::{Approval, Approver, ProposalId, ProposalItem, ToolCall};
+use vg_build::{
+    BuildError, BuildReport, Builder, ChunkOptions, EmbeddingMerger, HttpChatModel, HttpEmbedder,
+    content_hash,
+};
+use vg_model::ToolCall;
 use vg_store::{Store, VerdictRecord, now};
 use vg_verify::{Gate, ShaclChecker};
 
-use crate::{ReviewAction, project};
+use crate::project;
+use crate::tester::GateTester;
 
 pub(crate) fn init(explicit: Option<&Path>) -> anyhow::Result<()> {
     let dir = match explicit {
@@ -20,111 +24,163 @@ pub(crate) fn init(explicit: Option<&Path>) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(crate) fn build(explicit: Option<&Path>, document: &Path) -> anyhow::Result<()> {
+/// File endings `vg build` reads when it is given a folder.
+const DOCUMENT_ENDINGS: [&str; 3] = ["md", "markdown", "txt"];
+/// Folders `vg build` never enters.
+const SKIPPED_FOLDERS: [&str; 3] = ["target", "node_modules", "vendor"];
+
+/// Collects the documents under `path`: the file itself, or every document
+/// file in the folder, in name order. Hidden folders are skipped.
+fn collect(path: &Path, out: &mut Vec<PathBuf>) -> anyhow::Result<()> {
+    if !path.is_dir() {
+        out.push(path.to_owned());
+        return Ok(());
+    }
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
+        .with_context(|| format!("cannot read {}", path.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .collect();
+    entries.sort();
+    for entry in entries {
+        let name = entry
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        if entry.is_dir() {
+            if !name.starts_with('.') && !SKIPPED_FOLDERS.contains(&name) {
+                collect(&entry, out)?;
+            }
+        } else if entry
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| DOCUMENT_ENDINGS.contains(&e))
+        {
+            out.push(entry);
+        }
+    }
+    Ok(())
+}
+
+/// The name a document is recorded under: its path from the project folder.
+fn document_name(project: &Path, document: &Path) -> String {
+    let full = std::fs::canonicalize(document).unwrap_or_else(|_| document.to_owned());
+    let base = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
+    full.strip_prefix(&base)
+        .unwrap_or(&full)
+        .display()
+        .to_string()
+}
+
+fn print_report(report: &BuildReport) {
+    println!("  chunks (model calls): {}", report.chunks);
+    println!("  published concepts: {}", report.published_concepts.len());
+    for name in &report.published_concepts {
+        println!("    {name}");
+    }
+    println!("  published relations: {}", report.published_relations);
+    println!(
+        "  rules waiting for approval: {}",
+        report.proposed_rules.len()
+    );
+    for statement in &report.proposed_rules {
+        println!("    {statement}");
+    }
+    if !report.rejected.is_empty() {
+        println!("  refused: {}", report.rejected.len());
+        for rejected in &report.rejected {
+            println!("    {}: {}", rejected.what, rejected.reason);
+        }
+    }
+    println!("  derived by the reasoner: {}", report.derived);
+    for problem in &report.problems {
+        println!("    problem: {problem}");
+    }
+}
+
+pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
-    let text = std::fs::read_to_string(document)
-        .with_context(|| format!("cannot read {}", document.display()))?;
+    let mut documents = Vec::new();
+    for path in paths {
+        anyhow::ensure!(path.exists(), "{} does not exist", path.display());
+        collect(path, &mut documents)?;
+    }
+    anyhow::ensure!(
+        !documents.is_empty(),
+        "no document (.md, .markdown, .txt) was found"
+    );
+
     let config = store.config()?;
     let timeout = Duration::from_secs(config.model.timeout_secs);
     let embedder = HttpEmbedder::new(&config.model.base_url, &config.model.embed_model, timeout);
     let chat = HttpChatModel::new(&config.model.base_url, &config.model.chat_model, timeout);
     let merger = EmbeddingMerger::new(&embedder).with_threshold(config.build.merge_threshold);
-    let builder = Builder {
-        store: &store,
-        embedder: &embedder,
-        chat: &chat,
-        merger: &merger,
-        reasoner: &vg_reason_default(),
-        options: ChunkOptions {
-            max_chars: config.build.chunk_max_chars,
-            min_chars: config.build.chunk_min_chars,
-            threshold: config.build.chunk_threshold,
-        },
-    };
-    let report = builder.build_document(&document.display().to_string(), &text)?;
+    let reasoner = vg_build::DefaultReasoner::default();
+    let project_dir = store.root().parent().unwrap_or(store.root()).to_owned();
 
-    println!("Chunks (model calls): {}", report.chunks);
-    println!("Published concepts: {}", report.published_concepts.len());
-    for name in &report.published_concepts {
-        println!("  {name}");
+    let (mut proposed, mut failed, mut skipped) = (0, 0, 0);
+    let total = documents.len();
+    for (index, document) in documents.iter().enumerate() {
+        let name = document_name(&project_dir, document);
+        let text = match std::fs::read_to_string(document) {
+            Ok(text) => text,
+            Err(err) => {
+                println!("[{}/{total}] {name}: cannot read: {err}", index + 1);
+                failed += 1;
+                continue;
+            }
+        };
+        let hash = content_hash(&text);
+        if !force && store.built_hashes()?.get(&name) == Some(&hash) {
+            println!(
+                "[{}/{total}] {name}: unchanged since the last build, skipped",
+                index + 1
+            );
+            skipped += 1;
+            continue;
+        }
+        println!("[{}/{total}] {name}", index + 1);
+        let progress = |chunk: usize, chunks: usize| eprintln!("  model call {chunk}/{chunks}");
+        let builder = Builder {
+            store: &store,
+            embedder: &embedder,
+            chat: &chat,
+            merger: &merger,
+            tester: &GateTester,
+            reasoner: &reasoner,
+            progress: &progress,
+            options: ChunkOptions {
+                max_chars: config.build.chunk_max_chars,
+                min_chars: config.build.chunk_min_chars,
+                threshold: config.build.chunk_threshold,
+            },
+        };
+        match builder.build_document(&name, &text) {
+            Ok(report) => {
+                print_report(&report);
+                proposed += report.proposed_rules.len();
+                store.remember_built(&name, &hash)?;
+            }
+            // Without the model server no document can be built, so stop here.
+            Err(err @ BuildError::Server { .. }) => {
+                anyhow::bail!(
+                    "{err}\nThe model server did not answer. Start it in another terminal with \
+`vg models start`, then check with `vg doctor`."
+                );
+            }
+            Err(err) => {
+                println!("  failed: {err}");
+                failed += 1;
+            }
+        }
     }
-    println!("Published relations: {}", report.published_relations);
     println!(
-        "Rules waiting for approval: {}",
-        report.proposed_rules.len()
+        "Done: {} built, {skipped} unchanged, {failed} failed.",
+        total - skipped - failed
     );
-    for statement in &report.proposed_rules {
-        println!("  {statement}");
+    if proposed > 0 {
+        println!("{proposed} rule(s) wait for approval. Run `vg review`.");
     }
-    if !report.rejected.is_empty() {
-        println!("Refused by the filter: {}", report.rejected.len());
-        for rejected in &report.rejected {
-            println!("  {}: {}", rejected.what, rejected.reason);
-        }
-    }
-    println!("Derived by the reasoner: {}", report.derived);
-    for problem in &report.problems {
-        println!("  problem: {problem}");
-    }
-    if !report.proposed_rules.is_empty() {
-        println!("Run `vg review` to approve or reject the rules.");
-    }
-    Ok(())
-}
-
-fn vg_reason_default() -> vg_build::DefaultReasoner {
-    vg_build::DefaultReasoner::default()
-}
-
-/// One block of text that describes a pending proposal to a person.
-pub(crate) fn describe(proposal: &vg_model::Proposal) -> String {
-    match &proposal.item {
-        ProposalItem::Rule { action, rule } => format!(
-            "[{}] {}\n    quote: \"{}\" ({})\n    blocks: {} calls whose `{}` matches /{}/ with {:?}",
-            proposal.id,
-            proposal.summary(),
-            rule.evidence.quote,
-            rule.evidence.source.label(),
-            action.tool,
-            action.field,
-            action.pattern,
-            rule.constraint,
-        ),
-        ProposalItem::Fact { fact } => format!(
-            "[{}] {}\n    quote: \"{}\" ({})",
-            proposal.id,
-            proposal.summary(),
-            fact.evidence.quote,
-            fact.evidence.source.label(),
-        ),
-    }
-}
-
-pub(crate) fn review(explicit: Option<&Path>, action: ReviewAction) -> anyhow::Result<()> {
-    let store = project::open_existing(explicit)?;
-    match action {
-        ReviewAction::List => {
-            let pending = store.proposals()?;
-            if pending.is_empty() {
-                println!("Nothing is waiting for review.");
-            }
-            for proposal in &pending {
-                println!("{}", describe(proposal));
-            }
-        }
-        ReviewAction::Approve { id } => {
-            let approval = Approval {
-                by: Approver::Terminal,
-                at: now(),
-            };
-            let proposal = vg_build::approve(&store, &ProposalId::new(&id)?, approval)?;
-            println!("Approved {}", proposal.summary());
-        }
-        ReviewAction::Reject { id } => {
-            let proposal = vg_build::reject(&store, &ProposalId::new(&id)?)?;
-            println!("Rejected {}", proposal.summary());
-        }
-    }
+    anyhow::ensure!(failed == 0, "{failed} document(s) could not be built");
     Ok(())
 }
 

@@ -86,6 +86,14 @@
           "description": "Short name of the action the rule is about, for example `git push`.",
           "type": "string"
         },
+        "allowed_example": {
+          "description": "One realistic content of `field` that is similar but must stay allowed. Empty when there is none.",
+          "type": "string"
+        },
+        "blocked_example": {
+          "description": "One realistic content of `field` that the rule must block.",
+          "type": "string"
+        },
         "constraint": {
           "$ref": "#/$defs/ConstraintKind",
           "description": "The kind of constraint."
@@ -131,7 +139,9 @@
         "pattern",
         "constraint",
         "param",
-        "values"
+        "values",
+        "blocked_example",
+        "allowed_example"
       ],
       "type": "object"
     }

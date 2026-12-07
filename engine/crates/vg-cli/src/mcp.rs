@@ -9,8 +9,9 @@ use vg_model::{Approval, Approver, ConstraintKind, ProposalId, RuleDraft};
 use vg_store::{Store, now};
 use vg_verify::lookup;
 
-use crate::commands::describe;
 use crate::project;
+use crate::rules::describe;
+use crate::tester::GateTester;
 
 /// Words in the user's latest prompt that count as an approval.
 /// See docs/decisions/0021-approval-in-conversation.md.
@@ -40,6 +41,11 @@ struct RuleShape {
     /// Values of the parameter. Empty for `never`.
     #[serde(default)]
     values: Vec<String>,
+    /// One realistic content of `field` that the rule must block. The engine tries the rule on it and refuses a rule that does not block it.
+    blocked_example: String,
+    /// A similar content of `field` that must stay allowed. May be empty.
+    #[serde(default)]
+    allowed_example: String,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -125,15 +131,19 @@ impl VgServer {
                 constraint: shape.constraint,
                 param: shape.param,
                 values: shape.values,
+                blocked_example: shape.blocked_example,
+                allowed_example: shape.allowed_example,
             }),
         };
-        Ok(match vg_build::state(&self.store()?, stated)? {
-            StateOutcome::Published { id } => format!("Published {id}. It is in effect now."),
-            StateOutcome::Proposed { id } => format!(
-                "The quote is not in what the user wrote, so this was not published. \
+        Ok(
+            match vg_build::state(&self.store()?, stated, &GateTester)? {
+                StateOutcome::Published { id } => format!("Published {id}. It is in effect now."),
+                StateOutcome::Proposed { id } => format!(
+                    "The quote is not in what the user wrote, so this was not published. \
 It waits for review as {id}. Ask the user to approve it."
-            ),
-        })
+                ),
+            },
+        )
     }
 
     fn review(&self, params: &ReviewParams) -> anyhow::Result<String> {

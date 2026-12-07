@@ -41,9 +41,11 @@ rules: only statements that forbid or restrict something an AI coding agent coul
 - constraint: "never" when the action is always forbidden, "param_not_in" when it is forbidden for some values of a named group, "param_in" when it is allowed only for some values.
 - param: the name of that named group, or "" for "never".
 - values: the forbidden or allowed values, or [] for "never".
+- blocked_example: one realistic content of that field which the rule must block. The pattern must match it.
+- allowed_example: a similar content of that field which must stay allowed, or "".
 
 Example text: "production 데이터베이스에는 DROP TABLE을 실행하지 않는다."
-Example rule: {"statement":"production 데이터베이스에는 DROP TABLE을 실행하지 않는다.","quote":"production 데이터베이스에는 DROP TABLE을 실행하지 않는다.","action_name":"drop table","tool":"Bash","field":"command","pattern":"psql\\s+.*-d\\s+(?P<database>\\S+).*DROP\\s+TABLE","constraint":"param_not_in","param":"database","values":["production"]}
+Example rule: {"statement":"production 데이터베이스에는 DROP TABLE을 실행하지 않는다.","quote":"production 데이터베이스에는 DROP TABLE을 실행하지 않는다.","action_name":"drop table","tool":"Bash","field":"command","pattern":"psql\\s+.*-d\\s+(?P<database>\\S+).*DROP\\s+TABLE","constraint":"param_not_in","param":"database","values":["production"],"blocked_example":"psql -d production -c 'DROP TABLE users'","allowed_example":"psql -d staging -c 'DROP TABLE users'"}
 
 Return empty lists when the text has nothing of a kind."#;
 
