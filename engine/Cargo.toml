@@ -30,6 +30,7 @@ vg-reason = { path = "crates/vg-reason" }
 vg-build = { path = "crates/vg-build" }
 vg-verify = { path = "crates/vg-verify" }
 
+aho-corasick = "1"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 oxrdf = "0.3"

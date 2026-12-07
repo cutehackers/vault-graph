@@ -1,7 +1,10 @@
 use std::fmt::Write as _;
 
 use crate::vocab::{CURRENT_CALL, PARAM, REL};
-use crate::{ActionDef, ActionId, Concept, Constraint, Evidence, Fact, Relation, Rule, Slug};
+use crate::{
+    ActionDef, ActionId, Concept, Constraint, Evidence, Fact, Kind, RelationDef, Rule, Slug,
+    Source, predicate_key,
+};
 
 #[must_use]
 pub fn literal(text: &str) -> String {
@@ -22,10 +25,15 @@ pub fn literal(text: &str) -> String {
 }
 
 fn evidence_lines(out: &mut String, evidence: &Evidence) {
+    let (kind, origin) = match &evidence.source {
+        Source::Document { path } => ("document", path),
+        Source::UserPrompt { session_id } => ("user_prompt", session_id),
+    };
     let _ = write!(
         out,
-        " ;\n    vg:source {} ;\n    vg:quote {}",
-        literal(&evidence.source.label()),
+        " ;\n    vg:sourceKind {} ;\n    vg:source {} ;\n    vg:quote {}",
+        literal(kind),
+        literal(origin),
         literal(&evidence.quote)
     );
 }
@@ -54,33 +62,71 @@ pub fn concept(concept: &Concept) -> String {
     if let Some(parent) = &concept.parent {
         let _ = write!(out, " ;\n    rdfs:subClassOf <{}>", parent.iri());
     }
+    if let Some(kind) = &concept.kind {
+        let _ = write!(out, " ;\n    vg:kind <{}>", kind.iri());
+    }
     evidence_lines(&mut out, &concept.evidence);
     out.push_str(" .\n");
     out
 }
 
 #[must_use]
-pub fn relation(relation: &Relation) -> String {
-    let predicate = Slug::new(&relation.predicate)
-        .map_or_else(|_| "related".to_owned(), |slug| slug.as_str().to_owned());
-    let mut out = format!(
-        "<{s}> <{REL}{predicate}> <{o}> .\n[] a vg:Relation ;\n    vg:subject <{s}> ;\n    vg:predicate {p} ;\n    vg:object <{o}>",
-        s = relation.subject.iri(),
-        o = relation.object.iri(),
-        p = literal(&relation.predicate),
-    );
-    evidence_lines(&mut out, &relation.evidence);
-    out.push_str(" .\n");
-    out
+pub fn kind(kind: &Kind) -> String {
+    format!(
+        "<{}> a vg:Kind ;\n    rdfs:label {} ;\n    vg:description {} .\n",
+        kind.id.iri(),
+        literal(&kind.label),
+        literal(&kind.description)
+    )
+}
+
+#[must_use]
+pub fn relation_def(definition: &RelationDef) -> String {
+    format!(
+        "<{}> a vg:RelationDef ;\n    vg:predicate {} ;\n    vg:from <{}> ;\n    vg:to <{}> .\n",
+        definition.id.iri(),
+        literal(&definition.predicate),
+        definition.from.iri(),
+        definition.to.iri()
+    )
 }
 
 #[must_use]
 pub fn fact(fact: &Fact) -> String {
-    let mut out = format!(
+    let mut out = String::new();
+    if let Some(triple) = &fact.triple {
+        let _ = writeln!(
+            out,
+            "<{}> <{REL}{}> <{}> .",
+            triple.subject.iri(),
+            predicate_key(&triple.predicate),
+            triple.object.iri()
+        );
+    }
+    let _ = write!(
+        out,
         "<{}> a vg:Fact ;\n    vg:statement {}",
         fact.id.iri(),
         literal(&fact.statement)
     );
+    if let Some(triple) = &fact.triple {
+        let _ = write!(
+            out,
+            " ;\n    vg:subject <{}> ;\n    vg:predicate {} ;\n    vg:object <{}>",
+            triple.subject.iri(),
+            literal(&triple.predicate),
+            triple.object.iri()
+        );
+    }
+    if let Some(date) = &fact.valid_from {
+        let _ = write!(out, " ;\n    vg:validFrom {}", literal(date));
+    }
+    if let Some(old) = &fact.supersedes {
+        let _ = write!(out, " ;\n    vg:supersedes <{}>", old.iri());
+    }
+    if fact.confirmed {
+        out.push_str(" ;\n    vg:confirmed \"true\"");
+    }
     evidence_lines(&mut out, &fact.evidence);
     out.push_str(" .\n");
     out

@@ -1,10 +1,15 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
 use vg_model::{
-    Approval, Approver, Basis, Evidence, Fact, FactId, Proposal, ProposalId, ProposalItem,
-    Published, RuleDraft, Source,
+    Approval, Approver, Basis, Evidence, Fact, Judgment, KindId, Proposal, ProposalId,
+    ProposalItem, Published, RuleDraft, Source,
 };
 use vg_store::{ChangeRecord, Store, now};
 
-use crate::{BuildError, RuleTester, self_test, validate_rule};
+use crate::frame::{propose_definitions, settle_facts};
+use crate::{BuildError, FrameOptions, RuleTester, self_test, validate_rule};
 
 pub(crate) fn log(
     store: &Store,
@@ -23,14 +28,36 @@ pub(crate) fn log(
     Ok(())
 }
 
-fn kind(item: &ProposalItem) -> &'static str {
-    match item {
-        ProposalItem::Rule { .. } => "rule",
-        ProposalItem::Fact { .. } => "fact",
-    }
+pub fn judged(
+    store: &Store,
+    by: Approver,
+    action: &str,
+    target: &str,
+    details: &[(&str, String)],
+) -> Result<(), BuildError> {
+    store.record_judgment(&Judgment {
+        at: now(),
+        by,
+        action: action.to_owned(),
+        target: target.to_owned(),
+        details: details
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), value.clone()))
+            .collect::<BTreeMap<_, _>>(),
+    })?;
+    Ok(())
 }
 
-pub(crate) fn publish(store: &Store, item: Published<ProposalItem>) -> Result<(), BuildError> {
+fn name_of(kind: Option<&KindId>) -> String {
+    kind.map_or_else(|| "none".to_owned(), ToString::to_string)
+}
+
+pub(crate) fn publish(
+    store: &Store,
+    item: Published<ProposalItem>,
+    by: Approver,
+    chosen: Option<&Option<KindId>>,
+) -> Result<(), BuildError> {
     match item.into_inner() {
         ProposalItem::Rule { action, rule } => {
             store.publish_rule(
@@ -39,35 +66,286 @@ pub(crate) fn publish(store: &Store, item: Published<ProposalItem>) -> Result<()
             )?;
         }
         ProposalItem::Fact { fact } => store.publish_fact(&Published::from_original(fact))?,
+        ProposalItem::Kind {
+            proposed, members, ..
+        } => {
+            store.publish_kind(&Published::from_original(proposed.clone()))?;
+            let ontology = store.load()?;
+            let mut attached = 0;
+            for member in &members {
+                let Some(info) = ontology.concept(member).filter(|info| info.kind.is_none()) else {
+                    continue;
+                };
+                let mut concept = info.to_concept();
+                concept.kind = Some(proposed.id.clone());
+                store.publish_concept(&Published::from_original(concept))?;
+                attached += 1;
+            }
+            judged(
+                store,
+                by,
+                "kind_approved",
+                proposed.id.as_str(),
+                &[("terms", attached.to_string())],
+            )?;
+        }
+        ProposalItem::RelationDef { definition, .. } => {
+            store.publish_relation_def(&Published::from_original(definition.clone()))?;
+            judged(
+                store,
+                by,
+                "definition_approved",
+                definition.id.as_str(),
+                &[],
+            )?;
+        }
+        ProposalItem::KindChoice {
+            concept,
+            by_embedding,
+            by_model,
+            ..
+        } => {
+            let ontology = store.load()?;
+            let kind = chosen.cloned().unwrap_or_else(|| by_model.clone());
+            if let Some(kind) = &kind
+                && !ontology.kinds.iter().any(|known| &known.id == kind)
+            {
+                return Err(BuildError::Invalid(format!(
+                    "there is no kind `{kind}`. The kinds are: {}",
+                    ontology
+                        .kinds
+                        .iter()
+                        .map(|known| known.id.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            }
+            if let Some(info) = ontology.concept(&concept) {
+                let mut item = info.to_concept();
+                item.kind.clone_from(&kind);
+                store.publish_concept(&Published::from_original(item))?;
+            }
+            judged(
+                store,
+                by,
+                "kind_chosen",
+                concept.as_str(),
+                &[
+                    ("by_embedding", name_of(by_embedding.as_ref())),
+                    ("by_model", name_of(by_model.as_ref())),
+                    ("chosen", name_of(kind.as_ref())),
+                ],
+            )?;
+        }
     }
     Ok(())
 }
 
-pub fn approve(store: &Store, id: &ProposalId, approval: Approval) -> Result<Proposal, BuildError> {
+pub fn approve_with(
+    store: &Store,
+    id: &ProposalId,
+    approval: Approval,
+    chosen: Option<&Option<KindId>>,
+) -> Result<Proposal, BuildError> {
     let proposal = store.take_proposal(id)?;
-    let reason = match approval.by {
-        Approver::Terminal => "terminal",
-        Approver::Conversation => "conversation",
-    };
-    let item_kind = kind(&proposal.item);
-    if let Err(err) = publish(store, proposal.clone().approve(&approval)) {
+    let item_kind = proposal.item.kind_name();
+    let touches_the_frame = proposal.item.in_a_batch();
+    if let Err(err) = publish(
+        store,
+        proposal.clone().approve(&approval),
+        approval.by,
+        chosen,
+    ) {
         store.save_proposal(&proposal)?;
         return Err(err);
     }
-    log(store, "approved", item_kind, id.as_str(), reason)?;
+    log(
+        store,
+        "approved",
+        item_kind,
+        id.as_str(),
+        approval.by.as_str(),
+    )?;
+    if touches_the_frame {
+        settle_facts(store)?;
+        propose_definitions(store, FrameOptions::default())?;
+    }
     Ok(proposal)
 }
 
-pub fn reject(store: &Store, id: &ProposalId) -> Result<Proposal, BuildError> {
+pub fn approve(store: &Store, id: &ProposalId, approval: Approval) -> Result<Proposal, BuildError> {
+    approve_with(store, id, approval, None)
+}
+
+pub fn reject(store: &Store, id: &ProposalId, by: Approver) -> Result<Proposal, BuildError> {
     let proposal = store.take_proposal(id)?;
     log(
         store,
         "rejected",
-        kind(&proposal.item),
+        proposal.item.kind_name(),
         id.as_str(),
-        "person",
+        by.as_str(),
     )?;
+    match &proposal.item {
+        ProposalItem::Kind { proposed, .. } => {
+            judged(store, by, "kind_rejected", proposed.id.as_str(), &[])?;
+        }
+        ProposalItem::RelationDef { definition, .. } => {
+            judged(
+                store,
+                by,
+                "definition_rejected",
+                definition.id.as_str(),
+                &[],
+            )?;
+        }
+        ProposalItem::KindChoice {
+            concept,
+            by_embedding,
+            by_model,
+            ..
+        } => judged(
+            store,
+            by,
+            "kind_chosen",
+            concept.as_str(),
+            &[
+                ("by_embedding", name_of(by_embedding.as_ref())),
+                ("by_model", name_of(by_model.as_ref())),
+                ("chosen", "none".to_owned()),
+            ],
+        )?,
+        ProposalItem::Rule { .. } | ProposalItem::Fact { .. } => {}
+    }
     Ok(proposal)
+}
+
+const BATCH_FILE: &str = "batch.json";
+
+fn section(item: &ProposalItem) -> u8 {
+    match item {
+        ProposalItem::Kind { .. } => 0,
+        ProposalItem::RelationDef { .. } => 1,
+        _ => 2,
+    }
+}
+
+pub fn batch(store: &Store) -> Result<Vec<Proposal>, BuildError> {
+    let mut entries: Vec<Proposal> = store
+        .proposals()?
+        .into_iter()
+        .filter(|proposal| proposal.item.in_a_batch())
+        .collect();
+    entries.sort_by(|a, b| {
+        (section(&a.item), a.created_at, &a.id).cmp(&(section(&b.item), b.created_at, &b.id))
+    });
+    Ok(entries)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+struct ShownBatch {
+    shown_at: u64,
+    ids: Vec<ProposalId>,
+}
+
+fn shown_batch(store: &Store) -> Result<ShownBatch, BuildError> {
+    match store.read_cache(BATCH_FILE)? {
+        Some(text) => {
+            serde_json::from_str(&text).map_err(|err| BuildError::Invalid(err.to_string()))
+        }
+        None => Ok(ShownBatch::default()),
+    }
+}
+
+fn remember_batch(store: &Store, shown: &ShownBatch) -> Result<(), BuildError> {
+    let text = serde_json::to_string(shown).map_err(|err| BuildError::Invalid(err.to_string()))?;
+    store.write_cache(BATCH_FILE, &text)?;
+    Ok(())
+}
+
+pub fn show_batch(store: &Store) -> Result<Vec<Proposal>, BuildError> {
+    let entries = batch(store)?;
+    let ids: Vec<ProposalId> = entries.iter().map(|proposal| proposal.id.clone()).collect();
+    let earlier = shown_batch(store)?;
+    if earlier.ids != ids {
+        remember_batch(
+            store,
+            &ShownBatch {
+                shown_at: now(),
+                ids,
+            },
+        )?;
+    }
+    Ok(entries)
+}
+
+pub fn batch_shown_at(store: &Store) -> Result<Option<u64>, BuildError> {
+    let shown = shown_batch(store)?;
+    Ok((!shown.ids.is_empty()).then_some(shown.shown_at))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BatchDecision {
+    pub except: Vec<usize>,
+    pub choose: Vec<(usize, Option<KindId>)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BatchOutcome {
+    pub approved: Vec<String>,
+    pub rejected: Vec<String>,
+    pub failed: Vec<String>,
+}
+
+pub fn approve_batch(
+    store: &Store,
+    approval: Approval,
+    decision: &BatchDecision,
+) -> Result<BatchOutcome, BuildError> {
+    let shown = shown_batch(store)?.ids;
+    if shown.is_empty() {
+        return Err(BuildError::Invalid(
+            "no list was shown yet, so the numbers mean nothing. Show the list first".into(),
+        ));
+    }
+    let named = decision
+        .except
+        .iter()
+        .chain(decision.choose.iter().map(|(number, _)| number));
+    if let Some(wrong) = named
+        .clone()
+        .find(|number| **number == 0 || **number > shown.len())
+    {
+        return Err(BuildError::Invalid(format!(
+            "there is no number {wrong}. The list has {} entries",
+            shown.len()
+        )));
+    }
+    let mut outcome = BatchOutcome::default();
+    for (index, id) in shown.iter().enumerate() {
+        let number = index + 1;
+        let Ok(proposal) = store.proposal(id) else {
+            continue;
+        };
+        if decision.except.contains(&number) {
+            reject(store, id, approval.by)?;
+            outcome.rejected.push(proposal.summary());
+            continue;
+        }
+        let chosen = decision
+            .choose
+            .iter()
+            .find(|(wanted, _)| *wanted == number)
+            .map(|(_, kind)| kind);
+        match approve_with(store, id, approval, chosen) {
+            Ok(done) => outcome.approved.push(done.summary()),
+            Err(err) => outcome
+                .failed
+                .push(format!("{}: {err}", proposal.summary())),
+        }
+    }
+    remember_batch(store, &ShownBatch::default())?;
+    Ok(outcome)
 }
 
 pub fn pending_to_ask(store: &Store, session_id: &str) -> Result<Vec<Proposal>, BuildError> {
@@ -110,11 +388,7 @@ pub fn state(
 
     let item = match stated {
         Stated::Fact { statement, .. } => ProposalItem::Fact {
-            fact: Fact {
-                id: FactId::new(&statement)?,
-                statement,
-                evidence,
-            },
+            fact: Fact::stated(&statement, evidence)?,
         },
         Stated::Rule(draft) => {
             let (action, rule) = draft.into_items(evidence, Basis::UserStated)?;
@@ -124,8 +398,13 @@ pub fn state(
         }
     };
     let (item_kind, id) = match &item {
-        ProposalItem::Fact { fact } => ("fact", fact.id.to_string()),
         ProposalItem::Rule { rule, .. } => ("rule", rule.id.to_string()),
+        ProposalItem::Fact { fact } => ("fact", fact.id.to_string()),
+        _ => {
+            return Err(BuildError::Invalid(
+                "only a fact or a rule can be stated".into(),
+            ));
+        }
     };
 
     match proof {
@@ -134,9 +413,15 @@ pub fn state(
             let known = match &item {
                 ProposalItem::Fact { fact } => ontology.facts.iter().any(|f| f.id == fact.id),
                 ProposalItem::Rule { rule, .. } => ontology.rules.contains_key(&rule.id),
+                _ => false,
             };
             if !known {
-                publish(store, Published::stated(item, &proof))?;
+                publish(
+                    store,
+                    Published::stated(item, &proof),
+                    Approver::Conversation,
+                    None,
+                )?;
                 log(store, "published", item_kind, &id, "user_stated")?;
             }
             Ok(StateOutcome::Published { id })

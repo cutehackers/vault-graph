@@ -1,0 +1,628 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use vg_model::{
+    CodeVerified, Concept, ConceptId, Evidence, Fact, Kind, KindId, Proposal, ProposalId,
+    ProposalItem, Published, RelationDef, Source, Triple,
+};
+use vg_store::Store;
+
+const VG: &str = env!("CARGO_BIN_EXE_vg");
+
+struct Run {
+    out: String,
+    err: String,
+    ok: bool,
+}
+
+fn run(mut command: Command, stdin: &str) -> Run {
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stdin.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    Run {
+        out: String::from_utf8(output.stdout).unwrap(),
+        err: String::from_utf8(output.stderr).unwrap(),
+        ok: output.status.success(),
+    }
+}
+
+fn vg(project: &Path, args: &[&str], stdin: &str) -> Run {
+    let mut command = Command::new(VG);
+    command
+        .args(args)
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .env("VG_NO_UPDATE_CHECK", "1");
+    run(command, stdin)
+}
+
+fn project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(vg(dir.path(), &["setup"], "").ok);
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[model]\nbase_url = \"http://127.0.0.1:9\"\ntimeout_secs = 2\n",
+    )
+    .unwrap();
+    dir
+}
+
+fn say(project: &Path, session: &str, prompt: &str) -> Run {
+    let input = json!({ "session_id": session, "prompt": prompt });
+    vg(project, &["hook", "prompt"], &input.to_string())
+}
+
+fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
+    let mut child = Command::new(VG)
+        .arg("mcp")
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut send = |message: Value| writeln!(stdin, "{message}").unwrap();
+    send(json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": { "protocolVersion": "2025-11-25", "capabilities": {},
+                    "clientInfo": { "name": "test", "version": "0" } },
+    }));
+    let _ = lines.next().unwrap().unwrap();
+    send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+    send(json!({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": { "name": tool, "arguments": arguments },
+    }));
+    let answer = loop {
+        let line: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+        assert_ne!(
+            line["method"], "elicitation/create",
+            "no dialog is expected"
+        );
+        if line["id"] == 2 {
+            break line;
+        }
+    };
+    drop(stdin);
+    let _ = child.wait();
+    answer["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no text in {answer}"))
+        .to_owned()
+}
+
+fn evidence(path: &str, quote: &str) -> Evidence {
+    Evidence {
+        source: Source::Document { path: path.into() },
+        quote: quote.into(),
+    }
+}
+
+fn term(store: &Store, name: &str, kind: Option<&str>) -> ConceptId {
+    let id = ConceptId::new(name).unwrap();
+    store
+        .publish_concept(&Published::verified(
+            Concept {
+                id: id.clone(),
+                label: name.into(),
+                aliases: vec![],
+                parent: None,
+                kind: kind.map(|kind| KindId::new(kind).unwrap()),
+                evidence: evidence("docs/services.md", &format!("{name} exists.")),
+            },
+            CodeVerified::by_filter(),
+        ))
+        .unwrap();
+    id
+}
+
+fn fact(store: &Store, subject: &str, predicate: &str, object: &str) -> Fact {
+    let triple = Triple {
+        subject: ConceptId::new(subject).unwrap(),
+        predicate: predicate.into(),
+        object: ConceptId::new(object).unwrap(),
+    };
+    let statement = format!("{subject} {predicate} {object}");
+    let mut fact = Fact::of_triple(
+        triple,
+        statement.clone(),
+        evidence("docs/services.md", &format!("{statement}.")),
+    )
+    .unwrap();
+    fact.valid_from = Some("2026-12-07".into());
+    store
+        .publish_fact(&Published::verified(
+            fact.clone(),
+            CodeVerified::by_filter(),
+        ))
+        .unwrap();
+    fact
+}
+
+fn small_graph(project: &Path) -> Store {
+    let store = Store::open(project);
+    for name in [
+        "billing-api",
+        "payments team",
+        "postgres",
+        "db-host",
+        "unrelated-tool",
+    ] {
+        term(&store, name, None);
+    }
+    fact(&store, "payments team", "owns", "billing-api");
+    fact(&store, "billing-api", "uses", "postgres");
+    fact(&store, "postgres", "runs on", "db-host");
+    fact(&store, "unrelated-tool", "uses", "db-host");
+    store
+}
+
+fn ten_kind_proposals(store: &Store) {
+    for number in 1..=10 {
+        let name = format!("kind{number:02}");
+        store
+            .save_proposal(&Proposal {
+                id: ProposalId::new(&format!("kind {name}")).unwrap(),
+                created_at: number,
+                announced: false,
+                item: ProposalItem::Kind {
+                    proposed: Kind {
+                        id: KindId::new(&name).unwrap(),
+                        label: name.clone(),
+                        description: format!("Things of {name}."),
+                    },
+                    members: vec![],
+                    examples: vec!["a".into(), "b".into(), "c".into()],
+                },
+            })
+            .unwrap();
+    }
+}
+
+fn kinds(project: &Path) -> Vec<String> {
+    Store::open(project)
+        .load()
+        .unwrap()
+        .kinds
+        .iter()
+        .map(|kind| kind.id.to_string())
+        .collect()
+}
+
+#[test]
+fn ten_proposals_are_approved_in_the_conversation_with_one_sentence_of_the_user() {
+    let dir = project();
+    let store = Store::open(dir.path());
+    ten_kind_proposals(&store);
+    assert!(
+        say(dir.path(), "s1", "what waits for review?")
+            .out
+            .is_empty()
+    );
+
+    let list = mcp(dir.path(), "vg_review", &json!({ "action": "list" }));
+    assert!(
+        list.contains("  3. kind kind03: Things of kind03. e.g. a, b, c"),
+        "{list}"
+    );
+    assert!(list.contains("  10. kind kind10"), "{list}");
+
+    let without_words = mcp(
+        dir.path(),
+        "vg_review",
+        &json!({ "action": "approve_batch" }),
+    );
+    assert!(without_words.starts_with("Refused."), "{without_words}");
+    let earlier_words = mcp(
+        dir.path(),
+        "vg_review",
+        &json!({ "action": "approve_batch", "words": "what waits for review?" }),
+    );
+    assert!(earlier_words.starts_with("Refused."), "{earlier_words}");
+    assert!(kinds(dir.path()).is_empty());
+
+    std::thread::sleep(Duration::from_millis(1100));
+    assert!(say(dir.path(), "s1", "승인, 3번은 빼고").out.is_empty());
+    let invented = mcp(
+        dir.path(),
+        "vg_review",
+        &json!({ "action": "approve_batch", "words": "approve everything", "except": [] }),
+    );
+    assert!(invented.starts_with("Refused."), "{invented}");
+    assert!(kinds(dir.path()).is_empty());
+
+    let done = mcp(
+        dir.path(),
+        "vg_review",
+        &json!({ "action": "approve_batch", "words": "승인, 3번은 빼고", "except": [3] }),
+    );
+    assert!(done.starts_with("Approved 9, rejected 1."), "{done}");
+    let kinds = kinds(dir.path());
+    assert_eq!(kinds.len(), 9);
+    assert!(!kinds.contains(&"kind03".to_owned()));
+    assert!(store.proposals().unwrap().is_empty());
+}
+
+#[test]
+fn the_terminal_shows_one_numbered_line_per_proposal_and_approves_all_but_the_named_one() {
+    let dir = project();
+    ten_kind_proposals(&Store::open(dir.path()));
+    let list = vg(dir.path(), &["review"], "");
+    assert!(
+        list.out
+            .contains("  2. kind kind02: Things of kind02. e.g. a, b, c\n"),
+        "{}",
+        list.out
+    );
+    let done = vg(
+        dir.path(),
+        &["review", "approve", "--all", "--except", "2"],
+        "",
+    );
+    assert!(done.ok, "{}", done.err);
+    assert!(
+        done.out.starts_with("Approved 9, rejected 1."),
+        "{}",
+        done.out
+    );
+    assert_eq!(kinds(dir.path()).len(), 9);
+    assert!(
+        vg(dir.path(), &["review"], "")
+            .out
+            .contains("Nothing is waiting")
+    );
+}
+
+#[test]
+fn the_stop_hook_shows_the_same_numbered_list_once_and_work_goes_on_without_an_answer() {
+    let dir = project();
+    ten_kind_proposals(&Store::open(dir.path()));
+    let stop = |session: &str| {
+        let input = json!({ "session_id": session, "stop_hook_active": false });
+        vg(dir.path(), &["hook", "stop"], &input.to_string()).out
+    };
+    let first = stop("s1");
+    assert!(
+        first.contains("3. kind kind03: Things of kind03. e.g. a, b, c"),
+        "{first}"
+    );
+    assert!(first.contains("approve_batch"), "{first}");
+    assert!(stop("s1").is_empty());
+
+    let input = json!({
+        "session_id": "s1", "tool_name": "Bash", "tool_input": { "command": "cargo build" },
+    });
+    assert!(
+        vg(dir.path(), &["hook", "pre-tool"], &input.to_string())
+            .out
+            .is_empty()
+    );
+    assert!(say(dir.path(), "s1", "keep going").out.is_empty());
+}
+
+#[test]
+fn a_prompt_about_a_term_gets_the_facts_one_and_two_relations_away_and_nothing_else() {
+    let dir = project();
+    small_graph(dir.path());
+    let out = say(dir.path(), "s1", "billing-api 배포 스크립트를 고쳐줘").out;
+    assert!(
+        out.starts_with("[vg] What the project knows that relates to this prompt:"),
+        "{out}"
+    );
+    for line in [
+        "- fact: payments team owns billing-api",
+        "- fact: billing-api uses postgres",
+        "- fact: postgres runs on db-host",
+    ] {
+        assert!(out.contains(line), "{out}");
+    }
+    assert!(!out.contains("unrelated-tool"), "{out}");
+    assert!(out.chars().count() <= 1201);
+
+    let found = mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    assert!(found.contains("term: billing-api"), "{found}");
+    assert!(
+        found.contains("fact: billing-api uses postgres (since 2026-12-07)"),
+        "{found}"
+    );
+    assert!(
+        found.contains("evidence: \"billing-api uses postgres.\" (docs/services.md)"),
+        "{found}"
+    );
+}
+
+#[test]
+fn a_prompt_and_a_tool_call_that_touch_nothing_get_no_output_however_many_facts_there_are() {
+    let dir = project();
+    let store = small_graph(dir.path());
+    for number in 0..300 {
+        term(&store, &format!("module{number}"), None);
+    }
+    for number in 0..299 {
+        fact(
+            &store,
+            &format!("module{number}"),
+            "calls",
+            &format!("module{}", number + 1),
+        );
+    }
+    let started = Instant::now();
+    let quiet = say(dir.path(), "s1", "오늘 점심 뭐 먹지");
+    let elapsed = started.elapsed();
+    assert_eq!(quiet.out, "");
+    assert_eq!(quiet.err, "");
+    assert!(elapsed < Duration::from_millis(300), "{elapsed:?}");
+
+    for command in ["rm -rf billing-api", "git push --force origin main"] {
+        let input = json!({
+            "session_id": "s1", "tool_name": "Bash", "tool_input": { "command": command },
+        });
+        let started = Instant::now();
+        let call = vg(dir.path(), &["hook", "pre-tool"], &input.to_string());
+        let elapsed = started.elapsed();
+        assert_eq!(call.out, "", "{command}");
+        assert!(elapsed < Duration::from_millis(300), "{elapsed:?}");
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) -> Run {
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args);
+    run(command, "")
+}
+
+fn tree(root: &Path) -> Vec<(String, Vec<u8>, std::time::SystemTime)> {
+    let mut out = Vec::new();
+    let mut folders = vec![root.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                out.push((
+                    path.strip_prefix(root).unwrap().display().to_string(),
+                    std::fs::read(&path).unwrap(),
+                    std::fs::metadata(&path).unwrap().modified().unwrap(),
+                ));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn decision_page(title: &str, body: &str) -> String {
+    format!(
+        "---\ntitle: \"{title}\"\ntype: decision\nstatus: active\ncreated: \"2026-11-20\"\nupdated: \"2026-11-23\"\nsummary: \"Traffic moves only after the health check passes.\"\naliases:\n  - blue green\n---\n\n# {title}\n\n{body}\n"
+    )
+}
+
+fn vault() -> tempfile::TempDir {
+    let vault = tempfile::tempdir().unwrap();
+    let decisions = vault.path().join("wiki/decisions");
+    std::fs::create_dir_all(&decisions).unwrap();
+    std::fs::write(
+        decisions.join("blue-green.md"),
+        decision_page(
+            "Deploy billing-api with blue-green",
+            "We deploy billing-api with two environments and switch traffic.",
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        decisions.join("lunch.md"),
+        decision_page("Lunch is at noon", "Nothing about any service."),
+    )
+    .unwrap();
+    std::fs::write(
+        vault.path().join("wiki/index.md"),
+        "# Index\n\nbilling-api\n",
+    )
+    .unwrap();
+    vault
+}
+
+#[test]
+fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read() {
+    let dir = project();
+    small_graph(dir.path());
+    let vault = vault();
+    let before = tree(vault.path());
+    let read_only = |on: bool| {
+        let mode = if on { "a-w" } else { "u+w" };
+        assert!(
+            Command::new("chmod")
+                .args(["-R", mode])
+                .arg(vault.path())
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+
+    read_only(true);
+    let added = vg(
+        dir.path(),
+        &["vault", "add", vault.path().to_str().unwrap()],
+        "",
+    );
+    assert!(added.ok, "{}", added.err);
+    assert!(added.out.contains("2 page(s)"), "{}", added.out);
+    assert!(added.out.contains("1 linked to a term"), "{}", added.out);
+
+    let out = say(dir.path(), "s1", "billing-api 배포 코드를 바꾸자").out;
+    assert!(
+        out.contains(
+            "- decision: Deploy billing-api with blue-green (2026-11-23): Traffic moves only after the health check passes."
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("Lunch"), "{out}");
+    assert_eq!(say(dir.path(), "s1", "점심 메뉴 추천").out, "");
+    let found = mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    assert!(found.contains("wiki/decisions/blue-green.md"), "{found}");
+    read_only(false);
+    assert_eq!(tree(vault.path()), before);
+
+    std::fs::write(
+        vault.path().join("wiki/decisions/blue-green.md"),
+        decision_page(
+            "Deploy billing-api with canaries",
+            "We changed our mind about billing-api.",
+        ),
+    )
+    .unwrap();
+    let start = json!({ "session_id": "s2" });
+    assert_eq!(
+        vg(dir.path(), &["hook", "session-start"], &start.to_string()).out,
+        ""
+    );
+    let out = say(dir.path(), "s2", "billing-api 배포 코드를 바꾸자").out;
+    assert!(out.contains("Deploy billing-api with canaries"), "{out}");
+}
+
+#[test]
+fn what_was_read_from_a_vault_never_enters_git() {
+    let dir = project();
+    small_graph(dir.path());
+    let vault = vault();
+    assert!(git(dir.path(), &["init", "-q", "-b", "main"]).ok);
+    assert!(
+        vg(
+            dir.path(),
+            &["vault", "add", vault.path().to_str().unwrap()],
+            ""
+        )
+        .ok
+    );
+    assert!(dir.path().join(".vg/cache/vault.json").is_file());
+    assert!(dir.path().join(".vg/local.toml").is_file());
+
+    assert!(git(dir.path(), &["add", "-A"]).ok);
+    let tracked = git(dir.path(), &["ls-files"]).out;
+    assert!(tracked.contains(".vg/ontology/facts.ttl"), "{tracked}");
+    assert!(tracked.contains(".vg/ontology/frame.ttl"), "{tracked}");
+    for personal in ["vault.json", "local.toml", "cache/", "held/", "proposed/"] {
+        assert!(
+            !tracked.contains(personal),
+            "{personal} is tracked:\n{tracked}"
+        );
+    }
+    let everything = std::fs::read_to_string(dir.path().join(".vg/ontology/facts.ttl")).unwrap()
+        + &std::fs::read_to_string(dir.path().join(".vg/ontology/terms.ttl")).unwrap();
+    assert!(!everything.contains("blue-green"));
+}
+
+#[test]
+fn doctor_and_verify_name_the_facts_whose_sentence_left_the_document() {
+    let dir = project();
+    small_graph(dir.path());
+    std::fs::create_dir_all(dir.path().join("docs")).unwrap();
+    std::fs::write(
+        dir.path().join("docs/services.md"),
+        "payments team owns billing-api.\npostgres runs on db-host.\nunrelated-tool uses db-host.\n",
+    )
+    .unwrap();
+    for command in ["doctor", "verify"] {
+        let out = vg(dir.path(), &[command], "").out;
+        assert!(
+            out.contains(
+                "1 fact(s) quote a sentence that is no longer in docs/services.md: billing-api uses postgres [billing-api-uses-postgres]. The facts stay"
+            ),
+            "{command}: {out}"
+        );
+    }
+    let facts = vg(dir.path(), &["facts"], "").out;
+    assert!(
+        facts.contains("[billing-api-uses-postgres] billing-api uses postgres"),
+        "{facts}"
+    );
+}
+
+#[test]
+fn doctor_says_when_terms_without_a_kind_pile_up() {
+    let dir = project();
+    let store = Store::open(dir.path());
+    for number in 0..12 {
+        term(&store, &format!("thing{number:02}"), None);
+    }
+    let out = vg(dir.path(), &["doctor"], "").out;
+    assert!(
+        out.contains("12 term(s) have no kind, for example thing00, thing01"),
+        "{out}"
+    );
+    assert!(out.contains("vg models start"), "{out}");
+
+    let few = project();
+    term(&Store::open(few.path()), "only-one", None);
+    assert!(!vg(few.path(), &["doctor"], "").out.contains("have no kind"));
+}
+
+#[test]
+fn a_fact_whose_direction_is_reversed_is_held_and_listed_with_its_reason() {
+    let dir = project();
+    let store = Store::open(dir.path());
+    for kind in ["service", "team"] {
+        store
+            .publish_kind(&Published::from_original(Kind {
+                id: KindId::new(kind).unwrap(),
+                label: kind.into(),
+                description: format!("A {kind}."),
+            }))
+            .unwrap();
+    }
+    term(&store, "billing-api", Some("service"));
+    term(&store, "payments team", Some("team"));
+    let owns = RelationDef::new(
+        "owns",
+        &KindId::new("team").unwrap(),
+        &KindId::new("service").unwrap(),
+    )
+    .unwrap();
+    store
+        .publish_relation_def(&Published::from_original(owns))
+        .unwrap();
+    fact(&store, "billing-api", "owns", "payments team");
+    let settled = vg(dir.path(), &["frame", "propose"], "");
+    assert!(
+        settled
+            .out
+            .contains("held back: billing-api owns payments team"),
+        "{}{}",
+        settled.out,
+        settled.err
+    );
+    let held = vg(dir.path(), &["facts", "held"], "").out;
+    assert!(
+        held.contains("not published: the direction is reversed"),
+        "{held}"
+    );
+    assert!(
+        !vg(dir.path(), &["facts"], "")
+            .out
+            .contains("[billing-api-owns-payments-team]")
+    );
+}

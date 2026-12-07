@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Command;
 
 use vg_model::vocab;
-use vg_store::{Ontology, Store};
+use vg_store::{Ontology, Store, Texts};
 
 use crate::rules::{published, rule_lines};
 use crate::setup::{self, Report};
@@ -42,13 +42,13 @@ fn ontology_at(dir: &Path, revision: &str) -> anyhow::Result<Ontology> {
         .unwrap_or_else(|| vocab::HEADER.to_owned())
     });
     let [terms, actions, rules, facts] = std::mem::take(&mut texts);
-    Ok(Ontology::from_texts(
+    Ok(Ontology::from_texts(Texts {
         terms,
         actions,
         rules,
         facts,
-        String::new(),
-    )?)
+        ..Texts::default()
+    })?)
 }
 
 fn section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_model::RuleId]) {

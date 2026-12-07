@@ -247,6 +247,10 @@ fn work_that_touches_no_rule_produces_no_output() {
                         },
                         quote: "q".into(),
                     },
+                    triple: None,
+                    valid_from: None,
+                    supersedes: None,
+                    confirmed: false,
                 },
             },
         })
@@ -297,7 +301,7 @@ fn the_prompt_note_is_short_and_only_about_related_rules() {
         publish_rule(dir.path(), &format!("branch{i}"));
     }
     let out = say(dir.path(), "s1", "can I force push here?").out;
-    assert!(out.starts_with("[vg] Project rules that relate to this prompt:"));
+    assert!(out.starts_with("[vg] What the project knows that relates to this prompt:"));
     assert_eq!(out.matches("- rule:").count(), 5, "at most five rules");
     assert!(out.contains("and 4 more"));
     assert!(out.contains("Instead: Open a pull request instead."));
@@ -565,7 +569,7 @@ fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
     assert!(mcp_config.contains(r#""command": "vg""#));
     assert_eq!(
         std::fs::read_to_string(dir.path().join(".vg/.gitignore")).unwrap(),
-        "sessions/\ncache/\n.lock\nontology/log/\nontology/proposed/\n"
+        "sessions/\ncache/\n.lock\nlocal.toml\nontology/log/\nontology/proposed/\nontology/held/\n"
     );
 
     let call = json!({

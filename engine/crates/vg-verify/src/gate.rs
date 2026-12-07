@@ -5,7 +5,7 @@ use regex::Regex;
 use vg_model::{
     ActionDef, ActionId, Published, RuleId, ToolCall, Verdict, Violation, turtle, vocab,
 };
-use vg_store::{Ontology, RuleInfo, Store};
+use vg_store::{Ontology, RuleInfo, Store, Texts};
 
 use crate::{RuleChecker, VerifyError};
 
@@ -45,13 +45,10 @@ impl<C: RuleChecker> Gate<C> {
         let verdict = match engine_blocks(&rules_ttl, &found.actions) {
             Some(blocks) => {
                 let shapes = format!("{}{blocks}", vocab::HEADER);
-                let rules = Ontology::from_texts(
-                    String::new(),
-                    String::new(),
-                    shapes,
-                    String::new(),
-                    String::new(),
-                )?;
+                let rules = Ontology::from_texts(Texts {
+                    rules: shapes,
+                    ..Texts::default()
+                })?;
                 self.judge(&rules.rules_ttl, &found.call_only(), &rules.rules)?
             }
             None => self.judge_whole(&store.load()?, &found)?,
@@ -164,13 +161,11 @@ pub fn blocks(
     rule: &vg_model::Rule,
     text: &str,
 ) -> Result<bool, VerifyError> {
-    let ontology = Ontology::from_texts(
-        vocab::HEADER.to_owned(),
-        format!("{}{}", vocab::HEADER, turtle::action(action)),
-        format!("{}{}", vocab::HEADER, turtle::rule(rule)),
-        vocab::HEADER.to_owned(),
-        String::new(),
-    )
+    let ontology = Ontology::from_texts(Texts {
+        actions: format!("{}{}", vocab::HEADER, turtle::action(action)),
+        rules: format!("{}{}", vocab::HEADER, turtle::rule(rule)),
+        ..Texts::default()
+    })
     .map_err(|err| VerifyError::Rdf {
         what: "rule",
         message: err.to_string(),

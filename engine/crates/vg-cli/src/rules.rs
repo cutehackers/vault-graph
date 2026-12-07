@@ -89,6 +89,7 @@ pub(crate) fn describe(proposal: &Proposal) -> String {
             fact.evidence.quote,
             fact.evidence.source.label(),
         ),
+        _ => format!("[{}] {}", proposal.id, proposal.summary()),
     }
 }
 
@@ -159,17 +160,44 @@ pub(crate) fn review(explicit: Option<&Path>, action: ReviewAction) -> anyhow::R
                 println!("Nothing is waiting for review.");
                 return Ok(());
             }
-            for proposal in &pending {
+            let batch = vg_build::show_batch(&store)?;
+            if !batch.is_empty() {
+                print!("{}", crate::graph::batch_text(&batch));
+                println!(
+                    "Approve all:    vg review approve --all\n\
+Leave some out: vg review approve --all --except 3      (they are rejected)\n\
+Pick a kind:    vg review approve --all --choose 4=service\n"
+                );
+            }
+            let single: Vec<&Proposal> = pending
+                .iter()
+                .filter(|proposal| !proposal.item.in_a_batch())
+                .collect();
+            for proposal in &single {
                 println!("{}\n", describe(proposal));
             }
-            println!(
-                "An id can be shortened to its start, for example `vg review approve npm`.\n\
+            if !single.is_empty() {
+                println!(
+                    "An id can be shortened to its start, for example `vg review approve npm`.\n\
 Try a command:  vg review test <id> '<text>'\n\
 Fix a rule:     vg review edit <id> --pattern '<regex>'\n\
 Decide:         vg review approve <id>   or   vg review reject <id>"
-            );
+                );
+            }
         }
-        ReviewAction::Approve { id } => {
+        ReviewAction::Approve {
+            id,
+            all,
+            except,
+            choose,
+        } => {
+            if all {
+                let outcome =
+                    crate::graph::approve_all(&store, Approver::Terminal, except, &choose)?;
+                println!("{}", crate::graph::outcome_text(&outcome));
+                return Ok(());
+            }
+            let id = id.context("give a proposal id, or --all for the whole list")?;
             let approval = Approval {
                 by: Approver::Terminal,
                 at: now(),
@@ -178,13 +206,13 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
             println!("Approved and in effect now: {}", proposal.summary());
         }
         ReviewAction::Reject { id } => {
-            let proposal = vg_build::reject(&store, &pending_id(&store, &id)?)?;
+            let proposal = vg_build::reject(&store, &pending_id(&store, &id)?, Approver::Terminal)?;
             println!("Rejected: {}", proposal.summary());
         }
         ReviewAction::Test { id, text } => {
             let proposal = store.proposal(&pending_id(&store, &id)?)?;
             let ProposalItem::Rule { action, rule } = &proposal.item else {
-                anyhow::bail!("{id} is a fact. Only rules can be tried.");
+                anyhow::bail!("{id} is not a rule. Only rules can be tried.");
             };
             println!("{}", outcome(action, rule, &text));
         }

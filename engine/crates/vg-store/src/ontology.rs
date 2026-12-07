@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use oxrdf::{NamedOrBlankNode, Term};
 use oxttl::TurtleParser;
 use vg_model::{
-    ActionDef, ActionId, ConceptId, Evidence, FactId, Published, Rule, RuleId, Source, vocab,
+    ActionDef, ActionId, Concept, ConceptId, Evidence, Fact, FactId, Kind, KindId, Published,
+    RelationDef, RelationId, Rule, RuleId, Source, Triple, predicate_key, vocab,
 };
 
 use crate::StoreError;
@@ -13,6 +14,54 @@ pub struct ConceptInfo {
     pub id: ConceptId,
     pub label: String,
     pub aliases: Vec<String>,
+    pub parent: Option<ConceptId>,
+    pub kind: Option<KindId>,
+    pub evidence: Option<Evidence>,
+}
+
+impl ConceptInfo {
+    #[must_use]
+    pub fn to_concept(&self) -> Concept {
+        Concept {
+            id: self.id.clone(),
+            label: self.label.clone(),
+            aliases: self.aliases.clone(),
+            parent: self.parent.clone(),
+            kind: self.kind.clone(),
+            evidence: self.evidence.clone().unwrap_or_else(no_evidence),
+        }
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &String> {
+        std::iter::once(&self.label).chain(&self.aliases)
+    }
+}
+
+fn no_evidence() -> Evidence {
+    Evidence {
+        source: Source::Document {
+            path: String::new(),
+        },
+        quote: String::new(),
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Texts {
+    pub terms: String,
+    pub actions: String,
+    pub rules: String,
+    pub facts: String,
+    pub frame: String,
+    pub inferred: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FrameVerdict {
+    Unchecked,
+    Fits,
+    Reversed { definition: RelationDef },
+    Undefined { from: KindId, to: KindId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,23 +74,20 @@ pub struct RuleInfo {
     pub rule: Option<Rule>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FactInfo {
-    pub id: FactId,
-    pub statement: String,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct Ontology {
     pub terms_ttl: String,
     pub actions_ttl: String,
     pub rules_ttl: String,
     pub facts_ttl: String,
+    pub frame_ttl: String,
     pub inferred_ttl: String,
+    pub kinds: Vec<Kind>,
+    pub relation_defs: Vec<RelationDef>,
     pub concepts: Vec<ConceptInfo>,
     pub actions: Vec<Published<ActionDef>>,
     pub rules: BTreeMap<RuleId, RuleInfo>,
-    pub facts: Vec<FactInfo>,
+    pub facts: Vec<Fact>,
 }
 
 type Properties = BTreeMap<String, BTreeMap<String, Vec<String>>>;
@@ -83,14 +129,117 @@ fn is_a(props: &BTreeMap<String, Vec<String>>, class: &str) -> bool {
         .is_some_and(|types| types.iter().any(|t| t == class))
 }
 
+fn evidence_of(props: &BTreeMap<String, Vec<String>>) -> Option<Evidence> {
+    let quote = first(props, vocab::QUOTE)?;
+    let origin = first(props, vocab::SOURCE).unwrap_or_default();
+    let source = if first(props, vocab::SOURCE_KIND).as_deref() == Some("user_prompt") {
+        Source::UserPrompt { session_id: origin }
+    } else {
+        Source::Document { path: origin }
+    };
+    Some(Evidence { source, quote })
+}
+
 impl Ontology {
-    pub fn from_texts(
-        terms_ttl: String,
-        actions_ttl: String,
-        rules_ttl: String,
-        facts_ttl: String,
-        inferred_ttl: String,
-    ) -> Result<Self, StoreError> {
+    #[must_use]
+    pub fn concept(&self, id: &ConceptId) -> Option<&ConceptInfo> {
+        self.concepts.iter().find(|concept| &concept.id == id)
+    }
+
+    #[must_use]
+    pub fn kind_of(&self, id: &ConceptId) -> Option<&KindId> {
+        self.concept(id).and_then(|concept| concept.kind.as_ref())
+    }
+
+    #[must_use]
+    pub fn label_of(&self, id: &ConceptId) -> String {
+        self.concept(id)
+            .map_or_else(|| id.to_string(), |concept| concept.label.clone())
+    }
+
+    #[must_use]
+    pub fn superseded(&self) -> Vec<FactId> {
+        self.facts
+            .iter()
+            .filter_map(|fact| fact.supersedes.clone())
+            .collect()
+    }
+
+    #[must_use]
+    pub fn frame_verdict(&self, triple: &Triple) -> FrameVerdict {
+        let (Some(from), Some(to)) = (self.kind_of(&triple.subject), self.kind_of(&triple.object))
+        else {
+            return FrameVerdict::Unchecked;
+        };
+        let key = predicate_key(&triple.predicate);
+        let same: Vec<&RelationDef> = self
+            .relation_defs
+            .iter()
+            .filter(|definition| predicate_key(&definition.predicate) == key)
+            .collect();
+        if same.is_empty() {
+            return FrameVerdict::Unchecked;
+        }
+        if same
+            .iter()
+            .any(|definition| &definition.from == from && &definition.to == to)
+        {
+            return FrameVerdict::Fits;
+        }
+        if let Some(definition) = same
+            .iter()
+            .find(|definition| &definition.from == to && &definition.to == from)
+        {
+            return FrameVerdict::Reversed {
+                definition: (*definition).clone(),
+            };
+        }
+        FrameVerdict::Undefined {
+            from: from.clone(),
+            to: to.clone(),
+        }
+    }
+
+    pub fn from_texts(texts: Texts) -> Result<Self, StoreError> {
+        let Texts {
+            terms: terms_ttl,
+            actions: actions_ttl,
+            rules: rules_ttl,
+            facts: facts_ttl,
+            frame: frame_ttl,
+            inferred: inferred_ttl,
+        } = texts;
+        let mut kinds = Vec::new();
+        let mut relation_defs = Vec::new();
+        for (subject, props) in properties("frame.ttl", &frame_ttl)? {
+            if is_a(&props, vocab::KIND_CLASS) {
+                let Some(id) = KindId::from_iri(&subject) else {
+                    continue;
+                };
+                kinds.push(Kind {
+                    label: first(&props, vocab::RDFS_LABEL)
+                        .unwrap_or_else(|| id.as_str().to_owned()),
+                    description: first(&props, vocab::DESCRIPTION).unwrap_or_default(),
+                    id,
+                });
+            } else if is_a(&props, vocab::RELATION_DEF) {
+                let (Some(id), Some(predicate), Some(from), Some(to)) = (
+                    RelationId::from_iri(&subject),
+                    first(&props, vocab::PREDICATE),
+                    first(&props, vocab::FROM).and_then(|iri| KindId::from_iri(&iri)),
+                    first(&props, vocab::TO).and_then(|iri| KindId::from_iri(&iri)),
+                ) else {
+                    continue;
+                };
+                relation_defs.push(RelationDef {
+                    id,
+                    predicate,
+                    from,
+                    to,
+                });
+            }
+        }
+
         let mut concepts = Vec::new();
         for (subject, props) in properties("terms.ttl", &terms_ttl)? {
             if !is_a(&props, vocab::CONCEPT) {
@@ -102,6 +251,10 @@ impl Ontology {
             concepts.push(ConceptInfo {
                 label: first(&props, vocab::RDFS_LABEL).unwrap_or_else(|| id.as_str().to_owned()),
                 aliases: props.get(vocab::ALIAS).cloned().unwrap_or_default(),
+                parent: first(&props, vocab::RDFS_SUBCLASS_OF)
+                    .and_then(|iri| ConceptId::from_iri(&iri)),
+                kind: first(&props, vocab::KIND).and_then(|iri| KindId::from_iri(&iri)),
+                evidence: evidence_of(&props),
                 id,
             });
         }
@@ -137,12 +290,7 @@ impl Ontology {
             let Some(id) = RuleId::from_iri(&subject) else {
                 continue;
             };
-            let evidence = first(&props, vocab::QUOTE).map(|quote| Evidence {
-                source: Source::Document {
-                    path: first(&props, vocab::SOURCE).unwrap_or_default(),
-                },
-                quote,
-            });
+            let evidence = evidence_of(&props);
             let info = RuleInfo {
                 id: id.clone(),
                 statement: first(&props, vocab::STATEMENT)
@@ -167,7 +315,27 @@ impl Ontology {
             else {
                 continue;
             };
-            facts.push(FactInfo { id, statement });
+            let triple = match (
+                first(&props, vocab::SUBJECT).and_then(|iri| ConceptId::from_iri(&iri)),
+                first(&props, vocab::PREDICATE),
+                first(&props, vocab::OBJECT).and_then(|iri| ConceptId::from_iri(&iri)),
+            ) {
+                (Some(subject), Some(predicate), Some(object)) => Some(Triple {
+                    subject,
+                    predicate,
+                    object,
+                }),
+                _ => None,
+            };
+            facts.push(Fact {
+                id,
+                statement,
+                evidence: evidence_of(&props).unwrap_or_else(no_evidence),
+                triple,
+                valid_from: first(&props, vocab::VALID_FROM),
+                supersedes: first(&props, vocab::SUPERSEDES).and_then(|iri| FactId::from_iri(&iri)),
+                confirmed: first(&props, vocab::CONFIRMED).is_some_and(|value| value == "true"),
+            });
         }
 
         Ok(Self {
@@ -175,7 +343,10 @@ impl Ontology {
             actions_ttl,
             rules_ttl,
             facts_ttl,
+            frame_ttl,
             inferred_ttl,
+            kinds,
+            relation_defs,
             concepts,
             actions,
             rules,
