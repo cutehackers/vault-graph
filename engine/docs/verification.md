@@ -468,4 +468,12 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 
 - On the project built from `docs/adopting.md`, the PreToolUse hook for an `Edit` of `.vg/ontology/format` returned the fact ".vg/ontology/format stops older engine" with its sentence as `additionalContext`, without a `permissionDecision`. For `src/main.rs` it printed nothing. Three runs of the release build took under 0.01 s each.
 - Tests: the facts of `billing-api` come with the first change of `services/billing-api/src/main.rs`, not with the second file in the same session, and again in another session. `docs/readme.md` and `src/main.rs` bring nothing ([decision 0053](decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md)).
-- Not run: a real Claude Code session, to see that Claude reads the note.
+### Facts about a file in a real session (2026-12-08)
+
+Checked in a headless Claude Code session (`claude -p`, model haiku) in a project with the hooks installed and the facts of `docs/services.md` published. The request was to append one line to a `.py` file.
+
+- First run, note on `Edit`, `Write`, `MultiEdit` and `NotebookEdit` only: Claude read `services/billing-api/db.py` and appended the line with a shell command. No note arrived.
+- After `Read` was added: Claude received the note before reading the file and quoted it word for word in the next turn. It held the three facts about billing-api with their sentences and `docs/services.md`. The file got the line.
+- A change made only through a shell command still brings no note.
+
+Not checked: whether Claude passes `replaces` to `vg_state` by itself when the user corrects a fact.

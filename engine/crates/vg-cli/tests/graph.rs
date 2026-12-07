@@ -950,7 +950,7 @@ fn change_file(project: &Path, session: &str, path: &str) -> String {
 }
 
 #[test]
-fn changing_a_file_of_a_named_part_brings_its_facts_once_per_session() {
+fn reading_or_changing_a_file_of_a_named_part_brings_its_facts_once_per_session() {
     let dir = make_project();
     let store = Store::open(dir.path());
     for name in ["billing-api", "postgres", "docs"] {
@@ -961,7 +961,7 @@ fn changing_a_file_of_a_named_part_brings_its_facts_once_per_session() {
 
     let first = change_file(dir.path(), "s1", "services/billing-api/src/main.rs");
     assert!(
-        first.contains("What the project knows about the file being changed"),
+        first.contains("What the project knows about this file"),
         "{first}"
     );
     assert!(first.contains("billing-api uses postgres"), "{first}");
@@ -977,4 +977,16 @@ fn changing_a_file_of_a_named_part_brings_its_facts_once_per_session() {
     assert_eq!(plain, "");
     let unrelated = change_file(dir.path(), "s3", "src/main.rs");
     assert_eq!(unrelated, "");
+
+    let read = json!({
+        "session_id": "s4",
+        "tool_name": "Read",
+        "tool_input": { "file_path": "services/billing-api/src/main.rs" },
+    });
+    let on_read = run_vg(dir.path(), &["hook", "pre-tool"], &read.to_string()).out;
+    assert!(on_read.contains("billing-api uses postgres"), "{on_read}");
+    assert_eq!(
+        change_file(dir.path(), "s4", "services/billing-api/src/main.rs"),
+        ""
+    );
 }
