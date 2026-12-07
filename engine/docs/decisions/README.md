@@ -32,3 +32,10 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0024](0024-rules-test-themselves.md) | A rule carries examples and must pass its own test | Decided while building the engine |
 | [0025](0025-writes-are-locked-and-marked.md) | Writes take a lock, replace files whole, and mark each item | Decided while building the engine |
 | [0026](0026-hooks-fail-open-and-say-so.md) | A hook that cannot check lets the call pass and tells the user | Decided while building the engine |
+| [0027](0027-match-where-a-command-starts.md) | A Bash rule matches only where a command starts | Decided while building the engine |
+| [0028](0028-shared-settings-run-vg-from-path.md) | Shared settings run `vg` from PATH and do nothing without it | Confirmed by the user |
+| [0029](0029-personal-files-and-union-merge.md) | Logs and waiting proposals are personal, and rule files merge by union | Decided while building the engine. Needs the user's confirmation |
+| [0030](0030-quiet-by-default.md) | The engine is silent unless a rule is involved, and asks once per session | Decided while building the engine |
+| [0031](0031-fix-and-allow-once-need-the-users-words.md) | Fixing a rule and allowing a call once need the user's words | Decided while building the engine. Needs the user's confirmation |
+| [0032](0032-format-number.md) | The ontology folder carries a format number | Decided while building the engine |
+| [0033](0033-release-tags-and-install-script.md) | Engine releases use `engine-v` tags, one asset and an install script | Confirmed by the user. The version number is open |
