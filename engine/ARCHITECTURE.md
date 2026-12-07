@@ -306,7 +306,7 @@ These are decided but not built.
 - Checking with the remaining rules when `actions.ttl` or `rules.ttl` is broken. A broken `terms.ttl` or `facts.ttl` no longer turns the checks of tool calls off, because a check does not read them. The session start still reports them.
 - The disk cache of the query copy ([decision 0019](docs/decisions/0019-query-copy-in-memory.md)). A check no longer builds the whole query copy, so the cache would only speed up the prompt hook and the MCP tools.
 - Builds for Linux, Windows and Intel Macs, and a Homebrew package. The release holds one asset for Apple Silicon Macs.
-- A published release. The workflow and the install script exist, and no `engine-v` tag has been pushed yet, so the install line works only after the first release.
+- A published release. The workflow and the install script exist, and the version in `engine/Cargo.toml` is `0.1.0`, and no `engine-v` tag has been pushed yet, so the install line works only after the first release.
 - Understanding the shell. Rules match text with regular expressions ([decision 0027](docs/decisions/0027-match-where-a-command-starts.md)).
 - Repairing a rule block that a merge mixed from two versions. `vg doctor` names it and a person repairs it.
 - A shared record of "allow once". The change log is a personal file.
