@@ -252,7 +252,7 @@ Not working well: with 12 terms without a kind in `scene`, five of them data sto
 
 ### Scene 3. Review of the list in one sentence
 
-In a real session in `scene`, the first prompt was an ordinary question. At the end of the answer the Stop hook gave Claude the numbered list, and Claude showed both kinds with their examples and said that approving all is the default. The second turn was the single sentence "승인, 2번은 빼고". Claude called `vg_review` with `approve_batch`, `words: "승인, 2번은 빼고"` and `except: [2]`. The engine answered "Approved 1, rejected 1". `vg frame` showed the kind `service`, the list was empty, and `judgments.jsonl` held `kind_approved service` and `kind_rejected model`, both by `conversation`. The kind `model` was not proposed again in later builds of `scene`.
+The session was headless, so the two prompts were typed by the agent that ran the check, standing in for the user. A person answering the list in an interactive session is row 10 of [checklist.md](checklist.md). In a real session in `scene`, the first prompt was an ordinary question. At the end of the answer the Stop hook gave Claude the numbered list, and Claude showed both kinds with their examples and said that approving all is the default. The second turn was the single sentence "승인, 2번은 빼고". Claude called `vg_review` with `approve_batch`, `words: "승인, 2번은 빼고"` and `except: [2]`. The engine answered "Approved 1, rejected 1". `vg frame` showed the kind `service`, the list was empty, and `judgments.jsonl` held `kind_approved service` and `kind_rejected model`, both by `conversation`. The kind `model` was not proposed again in later builds of `scene`.
 
 In the terminal: `vg review approve --all` approved the differing judgments, and it refused with "no list was shown yet" when `vg review` had not been run first.
 
@@ -302,7 +302,15 @@ With the prompt "1 더하기 1은?" the hook printed 0 lines, and the real sessi
 - The 그래프 tab drew the terms coloured by kind, with a dashed line for a fact whose sentence is gone and a red line for the held fact. The 틀 tab listed both kinds and the relation definition.
 - No error in the browser console.
 
-Renaming, merging, rejecting a term, rejecting and adding a fact were not clicked in this run. The tests call the same routes for each of them, and an earlier run in the browser on another project covered the kind select, the flip and the take-back.
+A second run in the same browser clicked the remaining operations, each checked against the files and `judgments.jsonl`.
+
+- 용어 tab, `Why`, 이름: the term became `WhyReason` and kept `Why` as another form (`rename_term`). The field starts with the old name, so the typed text was added to it.
+- 합치기 into `Decision`: the term was gone and its fact moved to `Decision` (`merge_terms`).
+- 용어 아님 on "Rejected alternatives and open points": the term and its fact were removed, 21 terms became 19 (`reject_term`).
+- 사실 tab, "Decision is part of Status", 틀림: the fact left `facts.ttl` (`reject_fact`).
+- 사실 더하기 on `report-api`: direction, other term, relation, and a sentence chosen from the sentences of the two terms. The fact appeared marked 사람이 확인함 (`add_fact`). The form offers only existing sentences, so a fact cannot be added without one.
+- × on an older correction: refused with "되돌리지 못했습니다: 이 보정에 기대는 뒤의 보정이 있습니다. 그것을 먼저 되돌리세요."
+- × on the latest correction: the added fact was removed again (`undo`).
 
 One defect showed and was fixed: a replaced fact was listed under "근거 문장이 문서에서 사라진 사실". The list now leaves replaced facts out, as `vg doctor` does.
 
