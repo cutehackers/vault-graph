@@ -2970,7 +2970,7 @@ dependencies = [
 
 [[package]]
 name = "vg-build"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aho-corasick",
  "regex",
@@ -2988,7 +2988,7 @@ dependencies = [
 
 [[package]]
 name = "vg-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3006,7 +3006,7 @@ dependencies = [
 
 [[package]]
 name = "vg-model"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "schemars",
  "serde",
@@ -3016,7 +3016,7 @@ dependencies = [
 
 [[package]]
 name = "vg-reason"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "oxrdf",
  "oxttl",
@@ -3027,7 +3027,7 @@ dependencies = [
 
 [[package]]
 name = "vg-store"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "libc",
  "oxrdf",
@@ -3042,7 +3042,7 @@ dependencies = [
 
 [[package]]
 name = "vg-verify"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "regex",
  "rudof_rdf",
@@ -3305,7 +3305,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde_json",

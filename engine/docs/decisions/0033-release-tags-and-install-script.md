@@ -1,6 +1,6 @@
 # Engine releases use `engine-v` tags, one asset and an install script
 
-Status: Confirmed by the user (decisions 25 and 26 of the third goal), details decided while building. The version number is the user's decision
+Status: Confirmed by the user (decisions 25 and 26 of the third goal), details decided while building. The version number is the user's decision. The user approved `0.1.0` for the first release, and `engine/Cargo.toml` carries it. No tag is pushed until the user says so
 
 ## Decision
 
