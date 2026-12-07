@@ -295,7 +295,7 @@ fn the_prompt_note_is_short_and_only_about_related_rules() {
     let dir = project();
     let terms = dir.path().join(".vg/ontology/terms.ttl");
     let mut text = std::fs::read_to_string(&terms).unwrap();
-    text.push_str("<urn:vg:concept:force-push> a vg:Concept ; rdfs:label \"force push\" .\n");
+    text.push_str("<urn:vg:term:force-push> a vg:Term ; rdfs:label \"force push\" .\n");
     std::fs::write(&terms, text).unwrap();
     for i in 0..9 {
         publish_rule(dir.path(), &format!("branch{i}"));

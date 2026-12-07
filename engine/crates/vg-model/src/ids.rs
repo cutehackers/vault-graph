@@ -118,7 +118,7 @@ macro_rules! id_type {
     };
 }
 
-id_type!(TermId, "urn:vg:concept:");
+id_type!(TermId, "urn:vg:term:");
 id_type!(RuleId, "urn:vg:rule:");
 id_type!(FactId, "urn:vg:fact:");
 id_type!(ActionId, "urn:vg:action:");

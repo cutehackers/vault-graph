@@ -103,7 +103,7 @@ The originals are text files in the project folder. People can read them and ver
 
 The personal ontology has the same layout in `$VG_PERSONAL_DIR`, or `$HOME/.vg/ontology` when the variable is not set. A check reads it together with the project ontology.
 
-Names are URNs. `urn:vg:ns:` is the vocabulary of the engine. `urn:vg:concept:` (terms), `urn:vg:kind:`, `urn:vg:relation:`, `urn:vg:action:`, `urn:vg:rule:`, `urn:vg:fact:` and `urn:vg:param:` are the namespaces of items.
+Names are URNs. `urn:vg:ns:` is the vocabulary of the engine. `urn:vg:term:`, `urn:vg:kind:`, `urn:vg:relation:`, `urn:vg:action:`, `urn:vg:rule:`, `urn:vg:fact:` and `urn:vg:param:` are the namespaces of items.
 
 Every write of a whole file takes the lock on `.vg/.lock`, writes the new text to a temporary file with a name of its own, flushes it to disk and renames it over the original. A process waits at most two seconds for the lock and then reports that another process holds it. A log line is appended in one write without the lock, so a hook never waits for another process to log. A log file that is a link is refused. The verdict log is set aside as `verdicts.jsonl.1` when it passes 4 MB, and a call that passed is logged with long input texts cut to 400 characters. A line that a dead process left half written is skipped when a log is read. Each item the engine writes sits between `# vg:begin <iri>` and `# vg:end <iri>` comment lines, and a rule also carries itself as JSON in `vg:definition`. This is how the engine edits or retires one rule without touching what people wrote by hand. See [decision 0025](docs/decisions/0025-writes-are-locked-and-marked.md).
 
@@ -181,7 +181,7 @@ One tool call is checked in this order.
 
 The originals never change.
 
-A check reads only what the call needs ([decision 0034](docs/decisions/0034-a-check-reads-only-what-the-call-needs.md)). `actions.ttl` is always read. An expression is compiled only when the input holds the plain text the expression starts with. `rules.ttl` is read only when an action matched, and only the blocks of that action are parsed. `terms.ttl`, `facts.ttl` and the reasoner output are not read at all, unless `rules.ttl` holds a shape that the engine did not write between its markers. Such a shape may refer to anything, so then the node is validated together with the concepts and inferred facts against every shape, as before.
+A check reads only what the call needs ([decision 0034](docs/decisions/0034-a-check-reads-only-what-the-call-needs.md)). `actions.ttl` is always read. An expression is compiled only when the input holds the plain text the expression starts with. `rules.ttl` is read only when an action matched, and only the blocks of that action are parsed. `terms.ttl`, `facts.ttl` and the reasoner output are not read at all, unless `rules.ttl` holds a shape that the engine did not write between its markers. Such a shape may refer to anything, so then the node is validated together with the terms and inferred facts against every shape, as before.
 
 An action whose expression does not compile is skipped, and the other rules keep working. A call that could be that action is reported as a failed check instead of passing in silence.
 
@@ -277,7 +277,7 @@ Rules for every name in `crates/`, `xtask/` and the viewer:
 - Three groups keep the name something outside the engine gives them: constructors and conversions in Rust's own style (`new`, `from_*`, `into_*`, `to_*`, `as_str`, `of_triple`), a method that only hands out a value its owner holds (`id`, `label`, `root`, `key`, `cache_path`), and a function that must carry a published name (the MCP tools `vg_lookup`, `vg_review`, `vg_rule`, `vg_state`, the hook kinds, trait methods of libraries).
 - A function does one thing. A state that must not exist is left out of the type instead of being checked later. Code nobody calls is removed.
 
-Stored names that still differ from the word above: the Turtle files write a term as `vg:Concept` under `urn:vg:concept:` and a relation definition as `vg:RelationDef`. See decision 0036.
+The Turtle files use the same words: a term is `vg:Term` under `urn:vg:term:`, and a relation definition is `vg:RelationDefinition`.
 
 ## Code rules
 

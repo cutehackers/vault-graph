@@ -121,7 +121,7 @@ fn prompt_records_the_prompt_and_reports_related_rules() {
     let dir = project();
     let terms = dir.path().join(".vg/ontology/terms.ttl");
     let mut all = std::fs::read_to_string(&terms).unwrap();
-    all.push_str("<urn:vg:concept:force-push> a vg:Concept ; rdfs:label \"force push\" ; vg:alias \"강제 푸시\" .\n");
+    all.push_str("<urn:vg:term:force-push> a vg:Term ; rdfs:label \"force push\" ; vg:alias \"강제 푸시\" .\n");
     std::fs::write(&terms, all).unwrap();
 
     let out = hook(
