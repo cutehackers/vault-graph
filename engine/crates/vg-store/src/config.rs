@@ -76,8 +76,8 @@ pub struct FrameConfig {
 impl Default for FrameConfig {
     fn default() -> Self {
         Self {
-            cluster_threshold: 0.62,
-            min_terms: 3,
+            cluster_threshold: 0.2,
+            min_terms: 2,
             candidates: 3,
             attach_threshold: 0.45,
             definition_min_count: 2,

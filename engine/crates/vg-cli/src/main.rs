@@ -8,6 +8,7 @@ mod project;
 mod rules;
 mod setup;
 mod tester;
+mod viewer;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -92,6 +93,15 @@ enum Command {
         #[command(subcommand)]
         action: Option<RulesAction>,
     },
+    #[command(
+        about = "Write the graph as one HTML file to read in a browser: the frame, the facts and their evidence"
+    )]
+    View {
+        #[arg(long, help = "Where to write the file. Default: .vg/cache/graph.html")]
+        out: Option<PathBuf>,
+        #[arg(long, help = "Open the file in the browser")]
+        open: bool,
+    },
     #[command(about = "Show the published facts, the facts held back, or retire one")]
     Facts {
         #[command(subcommand)]
@@ -164,6 +174,15 @@ enum ReviewAction {
     Reject {
         #[arg(help = "Proposal id")]
         id: String,
+    },
+    #[command(
+        about = "Open the graph in the browser to correct it: kinds, names, merges, facts. Runs until you press Enter"
+    )]
+    Open {
+        #[arg(long, default_value_t = 0, help = "Local port. 0 picks a free one")]
+        port: u16,
+        #[arg(long, help = "Print the address without opening the browser")]
+        no_browser: bool,
     },
     #[command(about = "Try a pending rule on a text and print `blocked` or `allowed`")]
     Test {
@@ -348,6 +367,7 @@ fn main() -> ExitCode {
         Command::Rules { action } => {
             rules::rules(cli.project.as_deref(), action.unwrap_or(RulesAction::List))
         }
+        Command::View { out, open } => viewer::view(cli.project.as_deref(), out, open),
         Command::Facts { action } => {
             graph::facts(cli.project.as_deref(), action.unwrap_or(FactsAction::List))
         }

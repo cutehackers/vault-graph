@@ -194,12 +194,18 @@ impl Builder<'_> {
         }
 
         for (concept, id) in fresh {
+            let mut aliases: Vec<String> = Vec::new();
+            for alias in &concept.aliases {
+                if alias != &concept.name && !aliases.contains(alias) {
+                    aliases.push(alias.clone());
+                }
+            }
             let item = Concept {
                 parent: resolve(&concept.parent).filter(|parent| parent != &id),
                 kind: kinds.remove(&id),
                 id,
                 label: concept.name,
-                aliases: concept.aliases,
+                aliases,
                 evidence: evidence(&concept.quote),
             };
             self.store.publish_concept(&Published::verified(

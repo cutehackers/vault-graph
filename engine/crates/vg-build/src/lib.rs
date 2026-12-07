@@ -1,4 +1,5 @@
 mod chunk;
+mod correct;
 mod edit;
 mod error;
 mod extract;
@@ -11,6 +12,7 @@ mod review;
 pub mod vault;
 
 pub use chunk::{ChunkOptions, chunk};
+pub use correct::{Correction, Edge, Quote, Recorded, correct, undo};
 pub use edit::{RuleEdit, edit_proposal, edit_rule, retire_rule};
 pub use error::BuildError;
 pub use extract::{ChatModel, extract};
