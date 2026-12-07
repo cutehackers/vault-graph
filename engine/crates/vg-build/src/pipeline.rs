@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use vg_model::{
     Basis, CodeVerified, Evidence, ExtractedRelation, ExtractedTerm, Fact, HeldFact, KindId,
@@ -7,7 +7,7 @@ use vg_model::{
 use vg_reason::Reasoner;
 use vg_store::{ChangeRecord, Store, format_date, read_clock};
 
-use crate::filter::is_grounded;
+use crate::filter::{find_sentence_meant_by, is_grounded, is_heading, is_sentence_of};
 use crate::frame::{TermToJudge, find_frame_problem, judge_kinds, replay_rejections};
 use crate::{
     BuildError, ChatModel, ChunkOptions, Embedder, FrameOptions, Rejected, RuleTester, TermMerger,
@@ -78,16 +78,82 @@ fn find_replaced_fact(
         .map(|old| old.id.clone())
 }
 
+fn shorten_quote(quote: &str) -> String {
+    const SHOWN_CHARS: usize = 120;
+    let flat = quote.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= SHOWN_CHARS {
+        return flat;
+    }
+    let head: String = flat.chars().take(SHOWN_CHARS).collect();
+    format!("{head}…")
+}
+
+fn repair_quote(quote: &mut String, text: &str) {
+    if is_grounded(quote, text) {
+        return;
+    }
+    let unescaped = quote.replace("\\n", "\n").replace("\\t", " ");
+    if is_grounded(&unescaped, text) {
+        *quote = unescaped;
+    } else if let Some(sentence) = find_sentence_meant_by(&unescaped, text) {
+        *quote = sentence;
+    }
+}
+
+fn repair_quotes(mut extraction: vg_model::Extraction, text: &str) -> vg_model::Extraction {
+    for term in &mut extraction.terms {
+        repair_quote(&mut term.quote, text);
+    }
+    for relation in &mut extraction.relations {
+        repair_quote(&mut relation.quote, text);
+    }
+    for rule in &mut extraction.rules {
+        repair_quote(&mut rule.quote, text);
+    }
+    extraction
+}
+
+fn add_terms_named_only_by_relations(
+    mut extraction: vg_model::Extraction,
+    text: &str,
+) -> vg_model::Extraction {
+    let mut named: BTreeSet<String> = extraction
+        .terms
+        .iter()
+        .flat_map(|term| std::iter::once(&term.name).chain(&term.aliases))
+        .map(|name| name.to_lowercase())
+        .collect();
+    for relation in &extraction.relations {
+        if !is_sentence_of(&relation.quote, text) {
+            continue;
+        }
+        let quote = relation.quote.to_lowercase();
+        for end in [&relation.subject, &relation.object] {
+            let name = end.trim().to_lowercase();
+            if name.is_empty() || !quote.contains(&name) || !named.insert(name) {
+                continue;
+            }
+            extraction.terms.push(ExtractedTerm {
+                name: end.trim().to_owned(),
+                aliases: Vec::new(),
+                parent: String::new(),
+                quote: relation.quote.clone(),
+            });
+        }
+    }
+    extraction
+}
+
 fn lend_quotes_to_terms(mut extraction: vg_model::Extraction, text: &str) -> vg_model::Extraction {
     for term in &mut extraction.terms {
-        if is_grounded(&term.quote, text) {
+        if is_sentence_of(&term.quote, text) {
             continue;
         }
         let name = term.name.to_lowercase();
         let lender = extraction.relations.iter().find(|relation| {
             (relation.subject.to_lowercase() == name || relation.object.to_lowercase() == name)
                 && relation.quote.to_lowercase().contains(&name)
-                && is_grounded(&relation.quote, text)
+                && is_sentence_of(&relation.quote, text)
         });
         if let Some(relation) = lender {
             term.quote.clone_from(&relation.quote);
@@ -124,16 +190,22 @@ impl Builder<'_> {
                 }
                 Err(other) => return Err(other),
             };
+            let extraction = repair_quotes(extraction, piece);
+            let extraction = add_terms_named_only_by_relations(extraction, piece);
             let extraction = lend_quotes_to_terms(extraction, piece);
             let mut keep = |what: String, quote: &str| {
-                let ok = is_grounded(quote, piece);
-                if !ok {
-                    report.rejected.push(Rejected {
-                        what,
-                        reason: "the quote is not in the text".into(),
-                    });
-                }
-                ok
+                let reason = if !is_grounded(quote, piece) {
+                    "the quote is not in the text"
+                } else if is_heading(quote, piece) {
+                    "the quote is a section heading, not a sentence"
+                } else {
+                    return true;
+                };
+                report.rejected.push(Rejected {
+                    what,
+                    reason: format!("{reason}: \"{}\"", shorten_quote(quote)),
+                });
+                false
             };
             terms.extend(
                 extraction

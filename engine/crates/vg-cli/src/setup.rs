@@ -373,6 +373,40 @@ fn check_merge_leftovers(report: &mut Report, store: &Store) {
     }
 }
 
+const RETIRED_NAMES: [&str; 3] = ["vg:Concept", "urn:vg:concept:", "vg:RelationDef "];
+
+fn list_files_with_retired_names(store: &Store) -> Vec<String> {
+    let folder = store.locate_root().join("ontology");
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut files: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "ttl"))
+        .filter(|entry| {
+            std::fs::read_to_string(entry.path())
+                .is_ok_and(|text| RETIRED_NAMES.iter().any(|name| text.contains(name)))
+        })
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    files.sort();
+    files
+}
+
+fn check_retired_names(report: &mut Report, store: &Store) {
+    let files = list_files_with_retired_names(store);
+    if files.is_empty() {
+        return;
+    }
+    report.warn(
+        &format!(
+            "{} in .vg/ontology was written before terms were renamed (`vg:Concept` is now `vg:Term`), so vg does not read its terms and relation definitions",
+            files.join(", ")
+        ),
+        "run `vg build <documents>` again. Rules are not affected",
+    );
+}
+
 pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
     if !store.has_ontology() {
         report.fail(
@@ -410,6 +444,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         ontology.rules.len()
     ));
     crate::graph::check_facts(report, store, &ontology, dir);
+    check_retired_names(report, store);
     if let Some(line) = vg_verify::find_hand_written_rule(&ontology.rules_ttl) {
         let shown: String = line.chars().take(80).collect();
         report.warn(

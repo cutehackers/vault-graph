@@ -21,6 +21,116 @@ pub(crate) fn is_grounded(quote: &str, text: &str) -> bool {
     !quote.is_empty() && squash(text).contains(&quote)
 }
 
+const REPAIR_MIN_WORDS: usize = 4;
+const REPAIR_MIN_SHARE: f32 = 0.85;
+
+fn drop_link_targets(text: &str) -> String {
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("](") {
+        kept.push_str(&rest[..at]);
+        let after = &rest[at + 2..];
+        rest = after.find(')').map_or("", |end| &after[end + 1..]);
+        kept.push(' ');
+    }
+    kept.push_str(rest);
+    kept
+}
+
+fn split_words(text: &str) -> Vec<String> {
+    drop_link_targets(text)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+const REPAIR_MAX_SENTENCES: usize = 3;
+
+fn split_line_into_sentences(line: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let mut start = 0;
+    let mut marks = line.char_indices().peekable();
+    while let Some((at, c)) = marks.next() {
+        let ends_here = matches!(c, '.' | '!' | '?' | '。')
+            && marks.peek().is_none_or(|(_, next)| next.is_whitespace());
+        if ends_here {
+            let end = at + c.len_utf8();
+            spans.push((start, end));
+            start = end;
+        }
+    }
+    spans.push((start, line.len()));
+    spans.retain(|(from, to)| !line[*from..*to].trim().is_empty());
+    spans
+}
+
+fn list_passages(text: &str) -> Vec<&str> {
+    let mut passages = Vec::new();
+    for line in text.lines() {
+        let spans = split_line_into_sentences(line);
+        for first in 0..spans.len() {
+            for last in first..spans.len().min(first + REPAIR_MAX_SENTENCES) {
+                passages.push(line[spans[first].0..spans[last].1].trim());
+            }
+        }
+    }
+    passages
+}
+
+fn count_shared_words_in_order(a: &[String], b: &[String]) -> usize {
+    let mut row = vec![0usize; b.len() + 1];
+    for word in a {
+        let mut diagonal = 0;
+        for (j, other) in b.iter().enumerate() {
+            let above = row[j + 1];
+            row[j + 1] = if word == other {
+                diagonal + 1
+            } else {
+                above.max(row[j])
+            };
+            diagonal = above;
+        }
+    }
+    row[b.len()]
+}
+
+pub(crate) fn find_sentence_meant_by(quote: &str, text: &str) -> Option<String> {
+    let wanted = split_words(quote);
+    if wanted.len() < REPAIR_MIN_WORDS {
+        return None;
+    }
+    list_passages(text)
+        .into_iter()
+        .filter(|sentence| !sentence.starts_with('#'))
+        .filter_map(|sentence| {
+            let words = split_words(sentence);
+            let shared = count_shared_words_in_order(&wanted, &words);
+            let longer = wanted.len().max(words.len());
+            #[allow(clippy::cast_precision_loss)]
+            let share = shared as f32 / longer as f32;
+            (share >= REPAIR_MIN_SHARE).then_some((share, sentence))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, sentence)| sentence.to_owned())
+}
+
+fn strip_heading_marks(line: &str) -> String {
+    squash(line.trim_start().trim_start_matches('#'))
+}
+
+pub(crate) fn is_heading(quote: &str, text: &str) -> bool {
+    let wanted = strip_heading_marks(quote);
+    !wanted.is_empty()
+        && text
+            .lines()
+            .any(|line| line.trim_start().starts_with('#') && strip_heading_marks(line) == wanted)
+}
+
+pub(crate) fn is_sentence_of(quote: &str, text: &str) -> bool {
+    is_grounded(quote, text) && !is_heading(quote, text)
+}
+
 pub trait RuleTester {
     fn is_blocking(
         &self,
@@ -80,5 +190,51 @@ pub fn validate_rule(action: &ActionDefinition, rule: &Rule) -> Result<(), Build
         Err(BuildError::Invalid(format!(
             "the pattern has no named group `{param}`"
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEXT: &str = "# Install\n\nThe script downloads the newest engine release, checks its SHA-256 and installs it as `~/.local/bin/vg`. Run it again to update.\n\n- **billing-api** uses [PostgreSQL](https://postgresql.org) for invoices.\n";
+
+    #[test]
+    fn a_quote_with_one_wrong_character_is_replaced_by_the_sentence_of_the_text() {
+        let quote = "The script downloads the newest engine release, checks its SHA-265 and installs it as `~/.local/bin/vg`.";
+        assert!(!is_grounded(quote, TEXT));
+        let found = find_sentence_meant_by(quote, TEXT).unwrap();
+        assert!(found.contains("SHA-256"), "{found}");
+        assert!(is_grounded(&found, TEXT));
+    }
+
+    #[test]
+    fn a_quote_without_the_markup_of_the_text_is_replaced_by_the_sentence_of_the_text() {
+        let quote = "billing-api uses PostgreSQL for invoices.";
+        assert!(!is_grounded(quote, TEXT));
+        let found = find_sentence_meant_by(quote, TEXT).unwrap();
+        assert_eq!(
+            found,
+            "- **billing-api** uses [PostgreSQL](https://postgresql.org) for invoices."
+        );
+    }
+
+    #[test]
+    fn a_quote_over_two_sentences_with_a_repeated_word_is_replaced_by_both_sentences() {
+        let quote = "The script downloads the newest engine release, checks its SHA-256 and installs it as `~/.local/bin/vg`. Run it again again to update.";
+        assert!(!is_grounded(quote, TEXT));
+        let found = find_sentence_meant_by(quote, TEXT).unwrap();
+        assert!(found.ends_with("Run it again to update."), "{found}");
+        assert!(found.starts_with("The script downloads"), "{found}");
+    }
+
+    #[test]
+    fn a_quote_that_says_something_else_or_is_short_finds_no_sentence() {
+        assert_eq!(
+            find_sentence_meant_by("billing-api uses MySQL for reports and logs.", TEXT),
+            None
+        );
+        assert_eq!(find_sentence_meant_by("Run it again", TEXT), None);
+        assert_eq!(find_sentence_meant_by("", TEXT), None);
     }
 }

@@ -668,3 +668,154 @@ fn a_term_the_model_gave_no_sentence_takes_the_sentence_of_its_relation() {
         );
     }
 }
+
+#[test]
+fn a_section_heading_is_not_the_sentence_of_a_term_or_a_fact() {
+    let (_dir, store) = make_store();
+    let text =
+        "# Billing\n\n## Status\n\nConfirmed.\n\n## Decision\n\nledger-api uses cockroachdb.\n";
+    let chat = ScriptedChat {
+        extraction: Extraction {
+            terms: vec![
+                make_term("Status", "## Status"),
+                make_term("Decision", "Decision"),
+                make_term("ledger-api", "## Decision"),
+                make_term("cockroachdb", "ledger-api uses cockroachdb."),
+            ],
+            relations: vec![
+                make_relation("Decision", "is part of", "Status", "## Decision"),
+                make_relation(
+                    "ledger-api",
+                    "uses",
+                    "cockroachdb",
+                    "ledger-api uses cockroachdb.",
+                ),
+            ],
+            rules: vec![],
+        },
+        answers: BTreeMap::new(),
+    };
+    let report = build(&store, &chat, "docs/decision.md", text);
+
+    let refused: Vec<&str> = report
+        .rejected
+        .iter()
+        .map(|rejected| rejected.what.as_str())
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            "term Status",
+            "term Decision",
+            "relation Decision is part of Status"
+        ]
+    );
+    assert!(
+        report.rejected.iter().all(|rejected| rejected
+            .reason
+            .starts_with("the quote is a section heading, not a sentence")),
+        "{:?}",
+        report.rejected
+    );
+    assert_eq!(report.published_facts, ["ledger-api uses cockroachdb"]);
+    let ontology = store.load().unwrap();
+    let labels: Vec<&str> = ontology
+        .terms
+        .iter()
+        .map(|term| term.label.as_str())
+        .collect();
+    assert!(
+        labels.contains(&"ledger-api") && labels.contains(&"cockroachdb"),
+        "{labels:?}"
+    );
+    assert!(
+        !labels.contains(&"Status") && !labels.contains(&"Decision"),
+        "{labels:?}"
+    );
+}
+
+#[test]
+fn a_fact_is_stored_with_the_sentence_of_the_document_when_the_model_copied_it_wrong() {
+    let (_dir, store) = make_store();
+    let text = "- **ledger-api** uses `cockroachdb` since version 2 of the service.\n";
+    let chat = ScriptedChat {
+        extraction: Extraction {
+            terms: vec![
+                make_term(
+                    "ledger-api",
+                    "ledger-api uses cockroachdb since version 3 of the service.",
+                ),
+                make_term(
+                    "cockroachdb",
+                    "ledger-api uses cockroachdb since version 3 of the service.",
+                ),
+            ],
+            relations: vec![make_relation(
+                "ledger-api",
+                "uses",
+                "cockroachdb",
+                "ledger-api uses cockroachdb since version 3 of the service.",
+            )],
+            rules: vec![],
+        },
+        answers: BTreeMap::new(),
+    };
+    let report = build(&store, &chat, "docs/data.md", text);
+
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.published_facts, ["ledger-api uses cockroachdb"]);
+    let ontology = store.load().unwrap();
+    assert_eq!(
+        ontology.facts[0].evidence.quote,
+        "- **ledger-api** uses `cockroachdb` since version 2 of the service."
+    );
+}
+
+#[test]
+fn a_term_that_only_a_relation_names_is_kept_when_its_sentence_names_it() {
+    let (_dir, store) = make_store();
+    let text = "vg setup writes .mcp.json at the top folder.\n";
+    let chat = ScriptedChat {
+        extraction: Extraction {
+            terms: vec![make_term(
+                "vg setup",
+                "vg setup writes .mcp.json at the top folder.",
+            )],
+            relations: vec![
+                make_relation(
+                    "vg setup",
+                    "writes",
+                    ".mcp.json",
+                    "vg setup writes .mcp.json at the top folder.",
+                ),
+                make_relation(
+                    "vg setup",
+                    "writes",
+                    "settings.json",
+                    "vg setup writes .mcp.json at the top folder.",
+                ),
+            ],
+            rules: vec![],
+        },
+        answers: BTreeMap::new(),
+    };
+    let report = build(&store, &chat, "docs/setup.md", text);
+
+    assert_eq!(report.published_facts, ["vg setup writes .mcp.json"]);
+    let refused: Vec<&str> = report
+        .rejected
+        .iter()
+        .map(|rejected| rejected.what.as_str())
+        .collect();
+    assert_eq!(refused, ["relation vg setup writes settings.json"]);
+    let ontology = store.load().unwrap();
+    let term = ontology
+        .terms
+        .iter()
+        .find(|term| term.label == ".mcp.json")
+        .unwrap();
+    assert_eq!(
+        term.evidence.as_ref().unwrap().quote,
+        "vg setup writes .mcp.json at the top folder."
+    );
+}

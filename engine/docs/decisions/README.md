@@ -52,3 +52,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0044](0044-vault-pages-are-nodes-in-the-cache.md) | A Vault page is one node, read into the cache and never written | Confirmed by the user |
 | [0045](0045-judgments-are-recorded.md) | Every judgment a person makes is recorded | Confirmed by the user |
 | [0046](0046-a-person-can-name-a-kind-as-a-proposal.md) | A person can name a kind, and it enters the review list as a proposal | Confirmed by the user |
+| [0047](0047-two-requests-per-chunk-and-sentences-as-evidence.md) | A chunk is asked twice, chunks are smaller, and evidence is a sentence of the document | Decided while building, waits for the user |
