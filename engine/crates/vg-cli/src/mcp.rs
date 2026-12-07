@@ -87,6 +87,11 @@ struct StateParams {
     replaces: Option<String>,
     #[serde(default)]
     #[schemars(
+        description = "Give this only when vg showed two facts as two answers and the user says both hold: put one of the two facts in `statement` and the other one here, each exactly as vg showed it. vg stops reporting them. Leave it out otherwise."
+    )]
+    holds_with: Option<String>,
+    #[serde(default)]
+    #[schemars(
         description = "Give this only for a rule that should block tool calls. Leave it out for a fact."
     )]
     rule: Option<RuleShape>,
@@ -261,7 +266,8 @@ impl VgServer {
         if found.is_empty() {
             return Ok("The project ontology has nothing about this text.".into());
         }
-        Ok(crate::graph::format_lookup(&found))
+        let conflicts = crate::graph::list_conflicts_about(&store, &ontology, &found.facts);
+        Ok(crate::graph::format_lookup(&found, &conflicts))
     }
 
     fn state(&self, params: StateParams) -> anyhow::Result<String> {
@@ -271,6 +277,7 @@ impl VgServer {
                 statement: params.statement,
                 quote: params.quote,
                 replaces: params.replaces,
+                holds_with: params.holds_with,
             },
             Some(shape) => Stated::Rule(Box::new(RuleDraft {
                 statement: params.statement,
@@ -300,6 +307,13 @@ Tell the user in one line: the {what} is recorded in `.vg/ontology`, and it reac
                 StateOutcome::Proposed { id } => format!(
                     "The quote is not in what the user wrote, so this was not published. \
 It waits for review as {id}. Ask the user to approve it."
+                ),
+                StateOutcome::KeptBoth { first, second } => format!(
+                    "Recorded that \"{first}\" and \"{second}\" both hold. vg no longer reports them as two answers."
+                ),
+                StateOutcome::Dropped { kept, dropped } => format!(
+                    "Kept {kept} and retired {dropped}. A later build does not bring it back. \
+Tell the user in one line: the document that still says the retired fact should be corrected."
                 ),
             },
         )
@@ -569,7 +583,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_state",
-        description = "Record a project rule or fact the user stated in this conversation, so that vg enforces it from now on. This is the tool for \"make this a project rule\". It is published at once when the quote is found in the user's own messages. Otherwise it waits for review. When the user corrects a fact vg showed, give the old fact in replaces."
+        description = "Record a project rule or fact the user stated in this conversation, so that vg enforces it from now on. This is the tool for \"make this a project rule\". It is published at once when the quote is found in the user's own messages. Otherwise it waits for review. When the user corrects a fact vg showed, give the old fact in replaces. When vg showed two answers and the user says which one holds, give the fact that holds in statement, exactly as shown, and the other in replaces. When the user says both hold, give the other in holds_with."
     )]
     async fn serve_state(&self, Parameters(params): Parameters<StateParams>) -> String {
         format_result(self.state(params))

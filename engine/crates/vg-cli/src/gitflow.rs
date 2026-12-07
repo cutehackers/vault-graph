@@ -179,6 +179,25 @@ pub(crate) fn summarize(dir: &Path, base: Option<&str>) -> anyhow::Result<Option
     write_facts(&mut out, "Added facts", &added_facts);
     write_facts(&mut out, "Changed facts", &changed_facts);
     write_facts(&mut out, "Removed facts", &removed_facts);
+    let conflicts: Vec<vg_build::Conflict> = vg_build::list_conflicts_in(&Store::open(dir), &new)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|conflict| {
+            added_facts
+                .iter()
+                .chain(&changed_facts)
+                .any(|fact| conflict.is_about(fact))
+        })
+        .collect();
+    if !conflicts.is_empty() {
+        out.push_str(&format!(
+            "\n### Two answers after this branch ({})\n\n",
+            conflicts.len()
+        ));
+        for conflict in conflicts.iter().take(FACTS_SHOWN) {
+            out.push_str(&format!("- {}\n", crate::graph::format_conflict(conflict)));
+        }
+    }
     let count = |now: usize, before: usize, what: &str| {
         (now != before).then(|| format!("{what}: {before} -> {now}"))
     };

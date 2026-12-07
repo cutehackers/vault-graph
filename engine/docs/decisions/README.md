@@ -59,3 +59,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0051](0051-a-second-request-for-missed-relations-is-off-by-default.md) | A second request per chunk for missed relations exists and is off by default | Decided while building, waits for the user |
 | [0052](0052-a-stated-fact-can-replace-an-old-fact.md) | A fact the user states in the conversation can replace an old fact | Decided while building, waits for the user |
 | [0053](0053-facts-about-a-file-arrive-when-it-is-changed.md) | Facts and decisions about a named part arrive when Claude reads or changes one of its files | Decided while building, waits for the user |
+| [0054](0054-two-documents-that-answer-differently-are-reported.md) | Two documents that give different answers for the same thing are reported, and the user chooses or keeps both | Decided while building, waits for the user |

@@ -1,5 +1,6 @@
 mod answers;
 mod chunk;
+mod conflict;
 mod correct;
 mod edit;
 mod error;
@@ -14,6 +15,7 @@ pub mod vault;
 
 pub use answers::SavedAnswers;
 pub use chunk::{ChunkOptions, chunk};
+pub use conflict::{Conflict, find_conflicts, keep_both, list_conflicts, list_conflicts_in};
 pub use correct::{Correction, NamedTriple, Quote, Recorded, correct, undo};
 pub use edit::{RuleEdit, edit_proposal, edit_rule, retire_rule};
 pub use error::BuildError;

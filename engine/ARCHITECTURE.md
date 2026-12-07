@@ -132,7 +132,7 @@ Rules are reviewed one by one, in the terminal with `vg review` or in the conver
 
 A published rule is changed with `vg rules edit <id>` under the same self-test, and removed with `vg rules retire <id>`. Both append a line to `changes.jsonl`. A shape a person wrote by hand in `rules.ttl` is changed there.
 
-Facts and rules the user states in the conversation arrive through the MCP tool `vg_state`. A stated fact gets the day as its start of validity. With `replaces` it names the old fact it corrects, and that fact is no longer looked up ([decision 0052](docs/decisions/0052-a-stated-fact-can-replace-an-old-fact.md)). A rule must come with a `blocked_example` and pass its self-test, otherwise the tool refuses it with the reason. The engine then checks that the quote is in the recorded user prompts under `sessions/`. If it is, the item is published immediately. If not, it goes to the review queue.
+Facts and rules the user states in the conversation arrive through the MCP tool `vg_state`. A stated fact gets the day as its start of validity. With `replaces` it names the old fact it corrects, and that fact is no longer looked up ([decision 0052](docs/decisions/0052-a-stated-fact-can-replace-an-old-fact.md)). With `holds_with` it records that two facts shown as two answers both hold. A rule must come with a `blocked_example` and pass its self-test, otherwise the tool refuses it with the reason. The engine then checks that the quote is in the recorded user prompts under `sessions/`. If it is, the item is published immediately. If not, it goes to the review queue.
 
 ## Frame
 
@@ -153,6 +153,8 @@ The frame is the ontology: kinds and relation definitions in `frame.ttl`. Facts 
 **Judgments.** Every decision of a person is one line in `judgments.jsonl`. A build reads it so that a rejected kind, relation definition, term or fact does not come back ([decision 0045](docs/decisions/0045-judgments-are-recorded.md)).
 
 **Lifetime of a fact.** A fact carries the day it became valid and can name the fact it replaces. A build replaces a fact on its own when a sentence of the same document was rewritten: same relation, one term in common, and the old quote gone. A replaced fact is no longer looked up. A fact whose quote left its document without a replacement is reported by `vg doctor` and `vg verify` as a warning ([decision 0043](docs/decisions/0043-fact-lifetime.md)).
+
+**Two answers.** Two current facts with the same subject and relation and with different objects of the same kind are reported as two answers, unless one document gives two objects of that kind for that relation or the user recorded that both hold. A build, `vg doctor`, `vg verify`, `vg diff`, the hooks and `vg_lookup` show them. Nothing is blocked ([decision 0054](docs/decisions/0054-two-documents-that-answer-differently-are-reported.md)).
 
 The thresholds are in the `[frame]` section of the configuration. They are not tuned.
 
@@ -205,6 +207,7 @@ There is one binary, `vg`. The install script or `cargo xtask install` installs 
 | `vg review open [--port] [--no-browser]` | Opens the graph in the browser to correct it. |
 | `vg view [--out] [--open]` | Writes the graph as one HTML file to read. |
 | `vg facts [list]`, `held`, `retire` | Shows the published facts, the facts held back with their reasons, or removes one for good. |
+| `vg facts conflicts`, `keep-both` | Lists the things two documents answer differently, or records that two such facts both hold. |
 | `vg frame [show]`, `propose` | Shows the kinds and relation definitions, or proposes new ones. |
 | `vg vault add`, `remove`, `list`, `sync` | Links a Vault folder and reads its pages. |
 | `vg rules [list]`, `test`, `edit`, `retire` | Shows, tries, changes or removes published rules. |

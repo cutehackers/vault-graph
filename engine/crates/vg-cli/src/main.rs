@@ -210,6 +210,15 @@ enum FactsAction {
         about = "List the facts held back, with the reason: the frame or the sentence does not support them"
     )]
     Held,
+    #[command(about = "List the things two documents answer differently")]
+    Conflicts,
+    #[command(about = "Record that two facts listed by `vg facts conflicts` both hold")]
+    KeepBoth {
+        #[arg(help = "Fact id")]
+        first: String,
+        #[arg(help = "Fact id")]
+        second: String,
+    },
     #[command(about = "Remove a fact. A later build does not bring it back")]
     Retire {
         #[arg(help = "Fact id")]

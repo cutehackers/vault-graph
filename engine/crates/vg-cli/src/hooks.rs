@@ -15,6 +15,7 @@ const MAX_ITEMS: usize = 5;
 const MAX_CHARS: usize = 1200;
 const MAX_SENTENCE_CHARS: usize = 120;
 const MAX_PROPOSALS: usize = 5;
+const MAX_CONFLICTS: usize = 2;
 
 #[derive(Debug, Deserialize)]
 struct HookInput {
@@ -119,6 +120,7 @@ fn format_context(
     heading: &str,
     found: &vg_verify::Lookup,
     pages: &[&vg_model::VaultPage],
+    conflicts: &[vg_build::Conflict],
 ) -> String {
     let mut out = String::from(heading);
     for rule in found.rules.iter().take(MAX_ITEMS) {
@@ -136,6 +138,12 @@ fn format_context(
                 fact.evidence.source.label()
             ));
         }
+    }
+    for conflict in conflicts.iter().take(MAX_CONFLICTS) {
+        out.push_str(&format!(
+            "\n- two answers: {}. Ask the user which one holds before relying on either.",
+            crate::graph::format_conflict(conflict)
+        ));
     }
     for page in pages.iter().take(MAX_ITEMS) {
         out.push_str(&format!("\n- {}", crate::graph::format_page_line(page)));
@@ -172,15 +180,19 @@ fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<Stri
         prompt: input.prompt.clone(),
     })?;
     let pages = store.read_vault_pages().unwrap_or_default();
-    let found = look_up_for_a_prompt(&store.load()?, &pages, &input.prompt);
+    let ontology = store.load()?;
+    let found = look_up_for_a_prompt(&ontology, &pages, &input.prompt);
     let pages = crate::graph::load_current_pages(&found);
     if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
         return Ok(None);
     }
+    let shown: Vec<vg_model::Fact> = found.facts.iter().take(MAX_ITEMS).cloned().collect();
+    let conflicts = crate::graph::list_conflicts_about(store, &ontology, &shown);
     let out = format_context(
         "[vg] What the project knows that relates to this prompt:",
         &found,
         &pages,
+        &conflicts,
     );
     Ok(Some(out))
 }
@@ -220,10 +232,13 @@ fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Opti
     if !store.mark_once(session_id, &key).unwrap_or(false) {
         return None;
     }
+    let shown: Vec<vg_model::Fact> = found.facts.iter().take(MAX_ITEMS).cloned().collect();
+    let conflicts = crate::graph::list_conflicts_about(store, &ontology, &shown);
     let context = format_context(
         "[vg] What the project knows about this file:",
         &found,
         &pages,
+        &conflicts,
     );
     Some(
         json!({

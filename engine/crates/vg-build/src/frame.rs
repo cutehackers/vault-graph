@@ -279,7 +279,9 @@ pub struct Rejections {
     pub definitions: BTreeSet<String>,
 }
 
-pub fn replay_rejections(store: &Store) -> Result<Rejections, BuildError> {
+pub(crate) fn list_judgments_in_force(
+    store: &Store,
+) -> Result<Vec<vg_model::Judgment>, BuildError> {
     let judgments = store.read_judgments()?;
     let undone: BTreeSet<(String, String, String)> = judgments
         .iter()
@@ -292,16 +294,21 @@ pub fn replay_rejections(store: &Store) -> Result<Rejections, BuildError> {
             ))
         })
         .collect();
+    Ok(judgments
+        .into_iter()
+        .filter(|judgment| {
+            !undone.contains(&(
+                judgment.action.clone(),
+                judgment.target.clone(),
+                judgment.at.to_string(),
+            ))
+        })
+        .collect())
+}
+
+pub fn replay_rejections(store: &Store) -> Result<Rejections, BuildError> {
     let mut out = Rejections::default();
-    for judgment in judgments {
-        let key = (
-            judgment.action.clone(),
-            judgment.target.clone(),
-            judgment.at.to_string(),
-        );
-        if undone.contains(&key) {
-            continue;
-        }
+    for judgment in list_judgments_in_force(store)? {
         match judgment.action.as_str() {
             "reject_term" => {
                 out.terms.insert(judgment.target);
