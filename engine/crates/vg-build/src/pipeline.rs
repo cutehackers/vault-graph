@@ -8,7 +8,8 @@ use vg_reason::Reasoner;
 use vg_store::{ChangeRecord, Store, format_date, read_clock};
 
 use crate::filter::{
-    find_sentence_meant_by, is_code_line, is_grounded, is_heading, is_sentence_of,
+    find_code_that_holds, find_sentence_meant_by, is_code_line, is_grounded, is_heading,
+    is_sentence_of,
 };
 use crate::frame::{TermToJudge, find_problem, judge_kinds, replay_rejections};
 use crate::{
@@ -115,6 +116,15 @@ fn repair_quotes(mut extraction: vg_model::Extraction, text: &str) -> vg_model::
     extraction
 }
 
+fn name_subjects_by_their_code(mut extraction: vg_model::Extraction) -> vg_model::Extraction {
+    for relation in &mut extraction.relations {
+        if let Some(code) = find_code_that_holds(&relation.subject, &relation.quote) {
+            relation.subject = code;
+        }
+    }
+    extraction
+}
+
 fn add_terms_named_only_by_relations(
     mut extraction: vg_model::Extraction,
     text: &str,
@@ -193,6 +203,7 @@ impl Builder<'_> {
                 Err(other) => return Err(other),
             };
             let extraction = repair_quotes(extraction, piece);
+            let extraction = name_subjects_by_their_code(extraction);
             let extraction = add_terms_named_only_by_relations(extraction, piece);
             let extraction = lend_quotes_to_terms(extraction, piece);
             let mut keep = |what: String, quote: &str, states_a_relation: bool| {
