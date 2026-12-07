@@ -145,6 +145,26 @@ pub(crate) fn is_heading(quote: &str, text: &str) -> bool {
             .any(|line| line.trim_start().starts_with('#') && strip_heading_marks(line) == wanted)
 }
 
+pub(crate) fn is_code_line(quote: &str, text: &str) -> bool {
+    let wanted = squash(quote);
+    if wanted.is_empty() {
+        return false;
+    }
+    let mut code = String::new();
+    let mut prose = String::new();
+    let mut in_fence = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        let part = if in_fence { &mut code } else { &mut prose };
+        part.push_str(line);
+        part.push('\n');
+    }
+    squash(&code).contains(&wanted) && !squash(&prose).contains(&wanted)
+}
+
 pub(crate) fn is_sentence_of(quote: &str, text: &str) -> bool {
     is_grounded(quote, text) && !is_heading(quote, text)
 }

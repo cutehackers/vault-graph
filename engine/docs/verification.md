@@ -437,3 +437,11 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 - The prompt hook now prints each fact with its sentence and document, because three words such as "gateway sends auth-api" leave out what the sentence says. On the built project: `- fact: vg rules retire removes rules ("or remove it with `vg rules retire`", docs/adopting.md)`. The limit of 1200 characters of decision 0030 stays. A test covers the line.
 - A fact whose subject appears in the sentence only inside a longer term name is held. On 81 facts of six builds this holds 4, all wrong: "vg runs vg MCP server", "vg runs on repository", "rules test vg rules edit", "rules edit vg rules edit". A test covers it ([decision 0050](decisions/0050-a-fact-needs-a-sentence-that-names-both-terms.md)).
 - Tried and dropped: holding a fact whose verb is not in its English sentence. Of 13 facts it would hold, 7 were right paraphrases of a table row.
+
+### The last instruction of the extraction request (2026-12-08)
+
+- In the builds above the model returned nothing for 5 of 12 chunks. The last line of the instructions, "Return empty lists when the text has nothing of a kind.", was replaced by "Almost every text names several terms. Return an empty list only for a text without any name." and two builds were run: 163 and 156 seconds, 37 and 45 facts, 11 and 6 held, 3 of 12 chunks empty.
+- The added facts were read. Many take a line of a code block as their sentence ("vg retire id" from "vg rules retire <id>") or name `vg` where the sentence names a command ("vg is CI" from "`vg verify` is the check for CI."). The wording was not kept.
+- Kept from this run: a relation whose quote is only a line of a fenced code block is refused, with a test.
+- Rebuilt from the saved answers of a build above: 29 facts and 4 held, where it was 29 and 5. "vg runs Claude Code" is published once now.
+- Open: the model still returns nothing for about 5 of 12 chunks, and a fact about `vg verify` is often given to `vg`.

@@ -7,7 +7,9 @@ use vg_model::{
 use vg_reason::Reasoner;
 use vg_store::{ChangeRecord, Store, format_date, read_clock};
 
-use crate::filter::{find_sentence_meant_by, is_grounded, is_heading, is_sentence_of};
+use crate::filter::{
+    find_sentence_meant_by, is_code_line, is_grounded, is_heading, is_sentence_of,
+};
 use crate::frame::{TermToJudge, find_problem, judge_kinds, replay_rejections};
 use crate::{
     BuildError, ChatModel, ChunkOptions, Embedder, FrameOptions, Rejected, RuleTester, TermMerger,
@@ -193,11 +195,13 @@ impl Builder<'_> {
             let extraction = repair_quotes(extraction, piece);
             let extraction = add_terms_named_only_by_relations(extraction, piece);
             let extraction = lend_quotes_to_terms(extraction, piece);
-            let mut keep = |what: String, quote: &str| {
+            let mut keep = |what: String, quote: &str, states_a_relation: bool| {
                 let reason = if !is_grounded(quote, piece) {
                     "the quote is not in the text"
                 } else if is_heading(quote, piece) {
                     "the quote is a section heading, not a sentence"
+                } else if states_a_relation && is_code_line(quote, piece) {
+                    "the quote is a line of a code block, not a sentence"
                 } else {
                     return true;
                 };
@@ -211,19 +215,20 @@ impl Builder<'_> {
                 extraction
                     .terms
                     .into_iter()
-                    .filter(|c| keep(format!("term {}", c.name), &c.quote)),
+                    .filter(|c| keep(format!("term {}", c.name), &c.quote, false)),
             );
             relations.extend(extraction.relations.into_iter().filter(|r| {
                 keep(
                     format!("relation {} {} {}", r.subject, r.predicate, r.object),
                     &r.quote,
+                    true,
                 )
             }));
             rules.extend(
                 extraction
                     .rules
                     .into_iter()
-                    .filter(|r| keep(format!("rule {}", r.statement), &r.quote)),
+                    .filter(|r| keep(format!("rule {}", r.statement), &r.quote, false)),
             );
         }
 
