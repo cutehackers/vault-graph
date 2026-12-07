@@ -56,13 +56,13 @@ pub fn has_mention(haystack: &str, name: &str) -> bool {
 }
 
 #[must_use]
-pub fn lookup(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
+pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
     let haystack = text.to_lowercase();
     let mut found_names: Vec<String> = Vec::new();
     let mut terms = Vec::new();
     let mut named: BTreeSet<&TermId> = BTreeSet::new();
     for term in &ontology.terms {
-        let names: Vec<String> = term.names().map(|name| name.to_lowercase()).collect();
+        let names: Vec<String> = term.list_names().map(|name| name.to_lowercase()).collect();
         if names.iter().any(|name| has_mention(&haystack, name)) {
             found_names.extend(names);
             named.insert(&term.id);

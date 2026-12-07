@@ -1,22 +1,22 @@
-const toneDot = (tone) => h("span", { class: "pip", style: `background:var(--${tone})` });
-const kindDot = (node) => h("span", { class: "dot", style: `background:${kindColor(kindOf(node))}` });
+const buildToneDot = (tone) => buildElement("span", { class: "pip", style: `background:var(--${tone})` });
+const buildKindDot = (node) => buildElement("span", { class: "dot", style: `background:${pickKindColor(findKindOf(node))}` });
 const describeState = (edge) => (edge.confirmed ? "사람이 확인함" : isHeld(edge) ? "보관" : "게시");
 
 let toastTimer = 0;
 
-function toast(text, actionLabel, action) {
-  const box = $("toast");
-  const button = actionLabel && h("button", { on: { click: () => (hideToast(), action()) } }, actionLabel);
-  box.replaceChildren(h("span", {}, text), ...(button ? [button] : []));
+function showToast(text, actionLabel, action) {
+  const box = findElement("toast");
+  const button = actionLabel && buildElement("button", { on: { click: () => (hideToast(), action()) } }, actionLabel);
+  box.replaceChildren(buildElement("span", {}, text), ...(button ? [button] : []));
   box.classList.add("open");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, 5000);
 }
 
-const hideToast = () => $("toast").classList.remove("open");
+const hideToast = () => findElement("toast").classList.remove("open");
 
 function renderEmpty() {
-  $("empty").hidden = visibleNodes.length > 0 || state.view !== "graph";
+  findElement("empty").hidden = visibleNodes.length > 0 || state.view !== "graph";
 }
 
 function select(item, reveal = true) {
@@ -30,7 +30,7 @@ function select(item, reveal = true) {
   if (!around.every((node) => visibleNodeSet.has(node))) {
 
     clearFilters();
-    filtersChanged();
+    applyFilterChange();
   }
   fitView(around, 150);
 }
@@ -38,7 +38,7 @@ function select(item, reveal = true) {
 function toggleNeighbourhood(node) {
   const open = state.neighbourhood && state.neighbourhood.centre === node;
   state.neighbourhood = open ? null : openNeighbourhoodOf(node);
-  filtersChanged();
+  applyFilterChange();
   renderDetail();
   fitView();
 }
@@ -61,7 +61,7 @@ function markTerms(text, terms) {
   let done = 0;
   for (const [start, end] of ranges) {
     if (start < done) continue;
-    parts.push(text.slice(done, start), h("mark", {}, text.slice(start, end)));
+    parts.push(text.slice(done, start), buildElement("mark", {}, text.slice(start, end)));
     done = end;
   }
   parts.push(text.slice(done));
@@ -70,51 +70,51 @@ function markTerms(text, terms) {
 
 function buildQuoteBlocks(item, terms) {
   return (item.evidence || []).slice(0, 12).map((cited) =>
-    h(
+    buildElement(
       "blockquote",
       { class: cited.verified ? "" : "unv" },
       markTerms(cited.quote || "(인용 없음)", terms),
-      h("small", {}, `${cited.document}${cited.verified ? "" : " · 지금 문서에 이 문장이 없음"}`),
+      buildElement("small", {}, `${cited.document}${cited.verified ? "" : " · 지금 문서에 이 문장이 없음"}`),
     ),
   );
 }
 
 function buildCheckRows(item) {
   return Object.entries(item.checks || {}).map(([name, passed]) =>
-    h("div", { class: `check ${passed ? "pass" : "fail"}` }, h("i", {}, passed ? "✓" : "✕"), describeCheck(name, passed)),
+    buildElement("div", { class: `check ${passed ? "pass" : "fail"}` }, buildElement("i", {}, passed ? "✓" : "✕"), describeCheck(name, passed)),
   );
 }
 
-const buildSection = (title, count) => h("h4", {}, title, count == null ? null : h("em", {}, count));
+const buildSection = (title, count) => buildElement("h4", {}, title, count == null ? null : buildElement("em", {}, count));
 const listNamesOf = (node) => [node.name, ...(node.aliases || [])];
 const buildStateChip = (edge) =>
-  h("span", { class: `chip ${edge.confirmed ? "ok" : edge.tone}` }, describeState(edge));
+  buildElement("span", { class: `chip ${edge.confirmed ? "ok" : edge.tone}` }, describeState(edge));
 
 function buildFactRow(edge, self) {
-  const predicate = (text) => h("span", { class: "p" }, text);
-  const name = (node) => h("span", { class: "o" }, node.name);
+  const buildPredicateSpan = (text) => buildElement("span", { class: "p" }, text);
+  const buildNameSpan = (node) => buildElement("span", { class: "o" }, node.name);
   let parts;
-  if (self === edge.source) parts = [predicate(`${edge.predicate} →`), name(edge.target)];
-  else if (self === edge.target) parts = [name(edge.source), predicate(`→ ${edge.predicate}`)];
-  else parts = [name(edge.source), predicate(`${edge.predicate} →`), name(edge.target)];
-  return h("button", { class: "rel", on: { click: () => select(edge) } }, toneDot(edge.tone), parts);
+  if (self === edge.source) parts = [buildPredicateSpan(`${edge.predicate} →`), buildNameSpan(edge.target)];
+  else if (self === edge.target) parts = [buildNameSpan(edge.source), buildPredicateSpan(`→ ${edge.predicate}`)];
+  else parts = [buildNameSpan(edge.source), buildPredicateSpan(`${edge.predicate} →`), buildNameSpan(edge.target)];
+  return buildElement("button", { class: "rel", on: { click: () => select(edge) } }, buildToneDot(edge.tone), parts);
 }
 
 function renderNodeDetail(node, head, body) {
   add(
     head,
-    h("div", { class: "eyebrow" }, h("span", { class: "chip" }, kindDot(node), kindOf(node))),
-    h("div", { class: "title" }, node.name),
-    node.aliases?.length > 0 && h("div", { class: "aliases" }, node.aliases.map((alias) => h("span", { class: "chip" }, alias))),
-    h("div", { class: "sub" }, `사실 ${node.degree}줄 · 나가는 ${node.outgoing.length} · 들어오는 ${node.incoming.length}`),
+    buildElement("div", { class: "eyebrow" }, buildElement("span", { class: "chip" }, buildKindDot(node), findKindOf(node))),
+    buildElement("div", { class: "title" }, node.name),
+    node.aliases?.length > 0 && buildElement("div", { class: "aliases" }, node.aliases.map((alias) => buildElement("span", { class: "chip" }, alias))),
+    buildElement("div", { class: "sub" }, `사실 ${node.degree}줄 · 나가는 ${node.outgoing.length} · 들어오는 ${node.incoming.length}`),
     buildNodeActions(node),
   );
 
   if (node.flags.has("isolated")) {
-    add(body, h("div", { class: "note" }, "어떤 사실에도 들어 있지 않습니다. 아래 근거 문장에서 이 용어가 다른 용어와 이어져야 하는지 확인하세요."));
+    add(body, buildElement("div", { class: "note" }, "어떤 사실에도 들어 있지 않습니다. 아래 근거 문장에서 이 용어가 다른 용어와 이어져야 하는지 확인하세요."));
   }
   if (node.flags.has("island")) {
-    add(body, h("div", { class: "note" }, `가장 큰 묶음과 떨어진 ${groupSize.get(node.group)}개짜리 묶음에 있습니다. 같은 것을 가리키는 다른 이름의 용어가 본체에 있는지 확인하세요.`));
+    add(body, buildElement("div", { class: "note" }, `가장 큰 묶음과 떨어진 ${groupSize.get(node.group)}개짜리 묶음에 있습니다. 같은 것을 가리키는 다른 이름의 용어가 본체에 있는지 확인하세요.`));
   }
   if (node.outgoing.length) {
     add(body, buildSection("나가는 사실", node.outgoing.length), node.outgoing.map((edge) => buildFactRow(edge, node)));
@@ -125,8 +125,8 @@ function renderNodeDetail(node, head, body) {
   add(body, buildSection("근거 문장", (node.evidence || []).length), buildQuoteBlocks(node, listNamesOf(node)));
   if (node.degree) {
     const open = state.neighbourhood?.centre === node;
-    const button = h("button", { class: "pill", on: { click: () => toggleNeighbourhood(node) } }, open ? "전체 그래프로 돌아가기" : "이 용어 주변만 보기");
-    add(body, h("div", { style: "margin-top:14px" }, button));
+    const button = buildElement("button", { class: "pill", on: { click: () => toggleNeighbourhood(node) } }, open ? "전체 그래프로 돌아가기" : "이 용어 주변만 보기");
+    add(body, buildElement("div", { style: "margin-top:14px" }, button));
   }
 }
 
@@ -135,29 +135,29 @@ function describeLife(edge) {
   if (edge.valid_from) parts.push(`${edge.valid_from}부터`);
   if (edge.supersedes) parts.push(`앞선 사실을 대신함: ${edge.supersedes}`);
   if (edge.superseded) parts.push("새 사실로 대체됨");
-  return parts.length ? h("div", { class: "sub" }, parts.join(" · ")) : null;
+  return parts.length ? buildElement("div", { class: "sub" }, parts.join(" · ")) : null;
 }
 
 function renderEdgeDetail(edge, head, body) {
   add(
     head,
-    h("div", { class: "eyebrow" }, buildStateChip(edge)),
-    h(
+    buildElement("div", { class: "eyebrow" }, buildStateChip(edge)),
+    buildElement(
       "div",
       { class: "triple" },
-      h("button", { on: { click: () => select(edge.source) } }, edge.source.name),
-      h("div", { class: "pred" }, edge.predicate),
-      h("button", { on: { click: () => select(edge.target) } }, edge.target.name),
+      buildElement("button", { on: { click: () => select(edge.source) } }, edge.source.name),
+      buildElement("div", { class: "pred" }, edge.predicate),
+      buildElement("button", { on: { click: () => select(edge.target) } }, edge.target.name),
     ),
     describeLife(edge),
     buildEdgeActions(edge),
   );
 
   if (edge.reason) {
-    add(body, h("div", { class: "note bad" }, `게시되지 않았습니다. ${edge.reason}`));
+    add(body, buildElement("div", { class: "note bad" }, `게시되지 않았습니다. ${edge.reason}`));
   }
   if (edge.flags.has("conflict")) {
-    add(body, h("div", { class: "note bad" }, "같은 두 용어 사이에 다른 사실이 함께 있습니다. 근거 문장을 비교해 보세요."));
+    add(body, buildElement("div", { class: "note bad" }, "같은 두 용어 사이에 다른 사실이 함께 있습니다. 근거 문장을 비교해 보세요."));
   }
   const checks = buildCheckRows(edge);
   if (checks.length) {
@@ -165,8 +165,8 @@ function renderEdgeDetail(edge, head, body) {
     add(body, buildSection("틀 검사", `${passed}/${checks.length} 통과`), checks);
   }
   const quotes = buildQuoteBlocks(edge, [...listNamesOf(edge.source), ...listNamesOf(edge.target)]);
-  add(body, buildSection("근거 문장", quotes.length), quotes.length ? quotes : h("div", { class: "sub" }, "근거 문장이 없습니다."));
-  const others = edgesByPair.get(pairKey(edge)).filter((other) => other !== edge);
+  add(body, buildSection("근거 문장", quotes.length), quotes.length ? quotes : buildElement("div", { class: "sub" }, "근거 문장이 없습니다."));
+  const others = edgesByPair.get(makePairKey(edge)).filter((other) => other !== edge);
   if (others.length) {
     add(body, buildSection("같은 쌍의 다른 사실", others.length), others.map((other) => buildFactRow(other)));
   }
@@ -174,22 +174,22 @@ function renderEdgeDetail(edge, head, body) {
 
 function renderDetail() {
   const item = state.selected;
-  $("detail").classList.toggle("open", Boolean(item));
+  findElement("detail").classList.toggle("open", Boolean(item));
   if (!item) return;
-  const head = $("dHead");
-  const body = $("dBody");
+  const head = findElement("dHead");
+  const body = findElement("dBody");
   head.replaceChildren();
   body.replaceChildren();
   body.scrollTop = 0;
 
-  $("detail").classList.remove("fresh");
-  void $("detail").offsetWidth;
-  $("detail").classList.add("fresh");
+  findElement("detail").classList.remove("fresh");
+  void findElement("detail").offsetWidth;
+  findElement("detail").classList.add("fresh");
   if (isEdge(item)) renderEdgeDetail(item, head, body);
   else renderNodeDetail(item, head, body);
 }
 
-$("dClose").onclick = () => select(null);
+findElement("dClose").onclick = () => select(null);
 
 function toggleIssue(issue) {
   state.issue = state.issue === issue ? null : issue;
@@ -217,12 +217,12 @@ function stepIssue(direction) {
 }
 
 function renderIssues() {
-  const box = $("issues");
+  const box = findElement("issues");
   box.replaceChildren();
   const total = ISSUES.reduce((sum, issue) => sum + issue.items.length, 0);
-  $("issueTotal").textContent = total ? `${total}건` : "";
+  findElement("issueTotal").textContent = total ? `${total}건` : "";
   if (!ISSUES.length) {
-    add(box, h("div", { class: "allclear" }, "눈에 띄는 문제가 없습니다."));
+    add(box, buildElement("div", { class: "allclear" }, "눈에 띄는 문제가 없습니다."));
     return;
   }
   for (const issue of ISSUES) {
@@ -230,23 +230,23 @@ function renderIssues() {
       box,
       buildSideRow(
         { class: `row${state.issue === issue ? " on" : ""}`, title: issue.why, on: { click: () => toggleIssue(issue) } },
-        toneDot(issue.tone), issue.label, issue.items.length,
+        buildToneDot(issue.tone), issue.label, issue.items.length,
       ),
     );
   }
-  add(box, h("div", { class: "hint" }, "항목을 누르면 해당하는 것만 밝게 보입니다."));
+  add(box, buildElement("div", { class: "hint" }, "항목을 누르면 해당하는 것만 밝게 보입니다."));
 }
 
 function renderBanner() {
   const { issue, neighbourhood, issueCursor } = state;
-  $("banner").classList.toggle("open", Boolean(issue || neighbourhood));
-  $("bannerPrev").hidden = $("bannerNext").hidden = !issue;
+  findElement("banner").classList.toggle("open", Boolean(issue || neighbourhood));
+  findElement("bannerPrev").hidden = findElement("bannerNext").hidden = !issue;
   if (issue) {
-    $("bannerT").textContent = issue.label;
-    $("bannerN").textContent = issueCursor >= 0 ? `${issueCursor + 1} / ${issue.items.length}` : `${issue.items.length}건`;
+    findElement("bannerT").textContent = issue.label;
+    findElement("bannerN").textContent = issueCursor >= 0 ? `${issueCursor + 1} / ${issue.items.length}` : `${issue.items.length}건`;
   } else if (neighbourhood) {
-    $("bannerT").textContent = neighbourhood.centre.name;
-    $("bannerN").textContent = "주변만 보는 중";
+    findElement("bannerT").textContent = neighbourhood.centre.name;
+    findElement("bannerN").textContent = "주변만 보는 중";
   }
 }
 
@@ -255,14 +255,14 @@ function leaveFocus() {
   else if (state.neighbourhood) toggleNeighbourhood(state.neighbourhood.centre);
 }
 
-$("bannerPrev").onclick = () => stepIssue(-1);
-$("bannerNext").onclick = () => stepIssue(1);
-$("bannerX").onclick = leaveFocus;
+findElement("bannerPrev").onclick = () => stepIssue(-1);
+findElement("bannerNext").onclick = () => stepIssue(1);
+findElement("bannerX").onclick = leaveFocus;
 
 const buildSideRow = (props, mark, label, count) =>
-  h("button", props, mark, h("span", { class: "t" }, label), h("span", { class: "n" }, count));
+  buildElement("button", props, mark, buildElement("span", { class: "t" }, label), buildElement("span", { class: "n" }, count));
 
-function filtersChanged() {
+function applyFilterChange() {
   applyFilters();
   renderFilters();
   renderBanner();
@@ -273,14 +273,14 @@ function filtersChanged() {
 }
 
 function renderChoices(id, key, options) {
-  const box = $(id);
+  const box = findElement(id);
   box.replaceChildren();
   for (const [value, label] of options) {
     const pick = () => {
       state[key] = value;
-      filtersChanged();
+      applyFilterChange();
     };
-    add(box, h("button", { class: state[key] === value ? "on" : "", on: { click: pick } }, label));
+    add(box, buildElement("button", { class: state[key] === value ? "on" : "", on: { click: pick } }, label));
   }
 }
 
@@ -292,14 +292,14 @@ function toggleKind(kind, only) {
     state.hiddenKinds = new Set(alreadyOnly ? [] : KINDS.filter((other) => other !== kind));
   } else if (hidden.has(kind)) hidden.delete(kind);
   else hidden.add(kind);
-  filtersChanged();
+  applyFilterChange();
 }
 
 function renderKinds() {
-  const box = $("kinds");
+  const box = findElement("kinds");
   box.replaceChildren();
   for (const kind of KINDS) {
-    const count = NODES.filter((node) => kindOf(node) === kind).length;
+    const count = NODES.filter((node) => findKindOf(node) === kind).length;
     add(
       box,
       buildSideRow(
@@ -307,7 +307,7 @@ function renderKinds() {
           class: `row${state.hiddenKinds.has(kind) ? " off" : ""}`,
           on: { click: (event) => toggleKind(kind, event.altKey || event.metaKey) },
         },
-        h("span", { class: "dot", style: `background:${kindColor(kind)}` }), kind, count,
+        buildElement("span", { class: "dot", style: `background:${pickKindColor(kind)}` }), kind, count,
       ),
     );
   }
@@ -316,13 +316,13 @@ function renderKinds() {
 function renderPredicates() {
   const counts = new Map();
   for (const edge of EDGES) counts.set(edge.predicate, (counts.get(edge.predicate) || 0) + 1);
-  const box = $("preds");
+  const box = findElement("preds");
   box.replaceChildren();
-  $("predCount").textContent = `${counts.size}개`;
+  findElement("predCount").textContent = `${counts.size}개`;
   for (const [predicate, count] of [...counts].sort((a, b) => b[1] - a[1])) {
     const pick = () => {
       state.predicate = state.predicate === predicate ? null : predicate;
-      filtersChanged();
+      applyFilterChange();
     };
     add(
       box,
@@ -334,34 +334,34 @@ function renderPredicates() {
 function renderFilters() {
   renderChoices("fState", "factState", [["all", "전체"], ["published", "게시"], ["held", "보관"]]);
 
-  $("docWrap").hidden = DOCUMENTS.length < 2;
-  $("fDoc").replaceChildren(
-    h("option", { value: "" }, `모든 문서 (${DOCUMENTS.length})`),
-    ...DOCUMENTS.map((name) => h("option", { value: name, selected: state.document === name || null }, name)),
+  findElement("docWrap").hidden = DOCUMENTS.length < 2;
+  findElement("fDoc").replaceChildren(
+    buildElement("option", { value: "" }, `모든 문서 (${DOCUMENTS.length})`),
+    ...DOCUMENTS.map((name) => buildElement("option", { value: name, selected: state.document === name || null }, name)),
   );
 
   renderKinds();
   renderPredicates();
 }
 
-$("fDoc").onchange = (event) => {
+findElement("fDoc").onchange = (event) => {
   state.document = event.target.value;
-  filtersChanged();
+  applyFilterChange();
 };
-$("kindAll").onclick = () => {
+findElement("kindAll").onclick = () => {
   state.hiddenKinds.clear();
-  filtersChanged();
+  applyFilterChange();
 };
 
 const TONE_RANK = { bad: 0, warn: 1, info: 2, ok: 3 };
 const TABLE_LIMIT = 1500;
 const buildIssueChips = (item, tone) =>
-  listIssueLabels(item).map((label) => h("span", { class: `chip ${tone}`, style: "margin:0 4px 2px 0" }, label));
-const rowId = (item) => `${isEdge(item) ? "e" : "n"}${item.index}`;
+  listIssueLabels(item).map((label) => buildElement("span", { class: `chip ${tone}`, style: "margin:0 4px 2px 0" }, label));
+const makeRowId = (item) => `${isEdge(item) ? "e" : "n"}${item.index}`;
 
 const TERM_COLUMNS = [
-  { key: "name", title: "용어", value: (node) => node.name, cell: (node) => [kindDot(node), node.name] },
-  { key: "kind", title: "종류", value: kindOf },
+  { key: "name", title: "용어", value: (node) => node.name, cell: (node) => [buildKindDot(node), node.name] },
+  { key: "kind", title: "종류", value: findKindOf },
   { key: "degree", title: "사실", value: (node) => node.degree, css: "num" },
   { key: "issue", title: "점검", value: (node) => listIssueLabels(node).join(", "), cell: (node) => buildIssueChips(node, "warn") },
   { key: "alias", title: "다른 표기", value: (node) => (node.aliases || []).join(", "), css: "q" },
@@ -371,7 +371,7 @@ const TERM_COLUMNS = [
 const FACT_COLUMNS = [
   { key: "tone", title: "상태", value: (edge) => TONE_RANK[edge.tone], cell: (edge) => buildStateChip(edge) },
   { key: "source", title: "주어", value: (edge) => edge.source.name },
-  { key: "predicate", title: "관계", value: (edge) => edge.predicate, cell: (edge) => h("span", { style: "color:var(--accent)" }, edge.predicate) },
+  { key: "predicate", title: "관계", value: (edge) => edge.predicate, cell: (edge) => buildElement("span", { style: "color:var(--accent)" }, edge.predicate) },
   { key: "target", title: "목적어", value: (edge) => edge.target.name },
   { key: "since", title: "유효 시작", value: (edge) => edge.valid_from || "" },
   { key: "issue", title: "점검", value: (edge) => listIssueLabels(edge).join(", "), cell: (edge) => buildIssueChips(edge, edge.tone === "bad" ? "bad" : "warn") },
@@ -394,55 +394,55 @@ function renderTable(boxId, name, columns, rows) {
   };
   const header = columns.map((column) => {
     const arrow = column.key === sortKey ? (direction > 0 ? " ↑" : " ↓") : "";
-    return h("th", { class: column.key === sortKey ? "sorted" : "", on: { click: () => sortBy(column) } }, column.title + arrow);
+    return buildElement("th", { class: column.key === sortKey ? "sorted" : "", on: { click: () => sortBy(column) } }, column.title + arrow);
   });
   const body = shown.map((item) =>
-    h(
+    buildElement(
       "tr",
-      { "data-id": rowId(item), class: state.selected === item ? "sel" : "", on: { click: () => select(item, false) } },
-      columns.map((column) => h("td", { class: column.css || "" }, column.cell ? column.cell(item) : String(column.value(item)))),
+      { "data-id": makeRowId(item), class: state.selected === item ? "sel" : "", on: { click: () => select(item, false) } },
+      columns.map((column) => buildElement("td", { class: column.css || "" }, column.cell ? column.cell(item) : String(column.value(item)))),
     ),
   );
 
   let footer = null;
   if (!sorted.length) footer = "조건에 맞는 항목이 없습니다.";
   else if (sorted.length > shown.length) footer = `${sorted.length}줄 가운데 ${shown.length}줄만 보여 줍니다. 필터로 좁혀 보세요.`;
-  $(boxId).replaceChildren(
-    h("table", {}, h("thead", {}, h("tr", {}, header)), h("tbody", {}, body)),
-    ...(footer ? [h("div", { class: "more" }, footer)] : []),
+  findElement(boxId).replaceChildren(
+    buildElement("table", {}, buildElement("thead", {}, buildElement("tr", {}, header)), buildElement("tbody", {}, body)),
+    ...(footer ? [buildElement("div", { class: "more" }, footer)] : []),
   );
 }
 
 function renderTables() {
-  const narrowed = (items, kind) =>
+  const narrowToIssue = (items, kind) =>
     state.issue && state.issue.kind === kind ? items.filter((item) => item.flags.has(state.issue.id)) : items;
-  if (state.view === "terms") renderTable("tTerms", "terms", TERM_COLUMNS, narrowed(visibleNodes, "node"));
-  if (state.view === "facts") renderTable("tFacts", "facts", FACT_COLUMNS, narrowed(visibleEdges, "edge"));
+  if (state.view === "terms") renderTable("tTerms", "terms", TERM_COLUMNS, narrowToIssue(visibleNodes, "node"));
+  if (state.view === "facts") renderTable("tFacts", "facts", FACT_COLUMNS, narrowToIssue(visibleEdges, "edge"));
   if (state.view === "frame") renderFrame();
 }
 
 function buildPlainTable(title, columns, rows, empty) {
-  const head = h("tr", {}, columns.map((column) => h("th", {}, column)));
-  const body = rows.map((cells) => h("tr", {}, cells.map((cell) => h("td", { class: "q" }, cell))));
+  const head = buildElement("tr", {}, columns.map((column) => buildElement("th", {}, column)));
+  const body = rows.map((cells) => buildElement("tr", {}, cells.map((cell) => buildElement("td", { class: "q" }, cell))));
   return [
-    h("h4", { class: "frameTitle" }, title, h("em", {}, rows.length)),
-    rows.length ? h("table", {}, h("thead", {}, head), h("tbody", {}, body)) : h("div", { class: "more" }, empty),
+    buildElement("h4", { class: "frameTitle" }, title, buildElement("em", {}, rows.length)),
+    rows.length ? buildElement("table", {}, buildElement("thead", {}, head), buildElement("tbody", {}, body)) : buildElement("div", { class: "more" }, empty),
   ];
 }
 
 function renderFrame() {
-  const termsOf = (kind) => NODES.filter((node) => node.kind === kind.name);
+  const listTermsOf = (kind) => NODES.filter((node) => node.kind === kind.name);
   const kinds = (GRAPH_INPUT.kinds || []).map((kind) => [
-    [h("span", { class: "dot", style: `background:${kindColor(kind.name)}` }), ` ${kind.name}`],
+    [buildElement("span", { class: "dot", style: `background:${pickKindColor(kind.name)}` }), ` ${kind.name}`],
     kind.description,
-    String(termsOf(kind).length),
-    termsOf(kind).slice(0, 3).map((node) => node.name).join(", "),
+    String(listTermsOf(kind).length),
+    listTermsOf(kind).slice(0, 3).map((node) => node.name).join(", "),
   ]);
-  const used = (definition) =>
+  const countUses = (definition) =>
     EDGES.filter((edge) => edge.predicate === definition.predicate && edge.source.kind === definition.from && edge.target.kind === definition.to).length;
-  const definitions = (GRAPH_INPUT.relation_definitions || []).map((definition) => [definition.from, definition.predicate, definition.to, String(used(definition))]);
+  const definitions = (GRAPH_INPUT.relation_definitions || []).map((definition) => [definition.from, definition.predicate, definition.to, String(countUses(definition))]);
   const statements = (GRAPH_INPUT.statements || []).map((fact) => [fact.statement, fact.quote, fact.document]);
-  $("tFrame").replaceChildren(
+  findElement("tFrame").replaceChildren(
     ...buildPlainTable("종류", ["종류", "설명", "용어", "예"], kinds, "아직 종류가 없습니다. 엔진이 제안하면 `vg review`에서 확인합니다."),
     ...buildPlainTable("관계 정의", ["어느 종류에서", "관계", "어느 종류로", "사실"], definitions, "아직 관계 정의가 없습니다."),
     ...buildPlainTable("문장으로 적힌 사실", ["사실", "근거 문장", "문서"], statements, "문장으로만 적힌 사실이 없습니다."),
@@ -452,11 +452,11 @@ function renderFrame() {
 function markSelectedRow() {
   document.querySelectorAll("tr.sel").forEach((row) => row.classList.remove("sel"));
   if (!state.selected) return;
-  document.querySelectorAll(`tr[data-id="${rowId(state.selected)}"]`).forEach((row) => row.classList.add("sel"));
+  document.querySelectorAll(`tr[data-id="${makeRowId(state.selected)}"]`).forEach((row) => row.classList.add("sel"));
 }
 
-const searchInput = $("q");
-const searchResults = $("results");
+const searchInput = findElement("q");
+const searchResults = findElement("results");
 const SEARCH_LIMIT = 40;
 let matches = [];
 let matchCursor = 0;
@@ -477,14 +477,14 @@ function findMatches(query) {
 
 function matchRow(item, index) {
   const label = isEdge(item)
-    ? [toneDot(item.tone), `${item.source.name} `, h("span", { style: "color:var(--accent)" }, item.predicate), ` ${item.target.name}`]
-    : [kindDot(item), item.name];
+    ? [buildToneDot(item.tone), `${item.source.name} `, buildElement("span", { style: "color:var(--accent)" }, item.predicate), ` ${item.target.name}`]
+    : [buildKindDot(item), item.name];
 
   const open = (event) => {
     event.preventDefault();
     openMatch(item);
   };
-  return h("button", { class: index === matchCursor ? "on" : "", on: { mousedown: open } }, label, h("small", {}, isEdge(item) ? "사실" : kindOf(item)));
+  return buildElement("button", { class: index === matchCursor ? "on" : "", on: { mousedown: open } }, label, buildElement("small", {}, isEdge(item) ? "사실" : findKindOf(item)));
 }
 
 function renderMatches() {

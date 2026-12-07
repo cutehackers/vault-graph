@@ -15,7 +15,7 @@ pub enum Approver {
 
 impl Approver {
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn read_text(self) -> &'static str {
         match self {
             Self::Terminal => "terminal",
             Self::Conversation => "conversation",
@@ -41,7 +41,7 @@ pub struct CodeVerified(());
 
 impl CodeVerified {
     #[must_use]
-    pub fn by_filter() -> Self {
+    pub fn make_by_filter() -> Self {
         Self(())
     }
 }
@@ -50,15 +50,15 @@ impl CodeVerified {
 pub struct Published<T>(T);
 
 impl<T> Published<T> {
-    pub fn from_original(item: T) -> Self {
+    pub fn wrap_original(item: T) -> Self {
         Self(item)
     }
 
-    pub fn stated(item: T, _proof: &VerifiedQuote) -> Self {
+    pub fn wrap_stated(item: T, _proof: &VerifiedQuote) -> Self {
         Self(item)
     }
 
-    pub fn verified(item: T, _proof: CodeVerified) -> Self {
+    pub fn wrap_verified(item: T, _proof: CodeVerified) -> Self {
         Self(item)
     }
 
@@ -66,7 +66,7 @@ impl<T> Published<T> {
         &self.0
     }
 
-    pub fn into_inner(self) -> T {
+    pub fn take_inner(self) -> T {
         self.0
     }
 }
@@ -238,7 +238,7 @@ pub struct VaultPage {
 
 impl VaultPage {
     #[must_use]
-    pub fn key(&self) -> String {
+    pub fn make_key(&self) -> String {
         format!("{}:{}", self.vault, self.path)
     }
 }

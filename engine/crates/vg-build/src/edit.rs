@@ -94,10 +94,10 @@ pub fn edit_rule(
     validate_rule(&action, &rule)?;
     test_rule_on_examples(tester, &action, &rule)?;
     store.publish_rule(
-        &Published::from_original(rule),
-        &Published::from_original(action),
+        &Published::wrap_original(rule),
+        &Published::wrap_original(action),
     )?;
-    log(store, "edited", "rule", id.as_str(), "person")
+    log(store, "edited", "rule", id.read_text(), "person")
 }
 
 pub fn retire_rule(store: &Store, id: &RuleId) -> Result<(), BuildError> {
@@ -106,5 +106,5 @@ pub fn retire_rule(store: &Store, id: &RuleId) -> Result<(), BuildError> {
             "no published rule {id} that the engine wrote. A hand-written shape is removed by editing rules.ttl."
         )));
     }
-    log(store, "retired", "rule", id.as_str(), "person")
+    log(store, "retired", "rule", id.read_text(), "person")
 }

@@ -20,9 +20,9 @@ async function correct(body, nextKey) {
     const corrected = await request("POST", "/corrections", body);
     showCorrected(corrected, nextKey);
     const made = corrected.corrections[corrected.corrections.length - 1];
-    toast("저장했습니다", "되돌리기", () => takeBack(made.id));
+    showToast("저장했습니다", "되돌리기", () => takeBack(made.id));
   } catch (error) {
-    toast(`저장하지 못했습니다: ${error.message}`);
+    showToast(`저장하지 못했습니다: ${error.message}`);
   } finally {
     isSaving = false;
   }
@@ -31,11 +31,11 @@ async function correct(body, nextKey) {
 async function takeBack(id) {
   try {
     const corrected = await request("DELETE", `/corrections/${id}`);
-    showCorrected(corrected, state.selected && itemKey(state.selected));
-    toast("되돌렸습니다");
+    showCorrected(corrected, state.selected && makeItemKey(state.selected));
+    showToast("되돌렸습니다");
   } catch (error) {
     const why = error.refused ? "이 보정에 기대는 뒤의 보정이 있습니다. 그것을 먼저 되돌리세요." : error.message;
-    toast(`되돌리지 못했습니다: ${why}`);
+    showToast(`되돌리지 못했습니다: ${why}`);
   }
 }
 
@@ -63,28 +63,28 @@ function moveOnInIssue(cursor) {
   } else state.issueCursor = -1;
 }
 
-const buildField = (label, control) => h("label", { class: "field" }, h("span", {}, label), control);
+const buildField = (label, control) => buildElement("label", { class: "field" }, buildElement("span", {}, label), control);
 const buildActionButton = (label, tone, onClick, key) =>
-  h("button", { class: `act ${tone}`, on: { click: onClick } }, label, key && h("kbd", {}, key));
-const buildSaveButton = (onClick) => h("button", { class: "act primary", on: { click: onClick } }, "저장");
+  buildElement("button", { class: `act ${tone}`, on: { click: onClick } }, label, key && buildElement("kbd", {}, key));
+const buildSaveButton = (onClick) => buildElement("button", { class: "act primary", on: { click: onClick } }, "저장");
 
 function buildOptions(values, selected, text = (value) => value) {
-  return values.map((value) => h("option", { value, selected: value === selected || null }, text(value)));
+  return values.map((value) => buildElement("option", { value, selected: value === selected || null }, text(value)));
 }
 
 function buildPredicateInput(selected) {
   const used = [...new Set(EDGES.map((edge) => edge.predicate))].sort();
-  return h("span", {}, h("input", { value: selected, list: "predicateNames" }), h("datalist", { id: "predicateNames" }, buildOptions(used)));
+  return buildElement("span", {}, buildElement("input", { value: selected, list: "predicateNames" }), buildElement("datalist", { id: "predicateNames" }, buildOptions(used)));
 }
 
-const buildTermInput = () => h("input", { list: "termNames", placeholder: "용어 이름", autocomplete: "off" });
+const buildTermInput = () => buildElement("input", { list: "termNames", placeholder: "용어 이름", autocomplete: "off" });
 const readValue = (control) => (control.querySelector("input") || control).value.trim();
 const findNodeNamed = (name) => NODES.find((node) => listNamesOf(node).includes(name));
 
 function buildFactForm(edge) {
   const to = nameTriple(edge);
-  const ends = h("div", { class: "ends" });
-  const showEnds = () => ends.replaceChildren(h("b", {}, to.subject), " → ", h("b", {}, to.object));
+  const ends = buildElement("div", { class: "ends" });
+  const showEnds = () => ends.replaceChildren(buildElement("b", {}, to.subject), " → ", buildElement("b", {}, to.object));
   const flip = () => {
     [to.subject, to.object] = [to.object, to.subject];
     showEnds();
@@ -92,13 +92,13 @@ function buildFactForm(edge) {
   const predicate = buildPredicateInput(edge.predicate);
   const save = () => {
     to.predicate = readValue(predicate);
-    if (!to.predicate) return toast("관계 이름을 넣어 주세요");
-    if (tripleKey(to) === tripleKey(nameTriple(edge))) return toast("바뀐 것이 없습니다");
-    correct({ action: "change_fact", fact: nameTriple(edge), to }, tripleKey(to));
+    if (!to.predicate) return showToast("관계 이름을 넣어 주세요");
+    if (makeTripleKey(to) === makeTripleKey(nameTriple(edge))) return showToast("바뀐 것이 없습니다");
+    correct({ action: "change_fact", fact: nameTriple(edge), to }, makeTripleKey(to));
   };
   showEnds();
   return [
-    h("div", { class: "field" }, h("span", {}, "방향"), ends, buildActionButton("뒤집기", "", flip)),
+    buildElement("div", { class: "field" }, buildElement("span", {}, "방향"), ends, buildActionButton("뒤집기", "", flip)),
     buildField("관계", predicate),
     buildSaveButton(save),
   ];
@@ -106,13 +106,13 @@ function buildFactForm(edge) {
 
 function buildEdgeActions(edge) {
   if (!isEditable()) return null;
-  const editor = h("div", { class: "editor", hidden: true });
+  const editor = buildElement("div", { class: "editor", hidden: true });
   const toggle = () => {
     if (editor.hidden) editor.replaceChildren(...buildFactForm(edge));
     editor.hidden = !editor.hidden;
   };
   return [
-    h(
+    buildElement(
       "div",
       { class: "actions" },
       buildActionButton("맞음", "ok", () => confirmFact(edge), "Y"),
@@ -123,7 +123,7 @@ function buildEdgeActions(edge) {
   ];
 }
 
-const confirmFact = (edge) => correct({ action: "confirm_fact", fact: nameTriple(edge) }, itemKey(edge));
+const confirmFact = (edge) => correct({ action: "confirm_fact", fact: nameTriple(edge) }, makeItemKey(edge));
 const rejectFact = (edge) => correct({ action: "reject_fact", fact: nameTriple(edge) }, null);
 
 const NEW_KIND = "새 종류 제안…";
@@ -131,44 +131,44 @@ const NEW_KIND = "새 종류 제안…";
 function proposeKind(node, select) {
   const value = (window.prompt(`'${node.name}'의 종류 이름을 적어 주세요. 검토 목록에 제안으로 들어가고, 승인하면 붙습니다.`) || "").trim();
   if (!value) {
-    select.value = kindOf(node);
+    select.value = findKindOf(node);
     return;
   }
-  correct({ action: "propose_kind", term: node.name, value }, itemKey(node));
+  correct({ action: "propose_kind", term: node.name, value }, makeItemKey(node));
 }
 
 function buildKindSelect(node) {
-  const select = h("select", { class: "kind", title: "종류 바꾸기" }, buildOptions([NO_KIND, ...GRAPH_INPUT.edit.kinds, NEW_KIND], kindOf(node)));
+  const select = buildElement("select", { class: "kind", title: "종류 바꾸기" }, buildOptions([NO_KIND, ...GRAPH_INPUT.edit.kinds, NEW_KIND], findKindOf(node)));
   select.onchange = () => {
     if (select.value === NEW_KIND) {
       proposeKind(node, select);
       return;
     }
-    correct({ action: "set_kind", term: node.name, value: select.value === NO_KIND ? "" : select.value }, itemKey(node));
+    correct({ action: "set_kind", term: node.name, value: select.value === NO_KIND ? "" : select.value }, makeItemKey(node));
   };
   return select;
 }
 
 function buildRenameForm(node) {
-  const name = h("input", { value: node.name });
+  const name = buildElement("input", { value: node.name });
   const save = () => {
     const value = name.value.trim();
-    if (!value || value === node.name) return toast("바뀐 것이 없습니다");
-    correct({ action: "rename_term", term: node.name, value }, nodeKey(value));
+    if (!value || value === node.name) return showToast("바뀐 것이 없습니다");
+    correct({ action: "rename_term", term: node.name, value }, makeNodeKey(value));
   };
-  return [buildField("이름", name), h("div", { class: "sub" }, "지금 이름은 다른 표기로 남습니다."), buildSaveButton(save)];
+  return [buildField("이름", name), buildElement("div", { class: "sub" }, "지금 이름은 다른 표기로 남습니다."), buildSaveButton(save)];
 }
 
 function buildMergeForm(node) {
   const other = buildTermInput();
   const save = () => {
     const into = findNodeNamed(other.value.trim());
-    if (!into || into === node) return toast("합칠 용어를 목록에서 골라 주세요");
-    correct({ action: "merge_terms", term: node.name, into: into.name }, nodeKey(into.name));
+    if (!into || into === node) return showToast("합칠 용어를 목록에서 골라 주세요");
+    correct({ action: "merge_terms", term: node.name, into: into.name }, makeNodeKey(into.name));
   };
   return [
     buildField("합칠 곳", other),
-    h("div", { class: "sub" }, `'${node.name}'의 표기와 사실이 고른 용어로 옮겨 갑니다. 고른 용어의 이름이 남습니다.`),
+    buildElement("div", { class: "sub" }, `'${node.name}'의 표기와 사실이 고른 용어로 옮겨 갑니다. 고른 용어의 이름이 남습니다.`),
     buildSaveButton(save),
   ];
 }
@@ -184,28 +184,28 @@ function listQuoteChoices(node, other) {
 }
 
 function buildAddFactForm(node) {
-  const direction = h("select", {}, h("option", { value: "out" }, "이 용어 → 상대"), h("option", { value: "in" }, "상대 → 이 용어"));
+  const direction = buildElement("select", {}, buildElement("option", { value: "out" }, "이 용어 → 상대"), buildElement("option", { value: "in" }, "상대 → 이 용어"));
   const other = buildTermInput();
   const predicate = buildPredicateInput("");
-  const quote = h("select", {});
+  const quote = buildElement("select", {});
   let quotes = [];
   const listQuotes = () => {
     const target = findNodeNamed(other.value.trim());
     quotes = target && target !== node ? listQuoteChoices(node, target) : [];
     quote.replaceChildren(
-      ...quotes.map((cited, i) => h("option", { value: i }, cited.quote.length > 70 ? `${cited.quote.slice(0, 69)}…` : cited.quote)),
+      ...quotes.map((cited, i) => buildElement("option", { value: i }, cited.quote.length > 70 ? `${cited.quote.slice(0, 69)}…` : cited.quote)),
     );
   };
   other.addEventListener("input", listQuotes);
   const save = () => {
     const target = findNodeNamed(other.value.trim());
-    if (!target || target === node) return toast("상대 용어를 목록에서 골라 주세요");
-    if (!readValue(predicate)) return toast("관계 이름을 넣어 주세요");
+    if (!target || target === node) return showToast("상대 용어를 목록에서 골라 주세요");
+    if (!readValue(predicate)) return showToast("관계 이름을 넣어 주세요");
     const cited = quotes[quote.value];
-    if (!cited) return toast("근거 문장이 있어야 합니다. 두 용어의 근거 문장 가운데 하나를 골라 주세요");
+    if (!cited) return showToast("근거 문장이 있어야 합니다. 두 용어의 근거 문장 가운데 하나를 골라 주세요");
     const [subject, object] = direction.value === "out" ? [node, target] : [target, node];
     const fact = { subject: subject.name, predicate: readValue(predicate), object: object.name };
-    correct({ action: "add_fact", fact, quote: { document: cited.document, quote: cited.quote } }, tripleKey(fact));
+    correct({ action: "add_fact", fact, quote: { document: cited.document, quote: cited.quote } }, makeTripleKey(fact));
   };
   listQuotes();
   return [
@@ -219,7 +219,7 @@ function buildAddFactForm(node) {
 
 function buildNodeActions(node) {
   if (!isEditable()) return null;
-  const editor = h("div", { class: "editor", hidden: true });
+  const editor = buildElement("div", { class: "editor", hidden: true });
   let shown = null;
   const toggle = (buildForm) => () => {
     const isClosing = shown === buildForm && !editor.hidden;
@@ -231,7 +231,7 @@ function buildNodeActions(node) {
   };
   const reject = () => correct({ action: "reject_term", term: node.name }, null);
   return [
-    h(
+    buildElement(
       "div",
       { class: "actions" },
       buildKindSelect(node),
@@ -260,22 +260,22 @@ const CORRECTION_TEXT = {
 
 function buildCorrectionRow(made) {
   const [what, text] = CORRECTION_TEXT[made.action](made);
-  return h(
+  return buildElement(
     "div",
     { class: "fix", title: text },
-    h("b", {}, what),
-    h("span", { class: "t" }, text),
-    h("button", { title: "되돌리기", on: { click: () => takeBack(made.id) } }, "×"),
+    buildElement("b", {}, what),
+    buildElement("span", { class: "t" }, text),
+    buildElement("button", { title: "되돌리기", on: { click: () => takeBack(made.id) } }, "×"),
   );
 }
 
 function renderCorrections() {
-  $("fixWrap").hidden = !isEditable();
+  findElement("fixWrap").hidden = !isEditable();
   if (!isEditable()) return;
   const made = GRAPH_INPUT.corrections || [];
-  $("fixTotal").textContent = made.length ? `${made.length}건` : "";
+  findElement("fixTotal").textContent = made.length ? `${made.length}건` : "";
   const rows = made.slice(-CORRECTIONS_SHOWN).reverse().map(buildCorrectionRow);
-  const empty = h("div", { class: "hint" }, "용어나 사실을 눌러 맞음, 틀림을 표시하거나 고치면 여기에 쌓입니다.");
-  $("fixes").replaceChildren(...(rows.length ? rows : [empty]));
-  $("termNames").replaceChildren(...buildOptions(NODES.map((node) => node.name)));
+  const empty = buildElement("div", { class: "hint" }, "용어나 사실을 눌러 맞음, 틀림을 표시하거나 고치면 여기에 쌓입니다.");
+  findElement("fixes").replaceChildren(...(rows.length ? rows : [empty]));
+  findElement("termNames").replaceChildren(...buildOptions(NODES.map((node) => node.name)));
 }

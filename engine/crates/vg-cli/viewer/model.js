@@ -1,6 +1,6 @@
 let GRAPH_INPUT = null;
 
-const $ = (id) => document.getElementById(id);
+const findElement = (id) => document.getElementById(id);
 
 function add(parent, ...children) {
   for (const child of children.flat(3)) {
@@ -9,7 +9,7 @@ function add(parent, ...children) {
   return parent;
 }
 
-function h(tag, props, ...children) {
+function buildElement(tag, props, ...children) {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(props || {})) {
     if (key === "class") el.className = value;
@@ -21,7 +21,7 @@ function h(tag, props, ...children) {
   return add(el, ...children);
 }
 
-const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const readCssVariable = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 const CHECK_TEXT = {
   kinds_fit: ["양 끝의 종류가 관계 정의에 맞는다", "종류가 관계 정의와 맞지 않음"],
@@ -52,10 +52,10 @@ const nameTriple = (edge) => ({
   predicate: edge.predicate,
   object: edge.target.name,
 });
-const tripleKey = (triple) => `e:${[triple.subject, triple.predicate, triple.object].join("\u0000")}`;
-const nodeKey = (name) => `n:${name}`;
-const itemKey = (item) => (isEdge(item) ? tripleKey(nameTriple(item)) : nodeKey(item.name));
-const findByKey = (key) => [...NODES, ...EDGES].find((item) => itemKey(item) === key);
+const makeTripleKey = (triple) => `e:${[triple.subject, triple.predicate, triple.object].join("\u0000")}`;
+const makeNodeKey = (name) => `n:${name}`;
+const makeItemKey = (item) => (isEdge(item) ? makeTripleKey(nameTriple(item)) : makeNodeKey(item.name));
+const findByKey = (key) => [...NODES, ...EDGES].find((item) => makeItemKey(item) === key);
 
 function buildNodes(terms, before) {
   return terms.map((term, index) => {
@@ -103,13 +103,13 @@ function buildEdges(facts) {
 }
 
 const NO_KIND = "미분류";
-const kindOf = (node) => node.kind || NO_KIND;
+const findKindOf = (node) => node.kind || NO_KIND;
 
 let KINDS = [];
 
 function listKinds() {
-  const last = (kind) => (kind === NO_KIND ? 1 : 0);
-  return [...new Set(NODES.map(kindOf))].sort((a, b) => last(a) - last(b) || a.localeCompare(b));
+  const rankLast = (kind) => (kind === NO_KIND ? 1 : 0);
+  return [...new Set(NODES.map(findKindOf))].sort((a, b) => rankLast(a) - rankLast(b) || a.localeCompare(b));
 }
 
 function pickKindSlot(kind) {
@@ -121,17 +121,17 @@ let largestGroup = null;
 
 function findGroups() {
   const parent = NODES.map((node) => node.index);
-  const root = (i) => {
+  const findRoot = (i) => {
     while (parent[i] !== i) {
       parent[i] = parent[parent[i]];
       i = parent[i];
     }
     return i;
   };
-  for (const edge of EDGES) parent[root(edge.source.index)] = root(edge.target.index);
+  for (const edge of EDGES) parent[findRoot(edge.source.index)] = findRoot(edge.target.index);
   groupSize = new Map();
   for (const node of NODES) {
-    node.group = root(node.index);
+    node.group = findRoot(node.index);
     groupSize.set(node.group, (groupSize.get(node.group) || 0) + 1);
   }
   largestGroup = [...groupSize.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
@@ -139,7 +139,7 @@ function findGroups() {
 
 let edgesByPair = new Map();
 
-const pairKey = (edge) => {
+const makePairKey = (edge) => {
   const [a, b] = [edge.source.index, edge.target.index].sort((x, y) => x - y);
   return `${a}|${b}`;
 };
@@ -147,7 +147,7 @@ const pairKey = (edge) => {
 function groupEdgesByPair() {
   edgesByPair = new Map();
   for (const edge of EDGES) {
-    const key = pairKey(edge);
+    const key = makePairKey(edge);
     if (!edgesByPair.has(key)) edgesByPair.set(key, []);
     edgesByPair.get(key).push(edge);
   }
@@ -248,7 +248,7 @@ let visibleEdgeSet = new Set();
 const hasEdgeFilter = () => Boolean(state.predicate) || state.factState !== "all";
 
 function isNodeShown(node) {
-  if (state.hiddenKinds.has(kindOf(node))) return false;
+  if (state.hiddenKinds.has(findKindOf(node))) return false;
   if (state.document && !listDocumentsOf(node).includes(state.document)) return false;
   return !state.neighbourhood || state.neighbourhood.nodes.has(node);
 }
@@ -281,7 +281,7 @@ function rebindState(selectedKey) {
   state.selected = (selectedKey && findByKey(selectedKey)) || null;
   state.hovered = null;
   state.issue = (state.issue && ISSUES.find((issue) => issue.id === state.issue.id)) || null;
-  const centre = state.neighbourhood && findByKey(itemKey(state.neighbourhood.centre));
+  const centre = state.neighbourhood && findByKey(makeItemKey(state.neighbourhood.centre));
   state.neighbourhood = centre ? openNeighbourhoodOf(centre) : null;
 
   if (!EDGES.some((edge) => edge.predicate === state.predicate)) state.predicate = null;

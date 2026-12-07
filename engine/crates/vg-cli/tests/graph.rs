@@ -41,7 +41,7 @@ fn run(mut command: Command, stdin: &str) -> Run {
     }
 }
 
-fn vg(project: &Path, args: &[&str], stdin: &str) -> Run {
+fn run_vg(project: &Path, args: &[&str], stdin: &str) -> Run {
     let mut command = Command::new(VG);
     command
         .args(args)
@@ -51,9 +51,9 @@ fn vg(project: &Path, args: &[&str], stdin: &str) -> Run {
     run(command, stdin)
 }
 
-fn project() -> tempfile::TempDir {
+fn make_project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    assert!(vg(dir.path(), &["setup"], "").ok);
+    assert!(run_vg(dir.path(), &["setup"], "").ok);
     std::fs::write(
         dir.path().join(".vg/config.toml"),
         "[model]\nbase_url = \"http://127.0.0.1:9\"\ntimeout_secs = 2\n",
@@ -64,10 +64,10 @@ fn project() -> tempfile::TempDir {
 
 fn say(project: &Path, session: &str, prompt: &str) -> Run {
     let input = json!({ "session_id": session, "prompt": prompt });
-    vg(project, &["hook", "prompt"], &input.to_string())
+    run_vg(project, &["hook", "prompt"], &input.to_string())
 }
 
-fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
+fn call_mcp(project: &Path, tool: &str, arguments: &Value) -> String {
     let mut child = Command::new(VG)
         .arg("mcp")
         .current_dir(project)
@@ -109,55 +109,55 @@ fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
         .to_owned()
 }
 
-fn evidence(path: &str, quote: &str) -> Evidence {
+fn make_evidence(path: &str, quote: &str) -> Evidence {
     Evidence {
         source: Source::Document { path: path.into() },
         quote: quote.into(),
     }
 }
 
-fn term(store: &Store, name: &str, kind: Option<&str>) -> TermId {
-    let id = TermId::new(name).unwrap();
+fn add_term(store: &Store, name: &str, kind: Option<&str>) -> TermId {
+    let id = TermId::make(name).unwrap();
     store
-        .publish_term(&Published::verified(
+        .publish_term(&Published::wrap_verified(
             Term {
                 id: id.clone(),
                 label: name.into(),
                 aliases: vec![],
                 parent: None,
-                kind: kind.map(|kind| KindId::new(kind).unwrap()),
-                evidence: evidence("docs/services.md", &format!("{name} exists.")),
+                kind: kind.map(|kind| KindId::make(kind).unwrap()),
+                evidence: make_evidence("docs/services.md", &format!("{name} exists.")),
             },
-            CodeVerified::by_filter(),
+            CodeVerified::make_by_filter(),
         ))
         .unwrap();
     id
 }
 
-fn fact(store: &Store, subject: &str, predicate: &str, object: &str) -> Fact {
+fn add_fact(store: &Store, subject: &str, predicate: &str, object: &str) -> Fact {
     let triple = Triple {
-        subject: TermId::new(subject).unwrap(),
+        subject: TermId::make(subject).unwrap(),
         predicate: predicate.into(),
-        object: TermId::new(object).unwrap(),
+        object: TermId::make(object).unwrap(),
     };
     let statement = format!("{subject} {predicate} {object}");
-    let mut fact = Fact::of_triple(
+    let mut fact = Fact::make_from_triple(
         triple,
         statement.clone(),
-        evidence("docs/services.md", &format!("{statement}.")),
+        make_evidence("docs/services.md", &format!("{statement}.")),
     )
     .unwrap();
     fact.valid_from = Some("2026-12-07".into());
     store
-        .publish_fact(&Published::verified(
+        .publish_fact(&Published::wrap_verified(
             fact.clone(),
-            CodeVerified::by_filter(),
+            CodeVerified::make_by_filter(),
         ))
         .unwrap();
     fact
 }
 
-fn small_graph(project: &Path) -> Store {
+fn make_small_graph(project: &Path) -> Store {
     let store = Store::open(project);
     for name in [
         "billing-api",
@@ -166,26 +166,26 @@ fn small_graph(project: &Path) -> Store {
         "db-host",
         "unrelated-tool",
     ] {
-        term(&store, name, None);
+        add_term(&store, name, None);
     }
-    fact(&store, "payments team", "owns", "billing-api");
-    fact(&store, "billing-api", "uses", "postgres");
-    fact(&store, "postgres", "runs on", "db-host");
-    fact(&store, "unrelated-tool", "uses", "db-host");
+    add_fact(&store, "payments team", "owns", "billing-api");
+    add_fact(&store, "billing-api", "uses", "postgres");
+    add_fact(&store, "postgres", "runs on", "db-host");
+    add_fact(&store, "unrelated-tool", "uses", "db-host");
     store
 }
 
-fn ten_kind_proposals(store: &Store) {
+fn propose_ten_kinds(store: &Store) {
     for number in 1..=10 {
         let name = format!("kind{number:02}");
         store
             .save_proposal(&Proposal {
-                id: ProposalId::new(&format!("kind {name}")).unwrap(),
+                id: ProposalId::make(&format!("kind {name}")).unwrap(),
                 created_at: number,
                 announced: false,
                 item: ProposalItem::Kind {
                     proposed: Kind {
-                        id: KindId::new(&name).unwrap(),
+                        id: KindId::make(&name).unwrap(),
                         label: name.clone(),
                         description: format!("Things of {name}."),
                     },
@@ -197,7 +197,7 @@ fn ten_kind_proposals(store: &Store) {
     }
 }
 
-fn kinds(project: &Path) -> Vec<String> {
+fn list_kinds(project: &Path) -> Vec<String> {
     Store::open(project)
         .load()
         .unwrap()
@@ -209,53 +209,53 @@ fn kinds(project: &Path) -> Vec<String> {
 
 #[test]
 fn ten_proposals_are_approved_in_the_conversation_with_one_sentence_of_the_user() {
-    let dir = project();
+    let dir = make_project();
     let store = Store::open(dir.path());
-    ten_kind_proposals(&store);
+    propose_ten_kinds(&store);
     assert!(
         say(dir.path(), "s1", "what waits for review?")
             .out
             .is_empty()
     );
 
-    let list = mcp(dir.path(), "vg_review", &json!({ "action": "list" }));
+    let list = call_mcp(dir.path(), "vg_review", &json!({ "action": "list" }));
     assert!(
         list.contains("  3. kind kind03: Things of kind03. e.g. a, b, c"),
         "{list}"
     );
     assert!(list.contains("  10. kind kind10"), "{list}");
 
-    let without_words = mcp(
+    let without_words = call_mcp(
         dir.path(),
         "vg_review",
         &json!({ "action": "approve_batch" }),
     );
     assert!(without_words.starts_with("Refused."), "{without_words}");
-    let earlier_words = mcp(
+    let earlier_words = call_mcp(
         dir.path(),
         "vg_review",
         &json!({ "action": "approve_batch", "words": "what waits for review?" }),
     );
     assert!(earlier_words.starts_with("Refused."), "{earlier_words}");
-    assert!(kinds(dir.path()).is_empty());
+    assert!(list_kinds(dir.path()).is_empty());
 
     std::thread::sleep(Duration::from_millis(1100));
     assert!(say(dir.path(), "s1", "승인, 3번은 빼고").out.is_empty());
-    let invented = mcp(
+    let invented = call_mcp(
         dir.path(),
         "vg_review",
         &json!({ "action": "approve_batch", "words": "approve everything", "except": [] }),
     );
     assert!(invented.starts_with("Refused."), "{invented}");
-    assert!(kinds(dir.path()).is_empty());
+    assert!(list_kinds(dir.path()).is_empty());
 
-    let done = mcp(
+    let done = call_mcp(
         dir.path(),
         "vg_review",
         &json!({ "action": "approve_batch", "words": "승인, 3번은 빼고", "except": [3] }),
     );
     assert!(done.starts_with("Approved 9, rejected 1."), "{done}");
-    let kinds = kinds(dir.path());
+    let kinds = list_kinds(dir.path());
     assert_eq!(kinds.len(), 9);
     assert!(!kinds.contains(&"kind03".to_owned()));
     assert!(store.list_proposals().unwrap().is_empty());
@@ -263,16 +263,16 @@ fn ten_proposals_are_approved_in_the_conversation_with_one_sentence_of_the_user(
 
 #[test]
 fn the_terminal_shows_one_numbered_line_per_proposal_and_approves_all_but_the_named_one() {
-    let dir = project();
-    ten_kind_proposals(&Store::open(dir.path()));
-    let list = vg(dir.path(), &["review"], "");
+    let dir = make_project();
+    propose_ten_kinds(&Store::open(dir.path()));
+    let list = run_vg(dir.path(), &["review"], "");
     assert!(
         list.out
             .contains("  2. kind kind02: Things of kind02. e.g. a, b, c\n"),
         "{}",
         list.out
     );
-    let done = vg(
+    let done = run_vg(
         dir.path(),
         &["review", "approve", "--all", "--except", "2"],
         "",
@@ -283,9 +283,9 @@ fn the_terminal_shows_one_numbered_line_per_proposal_and_approves_all_but_the_na
         "{}",
         done.out
     );
-    assert_eq!(kinds(dir.path()).len(), 9);
+    assert_eq!(list_kinds(dir.path()).len(), 9);
     assert!(
-        vg(dir.path(), &["review"], "")
+        run_vg(dir.path(), &["review"], "")
             .out
             .contains("Nothing is waiting")
     );
@@ -293,11 +293,11 @@ fn the_terminal_shows_one_numbered_line_per_proposal_and_approves_all_but_the_na
 
 #[test]
 fn the_stop_hook_shows_the_same_numbered_list_once_and_work_goes_on_without_an_answer() {
-    let dir = project();
-    ten_kind_proposals(&Store::open(dir.path()));
+    let dir = make_project();
+    propose_ten_kinds(&Store::open(dir.path()));
     let stop = |session: &str| {
         let input = json!({ "session_id": session, "stop_hook_active": false });
-        vg(dir.path(), &["hook", "stop"], &input.to_string()).out
+        run_vg(dir.path(), &["hook", "stop"], &input.to_string()).out
     };
     let first = stop("s1");
     assert!(
@@ -311,7 +311,7 @@ fn the_stop_hook_shows_the_same_numbered_list_once_and_work_goes_on_without_an_a
         "session_id": "s1", "tool_name": "Bash", "tool_input": { "command": "cargo build" },
     });
     assert!(
-        vg(dir.path(), &["hook", "pre-tool"], &input.to_string())
+        run_vg(dir.path(), &["hook", "pre-tool"], &input.to_string())
             .out
             .is_empty()
     );
@@ -320,8 +320,8 @@ fn the_stop_hook_shows_the_same_numbered_list_once_and_work_goes_on_without_an_a
 
 #[test]
 fn a_prompt_about_a_term_gets_the_facts_one_and_two_relations_away_and_nothing_else() {
-    let dir = project();
-    small_graph(dir.path());
+    let dir = make_project();
+    make_small_graph(dir.path());
     let out = say(dir.path(), "s1", "billing-api 배포 스크립트를 고쳐줘").out;
     assert!(
         out.starts_with("[vg] What the project knows that relates to this prompt:"),
@@ -337,7 +337,7 @@ fn a_prompt_about_a_term_gets_the_facts_one_and_two_relations_away_and_nothing_e
     assert!(!out.contains("unrelated-tool"), "{out}");
     assert!(out.chars().count() <= 1201);
 
-    let found = mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
     assert!(found.contains("term: billing-api"), "{found}");
     assert!(
         found.contains("fact: billing-api uses postgres (since 2026-12-07)"),
@@ -351,13 +351,13 @@ fn a_prompt_about_a_term_gets_the_facts_one_and_two_relations_away_and_nothing_e
 
 #[test]
 fn a_prompt_and_a_tool_call_that_touch_nothing_get_no_output_however_many_facts_there_are() {
-    let dir = project();
-    let store = small_graph(dir.path());
+    let dir = make_project();
+    let store = make_small_graph(dir.path());
     for number in 0..300 {
-        term(&store, &format!("module{number}"), None);
+        add_term(&store, &format!("module{number}"), None);
     }
     for number in 0..299 {
-        fact(
+        add_fact(
             &store,
             &format!("module{number}"),
             "calls",
@@ -376,14 +376,14 @@ fn a_prompt_and_a_tool_call_that_touch_nothing_get_no_output_however_many_facts_
             "session_id": "s1", "tool_name": "Bash", "tool_input": { "command": command },
         });
         let started = Instant::now();
-        let call = vg(dir.path(), &["hook", "pre-tool"], &input.to_string());
+        let call = run_vg(dir.path(), &["hook", "pre-tool"], &input.to_string());
         let elapsed = started.elapsed();
         assert_eq!(call.out, "", "{command}");
         assert!(elapsed < Duration::from_millis(300), "{elapsed:?}");
     }
 }
 
-fn git(dir: &Path, args: &[&str]) -> Run {
+fn run_git(dir: &Path, args: &[&str]) -> Run {
     let mut command = Command::new("git");
     command
         .arg("-C")
@@ -393,7 +393,7 @@ fn git(dir: &Path, args: &[&str]) -> Run {
     run(command, "")
 }
 
-fn tree(root: &Path) -> Vec<(String, Vec<u8>, std::time::SystemTime)> {
+fn list_tree(root: &Path) -> Vec<(String, Vec<u8>, std::time::SystemTime)> {
     let mut out = Vec::new();
     let mut folders = vec![root.to_owned()];
     while let Some(folder) = folders.pop() {
@@ -414,7 +414,7 @@ fn tree(root: &Path) -> Vec<(String, Vec<u8>, std::time::SystemTime)> {
     out
 }
 
-fn decision_page(title: &str, body: &str) -> String {
+fn format_decision_page(title: &str, body: &str) -> String {
     format!(
         "---\ntitle: \"{title}\"\ntype: decision\nstatus: active\ncreated: \"2026-11-20\"\nupdated: \"2026-11-23\"\nsummary: \"Traffic moves only after the health check passes.\"\naliases:\n  - blue green\n---\n\n# {title}\n\n{body}\n"
     )
@@ -426,7 +426,7 @@ fn make_vault() -> tempfile::TempDir {
     std::fs::create_dir_all(&decisions).unwrap();
     std::fs::write(
         decisions.join("blue-green.md"),
-        decision_page(
+        format_decision_page(
             "Deploy billing-api with blue-green",
             "We deploy billing-api with two environments and switch traffic.",
         ),
@@ -434,7 +434,7 @@ fn make_vault() -> tempfile::TempDir {
     .unwrap();
     std::fs::write(
         decisions.join("lunch.md"),
-        decision_page("Lunch is at noon", "Nothing about any service."),
+        format_decision_page("Lunch is at noon", "Nothing about any service."),
     )
     .unwrap();
     std::fs::write(
@@ -447,10 +447,10 @@ fn make_vault() -> tempfile::TempDir {
 
 #[test]
 fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read() {
-    let dir = project();
-    small_graph(dir.path());
+    let dir = make_project();
+    make_small_graph(dir.path());
     let vault = make_vault();
-    let before = tree(vault.path());
+    let before = list_tree(vault.path());
     let read_only = |on: bool| {
         let mode = if on { "a-w" } else { "u+w" };
         assert!(
@@ -464,7 +464,7 @@ fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read()
     };
 
     read_only(true);
-    let added = vg(
+    let added = run_vg(
         dir.path(),
         &["vault", "add", vault.path().to_str().unwrap()],
         "",
@@ -482,14 +482,14 @@ fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read()
     );
     assert!(!out.contains("Lunch"), "{out}");
     assert_eq!(say(dir.path(), "s1", "점심 메뉴 추천").out, "");
-    let found = mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
     assert!(found.contains("wiki/decisions/blue-green.md"), "{found}");
     read_only(false);
-    assert_eq!(tree(vault.path()), before);
+    assert_eq!(list_tree(vault.path()), before);
 
     std::fs::write(
         vault.path().join("wiki/decisions/blue-green.md"),
-        decision_page(
+        format_decision_page(
             "Deploy billing-api with canaries",
             "We changed our mind about billing-api.",
         ),
@@ -497,7 +497,7 @@ fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read()
     .unwrap();
     let start = json!({ "session_id": "s2" });
     assert_eq!(
-        vg(dir.path(), &["hook", "session-start"], &start.to_string()).out,
+        run_vg(dir.path(), &["hook", "session-start"], &start.to_string()).out,
         ""
     );
     let out = say(dir.path(), "s2", "billing-api 배포 코드를 바꾸자").out;
@@ -506,12 +506,12 @@ fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read()
 
 #[test]
 fn what_was_read_from_a_vault_never_enters_git() {
-    let dir = project();
-    small_graph(dir.path());
+    let dir = make_project();
+    make_small_graph(dir.path());
     let vault = make_vault();
-    assert!(git(dir.path(), &["init", "-q", "-b", "main"]).ok);
+    assert!(run_git(dir.path(), &["init", "-q", "-b", "main"]).ok);
     assert!(
-        vg(
+        run_vg(
             dir.path(),
             &["vault", "add", vault.path().to_str().unwrap()],
             ""
@@ -521,8 +521,8 @@ fn what_was_read_from_a_vault_never_enters_git() {
     assert!(dir.path().join(".vg/cache/vault.json").is_file());
     assert!(dir.path().join(".vg/local.toml").is_file());
 
-    assert!(git(dir.path(), &["add", "-A"]).ok);
-    let tracked = git(dir.path(), &["ls-files"]).out;
+    assert!(run_git(dir.path(), &["add", "-A"]).ok);
+    let tracked = run_git(dir.path(), &["ls-files"]).out;
     assert!(tracked.contains(".vg/ontology/facts.ttl"), "{tracked}");
     assert!(tracked.contains(".vg/ontology/frame.ttl"), "{tracked}");
     for personal in ["vault.json", "local.toml", "cache/", "held/", "proposed/"] {
@@ -538,8 +538,8 @@ fn what_was_read_from_a_vault_never_enters_git() {
 
 #[test]
 fn doctor_and_verify_name_the_facts_whose_sentence_left_the_document() {
-    let dir = project();
-    small_graph(dir.path());
+    let dir = make_project();
+    make_small_graph(dir.path());
     std::fs::create_dir_all(dir.path().join("docs")).unwrap();
     std::fs::write(
         dir.path().join("docs/services.md"),
@@ -547,7 +547,7 @@ fn doctor_and_verify_name_the_facts_whose_sentence_left_the_document() {
     )
     .unwrap();
     for command in ["doctor", "verify"] {
-        let out = vg(dir.path(), &[command], "").out;
+        let out = run_vg(dir.path(), &[command], "").out;
         assert!(
             out.contains(
                 "1 fact(s) quote a sentence that is no longer in docs/services.md: billing-api uses postgres [billing-api-uses-postgres]. The facts stay"
@@ -555,7 +555,7 @@ fn doctor_and_verify_name_the_facts_whose_sentence_left_the_document() {
             "{command}: {out}"
         );
     }
-    let facts = vg(dir.path(), &["facts"], "").out;
+    let facts = run_vg(dir.path(), &["facts"], "").out;
     assert!(
         facts.contains("[billing-api-uses-postgres] billing-api uses postgres"),
         "{facts}"
@@ -564,49 +564,53 @@ fn doctor_and_verify_name_the_facts_whose_sentence_left_the_document() {
 
 #[test]
 fn doctor_says_when_terms_without_a_kind_pile_up() {
-    let dir = project();
+    let dir = make_project();
     let store = Store::open(dir.path());
     for number in 0..12 {
-        term(&store, &format!("thing{number:02}"), None);
+        add_term(&store, &format!("thing{number:02}"), None);
     }
-    let out = vg(dir.path(), &["doctor"], "").out;
+    let out = run_vg(dir.path(), &["doctor"], "").out;
     assert!(
         out.contains("12 term(s) have no kind, for example thing00, thing01"),
         "{out}"
     );
     assert!(out.contains("vg models start"), "{out}");
 
-    let few = project();
-    term(&Store::open(few.path()), "only-one", None);
-    assert!(!vg(few.path(), &["doctor"], "").out.contains("have no kind"));
+    let few = make_project();
+    add_term(&Store::open(few.path()), "only-one", None);
+    assert!(
+        !run_vg(few.path(), &["doctor"], "")
+            .out
+            .contains("have no kind")
+    );
 }
 
 #[test]
 fn a_fact_whose_direction_is_reversed_is_held_and_listed_with_its_reason() {
-    let dir = project();
+    let dir = make_project();
     let store = Store::open(dir.path());
     for kind in ["service", "team"] {
         store
-            .publish_kind(&Published::from_original(Kind {
-                id: KindId::new(kind).unwrap(),
+            .publish_kind(&Published::wrap_original(Kind {
+                id: KindId::make(kind).unwrap(),
                 label: kind.into(),
                 description: format!("A {kind}."),
             }))
             .unwrap();
     }
-    term(&store, "billing-api", Some("service"));
-    term(&store, "payments team", Some("team"));
-    let owns = RelationDefinition::new(
+    add_term(&store, "billing-api", Some("service"));
+    add_term(&store, "payments team", Some("team"));
+    let owns = RelationDefinition::make(
         "owns",
-        &KindId::new("team").unwrap(),
-        &KindId::new("service").unwrap(),
+        &KindId::make("team").unwrap(),
+        &KindId::make("service").unwrap(),
     )
     .unwrap();
     store
-        .publish_relation_definition(&Published::from_original(owns))
+        .publish_relation_definition(&Published::wrap_original(owns))
         .unwrap();
-    fact(&store, "billing-api", "owns", "payments team");
-    let settled = vg(dir.path(), &["frame", "propose"], "");
+    add_fact(&store, "billing-api", "owns", "payments team");
+    let settled = run_vg(dir.path(), &["frame", "propose"], "");
     assert!(
         settled
             .out
@@ -615,13 +619,13 @@ fn a_fact_whose_direction_is_reversed_is_held_and_listed_with_its_reason() {
         settled.out,
         settled.err
     );
-    let held = vg(dir.path(), &["facts", "held"], "").out;
+    let held = run_vg(dir.path(), &["facts", "held"], "").out;
     assert!(
         held.contains("not published: the direction is reversed"),
         "{held}"
     );
     assert!(
-        !vg(dir.path(), &["facts"], "")
+        !run_vg(dir.path(), &["facts"], "")
             .out
             .contains("[billing-api-owns-payments-team]")
     );
@@ -629,10 +633,10 @@ fn a_fact_whose_direction_is_reversed_is_held_and_listed_with_its_reason() {
 
 #[test]
 fn a_kind_the_user_names_in_the_conversation_is_proposed_and_not_approved_by_itself() {
-    let dir = project();
-    let store = small_graph(dir.path());
+    let dir = make_project();
+    let store = make_small_graph(dir.path());
 
-    let unknown = mcp(
+    let unknown = call_mcp(
         dir.path(),
         "vg_review",
         &json!({ "action": "propose_kind", "kind": "database", "terms": ["mongo"] }),
@@ -642,7 +646,7 @@ fn a_kind_the_user_names_in_the_conversation_is_proposed_and_not_approved_by_its
         "{unknown}"
     );
 
-    let proposed = mcp(
+    let proposed = call_mcp(
         dir.path(),
         "vg_review",
         &json!({
@@ -654,15 +658,15 @@ fn a_kind_the_user_names_in_the_conversation_is_proposed_and_not_approved_by_its
         proposed.starts_with("Waiting in the review list"),
         "{proposed}"
     );
-    assert!(kinds(dir.path()).is_empty());
+    assert!(list_kinds(dir.path()).is_empty());
     assert_eq!(store.load().unwrap().kinds.len(), 0);
 
-    let list = mcp(dir.path(), "vg_review", &json!({ "action": "list" }));
+    let list = call_mcp(dir.path(), "vg_review", &json!({ "action": "list" }));
     assert!(
         list.contains("  1. kind database: A place where a service keeps its data. e.g. postgres"),
         "{list}"
     );
-    let without_words = mcp(
+    let without_words = call_mcp(
         dir.path(),
         "vg_review",
         &json!({ "action": "approve_batch" }),
@@ -671,11 +675,11 @@ fn a_kind_the_user_names_in_the_conversation_is_proposed_and_not_approved_by_its
 
     std::thread::sleep(Duration::from_millis(1100));
     assert!(say(dir.path(), "s1", "승인").out.is_empty());
-    let done = mcp(
+    let done = call_mcp(
         dir.path(),
         "vg_review",
         &json!({ "action": "approve_batch", "words": "승인" }),
     );
     assert!(done.starts_with("Approved 1, rejected 0."), "{done}");
-    assert_eq!(kinds(dir.path()), ["database"]);
+    assert_eq!(list_kinds(dir.path()), ["database"]);
 }

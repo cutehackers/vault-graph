@@ -8,9 +8,9 @@ use vg_model::{
     Source, Term, TermId, ToolCall, Verdict,
 };
 use vg_store::Store;
-use vg_verify::{Gate, ShaclChecker, lookup};
+use vg_verify::{Gate, ShaclChecker, look_up};
 
-fn evidence(quote: &str) -> Evidence {
+fn make_evidence(quote: &str) -> Evidence {
     Evidence {
         source: Source::Document {
             path: "docs/git.md".into(),
@@ -19,9 +19,9 @@ fn evidence(quote: &str) -> Evidence {
     }
 }
 
-fn action(name: &str, pattern: &str) -> ActionDefinition {
+fn make_action(name: &str, pattern: &str) -> ActionDefinition {
     ActionDefinition {
-        id: ActionId::new(name).unwrap(),
+        id: ActionId::make(name).unwrap(),
         label: name.into(),
         tool: "Bash".into(),
         field: "command".into(),
@@ -30,13 +30,13 @@ fn action(name: &str, pattern: &str) -> ActionDefinition {
     }
 }
 
-fn rule(name: &str, action: &ActionDefinition, constraint: Constraint) -> Rule {
+fn make_rule(name: &str, action: &ActionDefinition, constraint: Constraint) -> Rule {
     Rule {
-        id: RuleId::new(name).unwrap(),
+        id: RuleId::make(name).unwrap(),
         statement: name.into(),
         action: action.id.clone(),
         constraint,
-        evidence: evidence("main 브랜치에는 force push를 하지 않는다"),
+        evidence: make_evidence("main 브랜치에는 force push를 하지 않는다"),
         basis: Basis::ModelExtracted,
         blocked_example: String::new(),
         allowed_example: String::new(),
@@ -48,20 +48,20 @@ fn rule(name: &str, action: &ActionDefinition, constraint: Constraint) -> Rule {
 fn publish(store: &Store, rule: Rule, action: ActionDefinition) {
     store
         .publish_rule(
-            &Published::from_original(rule),
-            &Published::from_original(action),
+            &Published::wrap_original(rule),
+            &Published::wrap_original(action),
         )
         .unwrap();
 }
 
-fn bash(command: &str) -> ToolCall {
+fn make_bash_call(command: &str) -> ToolCall {
     ToolCall {
         tool: "Bash".into(),
         input: json!({ "command": command }),
     }
 }
 
-fn store() -> (tempfile::TempDir, Store) {
+fn make_store() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path());
     store.init().unwrap();
@@ -72,11 +72,11 @@ const FORCE_PUSH: &str = r"git\s+push\s+(?:--force|-f)\s+\S+\s+(?P<branch>\S+)";
 
 #[test]
 fn param_not_in_blocks_the_listed_value_and_names_the_rule() {
-    let (_dir, store) = store();
-    let push = action("git force push", FORCE_PUSH);
+    let (_dir, store) = make_store();
+    let push = make_action("git force push", FORCE_PUSH);
     publish(
         &store,
-        rule(
+        make_rule(
             "Never force push to main",
             &push,
             Constraint::ParamNotIn {
@@ -87,38 +87,41 @@ fn param_not_in_blocks_the_listed_value_and_names_the_rule() {
         push,
     );
     let ontology = store.load().unwrap();
-    let gate = Gate::new(ShaclChecker);
+    let gate = Gate::make(ShaclChecker);
 
     let verdict = gate
-        .check(&ontology, &bash("git push --force origin main"))
+        .check(&ontology, &make_bash_call("git push --force origin main"))
         .unwrap();
     let Verdict::Deny { violations } = &verdict else {
         panic!("expected deny, got {verdict:?}")
     };
     assert_eq!(violations.len(), 1);
     assert_eq!(
-        violations[0].rule.as_ref().unwrap().as_str(),
+        violations[0].rule.as_ref().unwrap().read_text(),
         "never-force-push-to-main"
     );
     assert_eq!(
         violations[0].evidence.as_ref().unwrap().quote,
         "main 브랜치에는 force push를 하지 않는다"
     );
-    let reason = verdict.reason().unwrap();
+    let reason = verdict.format_reason().unwrap();
     assert!(reason.contains("Never force push to main"));
     assert!(reason.contains("docs/git.md"));
 
     assert!(
-        gate.check(&ontology, &bash("git push --force origin feature/x"))
-            .unwrap()
-            .is_allow()
+        gate.check(
+            &ontology,
+            &make_bash_call("git push --force origin feature/x")
+        )
+        .unwrap()
+        .is_allow()
     );
 }
 
 #[test]
 fn blocks_tries_one_rule_on_one_text() {
-    let push = action("git force push", FORCE_PUSH);
-    let r = rule(
+    let push = make_action("git force push", FORCE_PUSH);
+    let r = make_rule(
         "Never force push to main",
         &push,
         Constraint::ParamNotIn {
@@ -126,25 +129,25 @@ fn blocks_tries_one_rule_on_one_text() {
             values: vec!["main".into()],
         },
     );
-    assert!(vg_verify::blocks(&push, &r, "git push --force origin main").unwrap());
-    assert!(!vg_verify::blocks(&push, &r, "git push --force origin dev").unwrap());
-    assert!(!vg_verify::blocks(&push, &r, "ls").unwrap());
+    assert!(vg_verify::is_blocking(&push, &r, "git push --force origin main").unwrap());
+    assert!(!vg_verify::is_blocking(&push, &r, "git push --force origin dev").unwrap());
+    assert!(!vg_verify::is_blocking(&push, &r, "ls").unwrap());
 }
 
 #[test]
 fn a_call_without_a_matching_action_or_rule_passes() {
-    let (_dir, store) = store();
-    let gate = Gate::new(ShaclChecker);
+    let (_dir, store) = make_store();
+    let gate = Gate::make(ShaclChecker);
     assert!(
-        gate.check(&store.load().unwrap(), &bash("rm -rf /"))
+        gate.check(&store.load().unwrap(), &make_bash_call("rm -rf /"))
             .unwrap()
             .is_allow()
     );
 
-    let push = action("git force push", FORCE_PUSH);
+    let push = make_action("git force push", FORCE_PUSH);
     publish(
         &store,
-        rule(
+        make_rule(
             "Never force push to main",
             &push,
             Constraint::ParamNotIn {
@@ -156,7 +159,7 @@ fn a_call_without_a_matching_action_or_rule_passes() {
     );
     let ontology = store.load().unwrap();
     assert!(
-        gate.check(&ontology, &bash("git push origin main"))
+        gate.check(&ontology, &make_bash_call("git push origin main"))
             .unwrap()
             .is_allow()
     );
@@ -169,18 +172,18 @@ fn a_call_without_a_matching_action_or_rule_passes() {
 
 #[test]
 fn never_blocks_every_call_of_the_action() {
-    let (_dir, store) = store();
-    let mut drop = action("drop database", r"(?i)drop\s+database");
+    let (_dir, store) = make_store();
+    let mut drop = make_action("drop database", r"(?i)drop\s+database");
     drop.anywhere = true;
     publish(
         &store,
-        rule("Never drop a database", &drop, Constraint::Never),
+        make_rule("Never drop a database", &drop, Constraint::Never),
         drop,
     );
     let ontology = store.load().unwrap();
-    let gate = Gate::new(ShaclChecker);
+    let gate = Gate::make(ShaclChecker);
     let verdict = gate
-        .check(&ontology, &bash("psql -c 'DROP DATABASE prod'"))
+        .check(&ontology, &make_bash_call("psql -c 'DROP DATABASE prod'"))
         .unwrap();
     let Verdict::Deny { violations } = verdict else {
         panic!("expected deny")
@@ -190,11 +193,11 @@ fn never_blocks_every_call_of_the_action() {
 
 #[test]
 fn param_in_allows_only_the_listed_values() {
-    let (_dir, store) = store();
-    let deploy = action("deploy", r"deploy\s+--env\s+(?P<env>\S+)");
+    let (_dir, store) = make_store();
+    let deploy = make_action("deploy", r"deploy\s+--env\s+(?P<env>\S+)");
     publish(
         &store,
-        rule(
+        make_rule(
             "Deploy only to staging or dev",
             &deploy,
             Constraint::ParamIn {
@@ -205,15 +208,15 @@ fn param_in_allows_only_the_listed_values() {
         deploy,
     );
     let ontology = store.load().unwrap();
-    let gate = Gate::new(ShaclChecker);
+    let gate = Gate::make(ShaclChecker);
     assert!(
-        gate.check(&ontology, &bash("deploy --env staging"))
+        gate.check(&ontology, &make_bash_call("deploy --env staging"))
             .unwrap()
             .is_allow()
     );
     assert!(
         !gate
-            .check(&ontology, &bash("deploy --env production"))
+            .check(&ontology, &make_bash_call("deploy --env production"))
             .unwrap()
             .is_allow()
     );
@@ -221,11 +224,11 @@ fn param_in_allows_only_the_listed_values() {
 
 #[test]
 fn the_same_input_always_gets_the_same_verdict_and_originals_do_not_change() {
-    let (dir, store) = store();
-    let push = action("git force push", FORCE_PUSH);
+    let (dir, store) = make_store();
+    let push = make_action("git force push", FORCE_PUSH);
     publish(
         &store,
-        rule(
+        make_rule(
             "Never force push to main",
             &push,
             Constraint::ParamNotIn {
@@ -237,8 +240,8 @@ fn the_same_input_always_gets_the_same_verdict_and_originals_do_not_change() {
     );
     let before = std::fs::read_to_string(dir.path().join(".vg/ontology/rules.ttl")).unwrap();
     let ontology = store.load().unwrap();
-    let gate = Gate::new(ShaclChecker);
-    let call = bash("git push -f origin main");
+    let gate = Gate::make(ShaclChecker);
+    let call = make_bash_call("git push -f origin main");
     let first = gate.check(&ontology, &call).unwrap();
     for _ in 0..5 {
         assert_eq!(gate.check(&ontology, &call).unwrap(), first);
@@ -251,22 +254,25 @@ fn the_same_input_always_gets_the_same_verdict_and_originals_do_not_change() {
 
 #[test]
 fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     let term = Term {
-        id: TermId::new("force push").unwrap(),
+        id: TermId::make("force push").unwrap(),
         label: "force push".into(),
         aliases: vec!["강제 푸시".into()],
         parent: None,
         kind: None,
-        evidence: evidence("force push"),
+        evidence: make_evidence("force push"),
     };
     store
-        .publish_term(&Published::verified(term, CodeVerified::by_filter()))
+        .publish_term(&Published::wrap_verified(
+            term,
+            CodeVerified::make_by_filter(),
+        ))
         .unwrap();
-    let push = action("git force push", FORCE_PUSH);
+    let push = make_action("git force push", FORCE_PUSH);
     publish(
         &store,
-        rule(
+        make_rule(
             "Never force push to main",
             &push,
             Constraint::ParamNotIn {
@@ -276,17 +282,17 @@ fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
         ),
         push,
     );
-    let found = lookup(&store.load().unwrap(), &[], "main에 강제 푸시 해도 돼?");
+    let found = look_up(&store.load().unwrap(), &[], "main에 강제 푸시 해도 돼?");
     assert_eq!(found.terms.len(), 1);
     assert_eq!(found.rules.len(), 1);
-    assert!(lookup(&store.load().unwrap(), &[], "오늘 날씨").is_empty());
+    assert!(look_up(&store.load().unwrap(), &[], "오늘 날씨").is_empty());
 }
 
-fn main_rule(store: &Store) {
-    let push = action("git force push", FORCE_PUSH);
+fn publish_main_rule(store: &Store) {
+    let push = make_action("git force push", FORCE_PUSH);
     publish(
         store,
-        rule(
+        make_rule(
             "Never force push to main",
             &push,
             Constraint::ParamNotIn {
@@ -300,9 +306,9 @@ fn main_rule(store: &Store) {
 
 #[test]
 fn quotes_around_a_value_do_not_get_it_past_a_rule() {
-    let (_dir, store) = store();
-    main_rule(&store);
-    let gate = Gate::new(ShaclChecker);
+    let (_dir, store) = make_store();
+    publish_main_rule(&store);
+    let gate = Gate::make(ShaclChecker);
     for command in [
         "git push --force origin \"main\"",
         "git push --force origin 'main'",
@@ -310,7 +316,7 @@ fn quotes_around_a_value_do_not_get_it_past_a_rule() {
     ] {
         assert!(
             !gate
-                .check_project(&store, &bash(command))
+                .check_project(&store, &make_bash_call(command))
                 .unwrap()
                 .is_allow(),
             "{command}"
@@ -320,12 +326,12 @@ fn quotes_around_a_value_do_not_get_it_past_a_rule() {
 
 #[test]
 fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything() {
-    let (dir, store) = store();
-    main_rule(&store);
-    let deploy = action("deploy", r"deploy\s+--env\s+(?P<env>\S+)");
+    let (dir, store) = make_store();
+    publish_main_rule(&store);
+    let deploy = make_action("deploy", r"deploy\s+--env\s+(?P<env>\S+)");
     publish(
         &store,
-        rule(
+        make_rule(
             "Deploy only to staging",
             &deploy,
             Constraint::ParamIn {
@@ -335,7 +341,7 @@ fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything
         ),
         deploy,
     );
-    let gate = Gate::new(ShaclChecker);
+    let gate = Gate::make(ShaclChecker);
     let calls = [
         "ls",
         "git push --force origin main",
@@ -357,17 +363,17 @@ fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything
         let whole = store.load().unwrap();
         for command in calls {
             assert_eq!(
-                rules(gate.check_project(store, &bash(command)).unwrap()),
-                rules(gate.check(&whole, &bash(command)).unwrap()),
+                rules(gate.check_project(store, &make_bash_call(command)).unwrap()),
+                rules(gate.check(&whole, &make_bash_call(command)).unwrap()),
                 "{command}"
             );
         }
     };
     same(&store);
     let both = gate
-        .check_project(&store, &bash(calls[5]))
+        .check_project(&store, &make_bash_call(calls[5]))
         .unwrap()
-        .reason()
+        .format_reason()
         .unwrap();
     assert!(both.contains("Never force push to main") && both.contains("Deploy only to staging"));
 
@@ -380,7 +386,7 @@ fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything
     same(&store);
     assert!(
         !gate
-            .check_project(&store, &bash("deploy --env staging"))
+            .check_project(&store, &make_bash_call("deploy --env staging"))
             .unwrap()
             .is_allow()
     );
@@ -388,57 +394,68 @@ fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything
 
 #[test]
 fn a_call_is_checked_without_reading_terms_or_facts() {
-    let (dir, store) = store();
-    main_rule(&store);
+    let (dir, store) = make_store();
+    publish_main_rule(&store);
     for file in ["terms.ttl", "facts.ttl"] {
         std::fs::write(dir.path().join(".vg/ontology").join(file), "not turtle").unwrap();
     }
     assert!(store.load().is_err());
-    let gate = Gate::new(ShaclChecker);
+    let gate = Gate::make(ShaclChecker);
     assert!(
         !gate
-            .check_project(&store, &bash("git push --force origin main"))
+            .check_project(&store, &make_bash_call("git push --force origin main"))
             .unwrap()
             .is_allow()
     );
-    assert!(gate.check_project(&store, &bash("ls")).unwrap().is_allow());
+    assert!(
+        gate.check_project(&store, &make_bash_call("ls"))
+            .unwrap()
+            .is_allow()
+    );
 }
 
 #[test]
 fn one_invalid_pattern_does_not_switch_off_the_other_rules() {
-    let (_dir, store) = store();
-    main_rule(&store);
-    let broken = action("broken", r"brokentool\s+(unclosed");
+    let (_dir, store) = make_store();
+    publish_main_rule(&store);
+    let broken = make_action("broken", r"brokentool\s+(unclosed");
     publish(
         &store,
-        rule("Never run brokentool", &broken, Constraint::Never),
+        make_rule("Never run brokentool", &broken, Constraint::Never),
         broken,
     );
-    let gate = Gate::new(ShaclChecker);
+    let gate = Gate::make(ShaclChecker);
     assert!(
         !gate
-            .check_project(&store, &bash("git push --force origin main; brokentool x"))
+            .check_project(
+                &store,
+                &make_bash_call("git push --force origin main; brokentool x")
+            )
             .unwrap()
             .is_allow()
     );
-    assert!(gate.check_project(&store, &bash("ls")).unwrap().is_allow());
+    assert!(
+        gate.check_project(&store, &make_bash_call("ls"))
+            .unwrap()
+            .is_allow()
+    );
     let err = gate
-        .check_project(&store, &bash("brokentool x"))
+        .check_project(&store, &make_bash_call("brokentool x"))
         .unwrap_err();
     assert!(err.to_string().contains("invalid pattern"), "{err}");
 }
 
 #[test]
 fn one_check_with_200_rules_takes_less_than_300_ms() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     for i in 0..200 {
-        let act = action(
+        let act = make_action(
             &format!("action {i}"),
             &format!(r"tool{i}\s+(?P<target>\S+)"),
         );
         publish(
             &store,
-            rule(
+            make_rule(
                 &format!("rule {i}"),
                 &act,
                 Constraint::ParamNotIn {
@@ -449,8 +466,8 @@ fn one_check_with_200_rules_takes_less_than_300_ms() {
             act,
         );
     }
-    let gate = Gate::new(ShaclChecker);
-    let call = bash("tool137 main");
+    let gate = Gate::make(ShaclChecker);
+    let call = make_bash_call("tool137 main");
     let mut worst = std::time::Duration::ZERO;
     for _ in 0..5 {
         let start = Instant::now();

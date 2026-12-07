@@ -6,7 +6,7 @@ use vg_model::{
     Approval, Approver, Basis, Evidence, Fact, Judgment, KindId, Proposal, ProposalId,
     ProposalItem, Published, RuleDraft, Source,
 };
-use vg_store::{ChangeRecord, Store, format_date, now};
+use vg_store::{ChangeRecord, Store, format_date, read_clock};
 
 use crate::frame::{propose_definitions, settle_facts};
 use crate::{BuildError, FrameOptions, RuleTester, test_rule_on_examples, validate_rule};
@@ -19,7 +19,7 @@ pub(crate) fn log(
     reason: &str,
 ) -> Result<(), BuildError> {
     store.log_change(&ChangeRecord {
-        at: now(),
+        at: read_clock(),
         event: event.into(),
         kind: kind.into(),
         id: id.into(),
@@ -36,7 +36,7 @@ pub fn write_judgment(
     details: &[(&str, String)],
 ) -> Result<(), BuildError> {
     store.record_judgment(&Judgment {
-        at: now(),
+        at: read_clock(),
         by,
         action: action.to_owned(),
         target: target.to_owned(),
@@ -58,18 +58,18 @@ pub(crate) fn publish(
     by: Approver,
     chosen: Option<&Option<KindId>>,
 ) -> Result<(), BuildError> {
-    match item.into_inner() {
+    match item.take_inner() {
         ProposalItem::Rule { action, rule } => {
             store.publish_rule(
-                &Published::from_original(rule),
-                &Published::from_original(action),
+                &Published::wrap_original(rule),
+                &Published::wrap_original(action),
             )?;
         }
-        ProposalItem::Fact { fact } => store.publish_fact(&Published::from_original(fact))?,
+        ProposalItem::Fact { fact } => store.publish_fact(&Published::wrap_original(fact))?,
         ProposalItem::Kind {
             proposed, members, ..
         } => {
-            store.publish_kind(&Published::from_original(proposed.clone()))?;
+            store.publish_kind(&Published::wrap_original(proposed.clone()))?;
             let ontology = store.load()?;
             let mut attached = 0;
             for member in &members {
@@ -79,26 +79,26 @@ pub(crate) fn publish(
                 else {
                     continue;
                 };
-                let mut term = info.to_term();
+                let mut term = info.make_term();
                 term.kind = Some(proposed.id.clone());
-                store.publish_term(&Published::from_original(term))?;
+                store.publish_term(&Published::wrap_original(term))?;
                 attached += 1;
             }
             write_judgment(
                 store,
                 by,
                 "kind_approved",
-                proposed.id.as_str(),
+                proposed.id.read_text(),
                 &[("terms", attached.to_string())],
             )?;
         }
         ProposalItem::RelationDefinition { definition, .. } => {
-            store.publish_relation_definition(&Published::from_original(definition.clone()))?;
+            store.publish_relation_definition(&Published::wrap_original(definition.clone()))?;
             write_judgment(
                 store,
                 by,
                 "definition_approved",
-                definition.id.as_str(),
+                definition.id.read_text(),
                 &[],
             )?;
         }
@@ -124,15 +124,15 @@ pub(crate) fn publish(
                 )));
             }
             if let Some(info) = ontology.find_term(&term) {
-                let mut item = info.to_term();
+                let mut item = info.make_term();
                 item.kind.clone_from(&kind);
-                store.publish_term(&Published::from_original(item))?;
+                store.publish_term(&Published::wrap_original(item))?;
             }
             write_judgment(
                 store,
                 by,
                 "kind_chosen",
-                term.as_str(),
+                term.read_text(),
                 &[
                     ("by_embedding", name_of(by_embedding.as_ref())),
                     ("by_model", name_of(by_model.as_ref())),
@@ -166,8 +166,8 @@ pub fn approve_with(
         store,
         "approved",
         item_kind,
-        id.as_str(),
-        approval.by.as_str(),
+        id.read_text(),
+        approval.by.read_text(),
     )?;
     if touches_the_frame {
         settle_facts(store)?;
@@ -186,19 +186,19 @@ pub fn reject(store: &Store, id: &ProposalId, by: Approver) -> Result<Proposal, 
         store,
         "rejected",
         proposal.item.name_kind(),
-        id.as_str(),
-        by.as_str(),
+        id.read_text(),
+        by.read_text(),
     )?;
     match &proposal.item {
         ProposalItem::Kind { proposed, .. } => {
-            write_judgment(store, by, "kind_rejected", proposed.id.as_str(), &[])?;
+            write_judgment(store, by, "kind_rejected", proposed.id.read_text(), &[])?;
         }
         ProposalItem::RelationDefinition { definition, .. } => {
             write_judgment(
                 store,
                 by,
                 "definition_rejected",
-                definition.id.as_str(),
+                definition.id.read_text(),
                 &[],
             )?;
         }
@@ -211,7 +211,7 @@ pub fn reject(store: &Store, id: &ProposalId, by: Approver) -> Result<Proposal, 
             store,
             by,
             "kind_chosen",
-            term.as_str(),
+            term.read_text(),
             &[
                 ("by_embedding", name_of(by_embedding.as_ref())),
                 ("by_model", name_of(by_model.as_ref())),
@@ -278,7 +278,7 @@ pub fn show_batch(store: &Store) -> Result<Vec<Proposal>, BuildError> {
         remember_batch(
             store,
             &ShownBatch {
-                shown_at: now(),
+                shown_at: read_clock(),
                 ids,
             },
         )?;
@@ -395,12 +395,12 @@ pub fn state(
 
     let item = match stated {
         Stated::Fact { statement, .. } => {
-            let mut fact = Fact::stated(&statement, evidence)?;
-            fact.valid_from = Some(format_date(now()));
+            let mut fact = Fact::wrap_stated(&statement, evidence)?;
+            fact.valid_from = Some(format_date(read_clock()));
             ProposalItem::Fact { fact }
         }
         Stated::Rule(draft) => {
-            let (action, rule) = draft.into_items(evidence, Basis::UserStated)?;
+            let (action, rule) = draft.take_items(evidence, Basis::UserStated)?;
             validate_rule(&action, &rule)?;
             test_rule_on_examples(tester, &action, &rule)?;
             ProposalItem::Rule { action, rule }
@@ -427,7 +427,7 @@ pub fn state(
             if !known {
                 publish(
                     store,
-                    Published::stated(item, &proof),
+                    Published::wrap_stated(item, &proof),
                     Approver::Conversation,
                     None,
                 )?;
@@ -436,14 +436,20 @@ pub fn state(
             Ok(StateOutcome::Published { id })
         }
         None => {
-            let id = ProposalId::new(&id)?;
+            let id = ProposalId::make(&id)?;
             store.save_proposal(&Proposal {
                 id: id.clone(),
-                created_at: now(),
+                created_at: read_clock(),
                 announced: false,
                 item,
             })?;
-            log(store, "proposed", item_kind, id.as_str(), "quote_not_found")?;
+            log(
+                store,
+                "proposed",
+                item_kind,
+                id.read_text(),
+                "quote_not_found",
+            )?;
             Ok(StateOutcome::Proposed { id })
         }
     }

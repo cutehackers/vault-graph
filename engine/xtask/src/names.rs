@@ -176,7 +176,7 @@ pub(crate) fn check(folders: &[PathBuf]) -> anyhow::Result<()> {
 mod tests {
     use super::*;
 
-    fn names(source: &str, language: Language) -> Vec<String> {
+    fn list_names(source: &str, language: Language) -> Vec<String> {
         find_bad_names(source, language)
             .into_iter()
             .map(|bad| bad.name)
@@ -186,17 +186,17 @@ mod tests {
     #[test]
     fn names_that_say_what_the_thing_is_pass() {
         let source = "#[cfg(test)]\n#![cfg_attr(test, allow(x))]\nconst DEBUG: bool = cfg!(debug_assertions);\nstruct StoredTerm;\nfn read_config(database: &str, information: u8) -> Metadata {\n    let data = r#\"RuleInfo ctx\"#;\n    let info = \"clientInfo\";\n    let c = 'x';\n}\n";
-        assert_eq!(names(source, Language::Rust), Vec::<String>::new());
+        assert_eq!(list_names(source, Language::Rust), Vec::<String>::new());
         let script =
             "const input = `${a} tableData`; const text = 'ctx'; event.dataset.v = \"pageInfo\";";
-        assert_eq!(names(script, Language::Script), Vec::<String>::new());
+        assert_eq!(list_names(script, Language::Script), Vec::<String>::new());
     }
 
     #[test]
     fn every_banned_suffix_and_abbreviation_is_found() {
         let source = "struct RuleInfo;\nstruct SessionManager;\nfn path_helper() {}\nmod string_utils {}\nlet page_data = 1;\nlet cfg = 2;\nlet lookup_ctx = 3;\nstruct HTTPUtil;\n";
         assert_eq!(
-            names(source, Language::Rust),
+            list_names(source, Language::Rust),
             vec![
                 "RuleInfo",
                 "SessionManager",
@@ -209,7 +209,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            names("const drawCtx = 1; let nodeData;", Language::Script),
+            list_names("const drawCtx = 1; let nodeData;", Language::Script),
             vec!["drawCtx", "nodeData"]
         );
     }

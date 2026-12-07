@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail, ensure};
 
-fn root() -> PathBuf {
+fn find_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .map_or_else(|| PathBuf::from("."), Path::to_owned)
@@ -18,7 +18,7 @@ fn run(program: &str, args: &[&str]) -> anyhow::Result<()> {
     println!("$ {program} {}", args.join(" "));
     let status = Command::new(program)
         .args(args)
-        .current_dir(root())
+        .current_dir(find_root())
         .status()
         .with_context(|| format!("cannot run {program}"))?;
     ensure!(status.success(), "{program} {} failed", args.join(" "));
@@ -26,10 +26,10 @@ fn run(program: &str, args: &[&str]) -> anyhow::Result<()> {
 }
 
 fn list_code_folders() -> Vec<PathBuf> {
-    vec![root().join("crates"), root().join("xtask")]
+    vec![find_root().join("crates"), find_root().join("xtask")]
 }
 
-fn ci() -> anyhow::Result<()> {
+fn run_ci() -> anyhow::Result<()> {
     comments::check(&list_code_folders())?;
     names::check(&list_code_folders())?;
     run("cargo", &["fmt", "--all", "--check"])?;
@@ -46,11 +46,11 @@ fn ci() -> anyhow::Result<()> {
     )?;
     run("cargo", &["test", "--workspace"])?;
     run("cargo", &["deny", "check"])?;
-    schema(true)
+    write_schema(true)
 }
 
-fn schema(check_only: bool) -> anyhow::Result<()> {
-    let path = root().join("docs/schema/extraction.schema.json");
+fn write_schema(check_only: bool) -> anyhow::Result<()> {
+    let path = find_root().join("docs/schema/extraction.schema.json");
     let mut text = serde_json::to_string_pretty(&vg_model::make_extraction_schema())?;
     text.push('\n');
     if check_only {
@@ -76,7 +76,7 @@ fn measure() -> anyhow::Result<()> {
     const LIMIT: Duration = Duration::from_millis(300);
 
     run("cargo", &["build", "--release", "--package", "vg-cli"])?;
-    let vg = root().join("target/release/vg");
+    let vg = find_root().join("target/release/vg");
     let project = std::env::temp_dir().join(format!("vg-measure-{}", std::process::id()));
     let ontology = project.join(".vg/ontology");
     std::fs::create_dir_all(&ontology)?;
@@ -146,7 +146,7 @@ fn measure() -> anyhow::Result<()> {
 
 fn install() -> anyhow::Result<()> {
     run("cargo", &["build", "--release", "--package", "vg-cli"])?;
-    let vg = root().join("target/release/vg");
+    let vg = find_root().join("target/release/vg");
     let status = Command::new(&vg).arg("install").status()?;
     ensure!(status.success(), "{} install failed", vg.display());
     Ok(())
@@ -154,7 +154,7 @@ fn install() -> anyhow::Result<()> {
 
 const ASSET: &str = "vg-aarch64-apple-darwin.tar.gz";
 
-fn dist() -> anyhow::Result<()> {
+fn pack_dist() -> anyhow::Result<()> {
     ensure!(
         cfg!(all(target_os = "macos", target_arch = "aarch64")),
         "the release asset is built only on a Mac with Apple Silicon"
@@ -163,14 +163,14 @@ fn dist() -> anyhow::Result<()> {
         "cargo",
         &["build", "--release", "--locked", "--package", "vg-cli"],
     )?;
-    let out = root().join("target/dist");
+    let out = find_root().join("target/dist");
     std::fs::create_dir_all(&out)?;
     let asset = out.join(ASSET);
     let status = Command::new("tar")
         .args(["-czf"])
         .arg(&asset)
         .arg("-C")
-        .arg(root().join("target/release"))
+        .arg(find_root().join("target/release"))
         .arg("vg")
         .status()
         .context("cannot run tar")?;
@@ -182,7 +182,7 @@ fn dist() -> anyhow::Result<()> {
         .context("cannot run shasum")?;
     ensure!(sum.status.success(), "shasum failed");
     std::fs::write(out.join(format!("{ASSET}.sha256")), &sum.stdout)?;
-    let version = Command::new(root().join("target/release/vg"))
+    let version = Command::new(find_root().join("target/release/vg"))
         .arg("--version")
         .output()?;
     print!("{}", String::from_utf8_lossy(&version.stdout));
@@ -192,13 +192,13 @@ fn dist() -> anyhow::Result<()> {
 
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
-        Some("ci") => ci(),
+        Some("ci") => run_ci(),
         Some("comments") => comments::check(&list_code_folders()),
         Some("names") => names::check(&list_code_folders()),
         Some("measure") => measure(),
-        Some("schema") => schema(false),
+        Some("schema") => write_schema(false),
         Some("install") => install(),
-        Some("dist") => dist(),
+        Some("dist") => pack_dist(),
         other => {
             bail!(
                 "unknown task {other:?}. Tasks: ci, comments, names, measure, schema, install, dist"

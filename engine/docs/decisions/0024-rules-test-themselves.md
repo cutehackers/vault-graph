@@ -6,7 +6,7 @@ Status: Decided while building the engine
 
 A rule carries two example texts for the input field of its action: `blocked_example`, which the rule must block, and `allowed_example`, which must pass and may be empty. Whoever writes the rule supplies them: the model at build time, Claude through `vg_state`, or a person through `vg review edit`.
 
-The self-test runs the real check of the verify layer on a throwaway ontology that holds only this rule (`vg_verify::blocks`). A rule passes when the blocked example is blocked and the allowed example, if there is one, is allowed. The test runs in four places.
+The self-test runs the real check of the verify layer on a throwaway ontology that holds only this rule (`vg_verify::is_blocking`). A rule passes when the blocked example is blocked and the allowed example, if there is one, is allowed. The test runs in four places.
 
 - `vg build`: a rule that fails is not put into the review queue. The build report names the rule and the reason.
 - `vg_state`: a rule that fails is refused with the reason, so Claude can correct it in the same turn.

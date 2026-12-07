@@ -11,7 +11,7 @@ use vg_model::{
     ProposalItem, RuleDraft, ToolCall, Verdict,
 };
 use vg_reason::OwlRlReasoner;
-use vg_store::{PromptRecord, Store, VerdictRecord, now};
+use vg_store::{PromptRecord, Store, VerdictRecord, read_clock};
 use vg_verify::{Gate, ShaclChecker};
 
 const DOC: &str = "# Git 규칙\n\n\
@@ -40,17 +40,17 @@ impl Embedder for FakeEmbedder {
 
 struct Tester;
 impl RuleTester for Tester {
-    fn blocks(
+    fn is_blocking(
         &self,
         action: &vg_model::ActionDefinition,
         rule: &vg_model::Rule,
         text: &str,
     ) -> Result<bool, String> {
-        vg_verify::blocks(action, rule, text).map_err(|err| err.to_string())
+        vg_verify::is_blocking(action, rule, text).map_err(|err| err.to_string())
     }
 }
 
-fn force_push_rule(quote: &str) -> RuleDraft {
+fn draft_force_push_rule(quote: &str) -> RuleDraft {
     RuleDraft {
         statement: "main 브랜치에는 force push를 하지 않는다".into(),
         quote: quote.into(),
@@ -68,7 +68,7 @@ fn force_push_rule(quote: &str) -> RuleDraft {
     }
 }
 
-fn extraction() -> Extraction {
+fn make_extraction() -> Extraction {
     Extraction {
         terms: vec![
             ExtractedTerm {
@@ -97,22 +97,22 @@ fn extraction() -> Extraction {
             quote: "force push(강제 푸시)는 git push의 한 종류다".into(),
         }],
         rules: vec![
-            force_push_rule("main 브랜치에는 force push를 하지 않는다"),
+            draft_force_push_rule("main 브랜치에는 force push를 하지 않는다"),
             RuleDraft {
                 statement: "broken pattern".into(),
                 pattern: "(".into(),
-                ..force_push_rule("main 브랜치에는 force push를 하지 않는다")
+                ..draft_force_push_rule("main 브랜치에는 force push를 하지 않는다")
             },
             RuleDraft {
                 statement: "wrong capture".into(),
                 pattern: r"git\s+push\s+--force\s+(?P<branch>\S+)".into(),
-                ..force_push_rule("main 브랜치에는 force push를 하지 않는다")
+                ..draft_force_push_rule("main 브랜치에는 force push를 하지 않는다")
             },
         ],
     }
 }
 
-fn store() -> (tempfile::TempDir, Store) {
+fn make_store() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path());
     store.init().unwrap();
@@ -120,8 +120,8 @@ fn store() -> (tempfile::TempDir, Store) {
 }
 
 fn build(store: &Store) -> vg_build::BuildReport {
-    let chat = FakeChat(extraction());
-    let merger = EmbeddingMerger::new(&FakeEmbedder);
+    let chat = FakeChat(make_extraction());
+    let merger = EmbeddingMerger::make(&FakeEmbedder);
     Builder {
         store,
         embedder: &FakeEmbedder,
@@ -137,7 +137,7 @@ fn build(store: &Store) -> vg_build::BuildReport {
     .unwrap()
 }
 
-fn force_push_to_main() -> ToolCall {
+fn make_force_push_call() -> ToolCall {
     ToolCall {
         tool: "Bash".into(),
         input: json!({ "command": "git push --force origin main" }),
@@ -145,12 +145,12 @@ fn force_push_to_main() -> ToolCall {
 }
 
 fn check(store: &Store, call: &ToolCall) -> Verdict {
-    let verdict = Gate::new(ShaclChecker)
+    let verdict = Gate::make(ShaclChecker)
         .check(&store.load().unwrap(), call)
         .unwrap();
     store
         .log_verdict(&VerdictRecord {
-            at: now(),
+            at: read_clock(),
             session_id: Some("s1".into()),
             call: call.clone(),
             verdict: verdict.clone(),
@@ -161,7 +161,7 @@ fn check(store: &Store, call: &ToolCall) -> Verdict {
 
 #[test]
 fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
 
     let report = build(&store);
     assert_eq!(report.chunks, 1);
@@ -184,7 +184,7 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
     assert_eq!(ontology.terms.len(), 2);
     assert!(ontology.rules.is_empty());
 
-    assert!(check(&store, &force_push_to_main()).is_allow());
+    assert!(check(&store, &make_force_push_call()).is_allow());
 
     let pending = store.list_proposals().unwrap();
     assert_eq!(pending.len(), 1);
@@ -193,15 +193,15 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
         &pending[0].id,
         Approval {
             by: Approver::Terminal,
-            at: now(),
+            at: read_clock(),
         },
     )
     .unwrap();
     assert!(store.list_proposals().unwrap().is_empty());
     assert_eq!(store.load().unwrap().rules.len(), 1);
 
-    let verdict = check(&store, &force_push_to_main());
-    let reason = verdict.reason().expect("the call must be denied");
+    let verdict = check(&store, &make_force_push_call());
+    let reason = verdict.format_reason().expect("the call must be denied");
     assert!(reason.contains("main 브랜치에는 force push를 하지 않는다"));
     assert!(reason.contains("docs/git.md"));
     let other = ToolCall {
@@ -214,7 +214,7 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
     assert_eq!(verdicts.len(), 3);
     assert!(verdicts[0].verdict.is_allow());
     assert!(!verdicts[1].verdict.is_allow());
-    assert_eq!(verdicts[1].call, force_push_to_main());
+    assert_eq!(verdicts[1].call, make_force_push_call());
     let events: Vec<String> = store
         .read_changes()
         .unwrap()
@@ -235,7 +235,7 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
 
 #[test]
 fn building_the_same_document_twice_adds_nothing() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     build(&store);
     let again = build(&store);
     assert!(again.published_terms.is_empty());
@@ -245,12 +245,12 @@ fn building_the_same_document_twice_adds_nothing() {
 
 #[test]
 fn a_rejected_rule_never_blocks() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     build(&store);
     let id = store.list_proposals().unwrap()[0].id.clone();
     reject(&store, &id, Approver::Terminal).unwrap();
     assert!(store.list_proposals().unwrap().is_empty());
-    assert!(check(&store, &force_push_to_main()).is_allow());
+    assert!(check(&store, &make_force_push_call()).is_allow());
     assert!(
         approve(
             &store,
@@ -266,10 +266,10 @@ fn a_rejected_rule_never_blocks() {
 
 #[test]
 fn a_fact_the_user_stated_is_published_at_once() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     store
         .record_prompt(&PromptRecord {
-            at: now(),
+            at: read_clock(),
             session_id: "s1".into(),
             prompt: "기억해 둬. 배포는 금요일에 하지 않는다.".into(),
         })
@@ -294,7 +294,7 @@ fn a_fact_the_user_stated_is_published_at_once() {
 
 #[test]
 fn a_statement_the_user_did_not_write_waits_for_review() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     let outcome = state(
         &store,
         Stated::Fact {
@@ -311,40 +311,40 @@ fn a_statement_the_user_did_not_write_waits_for_review() {
 
 #[test]
 fn a_rule_the_user_stated_blocks_at_once() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     store
         .record_prompt(&PromptRecord {
-            at: now(),
+            at: read_clock(),
             session_id: "s1".into(),
             prompt: "앞으로 main에는 절대 force push 하지 마".into(),
         })
         .unwrap();
     let outcome = state(
         &store,
-        Stated::Rule(Box::new(force_push_rule(
+        Stated::Rule(Box::new(draft_force_push_rule(
             "main에는 절대 force push 하지 마",
         ))),
         &Tester,
     )
     .unwrap();
     assert!(matches!(outcome, StateOutcome::Published { .. }));
-    assert!(!check(&store, &force_push_to_main()).is_allow());
+    assert!(!check(&store, &make_force_push_call()).is_allow());
 }
 
 #[test]
 fn a_session_is_asked_about_the_review_queue_once() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     build(&store);
     assert_eq!(list_pending_to_ask(&store, "s1").unwrap().len(), 1);
     assert!(list_pending_to_ask(&store, "s1").unwrap().is_empty());
     assert_eq!(list_pending_to_ask(&store, "s2").unwrap().len(), 1);
     assert_eq!(store.list_proposals().unwrap().len(), 1);
-    let _ = ProposalId::new("x").unwrap();
+    let _ = ProposalId::make("x").unwrap();
 }
 
 #[test]
 fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     build(&store);
     let id = store.list_proposals().unwrap()[0].id.clone();
 
@@ -369,7 +369,7 @@ fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
         &id,
         Approval {
             by: Approver::Terminal,
-            at: now(),
+            at: read_clock(),
         },
     )
     .unwrap();
@@ -382,7 +382,7 @@ fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
 
 #[test]
 fn a_published_rule_can_be_edited_and_retired() {
-    let (_dir, store) = store();
+    let (_dir, store) = make_store();
     build(&store);
     let id = store.list_proposals().unwrap()[0].id.clone();
     approve(
@@ -390,7 +390,7 @@ fn a_published_rule_can_be_edited_and_retired() {
         &id,
         Approval {
             by: Approver::Terminal,
-            at: now(),
+            at: read_clock(),
         },
     )
     .unwrap();
@@ -406,12 +406,12 @@ fn a_published_rule_can_be_edited_and_retired() {
         input: json!({ "command": "git push --force origin release" }),
     };
     assert!(!check(&store, &release).is_allow());
-    assert!(!check(&store, &force_push_to_main()).is_allow());
+    assert!(!check(&store, &make_force_push_call()).is_allow());
     assert_eq!(store.load().unwrap().rules.len(), 1);
 
     retire_rule(&store, &rule_id).unwrap();
     assert!(store.load().unwrap().rules.is_empty());
-    assert!(check(&store, &force_push_to_main()).is_allow());
+    assert!(check(&store, &make_force_push_call()).is_allow());
     assert!(retire_rule(&store, &rule_id).is_err());
     let events: Vec<String> = store
         .read_changes()

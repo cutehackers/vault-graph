@@ -4,8 +4,8 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::json;
 use vg_model::{ToolCall, Verdict};
-use vg_store::{ChangeRecord, PromptRecord, Store, now};
-use vg_verify::lookup;
+use vg_store::{ChangeRecord, PromptRecord, Store, read_clock};
+use vg_verify::look_up;
 
 use crate::commands::check_and_log;
 use crate::rules::describe;
@@ -66,10 +66,10 @@ fn run_checked(kind: HookKind, explicit: Option<&Path>) {
     }
     let session = input.session_id.clone();
     let result = match kind {
-        HookKind::SessionStart => session_start(&store),
-        HookKind::Prompt => prompt(&store, &input),
-        HookKind::PreTool => pre_tool(&store, input),
-        HookKind::Stop => stop(&store, &input),
+        HookKind::SessionStart => handle_session_start(&store),
+        HookKind::Prompt => handle_prompt(&store, &input),
+        HookKind::PreTool => handle_pre_tool(&store, input),
+        HookKind::Stop => handle_stop(&store, &input),
     };
     match result {
         Ok(Some(output)) => println!("{output}"),
@@ -105,7 +105,7 @@ fn format_problem(kind: HookKind, error: &str) -> String {
     .to_string()
 }
 
-fn session_start(store: &Store) -> anyhow::Result<Option<String>> {
+fn handle_session_start(store: &Store) -> anyhow::Result<Option<String>> {
     let _ = store.prune_sessions(std::time::Duration::from_secs(SESSION_DAYS * 24 * 60 * 60));
     store.load()?;
     if let Err(err) = vg_build::vault::sync(store) {
@@ -114,14 +114,14 @@ fn session_start(store: &Store) -> anyhow::Result<Option<String>> {
     Ok(None)
 }
 
-fn prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
+fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     store.record_prompt(&PromptRecord {
-        at: now(),
+        at: read_clock(),
         session_id: input.session_id.clone(),
         prompt: input.prompt.clone(),
     })?;
     let pages = store.read_vault_pages().unwrap_or_default();
-    let found = lookup(&store.load()?, &pages, &input.prompt);
+    let found = look_up(&store.load()?, &pages, &input.prompt);
     let pages = crate::graph::load_current_pages(&found);
     if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
         return Ok(None);
@@ -165,13 +165,13 @@ fn format_decision(kind: &str, reason: &str) -> String {
     .to_string()
 }
 
-fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
+fn handle_pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
     let call = ToolCall {
         tool: input.tool_name,
         input: input.tool_input,
     };
     let verdict = check_and_log(store, Some(input.session_id), call.clone())?;
-    let Some(reason) = verdict.reason() else {
+    let Some(reason) = verdict.format_reason() else {
         return Ok(None);
     };
     if let Some(fields) = call.input.as_object() {
@@ -186,7 +186,7 @@ fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
                     Verdict::Allow => String::new(),
                 };
                 if let Err(err) = store.log_change(&ChangeRecord {
-                    at: now(),
+                    at: read_clock(),
                     event: "allowed_once".into(),
                     kind: "call".into(),
                     id: rules,
@@ -201,7 +201,7 @@ fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
     Ok(Some(format_decision("deny", &reason)))
 }
 
-fn stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
+fn handle_stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     if input.stop_hook_active {
         return Ok(None);
     }

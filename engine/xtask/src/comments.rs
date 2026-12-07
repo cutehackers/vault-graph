@@ -333,7 +333,7 @@ pub(crate) fn check(folders: &[PathBuf]) -> anyhow::Result<()> {
 mod tests {
     use super::*;
 
-    fn lines(source: &str) -> Vec<usize> {
+    fn list_lines(source: &str) -> Vec<usize> {
         find_comments(source)
             .iter()
             .map(|comment| comment.line)
@@ -343,13 +343,13 @@ mod tests {
     #[test]
     fn code_without_comments_passes() {
         let source = "fn url() -> &'static str {\n    let c = '/';\n    let q = '\\'';\n    let raw = r#\"// \"not\" a comment\"#;\n    \"https://example.com /* text */\"\n}\n";
-        assert_eq!(lines(source), Vec::<usize>::new());
+        assert_eq!(list_lines(source), Vec::<usize>::new());
     }
 
     #[test]
     fn every_kind_of_comment_is_found() {
         let source = "//! crate\n/// item\nfn a() {} // trailing\n/* block\n /* nested */ */\nfn b<'a>(x: &'a str) {}\n// last";
-        assert_eq!(lines(source), vec![1, 2, 3, 4, 7]);
+        assert_eq!(list_lines(source), vec![1, 2, 3, 4, 7]);
     }
 
     #[test]

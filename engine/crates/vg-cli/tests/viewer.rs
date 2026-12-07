@@ -14,7 +14,7 @@ use vg_store::Store;
 
 const VG: &str = env!("CARGO_BIN_EXE_vg");
 
-fn vg(project: &Path, args: &[&str]) -> String {
+fn run_vg(project: &Path, args: &[&str]) -> String {
     let output = Command::new(VG)
         .args(args)
         .current_dir(project)
@@ -31,7 +31,7 @@ fn vg(project: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
-fn evidence(quote: &str) -> Evidence {
+fn make_evidence(quote: &str) -> Evidence {
     Evidence {
         source: Source::Document {
             path: "docs/services.md".into(),
@@ -40,58 +40,61 @@ fn evidence(quote: &str) -> Evidence {
     }
 }
 
-fn term(store: &Store, name: &str, kind: Option<&str>, quote: &str) {
+fn add_term(store: &Store, name: &str, kind: Option<&str>, quote: &str) {
     store
-        .publish_term(&Published::verified(
+        .publish_term(&Published::wrap_verified(
             Term {
-                id: TermId::new(name).unwrap(),
+                id: TermId::make(name).unwrap(),
                 label: name.into(),
                 aliases: vec![],
                 parent: None,
-                kind: kind.map(|kind| KindId::new(kind).unwrap()),
-                evidence: evidence(quote),
+                kind: kind.map(|kind| KindId::make(kind).unwrap()),
+                evidence: make_evidence(quote),
             },
-            CodeVerified::by_filter(),
+            CodeVerified::make_by_filter(),
         ))
         .unwrap();
 }
 
-fn fact(store: &Store, subject: &str, predicate: &str, object: &str) {
+fn add_fact(store: &Store, subject: &str, predicate: &str, object: &str) {
     let statement = format!("{subject} {predicate} {object}");
-    let fact = Fact::of_triple(
+    let fact = Fact::make_from_triple(
         Triple {
-            subject: TermId::new(subject).unwrap(),
+            subject: TermId::make(subject).unwrap(),
             predicate: predicate.into(),
-            object: TermId::new(object).unwrap(),
+            object: TermId::make(object).unwrap(),
         },
         statement.clone(),
-        evidence(&format!("{statement}.")),
+        make_evidence(&format!("{statement}.")),
     )
     .unwrap();
     store
-        .publish_fact(&Published::verified(fact, CodeVerified::by_filter()))
+        .publish_fact(&Published::wrap_verified(
+            fact,
+            CodeVerified::make_by_filter(),
+        ))
         .unwrap();
 }
 
-fn project() -> (tempfile::TempDir, Store) {
+fn make_project() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
-    vg(dir.path(), &["setup"]);
+    run_vg(dir.path(), &["setup"]);
     let store = Store::open(dir.path());
     for kind in ["service", "team", "database"] {
         store
-            .publish_kind(&Published::from_original(Kind {
-                id: KindId::new(kind).unwrap(),
+            .publish_kind(&Published::wrap_original(Kind {
+                id: KindId::make(kind).unwrap(),
                 label: kind.into(),
                 description: format!("A {kind}."),
             }))
             .unwrap();
     }
     store
-        .publish_relation_definition(&Published::from_original(
-            RelationDefinition::new(
+        .publish_relation_definition(&Published::wrap_original(
+            RelationDefinition::make(
                 "owns",
-                &KindId::new("team").unwrap(),
-                &KindId::new("service").unwrap(),
+                &KindId::make("team").unwrap(),
+                &KindId::make("service").unwrap(),
             )
             .unwrap(),
         ))
@@ -102,29 +105,29 @@ fn project() -> (tempfile::TempDir, Store) {
         "payments team owns billing-api.\nbilling-api uses postgres.\nThe invoice service reads pg.\n",
     )
     .unwrap();
-    term(
+    add_term(
         &store,
         "billing-api",
         Some("service"),
         "payments team owns billing-api.",
     );
-    term(
+    add_term(
         &store,
         "invoice service",
         None,
         "The invoice service reads pg.",
     );
-    term(
+    add_term(
         &store,
         "payments team",
         Some("team"),
         "payments team owns billing-api.",
     );
-    term(&store, "postgres", None, "billing-api uses postgres.");
-    term(&store, "pg", None, "The invoice service reads pg.");
-    fact(&store, "payments team", "owns", "billing-api");
-    fact(&store, "billing-api", "uses", "postgres");
-    fact(&store, "invoice service", "reads", "pg");
+    add_term(&store, "postgres", None, "billing-api uses postgres.");
+    add_term(&store, "pg", None, "The invoice service reads pg.");
+    add_fact(&store, "payments team", "owns", "billing-api");
+    add_fact(&store, "billing-api", "uses", "postgres");
+    add_fact(&store, "invoice service", "reads", "pg");
     (dir, store)
 }
 
@@ -141,7 +144,7 @@ struct Answer {
 }
 
 impl Answer {
-    fn json(&self) -> Value {
+    fn parse_json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or_else(|_| panic!("not json: {}", self.body))
     }
 }
@@ -196,7 +199,7 @@ impl Review {
         }
     }
 
-    fn host(&self) -> String {
+    fn format_host(&self) -> String {
         format!("127.0.0.1:{}", self.port)
     }
 
@@ -204,7 +207,7 @@ impl Review {
         self.send(
             "POST",
             "/corrections",
-            &self.host(),
+            &self.format_host(),
             Some(&self.token),
             &body.to_string(),
         )
@@ -214,7 +217,7 @@ impl Review {
         self.send(
             "DELETE",
             &format!("/corrections/{id}"),
-            &self.host(),
+            &self.format_host(),
             Some(&self.token),
             "",
         )
@@ -240,11 +243,11 @@ impl Drop for Review {
     }
 }
 
-fn edge(source: &str, predicate: &str, target: &str) -> Value {
+fn make_edge(source: &str, predicate: &str, target: &str) -> Value {
     json!({ "subject": source, "predicate": predicate, "object": target })
 }
 
-fn fact_ids(store: &Store) -> Vec<String> {
+fn list_fact_ids(store: &Store) -> Vec<String> {
     store
         .load()
         .unwrap()
@@ -254,10 +257,10 @@ fn fact_ids(store: &Store) -> Vec<String> {
         .collect()
 }
 
-fn kind_of(store: &Store, name: &str) -> Option<String> {
+fn find_kind_of(store: &Store, name: &str) -> Option<String> {
     let ontology = store.load().unwrap();
     ontology
-        .kind_of(&TermId::new(name).unwrap())
+        .find_kind_of(&TermId::make(name).unwrap())
         .map(ToString::to_string)
 }
 
@@ -269,7 +272,7 @@ fn read_judgments(store: &Store) -> Vec<String> {
         .map(|judgment| {
             format!(
                 "{} {} {}",
-                judgment.by.as_str(),
+                judgment.by.read_text(),
                 judgment.action,
                 judgment.target
             )
@@ -279,8 +282,8 @@ fn read_judgments(store: &Store) -> Vec<String> {
 
 #[test]
 fn the_file_to_read_is_one_page_that_loads_nothing_and_cannot_edit() {
-    let (dir, _store) = project();
-    let out = vg(dir.path(), &["view"]);
+    let (dir, _store) = make_project();
+    let out = run_vg(dir.path(), &["view"]);
     assert!(out.contains("graph.html"), "{out}");
     let page = std::fs::read_to_string(dir.path().join(".vg/cache/graph.html")).unwrap();
     for needed in [
@@ -301,9 +304,9 @@ fn the_file_to_read_is_one_page_that_loads_nothing_and_cannot_edit() {
 
 #[test]
 fn the_review_page_is_served_only_with_its_token_and_only_to_this_computer() {
-    let (dir, store) = project();
+    let (dir, store) = make_project();
     let review = Review::open(dir.path());
-    let host = review.host();
+    let host = review.format_host();
     assert_eq!(review.send("GET", "/", &host, None, "").status, 403);
     assert_eq!(review.send("GET", "/?t=wrong", &host, None, "").status, 403);
     let page = review.send("GET", &format!("/?t={}", review.token), &host, None, "");
@@ -325,7 +328,7 @@ fn the_review_page_is_served_only_with_its_token_and_only_to_this_computer() {
         store
             .load()
             .unwrap()
-            .find_term(&TermId::new("pg").unwrap())
+            .find_term(&TermId::make("pg").unwrap())
             .is_some()
     );
     assert!(read_judgments(&store).is_empty());
@@ -334,21 +337,24 @@ fn the_review_page_is_served_only_with_its_token_and_only_to_this_computer() {
 
 #[test]
 fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
-    let (dir, store) = project();
+    let (dir, store) = make_project();
     let review = Review::open(dir.path());
 
     let kind =
         review.correct(&json!({ "action": "set_kind", "term": "postgres", "value": "database" }));
     assert_eq!(kind.status, 200, "{}", kind.body);
-    assert_eq!(kind_of(&store, "postgres").as_deref(), Some("database"));
-    assert_eq!(kind.json()["corrections"][0]["id"], 1);
+    assert_eq!(
+        find_kind_of(&store, "postgres").as_deref(),
+        Some("database")
+    );
+    assert_eq!(kind.parse_json()["corrections"][0]["id"], 1);
 
     let renamed = review
         .correct(&json!({ "action": "rename_term", "term": "postgres", "value": "PostgreSQL" }));
     assert_eq!(renamed.status, 200, "{}", renamed.body);
     let ontology = store.load().unwrap();
     let postgres = ontology
-        .find_term(&TermId::new("postgres").unwrap())
+        .find_term(&TermId::make("postgres").unwrap())
         .unwrap();
     assert_eq!(postgres.label, "PostgreSQL");
     assert_eq!(postgres.aliases, vec!["postgres".to_owned()]);
@@ -360,22 +366,22 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     let ontology = store.load().unwrap();
     assert!(
         ontology
-            .find_term(&TermId::new("invoice service").unwrap())
+            .find_term(&TermId::make("invoice service").unwrap())
             .is_none()
     );
     let kept = ontology
-        .find_term(&TermId::new("billing-api").unwrap())
+        .find_term(&TermId::make("billing-api").unwrap())
         .unwrap();
     assert_eq!(kept.aliases, vec!["invoice service".to_owned()]);
-    assert!(fact_ids(&store).contains(&"billing-api-reads-pg".to_owned()));
+    assert!(list_fact_ids(&store).contains(&"billing-api-reads-pg".to_owned()));
 
     let merged_twice =
         review.correct(&json!({ "action": "merge_terms", "term": "pg", "into": "PostgreSQL" }));
     assert_eq!(merged_twice.status, 200, "{}", merged_twice.body);
-    assert!(fact_ids(&store).contains(&"billing-api-reads-postgres".to_owned()));
+    assert!(list_fact_ids(&store).contains(&"billing-api-reads-postgres".to_owned()));
 
     let confirmed = review.correct(&json!({
-        "action": "confirm_fact", "fact": edge("billing-api", "uses", "PostgreSQL"),
+        "action": "confirm_fact", "fact": make_edge("billing-api", "uses", "PostgreSQL"),
     }));
     assert_eq!(confirmed.status, 200, "{}", confirmed.body);
     assert!(
@@ -389,11 +395,11 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
 
     let changed = review.correct(&json!({
         "action": "change_fact",
-        "fact": edge("billing-api", "reads", "PostgreSQL"),
-        "to": edge("billing-api", "writes to", "PostgreSQL"),
+        "fact": make_edge("billing-api", "reads", "PostgreSQL"),
+        "to": make_edge("billing-api", "writes to", "PostgreSQL"),
     }));
     assert_eq!(changed.status, 200, "{}", changed.body);
-    let ids = fact_ids(&store);
+    let ids = list_fact_ids(&store);
     assert!(
         ids.contains(&"billing-api-writes-to-postgres".to_owned()),
         "{ids:?}"
@@ -401,28 +407,28 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     assert!(!ids.contains(&"billing-api-reads-postgres".to_owned()));
 
     let no_quote = review.correct(&json!({
-        "action": "add_fact", "fact": edge("payments team", "pages", "PostgreSQL"),
+        "action": "add_fact", "fact": make_edge("payments team", "pages", "PostgreSQL"),
     }));
     assert_eq!(no_quote.status, 400);
     assert!(
-        no_quote.json()["error"]
+        no_quote.parse_json()["error"]
             .as_str()
             .unwrap()
             .contains("evidence")
     );
     let added = review.correct(&json!({
         "action": "add_fact",
-        "fact": edge("payments team", "pages", "PostgreSQL"),
+        "fact": make_edge("payments team", "pages", "PostgreSQL"),
         "quote": { "document": "docs/services.md", "quote": "billing-api uses postgres." },
     }));
     assert_eq!(added.status, 200, "{}", added.body);
-    assert!(fact_ids(&store).contains(&"payments-team-pages-postgres".to_owned()));
+    assert!(list_fact_ids(&store).contains(&"payments-team-pages-postgres".to_owned()));
 
     let rejected = review.correct(&json!({
-        "action": "reject_fact", "fact": edge("payments team", "owns", "billing-api"),
+        "action": "reject_fact", "fact": make_edge("payments team", "owns", "billing-api"),
     }));
     assert_eq!(rejected.status, 200, "{}", rejected.body);
-    assert!(!fact_ids(&store).contains(&"payments-team-owns-billing-api".to_owned()));
+    assert!(!list_fact_ids(&store).contains(&"payments-team-owns-billing-api".to_owned()));
     assert!(
         vg_build::replay_rejections(&store)
             .unwrap()
@@ -432,18 +438,21 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
 
     let too_early = review.take_back(1);
     assert_eq!(too_early.status, 409);
-    assert_eq!(too_early.json()["refused"], true);
+    assert_eq!(too_early.parse_json()["refused"], true);
 
     let back = review.take_back(8);
     assert_eq!(back.status, 200, "{}", back.body);
-    assert!(fact_ids(&store).contains(&"payments-team-owns-billing-api".to_owned()));
+    assert!(list_fact_ids(&store).contains(&"payments-team-owns-billing-api".to_owned()));
     assert!(
         !vg_build::replay_rejections(&store)
             .unwrap()
             .facts
             .contains("payments-team-owns-billing-api")
     );
-    assert_eq!(back.json()["corrections"].as_array().unwrap().len(), 7);
+    assert_eq!(
+        back.parse_json()["corrections"].as_array().unwrap().len(),
+        7
+    );
 
     let gone = review.correct(&json!({ "action": "reject_term", "term": "payments team" }));
     assert_eq!(gone.status, 200, "{}", gone.body);
@@ -451,11 +460,11 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
         store
             .load()
             .unwrap()
-            .find_term(&TermId::new("payments team").unwrap())
+            .find_term(&TermId::make("payments team").unwrap())
             .is_none()
     );
     assert!(
-        !fact_ids(&store)
+        !list_fact_ids(&store)
             .iter()
             .any(|id| id.starts_with("payments-team"))
     );
@@ -481,14 +490,14 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
 
 #[test]
 fn a_held_fact_is_shown_with_its_reason_and_a_person_can_publish_it() {
-    let (dir, store) = project();
-    fact(&store, "billing-api", "owns", "payments team");
+    let (dir, store) = make_project();
+    add_fact(&store, "billing-api", "owns", "payments team");
     vg_build::settle_facts(&store).unwrap();
     let review = Review::open(dir.path());
     let page = review.send(
         "GET",
         &format!("/?t={}", review.token),
-        &review.host(),
+        &review.format_host(),
         None,
         "",
     );
@@ -497,18 +506,18 @@ fn a_held_fact_is_shown_with_its_reason_and_a_person_can_publish_it() {
     assert!(page.body.contains("\"direction\":false"));
 
     let confirmed = review.correct(&json!({
-        "action": "confirm_fact", "fact": edge("billing-api", "owns", "payments team"),
+        "action": "confirm_fact", "fact": make_edge("billing-api", "owns", "payments team"),
     }));
     assert_eq!(confirmed.status, 200, "{}", confirmed.body);
     assert!(store.list_held_facts().unwrap().is_empty());
-    assert!(fact_ids(&store).contains(&"billing-api-owns-payments-team".to_owned()));
+    assert!(list_fact_ids(&store).contains(&"billing-api-owns-payments-team".to_owned()));
     vg_build::settle_facts(&store).unwrap();
     assert!(store.list_held_facts().unwrap().is_empty());
 }
 
 #[test]
 fn a_kind_a_person_names_waits_in_the_review_list_until_it_is_approved() {
-    let (dir, store) = project();
+    let (dir, store) = make_project();
     let review = Review::open(dir.path());
 
     let refused = review.correct(&json!({ "action": "set_kind", "term": "pg", "value": "store" }));
@@ -517,8 +526,8 @@ fn a_kind_a_person_names_waits_in_the_review_list_until_it_is_approved() {
     let named =
         review.correct(&json!({ "action": "propose_kind", "term": "pg", "value": "store" }));
     assert_eq!(named.status, 200, "{}", named.body);
-    assert_eq!(kind_of(&store, "pg"), None);
-    let list = vg(dir.path(), &["review"]);
+    assert_eq!(find_kind_of(&store, "pg"), None);
+    let list = run_vg(dir.path(), &["review"]);
     assert!(
         list.contains("1. kind store") && list.contains("pg"),
         "{list}"
@@ -537,7 +546,7 @@ fn a_kind_a_person_names_waits_in_the_review_list_until_it_is_approved() {
         review.correct(&json!({ "action": "propose_kind", "term": "pg", "value": "store" }));
     assert_eq!(again.status, 200, "{}", again.body);
     review.close();
-    vg(dir.path(), &["review"]);
-    vg(dir.path(), &["review", "approve", "--all"]);
-    assert_eq!(kind_of(&store, "pg").as_deref(), Some("store"));
+    run_vg(dir.path(), &["review"]);
+    run_vg(dir.path(), &["review", "approve", "--all"]);
+    assert_eq!(find_kind_of(&store, "pg").as_deref(), Some("store"));
 }

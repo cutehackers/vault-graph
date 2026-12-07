@@ -92,7 +92,7 @@ fn describe_fact(
 ) -> Option<Value> {
     let triple = fact.triple.as_ref()?;
     Some(json!({
-        "id": fact.id.as_str(),
+        "id": fact.id.read_text(),
         "subject": ontology.label_of(&triple.subject),
         "predicate": triple.predicate,
         "object": ontology.label_of(&triple.object),
@@ -110,7 +110,11 @@ fn describe_fact(
 pub(crate) fn describe_graph(store: &Store) -> anyhow::Result<Value> {
     let ontology = store.load()?;
     let held = store.list_held_facts()?;
-    let folder = store.root().parent().unwrap_or(store.root()).to_owned();
+    let folder = store
+        .locate_root()
+        .parent()
+        .unwrap_or(store.locate_root())
+        .to_owned();
     let mut documents = Documents {
         folder: &folder,
         texts: BTreeMap::new(),
@@ -125,7 +129,7 @@ pub(crate) fn describe_graph(store: &Store) -> anyhow::Result<Value> {
                 .map(|evidence| documents.describe_quote(evidence))
                 .collect();
             json!({
-                "id": term.id.as_str(),
+                "id": term.id.read_text(),
                 "name": term.label,
                 "kind": find_kind_label(&ontology, term.kind.as_ref()),
                 "aliases": term.aliases,
@@ -213,7 +217,7 @@ pub(crate) fn write_page(
     open: bool,
 ) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
-    let path = out.unwrap_or_else(|| store.cache_path("graph.html"));
+    let path = out.unwrap_or_else(|| store.locate_cache_file("graph.html"));
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)
             .with_context(|| format!("cannot create {}", folder.display()))?;
@@ -259,7 +263,7 @@ struct Response {
 }
 
 impl Response {
-    fn with_json(status: u16, body: &Value) -> Self {
+    fn make_json(status: u16, body: &Value) -> Self {
         Self {
             status,
             content_type: "application/json; charset=utf-8",
@@ -267,8 +271,8 @@ impl Response {
         }
     }
 
-    fn with_error(status: u16, error: &str) -> Self {
-        Self::with_json(status, &json!({ "error": error }))
+    fn make_error(status: u16, error: &str) -> Self {
+        Self::make_json(status, &json!({ "error": error }))
     }
 }
 
@@ -364,7 +368,7 @@ impl Session<'_> {
         let correction: Correction = match serde_json::from_slice(body) {
             Ok(correction) => correction,
             Err(err) => {
-                return Ok(Response::with_error(
+                return Ok(Response::make_error(
                     400,
                     &format!("not a correction: {err}"),
                 ));
@@ -380,11 +384,11 @@ impl Session<'_> {
                     recorded,
                     before,
                 });
-                Ok(Response::with_json(200, &self.describe_editable_graph()?))
+                Ok(Response::make_json(200, &self.describe_editable_graph()?))
             }
             Err(err) => {
                 self.store.restore(&before)?;
-                Ok(Response::with_error(400, &err.to_string()))
+                Ok(Response::make_error(400, &err.to_string()))
             }
         }
     }
@@ -395,13 +399,13 @@ impl Session<'_> {
             .iter()
             .position(|applied| applied.id.to_string() == id)
         else {
-            return Ok(Response::with_error(
+            return Ok(Response::make_error(
                 404,
                 "no such correction in this review",
             ));
         };
         if position + 1 != self.applied.len() {
-            return Ok(Response::with_json(
+            return Ok(Response::make_json(
                 409,
                 &json!({ "error": "later corrections build on this one", "refused": true }),
             ));
@@ -409,18 +413,18 @@ impl Session<'_> {
         let applied = self.applied.remove(position);
         self.store.restore(&applied.before)?;
         vg_build::undo(self.store, &applied.recorded, Approver::Viewer)?;
-        Ok(Response::with_json(200, &self.describe_editable_graph()?))
+        Ok(Response::make_json(200, &self.describe_editable_graph()?))
     }
 
     fn answer(&mut self, request: &Request) -> anyhow::Result<Response> {
         if !self.is_local(request) {
-            return Ok(Response::with_error(403, "this address is not served"));
+            return Ok(Response::make_error(403, "this address is not served"));
         }
         let (path, query) = request.path.split_once('?').unwrap_or((&request.path, ""));
         match (request.method.as_str(), path) {
             ("GET", "/") => {
                 if query != format!("t={}", self.token) {
-                    return Ok(Response::with_error(
+                    return Ok(Response::make_error(
                         403,
                         "open the address `vg review open` printed",
                     ));
@@ -431,13 +435,13 @@ impl Session<'_> {
                     body: render_page(&self.describe_editable_graph()?),
                 })
             }
-            _ if !self.has_token(request) => Ok(Response::with_error(403, "the token is missing")),
+            _ if !self.has_token(request) => Ok(Response::make_error(403, "the token is missing")),
             ("POST", "/corrections") => self.apply(&request.body),
             ("DELETE", path) => match path.strip_prefix("/corrections/") {
                 Some(id) => self.take_back(id),
-                None => Ok(Response::with_error(404, "not found")),
+                None => Ok(Response::make_error(404, "not found")),
             },
-            _ => Ok(Response::with_error(404, "not found")),
+            _ => Ok(Response::make_error(404, "not found")),
         }
     }
 }
@@ -500,8 +504,8 @@ pub(crate) fn serve_review(
         let response = match read_request(&stream) {
             Ok(request) => session
                 .answer(&request)
-                .unwrap_or_else(|err| Response::with_error(400, &err.to_string())),
-            Err(err) => Response::with_error(400, &err.to_string()),
+                .unwrap_or_else(|err| Response::make_error(400, &err.to_string())),
+            Err(err) => Response::make_error(400, &err.to_string()),
         };
         let _ = write_response(&stream, &response);
     }
