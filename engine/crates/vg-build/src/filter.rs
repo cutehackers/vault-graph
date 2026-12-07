@@ -145,6 +145,57 @@ pub(crate) fn is_heading(quote: &str, text: &str) -> bool {
             .any(|line| line.trim_start().starts_with('#') && strip_heading_marks(line) == wanted)
 }
 
+fn has_whole_word(text: &str, word: &str) -> bool {
+    let mut from = 0;
+    while let Some(offset) = text[from..].find(word) {
+        let start = from + offset;
+        let end = start + word.len();
+        let before = text[..start].chars().next_back();
+        let after = text[end..].chars().next();
+        if !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric) {
+            return true;
+        }
+        from = start + text[start..].chars().next().map_or(1, char::len_utf8);
+    }
+    false
+}
+
+fn is_short_code(span: &str) -> bool {
+    span.split_whitespace().count() <= 4
+        && !span
+            .chars()
+            .any(|c| matches!(c, '<' | '>' | '\'' | '"' | '|' | '=' | '$' | '(' | ')'))
+}
+
+pub(crate) fn find_code_that_holds(name: &str, sentence: &str) -> Option<String> {
+    let name = name.trim().to_lowercase();
+    if name.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = sentence.split('`').collect();
+    if parts.len() < 3 {
+        return None;
+    }
+    let prose: Vec<&str> = parts.iter().step_by(2).copied().collect();
+    if has_whole_word(&prose.join(" ").to_lowercase(), &name) {
+        return None;
+    }
+    let mut holding: Vec<&str> = Vec::new();
+    for span in parts.iter().skip(1).step_by(2).map(|span| span.trim()) {
+        let folded = span.to_lowercase();
+        if folded == name {
+            return None;
+        }
+        if has_whole_word(&folded, &name) && is_short_code(span) && !holding.contains(&span) {
+            holding.push(span);
+        }
+    }
+    match holding.as_slice() {
+        [only] => Some((*only).to_owned()),
+        _ => None,
+    }
+}
+
 pub(crate) fn is_code_line(quote: &str, text: &str) -> bool {
     let wanted = squash(quote);
     if wanted.is_empty() {

@@ -1000,3 +1000,40 @@ fn a_line_of_a_code_block_is_not_the_sentence_of_a_fact() {
         )]
     );
 }
+
+#[test]
+fn a_fact_the_model_gave_to_vg_goes_to_the_command_the_sentence_names() {
+    let (_dir, store) = make_store();
+    let verify = "`vg verify` is the check for CI.";
+    let both = "`vg doctor` and `vg diff` name the rule.";
+    let plain = "Each hook runs `vg` and `vg setup` writes the hooks.";
+    let text = format!("{verify}\n{both}\n{plain}\n");
+    let chat = ScriptedChat {
+        extraction: Extraction {
+            terms: vec![
+                make_term("vg", plain),
+                make_term("CI", verify),
+                make_term("rule", both),
+                make_term("hooks", plain),
+            ],
+            relations: vec![
+                make_relation("vg", "checks for", "CI", verify),
+                make_relation("vg", "names", "rule", both),
+                make_relation("vg", "writes", "hooks", plain),
+            ],
+            rules: vec![],
+        },
+        answers: BTreeMap::new(),
+    };
+    let report = build(&store, &chat, "docs/ci.md", &text);
+
+    assert_eq!(
+        report.published_facts,
+        [
+            "vg verify checks for CI",
+            "vg names rule",
+            "vg writes hooks"
+        ]
+    );
+    assert!(report.published_terms.contains(&"vg verify".to_owned()));
+}
