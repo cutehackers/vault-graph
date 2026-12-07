@@ -13,8 +13,6 @@ use crate::{
     extract, self_test, validate_rule,
 };
 
-/// A stable hash of a document's content (FNV-1a, 64 bit), as hex text.
-/// `vg build` uses it to skip documents that did not change.
 #[must_use]
 pub fn content_hash(text: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -25,53 +23,29 @@ pub fn content_hash(text: &str) -> String {
     format!("{hash:016x}")
 }
 
-/// What one run of `vg build` did.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BuildReport {
-    /// Number of chunks, which is also the number of generative model calls.
     pub chunks: usize,
-    /// Concepts published to `terms.ttl`.
     pub published_concepts: Vec<String>,
-    /// Relations published to `terms.ttl`.
     pub published_relations: usize,
-    /// Rules put into the review queue.
     pub proposed_rules: Vec<String>,
-    /// Items the filter stage refused.
     pub rejected: Vec<Rejected>,
-    /// Triples the reasoner derived.
     pub derived: usize,
-    /// Contradictions the reasoner reported.
     pub problems: Vec<String>,
 }
 
-/// Runs the four build stages with the given parts.
 pub struct Builder<'a> {
-    /// Where the results go.
     pub store: &'a Store,
-    /// Stage 1 and the default stage 3: embeddings.
     pub embedder: &'a dyn Embedder,
-    /// Stage 2: the generative model.
     pub chat: &'a dyn ChatModel,
-    /// Stage 3: the decision model slot.
     pub merger: &'a dyn TermMerger,
-    /// Stage 3: tries each rule on its own examples.
     pub tester: &'a dyn RuleTester,
-    /// Stage 4: the reasoner.
     pub reasoner: &'a dyn Reasoner,
-    /// Called before each model call with the chunk number and the chunk count.
     pub progress: &'a dyn Fn(usize, usize),
-    /// Limits of stage 1.
     pub options: ChunkOptions,
 }
 
 impl Builder<'_> {
-    /// Builds the ontology from one document.
-    ///
-    /// Concepts and relations that pass the code checks are published at
-    /// once. Rules go to the review queue and block nothing until approved.
-    ///
-    /// # Errors
-    /// Fails when a model, the store or the reasoner fails.
     pub fn build_document(&self, path: &str, text: &str) -> Result<BuildReport, BuildError> {
         let mut report = BuildReport::default();
         let evidence = |quote: &str| Evidence {
@@ -81,7 +55,6 @@ impl Builder<'_> {
             quote: quote.to_owned(),
         };
 
-        // Stage 1 and 2. Grounding is checked per chunk, against the text the model saw.
         let chunks = chunk(text, self.embedder, self.options)?;
         report.chunks = chunks.len();
         let mut concepts: Vec<ExtractedConcept> = Vec::new();
@@ -91,7 +64,6 @@ impl Builder<'_> {
             (self.progress)(index + 1, chunks.len());
             let extraction = match extract(self.chat, piece) {
                 Ok(extraction) => extraction,
-                // One unusable answer must not lose the rest of a large document.
                 Err(BuildError::BadModelOutput(message)) => {
                     report.rejected.push(Rejected {
                         what: format!("chunk {} of {}", index + 1, chunks.len()),
@@ -131,7 +103,6 @@ impl Builder<'_> {
             );
         }
 
-        // Stage 3: merge terms, then the code checks.
         let merged = self.merger.merge(concepts)?;
         let existing = self.store.load()?;
         let mut names: BTreeMap<String, ConceptId> = BTreeMap::new();
@@ -236,7 +207,6 @@ impl Builder<'_> {
             report.proposed_rules.push(statement);
         }
 
-        // Stage 4: expand what the published terms imply.
         let inference = self.reasoner.expand(&self.store.load()?.terms_ttl)?;
         self.store.write_inferred(&inference.triples_ttl)?;
         report.derived = inference.derived;

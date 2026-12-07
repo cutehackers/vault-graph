@@ -6,23 +6,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::ModelError;
 
-/// A string that is safe as an identifier and as the tail of an IRI.
-///
-/// Whitespace becomes `-`. Characters that cannot appear in an IRI are
-/// dropped, and so are full stops at the end. ASCII letters are lowercased.
-/// Other letters, Korean included, are kept.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Slug(String);
 
 impl Slug {
-    /// Longest identifier, in characters.
     pub const MAX_CHARS: usize = 96;
 
-    /// Makes a slug from free text.
-    ///
-    /// # Errors
-    /// Returns [`ModelError::EmptySlug`] when nothing usable is left.
     pub fn new(text: &str) -> Result<Self, ModelError> {
         let mut out = String::new();
         let mut pending_dash = false;
@@ -43,7 +33,6 @@ impl Slug {
                 break;
             }
         }
-        // A sentence used as a name ends with a full stop, which is awkward to type.
         let kept = out.trim_end_matches('.').len();
         out.truncate(kept);
         if out.is_empty() {
@@ -52,7 +41,6 @@ impl Slug {
         Ok(Self(out))
     }
 
-    /// The identifier text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -100,30 +88,22 @@ macro_rules! id_type {
         pub struct $name(Slug);
 
         impl $name {
-            /// The IRI namespace of this kind of item.
             pub const NAMESPACE: &'static str = $prefix;
 
-            /// Makes an identifier from free text.
-            ///
-            /// # Errors
-            /// Returns [`ModelError::EmptySlug`] when nothing usable is left.
             pub fn new(text: &str) -> Result<Self, ModelError> {
                 Slug::new(text).map(Self)
             }
 
-            /// The identifier text without the namespace.
             #[must_use]
             pub fn as_str(&self) -> &str {
                 self.0.as_str()
             }
 
-            /// The full IRI.
             #[must_use]
             pub fn iri(&self) -> String {
                 format!("{}{}", Self::NAMESPACE, self.0)
             }
 
-            /// Reads an identifier back from a full IRI of this namespace.
             #[must_use]
             pub fn from_iri(iri: &str) -> Option<Self> {
                 iri.strip_prefix(Self::NAMESPACE).and_then(|tail| Self::new(tail).ok())
@@ -138,31 +118,11 @@ macro_rules! id_type {
     };
 }
 
-id_type!(
-    /// Identifies a concept.
-    ConceptId,
-    "urn:vg:concept:"
-);
-id_type!(
-    /// Identifies a rule.
-    RuleId,
-    "urn:vg:rule:"
-);
-id_type!(
-    /// Identifies a fact.
-    FactId,
-    "urn:vg:fact:"
-);
-id_type!(
-    /// Identifies an action definition.
-    ActionId,
-    "urn:vg:action:"
-);
-id_type!(
-    /// Identifies a pending proposal.
-    ProposalId,
-    "urn:vg:proposal:"
-);
+id_type!(ConceptId, "urn:vg:concept:");
+id_type!(RuleId, "urn:vg:rule:");
+id_type!(FactId, "urn:vg:fact:");
+id_type!(ActionId, "urn:vg:action:");
+id_type!(ProposalId, "urn:vg:proposal:");
 
 #[cfg(test)]
 mod tests {

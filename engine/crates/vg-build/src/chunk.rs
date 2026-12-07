@@ -1,13 +1,9 @@
 use crate::{BuildError, Embedder, cosine};
 
-/// Limits of the chunking stage.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChunkOptions {
-    /// A chunk is cut before it grows beyond this many characters.
     pub max_chars: usize,
-    /// A chunk shorter than this is never cut on meaning alone.
     pub min_chars: usize,
-    /// Neighbouring blocks less similar than this start a new chunk.
     pub threshold: f32,
 }
 
@@ -21,8 +17,6 @@ impl Default for ChunkOptions {
     }
 }
 
-/// Splits text into blocks at blank lines. A fenced code block stays whole,
-/// and a table is one block because it has no blank line inside.
 fn blocks(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
@@ -47,8 +41,6 @@ fn blocks(text: &str) -> Vec<String> {
     out
 }
 
-/// A block larger than the limit cannot be sent whole, so it is cut at line
-/// ends. This is the only case where a table or code block is cut.
 fn split_oversized(block: String, max_chars: usize) -> Vec<String> {
     if block.chars().count() <= max_chars {
         return vec![block];
@@ -68,14 +60,6 @@ fn split_oversized(block: String, max_chars: usize) -> Vec<String> {
     out
 }
 
-/// Stage 1: cuts a document where the meaning shifts.
-///
-/// Blocks are embedded and a new chunk starts where two neighbours are less
-/// similar than the threshold, or where the size limit is reached. Tables
-/// and code blocks are cut only when one alone is larger than the limit. A document with one block needs no embedding.
-///
-/// # Errors
-/// Fails when the embedder fails.
 pub fn chunk(
     text: &str,
     embedder: &dyn Embedder,
@@ -121,7 +105,6 @@ pub fn chunk(
 mod tests {
     use super::*;
 
-    /// Embeds a block as (1,0) when it mentions git and (0,1) otherwise.
     struct TopicEmbedder;
     impl Embedder for TopicEmbedder {
         fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, BuildError> {

@@ -4,22 +4,14 @@ use vg_store::Store;
 use crate::review::log;
 use crate::{BuildError, RuleTester, self_test, validate_rule};
 
-/// Changes to a rule. A field that is `None` stays as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RuleEdit {
-    /// New regular expression of the action.
     pub pattern: Option<String>,
-    /// New values of the constraint.
     pub values: Option<Vec<String>>,
-    /// New text the rule must block.
     pub blocked_example: Option<String>,
-    /// New text the rule must let pass.
     pub allowed_example: Option<String>,
-    /// One more text the rule must let pass: a call it blocked by mistake.
     pub also_allow: Option<String>,
-    /// New sentence that says what to do instead.
     pub alternative: Option<String>,
-    /// Whether the pattern matches anywhere in the text or only where a command starts.
     pub anywhere: Option<bool>,
 }
 
@@ -59,11 +51,6 @@ fn apply(edit: RuleEdit, action: &mut ActionDef, rule: &mut Rule) -> Result<(), 
     Ok(())
 }
 
-/// Edits a pending rule proposal. The edited rule must pass the code check
-/// and its self-test, otherwise nothing is saved.
-///
-/// # Errors
-/// Fails when the proposal is not a rule, the edited rule fails a check, or the store fails.
 pub fn edit_proposal(
     store: &Store,
     id: &ProposalId,
@@ -83,11 +70,6 @@ pub fn edit_proposal(
     Ok(())
 }
 
-/// Edits a published rule in place. The edited rule must pass the code check
-/// and its self-test, otherwise the published rule stays as it was.
-///
-/// # Errors
-/// Fails when the engine did not write this rule, the edited rule fails a check, or the store fails.
 pub fn edit_rule(
     store: &Store,
     id: &RuleId,
@@ -118,10 +100,6 @@ pub fn edit_rule(
     log(store, "edited", "rule", id.as_str(), "person")
 }
 
-/// Retires a published rule: it is removed from the originals and blocks nothing from then on.
-///
-/// # Errors
-/// Fails when the engine did not write this rule or the store fails.
 pub fn retire_rule(store: &Store, id: &RuleId) -> Result<(), BuildError> {
     if !store.retire_rule(id)? {
         return Err(BuildError::Invalid(format!(

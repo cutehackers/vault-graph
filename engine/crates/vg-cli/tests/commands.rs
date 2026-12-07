@@ -1,9 +1,3 @@
-//! The terminal commands, driven through the real binary.
-//!
-//! Covers what a user does after installing: setup, doctor, trying and fixing
-//! rules, and the three failure cases the engine must survive: several
-//! processes writing at once, a broken original file, and a model server
-//! that is not running.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 use std::io::Write as _;
@@ -54,7 +48,6 @@ fn project() -> tempfile::TempDir {
     dir
 }
 
-/// A pending rule: no force push to the branch `name`.
 fn propose(project: &Path, name: &str) {
     let action = ActionDef {
         id: ActionId::new(&format!("push {name}")).unwrap(),
@@ -141,7 +134,6 @@ fn setup_keeps_existing_settings_and_can_run_twice() {
             .unwrap()
             .contains("vg hook pre-tool")
     );
-    // The old vg hook now points at this binary instead of being added twice.
     let stop = settings["hooks"]["Stop"].as_array().unwrap();
     assert_eq!(stop.len(), 1);
     assert_ne!(stop[0]["hooks"][0]["command"], "/old/place/vg hook stop");
@@ -228,7 +220,6 @@ fn a_pending_rule_can_be_tried_fixed_and_approved_from_the_terminal() {
         "allowed"
     );
 
-    // A pattern that misses the rule's own example is refused.
     let bad = vg(
         dir.path(),
         &[
@@ -355,7 +346,6 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
     assert!(message.contains("rules.ttl"));
     assert!(message.contains("vg doctor"));
 
-    // The same session is told once, not on every call.
     assert_eq!(pre_tool(dir.path(), "git push -f origin main").out, "");
 
     let prompt = json!({ "session_id": "s2", "prompt": "push to main" });
@@ -368,7 +358,6 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
             .unwrap()
             .contains("rules.ttl")
     );
-    // The prompt is still on record.
     assert!(
         std::fs::read_to_string(dir.path().join(".vg/sessions/s2.jsonl"))
             .unwrap()
@@ -390,8 +379,6 @@ fn processes_that_write_at_the_same_time_lose_nothing() {
     for i in 0..WRITERS {
         propose(dir.path(), &format!("branch{i}"));
     }
-    // Every process approves a different rule and records a prompt and a verdict,
-    // all at the same moment.
     let handles: Vec<_> = (0..WRITERS)
         .map(|i| {
             let path = dir.path().to_owned();
@@ -428,7 +415,6 @@ fn processes_that_write_at_the_same_time_lose_nothing() {
 #[test]
 fn build_says_how_to_start_the_model_server_when_it_is_down() {
     let dir = project();
-    // Port 9 (discard) has no model server.
     let config = dir.path().join(".vg/config.toml");
     let text = std::fs::read_to_string(&config).unwrap();
     std::fs::write(
@@ -444,7 +430,6 @@ fn build_says_how_to_start_the_model_server_when_it_is_down() {
     let store = Store::open(dir.path());
     assert!(store.proposals().unwrap().is_empty());
     assert!(store.built_hashes().unwrap().is_empty());
-    // The hooks keep working without the model server.
     assert!(pre_tool(dir.path(), "ls").ok);
 
     let doctor = vg(dir.path(), &["doctor"], "");

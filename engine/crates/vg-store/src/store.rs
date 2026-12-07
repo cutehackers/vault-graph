@@ -20,8 +20,6 @@ const ACTIONS: &str = "actions.ttl";
 const RULES: &str = "rules.ttl";
 const FACTS: &str = "facts.ttl";
 
-/// What `.vg/.gitignore` must hold: everything that belongs to one person or
-/// one machine. The ontology itself is shared through git.
 const IGNORED: [&str; 5] = [
     "sessions/",
     "cache/",
@@ -30,52 +28,21 @@ const IGNORED: [&str; 5] = [
     "ontology/proposed/",
 ];
 
-/// Git joins both sides when two branches add items to the same original
-/// file, instead of reporting a conflict.
 const ATTRIBUTES: &str = "*.ttl merge=union\n";
 
-/// Seconds a one-time allowance stays valid.
 const ALLOWANCE_SECS: u64 = 600;
-/// Longest wait for the lock of the store. A writer holds it for a few
-/// milliseconds, so a longer wait means the holder hangs.
 const LOCK_WAIT: Duration = Duration::from_secs(2);
-/// Size at which the verdict log is set aside as `verdicts.jsonl.1`. The file
-/// set aside before it is dropped.
 const MAX_LOG_BYTES: u64 = 4 * 1024 * 1024;
-/// How much of the end of the verdict log [`Store::recent_verdicts`] reads.
 const LOG_TAIL_BYTES: u64 = 1024 * 1024;
-/// Longest file name made from a session identifier.
 const MAX_NAME_BYTES: usize = 80;
 
-/// A problem in an original file that a person has to repair.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OriginalProblem {
-    /// Git left conflict markers in the file.
-    Conflict {
-        /// File name.
-        file: String,
-        /// Items the engine wrote that lie inside the conflict.
-        items: Vec<String>,
-    },
-    /// The same item is in the file more than once, as after a merge in which
-    /// both sides changed it.
-    Duplicate {
-        /// File name.
-        file: String,
-        /// The item.
-        item: String,
-    },
-    /// One block holds the lines of two versions of the item. Git's union
-    /// merge does this when both sides changed the same item.
-    Mixed {
-        /// File name.
-        file: String,
-        /// The item.
-        item: String,
-    },
+    Conflict { file: String, items: Vec<String> },
+    Duplicate { file: String, item: String },
+    Mixed { file: String, item: String },
 }
 
-/// One call the user allowed once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 struct Allowance {
     tool: String,
@@ -83,8 +50,6 @@ struct Allowance {
     at: u64,
 }
 
-/// Turns any text into a file name. A long text is cut and gets a hash of
-/// the whole text, so it stays unique and within the limit of the file system.
 fn file_safe(text: &str) -> String {
     let mut name: String = text
         .chars()
@@ -97,7 +62,6 @@ fn file_safe(text: &str) -> String {
         })
         .collect();
     if name.len() > MAX_NAME_BYTES {
-        // FNV-1a, 64 bit.
         let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
         });
@@ -107,11 +71,6 @@ fn file_safe(text: &str) -> String {
     name
 }
 
-/// The files of one project: the `.vg` folder, plus the optional personal ontology.
-///
-/// Every operation that writes takes an exclusive lock on `.vg/.lock`, so
-/// several Claude Code sessions can use the same project at once. Whole files
-/// are replaced by writing a temporary file and renaming it.
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
@@ -133,7 +92,6 @@ fn end_marker(iri: &str) -> String {
     format!("# vg:end <{iri}>\n")
 }
 
-/// Removes the block the engine wrote for `iri`. Returns `None` when there is no such block.
 fn without_block(text: &str, iri: &str) -> Option<String> {
     let begin = begin_marker(iri);
     let end = end_marker(iri);
@@ -150,8 +108,6 @@ fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
     }
-    // The name is new on every call and the file must not exist yet, so a
-    // file or link somebody else put there is never written through.
     static SERIAL: AtomicU64 = AtomicU64::new(0);
     let mut temp = path.as_os_str().to_owned();
     temp.push(format!(
@@ -167,8 +123,6 @@ fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
         .open(&temp)
         .and_then(|mut file| {
             file.write_all(text.as_bytes())?;
-            // Without this a power loss right after the rename can leave an
-            // empty file under the final name.
             file.sync_all()
         })
         .and_then(|()| fs::rename(&temp, path));
@@ -178,7 +132,6 @@ fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
     written.map_err(StoreError::io(path))
 }
 
-/// Whether the file is empty or its last byte ends a line.
 fn ends_a_line(file: &File) -> bool {
     let Ok(len) = file.metadata().map(|meta| meta.len()) else {
         return true;
@@ -187,7 +140,6 @@ fn ends_a_line(file: &File) -> bool {
     len == 0 || file.read_at(&mut last, len - 1).is_err() || last[0] == b'\n'
 }
 
-/// Reads the complete lines in the last `max` bytes of a file.
 fn tail_lines(path: &Path, max: u64) -> Result<(String, bool), StoreError> {
     let mut file = match File::open(path) {
         Ok(file) => file,
@@ -204,16 +156,12 @@ fn tail_lines(path: &Path, max: u64) -> Result<(String, bool), StoreError> {
     file.read_to_end(&mut bytes).map_err(StoreError::io(path))?;
     let mut text = String::from_utf8_lossy(&bytes).into_owned();
     if start > 0 {
-        // The first line is cut somewhere in its middle.
         let cut = text.find('\n').map_or(text.len(), |at| at + 1);
         text.drain(..cut);
     }
     Ok((text, start == 0))
 }
 
-/// Parses one record per line. A line that is not a record is skipped: a
-/// process that died while writing leaves one, and it must not make the
-/// whole file unreadable.
 fn records<T: DeserializeOwned>(text: &str) -> Vec<T> {
     text.lines()
         .filter_map(|line| serde_json::from_str(line).ok())
@@ -221,13 +169,10 @@ fn records<T: DeserializeOwned>(text: &str) -> Vec<T> {
 }
 
 impl Store {
-    /// Shortest quote, in characters, that can prove a user statement.
     pub const MIN_QUOTE_CHARS: usize = 4;
 
-    /// Format of the ontology folder this engine writes and the highest it reads.
     pub const FORMAT: u32 = 1;
 
-    /// Opens the store of a project folder. Nothing is created.
     #[must_use]
     pub fn open(project: &Path) -> Self {
         Self {
@@ -236,20 +181,17 @@ impl Store {
         }
     }
 
-    /// Adds the personal ontology folder that is read together with the project's.
     #[must_use]
     pub fn with_personal(mut self, dir: Option<PathBuf>) -> Self {
         self.personal = dir;
         self
     }
 
-    /// The `.vg` folder.
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// True when `vg init` has run for this project.
     #[must_use]
     pub fn exists(&self) -> bool {
         self.ontology_dir().is_dir()
@@ -271,11 +213,6 @@ impl Store {
         self.ontology_dir().join("format")
     }
 
-    /// Returns true the first time it is called for this session and key, and
-    /// false every time after. Hooks use it to say a thing once per session.
-    ///
-    /// # Errors
-    /// Fails when the marker cannot be written.
     pub fn mark_once(&self, session_id: &str, key: &str) -> Result<bool, StoreError> {
         let dir = self.sessions_dir();
         fs::create_dir_all(&dir).map_err(StoreError::io(&dir))?;
@@ -298,11 +235,6 @@ impl Store {
             .unwrap_or_default()
     }
 
-    /// Lets one call of `tool` with exactly this input text pass once.
-    /// The allowance is personal and expires after ten minutes.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn allow_once(&self, tool: &str, text: &str) -> Result<(), StoreError> {
         let path = self.allowance_path();
         self.locked(|| {
@@ -319,9 +251,6 @@ impl Store {
         })
     }
 
-    /// Removes the prompt records and markers of sessions that did not write
-    /// for `max_age`. Returns how many files went. Never fails: this is
-    /// housekeeping, and the next session tries again.
     #[must_use]
     pub fn prune_sessions(&self, max_age: Duration) -> usize {
         let Ok(entries) = fs::read_dir(self.sessions_dir()) else {
@@ -347,10 +276,6 @@ impl Store {
         removed
     }
 
-    /// Uses up a one-time allowance for this call. Returns true when there was one.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn take_allowance(&self, tool: &str, text: &str) -> Result<bool, StoreError> {
         let path = self.allowance_path();
         if !path.exists() {
@@ -372,11 +297,6 @@ impl Store {
         })
     }
 
-    /// Looks through the original files of the project for what a merge can
-    /// leave behind: conflict markers, and items that are there twice.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read.
     pub fn original_problems(&self) -> Result<Vec<OriginalProblem>, StoreError> {
         let mut out = Vec::new();
         for file in [TERMS, ACTIONS, RULES, FACTS] {
@@ -433,7 +353,6 @@ impl Store {
         Ok(out)
     }
 
-    /// Path of the reasoner output.
     #[must_use]
     pub fn inferred_path(&self) -> PathBuf {
         self.root.join("cache").join("inferred.ttl")
@@ -443,22 +362,15 @@ impl Store {
         self.root.join("cache").join("built.json")
     }
 
-    /// Path of the configuration file.
     #[must_use]
     pub fn config_path(&self) -> PathBuf {
         self.root.join("config.toml")
     }
 
-    /// Reads the configuration, or the defaults when there is no file.
-    ///
-    /// # Errors
-    /// Fails when the file exists but is not valid.
     pub fn config(&self) -> Result<Config, StoreError> {
         Config::load(&self.config_path())
     }
 
-    /// Runs `work` while holding the exclusive lock of this store.
-    /// `work` must not call another locking method, or it would wait for itself.
     fn locked<T>(&self, work: impl FnOnce() -> Result<T, StoreError>) -> Result<T, StoreError> {
         fs::create_dir_all(&self.root).map_err(StoreError::io(&self.root))?;
         let path = self.root.join(".lock");
@@ -468,7 +380,6 @@ impl Store {
             .write(true)
             .open(&path)
             .map_err(StoreError::io(&path))?;
-        // A holder that hangs must not hang every hook with it.
         let deadline = Instant::now() + LOCK_WAIT;
         loop {
             match file.try_lock() {
@@ -480,16 +391,9 @@ impl Store {
                 Err(TryLockError::Error(err)) => return Err(StoreError::io(&path)(err)),
             }
         }
-        // The lock is released when `file` is dropped.
         work()
     }
 
-    /// Creates the folders, the four original files, the configuration file
-    /// and a `.gitignore` that keeps prompts and caches out of git.
-    /// Existing files are left alone.
-    ///
-    /// # Errors
-    /// Fails when a folder or file cannot be created.
     pub fn init(&self) -> Result<(), StoreError> {
         for dir in [
             self.proposed_dir(),
@@ -555,10 +459,6 @@ impl Store {
         Ok(text)
     }
 
-    /// Reads the originals and builds the query copy in memory.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read or is not valid Turtle.
     pub fn load(&self) -> Result<Ontology, StoreError> {
         self.check_format()?;
         let inferred = match fs::read_to_string(self.inferred_path()) {
@@ -575,11 +475,6 @@ impl Store {
         )
     }
 
-    /// Reads only the published action definitions. A check of a tool call
-    /// starts with these, and most calls need nothing else.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read or is not valid Turtle.
     pub fn load_actions(&self) -> Result<Vec<Published<ActionDef>>, StoreError> {
         self.check_format()?;
         let only_actions = Ontology::from_texts(
@@ -592,17 +487,11 @@ impl Store {
         Ok(only_actions.actions)
     }
 
-    /// The text of the rule files, project and personal.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read.
     pub fn rules_text(&self) -> Result<String, StoreError> {
         self.read_original(RULES)
     }
 
     fn check_format(&self) -> Result<(), StoreError> {
-        // A newer engine may write things this one would read wrongly. Refuse
-        // loudly instead of checking with half an understanding.
         if let Ok(text) = fs::read_to_string(self.format_path())
             && let Ok(found) = text.trim().parse::<u32>()
             && found > Self::FORMAT
@@ -625,7 +514,6 @@ impl Store {
         }
     }
 
-    /// Appends one item between markers, so the engine can find and remove it later.
     fn append_block(&self, file: &str, iri: &str, block: &str) -> Result<(), StoreError> {
         let mut text = self.project_text(file)?;
         if !text.ends_with('\n') {
@@ -645,19 +533,11 @@ impl Store {
         }
     }
 
-    /// Appends a published concept to `terms.ttl`.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn publish_concept(&self, concept: &Published<Concept>) -> Result<(), StoreError> {
         let concept = concept.get();
         self.locked(|| self.append_block(TERMS, &concept.id.iri(), &turtle::concept(concept)))
     }
 
-    /// Appends a published relation to `terms.ttl`.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn publish_relation(&self, relation: &Published<Relation>) -> Result<(), StoreError> {
         let relation = relation.get();
         let iri = format!(
@@ -669,10 +549,6 @@ impl Store {
         self.locked(|| self.append_block(TERMS, &iri, &turtle::relation(relation)))
     }
 
-    /// Appends a published fact to `facts.ttl`.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn publish_fact(&self, fact: &Published<Fact>) -> Result<(), StoreError> {
         let fact = fact.get();
         self.locked(|| self.append_block(FACTS, &fact.id.iri(), &turtle::fact(fact)))
@@ -688,12 +564,6 @@ impl Store {
         self.append_block(RULES, &rule.id.iri(), &turtle::rule(rule))
     }
 
-    /// Writes a published rule to `rules.ttl` and its action definition to
-    /// `actions.ttl`. A rule or action the engine wrote before under the same
-    /// identifier is replaced, so this is also how a published rule is edited.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read or written.
     pub fn publish_rule(
         &self,
         rule: &Published<Rule>,
@@ -702,12 +572,6 @@ impl Store {
         self.locked(|| self.put_rule(rule.get(), action.get()))
     }
 
-    /// Removes a published rule the engine wrote. Its action definition goes
-    /// too when no other rule targets it. Returns false when the engine wrote
-    /// no rule with this identifier in this project.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read or written.
     pub fn retire_rule(&self, id: &RuleId) -> Result<bool, StoreError> {
         self.locked(|| {
             let action = self
@@ -732,18 +596,10 @@ impl Store {
         })
     }
 
-    /// Writes the reasoner output to the cache.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn write_inferred(&self, text: &str) -> Result<(), StoreError> {
         self.locked(|| write_atomic(&self.inferred_path(), text))
     }
 
-    /// Reads the content hashes of the documents that were built, by path.
-    ///
-    /// # Errors
-    /// Fails when the cache file exists but cannot be read or parsed.
     pub fn built_hashes(&self) -> Result<BTreeMap<String, String>, StoreError> {
         let path = self.built_path();
         match fs::read_to_string(&path) {
@@ -753,10 +609,6 @@ impl Store {
         }
     }
 
-    /// Remembers the content hash of a built document.
-    ///
-    /// # Errors
-    /// Fails when the cache file cannot be read or written.
     pub fn remember_built(&self, document: &str, hash: &str) -> Result<(), StoreError> {
         self.locked(|| {
             let mut hashes = self.built_hashes()?;
@@ -771,20 +623,12 @@ impl Store {
         self.proposed_dir().join(format!("{id}.json"))
     }
 
-    /// Writes a proposal to the review queue, replacing one with the same id.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn save_proposal(&self, proposal: &Proposal) -> Result<(), StoreError> {
         let path = self.proposal_path(&proposal.id);
         let text = serde_json::to_string_pretty(proposal).map_err(StoreError::json(&path))?;
         self.locked(|| write_atomic(&path, &text))
     }
 
-    /// Reads one proposal without removing it.
-    ///
-    /// # Errors
-    /// Fails when no proposal has this id or the file cannot be read.
     pub fn proposal(&self, id: &ProposalId) -> Result<Proposal, StoreError> {
         let path = self.proposal_path(id);
         match fs::read_to_string(&path) {
@@ -796,10 +640,6 @@ impl Store {
         }
     }
 
-    /// Reads the review queue, oldest first.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read or parsed.
     pub fn proposals(&self) -> Result<Vec<Proposal>, StoreError> {
         let dir = self.proposed_dir();
         let entries = match fs::read_dir(&dir) {
@@ -813,7 +653,6 @@ impl Store {
             if path.extension().is_some_and(|ext| ext == "json") {
                 let text = match fs::read_to_string(&path) {
                     Ok(text) => text,
-                    // Another session approved or rejected it after the folder was listed.
                     Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
                     Err(err) => return Err(StoreError::io(&path)(err)),
                 };
@@ -826,11 +665,6 @@ impl Store {
         Ok(out)
     }
 
-    /// Removes a proposal from the review queue and returns it. Of several
-    /// sessions that take the same proposal at once, exactly one gets it.
-    ///
-    /// # Errors
-    /// Fails when no proposal has this id or the file cannot be removed.
     pub fn take_proposal(&self, id: &ProposalId) -> Result<Proposal, StoreError> {
         self.locked(|| {
             let proposal = self.proposal(id)?;
@@ -840,18 +674,12 @@ impl Store {
         })
     }
 
-    /// Appends one record as one line.
-    ///
-    /// The line goes out in a single write to a file opened for appending,
-    /// which the operating system keeps whole among concurrent writers. So
-    /// no lock is taken, and a hook never waits here for another process.
     fn append_json<T: Serialize>(&self, path: &Path, record: &T) -> Result<(), StoreError> {
         let mut line = serde_json::to_string(record).map_err(StoreError::json(path))?;
         line.push('\n');
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
         }
-        // A link in place of the log would send the records somewhere else.
         let mut handle = OpenOptions::new()
             .create(true)
             .append(true)
@@ -883,15 +711,9 @@ impl Store {
         self.ontology_dir().join("log").join("changes.jsonl")
     }
 
-    /// Appends one verdict to the audit log.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn log_verdict(&self, record: &VerdictRecord) -> Result<(), StoreError> {
         let path = self.verdict_log();
         if fs::metadata(&path).is_ok_and(|meta| meta.len() > MAX_LOG_BYTES) {
-            // Two processes may both do this. The second one moves a short
-            // file over the long one, which loses old records and nothing else.
             let _ = fs::rename(&path, Self::set_aside(&path));
         }
         self.append_json(&path, record)
@@ -903,17 +725,11 @@ impl Store {
         PathBuf::from(name)
     }
 
-    /// The last `count` verdicts, oldest first, read from the end of the log
-    /// without reading the whole file.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be read.
     pub fn recent_verdicts(&self, count: usize) -> Result<Vec<VerdictRecord>, StoreError> {
         let path = self.verdict_log();
         let (text, whole) = tail_lines(&path, LOG_TAIL_BYTES)?;
         let mut found: Vec<VerdictRecord> = records(&text);
         if whole && found.len() < count {
-            // The log was set aside a moment ago.
             let (text, _) = tail_lines(&Self::set_aside(&path), LOG_TAIL_BYTES)?;
             let mut older: Vec<VerdictRecord> = records(&text);
             older.append(&mut found);
@@ -922,43 +738,23 @@ impl Store {
         Ok(found.split_off(found.len().saturating_sub(count)))
     }
 
-    /// Reads the audit log of verdicts since it was last set aside.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be read.
     pub fn verdicts(&self) -> Result<Vec<VerdictRecord>, StoreError> {
         Self::read_json_lines(&self.verdict_log())
     }
 
-    /// Appends one change to the change log.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn log_change(&self, record: &ChangeRecord) -> Result<(), StoreError> {
         self.append_json(&self.change_log(), record)
     }
 
-    /// Reads the change log.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be read or parsed.
     pub fn changes(&self) -> Result<Vec<ChangeRecord>, StoreError> {
         Self::read_json_lines(&self.change_log())
     }
 
-    /// Records what the user wrote. The prompt hook calls this.
-    ///
-    /// # Errors
-    /// Fails when the file cannot be written.
     pub fn record_prompt(&self, record: &PromptRecord) -> Result<(), StoreError> {
         let name = file_safe(&record.session_id);
         self.append_json(&self.sessions_dir().join(format!("{name}.jsonl")), record)
     }
 
-    /// Reads every recorded user prompt of this project, oldest first.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read or parsed.
     pub fn prompts(&self) -> Result<Vec<PromptRecord>, StoreError> {
         let dir = self.sessions_dir();
         let entries = match fs::read_dir(&dir) {
@@ -977,19 +773,10 @@ impl Store {
         Ok(out)
     }
 
-    /// The most recent recorded user prompt.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read or parsed.
     pub fn latest_prompt(&self) -> Result<Option<PromptRecord>, StoreError> {
         Ok(self.prompts()?.pop())
     }
 
-    /// Looks for the quote in the recorded user prompts. Whitespace and letter
-    /// case are ignored. A quote shorter than [`Self::MIN_QUOTE_CHARS`] proves nothing.
-    ///
-    /// # Errors
-    /// Fails when a file cannot be read or parsed.
     pub fn verify_quote(&self, quote: &str) -> Result<Option<VerifiedQuote>, StoreError> {
         let needle = normalize(quote);
         if needle.chars().count() < Self::MIN_QUOTE_CHARS {
@@ -1275,8 +1062,6 @@ mod tests {
     #[test]
     fn a_full_verdict_log_is_set_aside_and_recent_verdicts_still_finds_the_last_ones() {
         let (_dir, store) = store();
-        // Exactly at the limit, so the next record still fits and the one
-        // after it starts a new file.
         let filler = vec![b'\n'; usize::try_from(MAX_LOG_BYTES).unwrap()];
         fs::create_dir_all(store.verdict_log().parent().unwrap()).unwrap();
         fs::write(store.verdict_log(), filler).unwrap();
@@ -1336,7 +1121,6 @@ mod tests {
         let result = store.allow_once("Bash", "ls");
         assert!(matches!(result, Err(StoreError::Busy { .. })), "{result:?}");
         assert!(start.elapsed() < LOCK_WAIT + Duration::from_secs(1));
-        // Logging does not need the lock at all.
         store.log_verdict(&verdict(1, "ls")).unwrap();
         drop(holder);
         store.allow_once("Bash", "ls").unwrap();

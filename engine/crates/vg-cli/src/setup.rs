@@ -1,5 +1,3 @@
-//! `vg setup` connects a project to Claude Code. `vg doctor` checks the result.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -12,18 +10,12 @@ use vg_store::{OriginalProblem, Store};
 use crate::project;
 use crate::tester::GateTester;
 
-/// The one line that installs the engine.
 pub(crate) const INSTALL_LINE: &str = "curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh";
 
-/// Where `vg doctor` looks for newer releases. `VG_RELEASES_URL` overrides it.
 const RELEASES_URL: &str =
     "https://api.github.com/repos/cutehackers/vault-graph/releases?per_page=30";
-/// Release tags of the engine start with this. The repository also holds
-/// releases of the Python tool.
 const TAG_PREFIX: &str = "engine-v";
 
-/// The hooks: Claude Code event, the `vg hook` argument, and whether the
-/// event needs a tool matcher.
 const HOOKS: [(&str, &str, bool); 4] = [
     ("SessionStart", "session-start", false),
     ("UserPromptSubmit", "prompt", false),
@@ -45,12 +37,6 @@ fn this_binary() -> anyhow::Result<PathBuf> {
     std::env::current_exe().context("cannot find the path of the running vg")
 }
 
-/// The shell text of one hook.
-///
-/// The shared form runs `vg` from PATH, so the same settings file works for
-/// every teammate. On a machine without the engine it does nothing: Claude
-/// Code is not blocked, and the session start says once how to install it.
-/// The absolute form names this binary and works on this machine only.
 fn hook_command(kind: &str, absolute: Option<&Path>) -> String {
     if let Some(binary) = absolute {
         let text = binary.display().to_string();
@@ -74,7 +60,6 @@ fn hook_command(kind: &str, absolute: Option<&Path>) -> String {
     }
 }
 
-/// True when a hook command line runs `vg hook <kind>`, whatever the path of `vg` is.
 fn is_vg_hook(command: &str, kind: &str) -> bool {
     let wanted = format!("vg hook {kind}");
     command.match_indices(&wanted).any(|(at, _)| {
@@ -113,13 +98,11 @@ fn write_json(path: &Path, map: Map<String, Value>) -> anyhow::Result<()> {
     }
     let mut text = serde_json::to_string_pretty(&Value::Object(map))?;
     text.push('\n');
-    // Write to a temporary file first, so a crash never leaves half a settings file.
     let temp = path.with_extension("json.vg-tmp");
     std::fs::write(&temp, text).with_context(|| format!("cannot write {}", temp.display()))?;
     std::fs::rename(&temp, path).with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// Returns the object under `key`, creating it when missing.
 fn object<'a>(
     map: &'a mut Map<String, Value>,
     key: &str,
@@ -131,8 +114,6 @@ fn object<'a>(
         .with_context(|| format!("`{key}` in {} is not an object", file.display()))
 }
 
-/// Puts the three vg hooks into the settings. A vg hook that is already
-/// there is pointed at this binary. Every other hook is kept.
 fn merge_hooks(
     settings: &mut Map<String, Value>,
     absolute: Option<&Path>,
@@ -193,8 +174,6 @@ pub(crate) fn setup(explicit: Option<&Path>, absolute: bool) -> anyhow::Result<(
     let settings_path = dir.join(".claude").join("settings.json");
     let mcp_path = dir.join(".mcp.json");
 
-    // Read both files before writing anything, so a broken file stops the
-    // whole setup instead of leaving it half done.
     let mut settings = read_json(&settings_path)?;
     let mut mcp = read_json(&mcp_path)?;
     merge_hooks(&mut settings, binary.as_deref(), &settings_path)?;
@@ -224,10 +203,6 @@ Teammates then only install vg."
     Ok(())
 }
 
-/// Claude Code reads `.claude/settings.json` only from the folder a session
-/// starts in, never from a folder above it. So when `vg setup` runs in a
-/// subfolder of the project, that folder gets the same hooks and MCP entry.
-/// The hooks find `.vg` in the folders above by themselves.
 fn setup_subfolder(
     explicit: Option<&Path>,
     project: &Path,
@@ -260,7 +235,6 @@ fn setup_subfolder(
     Ok(())
 }
 
-/// Collects the lines of `vg doctor` and remembers whether anything failed.
 #[derive(Default)]
 pub(crate) struct Report {
     pub(crate) failed: usize,
@@ -268,7 +242,6 @@ pub(crate) struct Report {
 }
 
 impl Report {
-    // The printing methods read better as methods, although only the counters use `self`.
     #[allow(clippy::unused_self)]
     fn ok(&self, what: &str) {
         println!("ok    {what}");
@@ -285,7 +258,6 @@ impl Report {
     }
 }
 
-/// The first `vg` on PATH.
 fn on_path(program: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
@@ -300,7 +272,6 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// The program of a hook command line, without quotes.
 fn program_of(command: &str) -> &str {
     let command = command.trim();
     match command.strip_prefix('"') {
@@ -344,7 +315,6 @@ fn check_binary(report: &mut Report) {
     }
 }
 
-/// Text with whitespace squeezed and letter case removed, for finding a quote.
 fn squash(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
@@ -352,7 +322,6 @@ fn squash(text: &str) -> String {
         .to_lowercase()
 }
 
-/// What a merge can leave in the original files.
 fn check_merge_leftovers(report: &mut Report, store: &Store) {
     let problems = match store.original_problems() {
         Ok(problems) => problems,
@@ -400,7 +369,6 @@ fn check_merge_leftovers(report: &mut Report, store: &Store) {
     }
 }
 
-/// The ontology part of `vg doctor`, which is also all of `vg verify`.
 pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
     if !store.exists() {
         report.fail(
@@ -420,7 +388,6 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
             );
             return;
         }
-        // The merge check above already said what is wrong and how to repair it.
         Err(_) if report.failed > failed_before => return,
         Err(err) => {
             report.fail(
@@ -487,7 +454,6 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         if report.failed == failed_here {
             tested += 1;
         }
-        // The rule keeps applying when its source sentence is gone. A person decides what to do.
         if let vg_model::Source::Document { path } = &rule.evidence.source {
             let gone = match std::fs::read_to_string(dir.join(path)) {
                 Ok(text) => (!squash(&text).contains(&squash(&rule.evidence.quote)))
@@ -526,22 +492,17 @@ fn check_queue(report: &mut Report, store: &Store) {
     }
 }
 
-/// Numbers of a version text such as `0.2.1`, for comparing.
 fn version_numbers(text: &str) -> Vec<u64> {
     text.split('.')
         .map(|part| part.trim().parse().unwrap_or(0))
         .collect()
 }
 
-/// Says when a newer release exists. Says nothing when the network or the
-/// answer is not usable: a doctor that fails offline would be noise.
 fn check_update(report: &mut Report) {
     if std::env::var_os("VG_NO_UPDATE_CHECK").is_some() {
         return;
     }
     let url = std::env::var("VG_RELEASES_URL").unwrap_or_else(|_| RELEASES_URL.to_owned());
-    // The engine is built without a TLS library, and the releases are
-    // behind https. `curl` is part of macOS and is what the installer uses.
     let Ok(answer) = std::process::Command::new("curl")
         .args(["-fsSL", "--max-time", "3", "-A", "vg", "--"])
         .arg(&url)
@@ -616,8 +577,6 @@ fn check_hooks(report: &mut Report, dir: &Path) {
     }
 }
 
-/// A hook on the `Elicitation` event can answer the dialog in which vg asks
-/// the user to confirm an approval, so that the user never sees it.
 fn check_dialog_hooks(report: &mut Report, dir: &Path) {
     let mut files = vec![
         dir.join(".claude").join("settings.json"),
@@ -673,7 +632,6 @@ fn check_mcp(report: &mut Report, dir: &Path) {
     }
 }
 
-/// The model server is needed only for `vg build`, so its problems are warnings.
 fn check_models(report: &mut Report, store: &Store) {
     let config = match store.config() {
         Ok(config) => config,

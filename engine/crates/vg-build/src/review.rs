@@ -43,11 +43,6 @@ pub(crate) fn publish(store: &Store, item: Published<ProposalItem>) -> Result<()
     Ok(())
 }
 
-/// Approves a pending proposal: the item moves from the review queue to the
-/// originals and the change is logged.
-///
-/// # Errors
-/// Fails when no proposal has this id or the store fails.
 pub fn approve(store: &Store, id: &ProposalId, approval: Approval) -> Result<Proposal, BuildError> {
     let proposal = store.take_proposal(id)?;
     let reason = match approval.by {
@@ -56,7 +51,6 @@ pub fn approve(store: &Store, id: &ProposalId, approval: Approval) -> Result<Pro
     };
     let item_kind = kind(&proposal.item);
     if let Err(err) = publish(store, proposal.clone().approve(&approval)) {
-        // Put the proposal back so a failed write does not lose it.
         store.save_proposal(&proposal)?;
         return Err(err);
     }
@@ -64,10 +58,6 @@ pub fn approve(store: &Store, id: &ProposalId, approval: Approval) -> Result<Pro
     Ok(proposal)
 }
 
-/// Rejects a pending proposal: it leaves the review queue and nothing is published.
-///
-/// # Errors
-/// Fails when no proposal has this id or the store fails.
 pub fn reject(store: &Store, id: &ProposalId) -> Result<Proposal, BuildError> {
     let proposal = store.take_proposal(id)?;
     log(
@@ -80,13 +70,6 @@ pub fn reject(store: &Store, id: &ProposalId) -> Result<Proposal, BuildError> {
     Ok(proposal)
 }
 
-/// Returns the pending proposals when this session has not been asked about
-/// the review queue yet, and remembers that it now has. Every later call for
-/// the same session returns nothing. The Stop hook calls this, so a session
-/// is asked at most once.
-///
-/// # Errors
-/// Fails when the store fails.
 pub fn pending_to_ask(store: &Store, session_id: &str) -> Result<Vec<Proposal>, BuildError> {
     let pending = store.proposals()?;
     if pending.is_empty() || !store.mark_once(session_id, "asked")? {
@@ -95,41 +78,18 @@ pub fn pending_to_ask(store: &Store, session_id: &str) -> Result<Vec<Proposal>, 
     Ok(pending)
 }
 
-/// Something the user stated in the conversation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stated {
-    /// A fact.
-    Fact {
-        /// The fact as one sentence.
-        statement: String,
-        /// The user's words that state it.
-        quote: String,
-    },
-    /// A rule. The draft carries the user's words in its `quote`.
+    Fact { statement: String, quote: String },
     Rule(Box<RuleDraft>),
 }
 
-/// What happened to a statement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StateOutcome {
-    /// The quote was found in the recorded user prompts, so the item was published.
-    Published {
-        /// Identifier of the published item.
-        id: String,
-    },
-    /// The quote was not found, so the item waits in the review queue.
-    Proposed {
-        /// Identifier of the proposal.
-        id: ProposalId,
-    },
+    Published { id: String },
+    Proposed { id: ProposalId },
 }
 
-/// Publishes what the user stated, or queues it when the engine cannot find
-/// the quote in its own record of user prompts. A rule must pass its
-/// self-test first, so a rule that blocks nothing is refused with the reason.
-///
-/// # Errors
-/// Fails when the item is not usable or the store fails.
 pub fn state(
     store: &Store,
     stated: Stated,

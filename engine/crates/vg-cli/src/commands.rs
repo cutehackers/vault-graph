@@ -24,13 +24,9 @@ pub(crate) fn init(explicit: Option<&Path>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// File endings `vg build` reads when it is given a folder.
 const DOCUMENT_ENDINGS: [&str; 3] = ["md", "markdown", "txt"];
-/// Folders `vg build` never enters.
 const SKIPPED_FOLDERS: [&str; 3] = ["target", "node_modules", "vendor"];
 
-/// Collects the documents under `path`: the file itself, or every document
-/// file in the folder, in name order. Hidden folders are skipped.
 fn collect(path: &Path, out: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     if !path.is_dir() {
         out.push(path.to_owned());
@@ -61,7 +57,6 @@ fn collect(path: &Path, out: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The name a document is recorded under: its path from the project folder.
 fn document_name(project: &Path, document: &Path) -> String {
     let full = std::fs::canonicalize(document).unwrap_or_else(|_| document.to_owned());
     let base = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
@@ -160,7 +155,6 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
                 proposed += report.proposed_rules.len();
                 store.remember_built(&name, &hash)?;
             }
-            // Without the model server no document can be built, so stop here.
             Err(err @ BuildError::Server { .. }) => {
                 anyhow::bail!(
                     "{err}\nThe model server did not answer. Start it in another terminal with \
@@ -184,15 +178,12 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
     Ok(())
 }
 
-/// Checks a call and appends the verdict to the audit log.
 pub(crate) fn check_and_log(
     store: &Store,
     session_id: Option<String>,
     call: ToolCall,
 ) -> anyhow::Result<vg_model::Verdict> {
     let verdict = Gate::new(ShaclChecker).check_project(store, &call)?;
-    // The log is a record, not a condition. A verdict that cannot be written
-    // down still stands: a full disk must not let a blocked call through.
     if let Err(err) = store.log_verdict(&VerdictRecord {
         at: now(),
         session_id,
@@ -204,12 +195,8 @@ pub(crate) fn check_and_log(
     Ok(verdict)
 }
 
-/// Longest text of one input field the log keeps for a call that passed.
 const LOGGED_CHARS: usize = 400;
 
-/// A call that passed is logged with long texts cut short, so a file written
-/// by `Write` is not copied into the log. A blocked call is kept whole,
-/// because `allow_once` has to find its exact text.
 fn for_the_log(mut call: ToolCall, verdict: &vg_model::Verdict) -> ToolCall {
     if !verdict.is_allow() {
         return call;

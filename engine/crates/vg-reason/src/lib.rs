@@ -1,9 +1,3 @@
-//! Layer 3: reasoning.
-//!
-//! This crate expands hidden subclass relations from the published concepts
-//! and reports contradictions. It runs at build time only and never changes
-//! the original files.
-
 use std::collections::BTreeSet;
 
 use oxrdf::{NamedOrBlankNode, Term, Triple};
@@ -11,35 +5,23 @@ use oxttl::TurtleParser;
 use thiserror::Error;
 use vg_model::vocab;
 
-/// Errors of the reason layer.
 #[derive(Debug, Error)]
 pub enum ReasonError {
-    /// The input is not valid Turtle.
     #[error("cannot read the terms as Turtle: {0}")]
     Turtle(String),
 }
 
-/// What the reasoner derived.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Inference {
-    /// Derived triples that were not in the input, as Turtle text.
     pub triples_ttl: String,
-    /// Number of derived triples.
     pub derived: usize,
-    /// Contradictions the reasoner reported.
     pub problems: Vec<String>,
 }
 
-/// Expands the facts hidden in a graph.
 pub trait Reasoner {
-    /// Derives subclass and type triples from `turtle`.
-    ///
-    /// # Errors
-    /// Fails when the input cannot be read.
     fn expand(&self, turtle: &str) -> Result<Inference, ReasonError>;
 }
 
-/// The default reasoner: reasonable, an OWL 2 RL reasoner.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OwlRlReasoner;
 

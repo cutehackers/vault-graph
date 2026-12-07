@@ -1,5 +1,3 @@
-//! Rules in the git flow: what a branch changes, and the check CI runs.
-
 use std::path::Path;
 use std::process::Command;
 
@@ -24,8 +22,6 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// The revision to compare with: where this branch left the main branch, or
-/// the last commit when there is no main branch to find.
 fn default_base(dir: &Path) -> String {
     for main in ["origin/main", "origin/master", "main", "master"] {
         if let Some(base) = git(dir, &["merge-base", "HEAD", main]) {
@@ -35,7 +31,6 @@ fn default_base(dir: &Path) -> String {
     "HEAD".to_owned()
 }
 
-/// The ontology of the project as it was at a git revision.
 fn ontology_at(dir: &Path, revision: &str) -> anyhow::Result<Ontology> {
     let prefix = git(dir, &["rev-parse", "--show-prefix"]).unwrap_or_default();
     let prefix = prefix.trim();
@@ -77,8 +72,6 @@ fn section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_model:
     }
 }
 
-/// The summary of what the working tree changes against `base`, as Markdown.
-/// `None` when the folder is not in a git repository.
 pub(crate) fn summary(dir: &Path, base: Option<&str>) -> anyhow::Result<Option<String>> {
     if git(dir, &["rev-parse", "--git-dir"]).is_none() {
         return Ok(None);
@@ -155,8 +148,6 @@ pub(crate) fn diff(explicit: Option<&Path>, base: Option<&str>) -> anyhow::Resul
     Ok(())
 }
 
-/// The check for CI and for the moment before a commit. It needs no model
-/// server and no Claude Code settings.
 pub(crate) fn verify(explicit: Option<&Path>, base: Option<&str>) -> anyhow::Result<()> {
     let dir = setup::project_dir(explicit)?;
     let store = Store::open(&dir);

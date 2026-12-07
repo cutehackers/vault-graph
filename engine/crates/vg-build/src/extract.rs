@@ -2,13 +2,7 @@ use vg_model::{Extraction, extraction_schema};
 
 use crate::BuildError;
 
-/// A generative model that answers in a forced JSON shape.
 pub trait ChatModel {
-    /// Sends one request and returns the text of the answer, which must be
-    /// JSON that follows `schema`.
-    ///
-    /// # Errors
-    /// Fails when the model server fails.
     fn complete_json(
         &self,
         system: &str,
@@ -17,8 +11,6 @@ pub trait ChatModel {
     ) -> Result<String, BuildError>;
 }
 
-/// The model does not see the JSON schema itself: the server only uses it to
-/// constrain the output. So the prompt explains every field and shows one example.
 const SYSTEM: &str = r#"You extract an ontology from a project document. Answer with JSON only. Use only what the text says.
 
 concepts: the terms of the project.
@@ -50,14 +42,6 @@ Example rule: {"statement":"production 데이터베이스에는 DROP TABLE을 �
 
 Return empty lists when the text has nothing of a kind."#;
 
-/// Stage 2: asks the generative model once for everything in a chunk.
-///
-/// The JSON schema generated from [`Extraction`] is attached to the request,
-/// and the answer is parsed into the same type again, so a server that
-/// ignores the schema is caught here.
-///
-/// # Errors
-/// Fails when the server fails or the answer does not match the schema.
 pub fn extract(model: &dyn ChatModel, chunk: &str) -> Result<Extraction, BuildError> {
     let answer = model.complete_json(SYSTEM, chunk, &extraction_schema())?;
     serde_json::from_str(&answer).map_err(|err| BuildError::BadModelOutput(err.to_string()))

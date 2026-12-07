@@ -22,10 +22,6 @@ fn agent(timeout: Duration) -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(timeout).build()
 }
 
-/// A generative model behind an OpenAI-compatible address.
-///
-/// The request carries `response_format` of type `json_schema`. The default
-/// server is `mlx-omni-server`, which enforces the schema.
 #[derive(Debug, Clone)]
 pub struct HttpChatModel {
     agent: ureq::Agent,
@@ -34,7 +30,6 @@ pub struct HttpChatModel {
 }
 
 impl HttpChatModel {
-    /// Makes a client for `base_url` (without `/v1`).
     #[must_use]
     pub fn new(base_url: &str, model: &str, timeout: Duration) -> Self {
         Self {
@@ -75,7 +70,6 @@ impl ChatModel for HttpChatModel {
     }
 }
 
-/// An embedding model behind an OpenAI-compatible address.
 #[derive(Debug, Clone)]
 pub struct HttpEmbedder {
     agent: ureq::Agent,
@@ -84,10 +78,8 @@ pub struct HttpEmbedder {
 }
 
 impl HttpEmbedder {
-    /// Texts per request.
     pub const BATCH: usize = 32;
 
-    /// Makes a client for `base_url` (without `/v1`).
     #[must_use]
     pub fn new(base_url: &str, model: &str, timeout: Duration) -> Self {
         Self {
@@ -101,7 +93,6 @@ impl HttpEmbedder {
 impl Embedder for HttpEmbedder {
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, BuildError> {
         let mut out = Vec::with_capacity(texts.len());
-        // A large document has many blocks. Small batches keep each request short.
         for batch in texts.chunks(Self::BATCH) {
             let body = json!({ "model": self.model, "input": batch });
             let answer = post(&self.agent, &self.url, &body)?;
@@ -119,11 +110,6 @@ impl Embedder for HttpEmbedder {
     }
 }
 
-/// Asks the server which models it can serve. `vg doctor` uses this to tell
-/// whether the server is up and has the configured models.
-///
-/// # Errors
-/// Fails when the server cannot be reached or answers in an unknown shape.
 pub fn served_models(base_url: &str, timeout: Duration) -> Result<Vec<String>, BuildError> {
     let url = format!("{}/v1/models", base_url.trim_end_matches('/'));
     let fail = |message: String| BuildError::Server {

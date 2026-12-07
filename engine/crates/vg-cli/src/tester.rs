@@ -1,7 +1,6 @@
 use vg_build::RuleTester;
 use vg_model::{ActionDef, Rule};
 
-/// Tries rules with the verify layer, so a self-test runs the same check as the hook.
 pub(crate) struct GateTester;
 
 impl RuleTester for GateTester {
