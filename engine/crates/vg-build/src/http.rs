@@ -19,7 +19,10 @@ fn post(agent: &ureq::Agent, url: &str, body: &Value) -> Result<Value, BuildErro
 }
 
 fn make_agent(timeout: Duration) -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(timeout).build()
+    ureq::AgentBuilder::new()
+        .timeout(timeout)
+        .max_idle_connections(0)
+        .build()
 }
 
 #[derive(Debug, Clone)]

@@ -619,3 +619,41 @@ fn a_fact_whose_sentence_was_rewritten_is_replaced_and_no_longer_looked_up() {
         "{statements:?}"
     );
 }
+
+#[test]
+fn a_term_the_model_gave_no_sentence_takes_the_sentence_of_its_relation() {
+    let (_dir, store) = store();
+    let text = "ledger-api uses cockroachdb.\n";
+    let chat = ScriptedChat {
+        extraction: Extraction {
+            terms: vec![
+                term("ledger-api", ""),
+                term("cockroachdb", "not in the text"),
+            ],
+            relations: vec![relation(
+                "ledger-api",
+                "uses",
+                "cockroachdb",
+                "ledger-api uses cockroachdb.",
+            )],
+            rules: vec![],
+        },
+        answers: BTreeMap::new(),
+    };
+    let report = build(&store, &chat, "docs/data.md", text);
+
+    assert_eq!(report.rejected, vec![]);
+    assert_eq!(report.published_facts, ["ledger-api uses cockroachdb"]);
+    let ontology = store.load().unwrap();
+    for name in ["ledger-api", "cockroachdb"] {
+        let term = ontology
+            .terms
+            .iter()
+            .find(|term| term.label == name)
+            .unwrap();
+        assert_eq!(
+            term.evidence.as_ref().unwrap().quote,
+            "ledger-api uses cockroachdb."
+        );
+    }
+}

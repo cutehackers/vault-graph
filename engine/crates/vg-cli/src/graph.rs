@@ -153,7 +153,14 @@ fn label_page(page: &VaultPage) -> &str {
     }
 }
 
-const RETIRED_STATUSES: [&str; 5] = ["retired", "superseded", "archived", "rejected", "draft"];
+const RETIRED_STATUSES: [&str; 6] = [
+    "retired",
+    "superseded",
+    "deprecated",
+    "archived",
+    "rejected",
+    "draft",
+];
 
 pub(crate) fn load_current_pages(found: &Lookup) -> Vec<&VaultPage> {
     found

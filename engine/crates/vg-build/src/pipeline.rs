@@ -78,6 +78,24 @@ fn find_replaced_fact(
         .map(|old| old.id.clone())
 }
 
+fn lend_quotes_to_terms(mut extraction: vg_model::Extraction, text: &str) -> vg_model::Extraction {
+    for term in &mut extraction.terms {
+        if is_grounded(&term.quote, text) {
+            continue;
+        }
+        let name = term.name.to_lowercase();
+        let lender = extraction.relations.iter().find(|relation| {
+            (relation.subject.to_lowercase() == name || relation.object.to_lowercase() == name)
+                && relation.quote.to_lowercase().contains(&name)
+                && is_grounded(&relation.quote, text)
+        });
+        if let Some(relation) = lender {
+            term.quote.clone_from(&relation.quote);
+        }
+    }
+    extraction
+}
+
 impl Builder<'_> {
     pub fn build_document(&self, path: &str, text: &str) -> Result<BuildReport, BuildError> {
         let mut report = BuildReport::default();
@@ -106,6 +124,7 @@ impl Builder<'_> {
                 }
                 Err(other) => return Err(other),
             };
+            let extraction = lend_quotes_to_terms(extraction, piece);
             let mut keep = |what: String, quote: &str| {
                 let ok = is_grounded(quote, piece);
                 if !ok {
