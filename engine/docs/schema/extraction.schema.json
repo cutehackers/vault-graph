@@ -1,0 +1,171 @@
+{
+  "$defs": {
+    "ConstraintKind": {
+      "description": "The kind of constraint in a rule draft.",
+      "oneOf": [
+        {
+          "const": "never",
+          "description": "The action is always forbidden.",
+          "type": "string"
+        },
+        {
+          "const": "param_not_in",
+          "description": "The action is forbidden when the parameter has one of the values.",
+          "type": "string"
+        },
+        {
+          "const": "param_in",
+          "description": "The action is allowed only when the parameter has one of the values.",
+          "type": "string"
+        }
+      ]
+    },
+    "ExtractedConcept": {
+      "description": "A concept as the generative model returns it.",
+      "properties": {
+        "aliases": {
+          "description": "Other names in the text with the same meaning, for example the English or Korean form.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Preferred name, as written in the text.",
+          "type": "string"
+        },
+        "parent": {
+          "description": "Name of the broader concept, or an empty string.",
+          "type": "string"
+        },
+        "quote": {
+          "description": "Exact words copied from the text that show the concept.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "aliases",
+        "parent",
+        "quote"
+      ],
+      "type": "object"
+    },
+    "ExtractedRelation": {
+      "description": "A relation as the generative model returns it.",
+      "properties": {
+        "object": {
+          "description": "Name of the concept the relation points to.",
+          "type": "string"
+        },
+        "predicate": {
+          "description": "Short name of the relation, for example `uses`.",
+          "type": "string"
+        },
+        "quote": {
+          "description": "Exact words copied from the text that show the relation.",
+          "type": "string"
+        },
+        "subject": {
+          "description": "Name of the concept the relation starts from.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "object",
+        "quote"
+      ],
+      "type": "object"
+    },
+    "RuleDraft": {
+      "description": "A rule with its action, in the flat form a model or Claude writes.\n\nThe same type is the rule part of [`Extraction`] and the rule input of the\nMCP tool `vg_state`.",
+      "properties": {
+        "action_name": {
+          "description": "Short name of the action the rule is about, for example `git push`.",
+          "type": "string"
+        },
+        "constraint": {
+          "$ref": "#/$defs/ConstraintKind",
+          "description": "The kind of constraint."
+        },
+        "field": {
+          "description": "Input field of the tool that holds the text to match: `command` for Bash, `file_path` for Edit and Write.",
+          "type": "string"
+        },
+        "param": {
+          "description": "Parameter the constraint is about: a named group of `pattern`. Empty for `never`.",
+          "type": "string"
+        },
+        "pattern": {
+          "description": "Regular expression (Rust regex syntax) that matches the text of that field when the call is this action. Use named groups such as `(?P<branch>\\S+)` for parameters.",
+          "type": "string"
+        },
+        "quote": {
+          "description": "Exact words copied from the text that state the rule.",
+          "type": "string"
+        },
+        "statement": {
+          "description": "The rule as one sentence.",
+          "type": "string"
+        },
+        "tool": {
+          "description": "Claude Code tool that performs the action: `Bash`, `Edit`, `Write` or another tool name.",
+          "type": "string"
+        },
+        "values": {
+          "description": "Values of the parameter. Empty for `never`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "statement",
+        "quote",
+        "action_name",
+        "tool",
+        "field",
+        "pattern",
+        "constraint",
+        "param",
+        "values"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Everything the generative model returns for one chunk.",
+  "properties": {
+    "concepts": {
+      "description": "Concepts found in the chunk.",
+      "items": {
+        "$ref": "#/$defs/ExtractedConcept"
+      },
+      "type": "array"
+    },
+    "relations": {
+      "description": "Relations between those concepts.",
+      "items": {
+        "$ref": "#/$defs/ExtractedRelation"
+      },
+      "type": "array"
+    },
+    "rules": {
+      "description": "Rules that forbid or restrict an action.",
+      "items": {
+        "$ref": "#/$defs/RuleDraft"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "concepts",
+    "relations",
+    "rules"
+  ],
+  "title": "Extraction",
+  "type": "object"
+}
