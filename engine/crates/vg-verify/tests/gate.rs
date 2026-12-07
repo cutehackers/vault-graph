@@ -27,6 +27,7 @@ fn action(name: &str, pattern: &str) -> ActionDef {
         tool: "Bash".into(),
         field: "command".into(),
         pattern: pattern.into(),
+        anywhere: false,
     }
 }
 
@@ -40,6 +41,8 @@ fn rule(name: &str, action: &ActionDef, constraint: Constraint) -> Rule {
         basis: Basis::ModelExtracted,
         blocked_example: String::new(),
         allowed_example: String::new(),
+        also_allowed: Vec::new(),
+        alternative: String::new(),
     }
 }
 
@@ -168,7 +171,10 @@ fn a_call_without_a_matching_action_or_rule_passes() {
 #[test]
 fn never_blocks_every_call_of_the_action() {
     let (_dir, store) = store();
-    let drop = action("drop database", r"(?i)drop\s+database");
+    // The forbidden text is inside the argument of another command, so this
+    // action matches anywhere in the command, not only where a command starts.
+    let mut drop = action("drop database", r"(?i)drop\s+database");
+    drop.anywhere = true;
     publish(
         &store,
         rule("Never drop a database", &drop, Constraint::Never),

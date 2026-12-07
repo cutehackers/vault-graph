@@ -37,15 +37,16 @@ rules: only statements that forbid or restrict something an AI coding agent coul
 - action_name: a short English name of the action, for example "git force push".
 - tool: the agent tool that performs the action. "Bash" for shell commands, "Edit" or "Write" for file changes.
 - field: the input field of that tool to inspect. "command" for Bash, "file_path" for Edit and Write.
-- pattern: a regular expression that matches the content of that field when the action happens. Capture the part the rule talks about with a named group.
+- pattern: a regular expression that matches the content of that field when the action happens. For Bash it must begin with the name of the command, for example "git\\s+push", because it is matched where a command starts. Capture the part the rule talks about with a named group.
 - constraint: "never" when the action is always forbidden, "param_not_in" when it is forbidden for some values of a named group, "param_in" when it is allowed only for some values.
 - param: the name of that named group, or "" for "never".
 - values: the forbidden or allowed values, or [] for "never".
 - blocked_example: one realistic content of that field which the rule must block. The pattern must match it.
 - allowed_example: a similar content of that field which must stay allowed, or "".
+- alternative: what the text says to do instead, as one sentence in the language of the text, or "" when the text names nothing.
 
-Example text: "production 데이터베이스에는 DROP TABLE을 실행하지 않는다."
-Example rule: {"statement":"production 데이터베이스에는 DROP TABLE을 실행하지 않는다.","quote":"production 데이터베이스에는 DROP TABLE을 실행하지 않는다.","action_name":"drop table","tool":"Bash","field":"command","pattern":"psql\\s+.*-d\\s+(?P<database>\\S+).*DROP\\s+TABLE","constraint":"param_not_in","param":"database","values":["production"],"blocked_example":"psql -d production -c 'DROP TABLE users'","allowed_example":"psql -d staging -c 'DROP TABLE users'"}
+Example text: "production 데이터베이스에는 DROP TABLE을 실행하지 않는다. 검토를 거친 마이그레이션을 쓴다."
+Example rule: {"statement":"production 데이터베이스에는 DROP TABLE을 실행하지 않는다.","quote":"production 데이터베이스에는 DROP TABLE을 실행하지 않는다.","action_name":"drop table","tool":"Bash","field":"command","pattern":"psql\\s+.*-d\\s+(?P<database>\\S+).*DROP\\s+TABLE","constraint":"param_not_in","param":"database","values":["production"],"blocked_example":"psql -d production -c 'DROP TABLE users'","allowed_example":"psql -d staging -c 'DROP TABLE users'","alternative":"검토를 거친 마이그레이션을 쓴다."}
 
 Return empty lists when the text has nothing of a kind."#;
 

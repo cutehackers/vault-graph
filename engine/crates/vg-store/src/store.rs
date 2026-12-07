@@ -17,6 +17,71 @@ const ACTIONS: &str = "actions.ttl";
 const RULES: &str = "rules.ttl";
 const FACTS: &str = "facts.ttl";
 
+/// What `.vg/.gitignore` must hold: everything that belongs to one person or
+/// one machine. The ontology itself is shared through git.
+const IGNORED: [&str; 5] = [
+    "sessions/",
+    "cache/",
+    ".lock",
+    "ontology/log/",
+    "ontology/proposed/",
+];
+
+/// Git joins both sides when two branches add items to the same original
+/// file, instead of reporting a conflict.
+const ATTRIBUTES: &str = "*.ttl merge=union\n";
+
+/// Seconds a one-time allowance stays valid.
+const ALLOWANCE_SECS: u64 = 600;
+
+/// A problem in an original file that a person has to repair.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OriginalProblem {
+    /// Git left conflict markers in the file.
+    Conflict {
+        /// File name.
+        file: String,
+        /// Items the engine wrote that lie inside the conflict.
+        items: Vec<String>,
+    },
+    /// The same item is in the file more than once, as after a merge in which
+    /// both sides changed it.
+    Duplicate {
+        /// File name.
+        file: String,
+        /// The item.
+        item: String,
+    },
+    /// One block holds the lines of two versions of the item. Git's union
+    /// merge does this when both sides changed the same item.
+    Mixed {
+        /// File name.
+        file: String,
+        /// The item.
+        item: String,
+    },
+}
+
+/// One call the user allowed once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+struct Allowance {
+    tool: String,
+    text: String,
+    at: u64,
+}
+
+fn file_safe(text: &str) -> String {
+    text.chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
 /// The files of one project: the `.vg` folder, plus the optional personal ontology.
 ///
 /// Every operation that writes takes an exclusive lock on `.vg/.lock`, so
@@ -71,6 +136,9 @@ impl Store {
     /// Shortest quote, in characters, that can prove a user statement.
     pub const MIN_QUOTE_CHARS: usize = 4;
 
+    /// Format of the ontology folder this engine writes and the highest it reads.
+    pub const FORMAT: u32 = 1;
+
     /// Opens the store of a project folder. Nothing is created.
     #[must_use]
     pub fn open(project: &Path) -> Self {
@@ -109,6 +177,144 @@ impl Store {
 
     fn sessions_dir(&self) -> PathBuf {
         self.root.join("sessions")
+    }
+
+    fn format_path(&self) -> PathBuf {
+        self.ontology_dir().join("format")
+    }
+
+    /// Returns true the first time it is called for this session and key, and
+    /// false every time after. Hooks use it to say a thing once per session.
+    ///
+    /// # Errors
+    /// Fails when the marker cannot be written.
+    pub fn mark_once(&self, session_id: &str, key: &str) -> Result<bool, StoreError> {
+        let dir = self.sessions_dir();
+        fs::create_dir_all(&dir).map_err(StoreError::io(&dir))?;
+        let path = dir.join(format!("{}.{}", file_safe(session_id), file_safe(key)));
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => Ok(true),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+            Err(err) => Err(StoreError::io(path)(err)),
+        }
+    }
+
+    fn allowance_path(&self) -> PathBuf {
+        self.sessions_dir().join("allow-once.json")
+    }
+
+    fn allowances(&self) -> Vec<Allowance> {
+        fs::read_to_string(self.allowance_path())
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Lets one call of `tool` with exactly this input text pass once.
+    /// The allowance is personal and expires after ten minutes.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn allow_once(&self, tool: &str, text: &str) -> Result<(), StoreError> {
+        let path = self.allowance_path();
+        self.locked(|| {
+            let now = crate::now();
+            let mut all = self.allowances();
+            all.retain(|one| now.saturating_sub(one.at) < ALLOWANCE_SECS);
+            all.push(Allowance {
+                tool: tool.to_owned(),
+                text: text.to_owned(),
+                at: now,
+            });
+            let json = serde_json::to_string(&all).map_err(StoreError::json(&path))?;
+            write_atomic(&path, &json)
+        })
+    }
+
+    /// Uses up a one-time allowance for this call. Returns true when there was one.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn take_allowance(&self, tool: &str, text: &str) -> Result<bool, StoreError> {
+        let path = self.allowance_path();
+        if !path.exists() {
+            return Ok(false);
+        }
+        self.locked(|| {
+            let now = crate::now();
+            let mut all = self.allowances();
+            all.retain(|one| now.saturating_sub(one.at) < ALLOWANCE_SECS);
+            let found = all
+                .iter()
+                .position(|one| one.tool == tool && one.text == text);
+            if let Some(index) = found {
+                all.remove(index);
+            }
+            let json = serde_json::to_string(&all).map_err(StoreError::json(&path))?;
+            write_atomic(&path, &json)?;
+            Ok(found.is_some())
+        })
+    }
+
+    /// Looks through the original files of the project for what a merge can
+    /// leave behind: conflict markers, and items that are there twice.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read.
+    pub fn original_problems(&self) -> Result<Vec<OriginalProblem>, StoreError> {
+        let mut out = Vec::new();
+        for file in [TERMS, ACTIONS, RULES, FACTS] {
+            let text = self.project_text(file)?;
+            let mut seen: Vec<String> = Vec::new();
+            let mut in_conflict = false;
+            let mut conflicted: Vec<String> = Vec::new();
+            let mut has_conflict = false;
+            let mut current: Option<String> = None;
+            let mut definitions = 0;
+            for line in text.lines() {
+                if line.trim_start().starts_with("vg:definition ") {
+                    definitions += 1;
+                    if let (2, Some(item)) = (definitions, &current) {
+                        out.push(OriginalProblem::Mixed {
+                            file: file.to_owned(),
+                            item: item.clone(),
+                        });
+                    }
+                }
+                if line.starts_with("<<<<<<< ") {
+                    in_conflict = true;
+                    has_conflict = true;
+                } else if line.starts_with(">>>>>>> ") {
+                    in_conflict = false;
+                } else if let Some(item) = line
+                    .strip_prefix("# vg:begin <")
+                    .and_then(|rest| rest.strip_suffix('>'))
+                {
+                    if in_conflict && !conflicted.iter().any(|have| have == item) {
+                        conflicted.push(item.to_owned());
+                    }
+                    if seen.iter().any(|have| have == item) {
+                        let problem = OriginalProblem::Duplicate {
+                            file: file.to_owned(),
+                            item: item.to_owned(),
+                        };
+                        if !out.contains(&problem) {
+                            out.push(problem);
+                        }
+                    }
+                    seen.push(item.to_owned());
+                    current = Some(item.to_owned());
+                    definitions = 0;
+                }
+            }
+            if has_conflict {
+                out.push(OriginalProblem::Conflict {
+                    file: file.to_owned(),
+                    items: conflicted,
+                });
+            }
+        }
+        Ok(out)
     }
 
     /// Path of the reasoner output.
@@ -176,8 +382,31 @@ impl Store {
             fs::write(&config, Config::default().to_toml()?).map_err(StoreError::io(&config))?;
         }
         let ignore = self.root.join(".gitignore");
-        if !ignore.exists() {
-            fs::write(&ignore, "sessions/\ncache/\n.lock\n").map_err(StoreError::io(&ignore))?;
+        let mut ignored = match fs::read_to_string(&ignore) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(err) => return Err(StoreError::io(&ignore)(err)),
+        };
+        let before = ignored.len();
+        for line in IGNORED {
+            if !ignored.lines().any(|have| have.trim() == line) {
+                if !ignored.is_empty() && !ignored.ends_with('\n') {
+                    ignored.push('\n');
+                }
+                ignored.push_str(line);
+                ignored.push('\n');
+            }
+        }
+        if ignored.len() != before {
+            fs::write(&ignore, ignored).map_err(StoreError::io(&ignore))?;
+        }
+        let attributes = self.ontology_dir().join(".gitattributes");
+        if !attributes.exists() {
+            fs::write(&attributes, ATTRIBUTES).map_err(StoreError::io(&attributes))?;
+        }
+        let format = self.format_path();
+        if !format.exists() {
+            fs::write(&format, format!("{}\n", Self::FORMAT)).map_err(StoreError::io(&format))?;
         }
         Ok(())
     }
@@ -204,6 +433,18 @@ impl Store {
     /// # Errors
     /// Fails when a file cannot be read or is not valid Turtle.
     pub fn load(&self) -> Result<Ontology, StoreError> {
+        // A newer engine may write things this one would read wrongly. Refuse
+        // loudly instead of checking with half an understanding.
+        if let Ok(text) = fs::read_to_string(self.format_path())
+            && let Ok(found) = text.trim().parse::<u32>()
+            && found > Self::FORMAT
+        {
+            return Err(StoreError::NewerFormat {
+                path: self.ontology_dir(),
+                found,
+                supported: Self::FORMAT,
+            });
+        }
         let inferred = match fs::read_to_string(self.inferred_path()) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -517,17 +758,7 @@ impl Store {
     /// # Errors
     /// Fails when the file cannot be written.
     pub fn record_prompt(&self, record: &PromptRecord) -> Result<(), StoreError> {
-        let name: String = record
-            .session_id
-            .chars()
-            .map(|ch| {
-                if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
-                    ch
-                } else {
-                    '_'
-                }
-            })
-            .collect();
+        let name = file_safe(&record.session_id);
         self.append_json(&self.sessions_dir().join(format!("{name}.jsonl")), record)
     }
 
@@ -614,6 +845,7 @@ mod tests {
             tool: "Bash".into(),
             field: "command".into(),
             pattern: r"git\s+push\s+--force\s+\S+\s+(?P<branch>\S+)".into(),
+            anywhere: false,
         };
         let rule = Rule {
             id: RuleId::new("no force push to main").unwrap(),
@@ -627,6 +859,8 @@ mod tests {
             basis: Basis::ModelExtracted,
             blocked_example: "git push --force origin main".into(),
             allowed_example: String::new(),
+            also_allowed: Vec::new(),
+            alternative: String::new(),
         };
         (rule, action)
     }

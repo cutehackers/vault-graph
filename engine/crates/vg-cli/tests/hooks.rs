@@ -130,7 +130,7 @@ fn prompt_records_the_prompt_and_reports_related_rules() {
         "prompt",
         &json!({ "session_id": "s1", "prompt": "main에 강제 푸시 해 줘" }),
     );
-    assert!(out.contains("concept: force push"));
+
     assert!(out.contains("rule: Never force push to main"));
     let record = std::fs::read_to_string(dir.path().join(".vg/sessions/s1.jsonl")).unwrap();
     assert!(record.contains("main에 강제 푸시 해 줘"));

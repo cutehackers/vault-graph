@@ -4,7 +4,9 @@
 //! takes input and calls the layers below. It holds no verdict logic.
 
 mod commands;
+mod gitflow;
 mod hooks;
+mod install;
 mod mcp;
 mod project;
 mod rules;
@@ -38,7 +40,32 @@ enum Command {
     /// Create the ontology folder and connect this project to Claude Code:
     /// hooks in `.claude/settings.json` and the MCP server in `.mcp.json`.
     /// Settings that are already there are kept.
-    Setup,
+    Setup {
+        /// Write the full path of this binary into the settings instead of
+        /// `vg`. The settings then work on this machine only.
+        #[arg(long)]
+        absolute: bool,
+    },
+    /// Say in plain sentences which rules a branch adds, changes or retires.
+    Diff {
+        /// Git revision to compare with. Default: where this branch left the main branch.
+        #[arg(long)]
+        base: Option<String>,
+    },
+    /// Check the ontology the way CI does: it loads, every rule passes its
+    /// own test, and nothing is left over from a merge. Fails when not.
+    Verify {
+        /// Git revision to compare with for the summary of changed rules.
+        #[arg(long)]
+        base: Option<String>,
+    },
+    /// Install this binary as `vg`. The install script runs this.
+    #[command(hide = true)]
+    Install {
+        /// Folder to install into. Default: `~/.local/bin`.
+        #[arg(long)]
+        bin_dir: Option<PathBuf>,
+    },
     /// Check the installation, the project settings and the model server,
     /// and say how to fix what is wrong.
     Doctor,
@@ -157,6 +184,15 @@ struct EditArgs {
     /// New text the rule must let pass. Give an empty text to remove it.
     #[arg(long)]
     allowed_example: Option<String>,
+    /// One more text the rule must let pass, for example a command it blocked by mistake.
+    #[arg(long)]
+    also_allow: Option<String>,
+    /// New sentence that tells Claude what to do instead.
+    #[arg(long)]
+    alternative: Option<String>,
+    /// `true`: match the pattern anywhere in the text. `false`: only where a command starts.
+    #[arg(long)]
+    anywhere: Option<bool>,
 }
 
 #[derive(Subcommand)]
@@ -167,6 +203,8 @@ enum ModelsAction {
 
 #[derive(Subcommand, Clone, Copy)]
 enum HookKind {
+    /// SessionStart.
+    SessionStart,
     /// UserPromptSubmit.
     Prompt,
     /// PreToolUse.
@@ -196,14 +234,14 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Hook { hook } => {
             // A hook never blocks Claude Code because of an internal error.
-            if let Err(err) = hooks::run(hook, cli.project.as_deref()) {
-                eprintln!("vg hook: {err:#}");
-                println!("{}", hooks::problem_output(hook, &format!("{err:#}")));
-            }
+            hooks::run(hook, cli.project.as_deref());
             return ExitCode::SUCCESS;
         }
         Command::Init => commands::init(cli.project.as_deref()),
-        Command::Setup => setup::setup(cli.project.as_deref()),
+        Command::Setup { absolute } => setup::setup(cli.project.as_deref(), absolute),
+        Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),
+        Command::Verify { base } => gitflow::verify(cli.project.as_deref(), base.as_deref()),
+        Command::Install { bin_dir } => install::install(bin_dir),
         Command::Doctor => setup::doctor(cli.project.as_deref()),
         Command::Build { paths, force } => commands::build(cli.project.as_deref(), &paths, force),
         Command::Review { action } => {

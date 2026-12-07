@@ -49,11 +49,13 @@ impl<C: RuleChecker> Gate<C> {
                     rule: Some(info.id.clone()),
                     statement: info.statement.clone(),
                     evidence: info.evidence.clone(),
+                    alternative: info.alternative.clone(),
                 },
                 None => Violation {
                     rule: None,
                     statement: found.message,
                     evidence: None,
+                    alternative: None,
                 },
             };
             if !violations.contains(&violation) {
@@ -107,6 +109,34 @@ pub fn blocks(
         .is_allow())
 }
 
+/// What may stand before a command in a shell line: the start of a line, a
+/// separator, or an opening of a subshell. After it come optional wrappers
+/// (`sudo`, `time`, ...), shell keywords and `NAME=value` assignments.
+///
+/// This is a regular expression, not a shell parser. It keeps a rule from
+/// matching text that only mentions a command, as in `echo "git push -f"`.
+/// A separator inside a quoted string still counts as a command start.
+const COMMAND_START: &str = r"(?:(?m:^)|[;&|({`]|\$\()\s*(?:(?:sudo|command|exec|time|nohup|then|do|else)\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*";
+
+/// The regular expression that recognizes an action in a tool call.
+///
+/// For the `command` of `Bash` the pattern of the action must start where a
+/// command starts, unless the action says `anywhere`.
+///
+/// # Errors
+/// Fails when the pattern is not a valid regular expression.
+pub fn action_regex(action: &vg_model::ActionDef) -> Result<Regex, VerifyError> {
+    let text = if action.tool == "Bash" && action.field == "command" && !action.anywhere {
+        format!("{COMMAND_START}(?:{})", action.pattern)
+    } else {
+        action.pattern.clone()
+    };
+    Regex::new(&text).map_err(|err| VerifyError::Pattern {
+        action: action.id.to_string(),
+        message: err.to_string(),
+    })
+}
+
 type Matched = (Vec<ActionId>, Vec<(String, String)>);
 
 fn match_actions(ontology: &Ontology, call: &ToolCall) -> Result<Matched, VerifyError> {
@@ -122,17 +152,19 @@ fn match_actions(ontology: &Ontology, call: &ToolCall) -> Result<Matched, Verify
             Some(other) => other.to_string(),
             None => continue,
         };
-        let pattern = Regex::new(&action.pattern).map_err(|err| VerifyError::Pattern {
-            action: action.id.to_string(),
-            message: err.to_string(),
-        })?;
+        let pattern = action_regex(action)?;
         let Some(captures) = pattern.captures(&text) else {
             continue;
         };
         actions.push(action.id.clone());
         for name in pattern.capture_names().flatten() {
             if let Some(value) = captures.name(name) {
-                let pair = (name.to_owned(), value.as_str().to_owned());
+                // A value at the end of a command can carry the shell
+                // punctuation that follows it, as in `(git push origin main)`.
+                let value = value
+                    .as_str()
+                    .trim_end_matches([')', ';', '&', '|', '"', '\'', '`']);
+                let pair = (name.to_owned(), value.to_owned());
                 if !params.contains(&pair) {
                     params.push(pair);
                 }

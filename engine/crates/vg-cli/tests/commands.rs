@@ -28,6 +28,7 @@ fn vg(project: &Path, args: &[&str], stdin: &str) -> Run {
         .args(args)
         .current_dir(project)
         .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .env("VG_NO_UPDATE_CHECK", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -61,6 +62,7 @@ fn propose(project: &Path, name: &str) {
         tool: "Bash".into(),
         field: "command".into(),
         pattern: r"git\s+push\s+(?:--force|-f)\s+\S+\s+(?P<branch>\S+)".into(),
+        anywhere: false,
     };
     let rule = Rule {
         id: RuleId::new(&format!("no force push to {name}")).unwrap(),
@@ -79,6 +81,8 @@ fn propose(project: &Path, name: &str) {
         basis: Basis::ModelExtracted,
         blocked_example: format!("git push --force origin {name}"),
         allowed_example: "git push --force origin feature/x".into(),
+        also_allowed: Vec::new(),
+        alternative: String::new(),
     };
     Store::open(project)
         .save_proposal(&Proposal {
@@ -135,7 +139,7 @@ fn setup_keeps_existing_settings_and_can_run_twice() {
         pre[1]["hooks"][0]["command"]
             .as_str()
             .unwrap()
-            .ends_with(" hook pre-tool")
+            .contains("vg hook pre-tool")
     );
     // The old vg hook now points at this binary instead of being added twice.
     let stop = settings["hooks"]["Stop"].as_array().unwrap();
@@ -351,7 +355,10 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
     assert!(message.contains("rules.ttl"));
     assert!(message.contains("vg doctor"));
 
-    let prompt = json!({ "session_id": "s1", "prompt": "push to main" });
+    // The same session is told once, not on every call.
+    assert_eq!(pre_tool(dir.path(), "git push -f origin main").out, "");
+
+    let prompt = json!({ "session_id": "s2", "prompt": "push to main" });
     let run = vg(dir.path(), &["hook", "prompt"], &prompt.to_string());
     assert!(run.ok);
     let output: Value = serde_json::from_str(&run.out).unwrap();
@@ -363,7 +370,7 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
     );
     // The prompt is still on record.
     assert!(
-        std::fs::read_to_string(dir.path().join(".vg/sessions/s1.jsonl"))
+        std::fs::read_to_string(dir.path().join(".vg/sessions/s2.jsonl"))
             .unwrap()
             .contains("push to main")
     );

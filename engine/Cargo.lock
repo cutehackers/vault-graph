@@ -2988,6 +2988,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "ureq",
  "vg-build",
  "vg-model",
  "vg-store",

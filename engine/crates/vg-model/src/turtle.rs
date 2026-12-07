@@ -98,12 +98,17 @@ pub fn fact(fact: &Fact) -> String {
 #[must_use]
 pub fn action(action: &ActionDef) -> String {
     format!(
-        "<{}> a vg:Action ;\n    rdfs:label {} ;\n    vg:tool {} ;\n    vg:field {} ;\n    vg:pattern {} .\n",
+        "<{}> a vg:Action ;\n    rdfs:label {} ;\n    vg:tool {} ;\n    vg:field {} ;\n    vg:pattern {}{} .\n",
         action.id.iri(),
         literal(&action.label),
         literal(&action.tool),
         literal(&action.field),
         literal(&action.pattern),
+        if action.anywhere {
+            " ;\n    vg:anywhere \"true\""
+        } else {
+            ""
+        },
     )
 }
 
@@ -147,6 +152,9 @@ pub fn rule(rule: &Rule) -> String {
             " ;\n    vg:allowedExample {}",
             literal(&rule.allowed_example)
         );
+    }
+    if !rule.alternative.is_empty() {
+        let _ = write!(out, " ;\n    vg:alternative {}", literal(&rule.alternative));
     }
     // The JSON form lets the engine read the rule back for editing.
     let definition = serde_json::to_string(rule).unwrap_or_default();
@@ -209,6 +217,8 @@ mod tests {
             basis: Basis::ModelExtracted,
             blocked_example: String::new(),
             allowed_example: String::new(),
+            also_allowed: Vec::new(),
+            alternative: String::new(),
         };
         let text = super::rule(&rule);
         assert!(text.contains("sh:targetClass <urn:vg:action:git-force-push>"));

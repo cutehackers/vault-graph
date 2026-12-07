@@ -24,4 +24,4 @@ pub use merge::{Embedder, EmbeddingMerger, TermMerger, cosine};
 pub use pipeline::{BuildReport, Builder, content_hash};
 /// The reasoner `vg build` uses by default.
 pub type DefaultReasoner = vg_reason::OwlRlReasoner;
-pub use review::{StateOutcome, Stated, announce_pending, approve, reject, state};
+pub use review::{StateOutcome, Stated, approve, pending_to_ask, reject, state};

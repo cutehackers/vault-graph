@@ -30,6 +30,8 @@ pub struct RuleInfo {
     pub action: Option<ActionId>,
     /// Where the rule comes from.
     pub evidence: Option<Evidence>,
+    /// What to do instead of the forbidden action, when the rule says.
+    pub alternative: Option<String>,
     /// The full rule, when the engine wrote it. A hand-written shape has none.
     pub rule: Option<Rule>,
 }
@@ -151,6 +153,7 @@ impl Ontology {
                 tool,
                 field,
                 pattern,
+                anywhere: first(&props, vocab::ANYWHERE).is_some_and(|value| value == "true"),
             }));
         }
 
@@ -175,6 +178,7 @@ impl Ontology {
                 action: first(&props, vocab::SH_TARGET_CLASS)
                     .and_then(|iri| ActionId::from_iri(&iri)),
                 evidence,
+                alternative: first(&props, vocab::ALTERNATIVE).filter(|text| !text.is_empty()),
                 rule: first(&props, vocab::DEFINITION)
                     .and_then(|json| serde_json::from_str(&json).ok()),
             };

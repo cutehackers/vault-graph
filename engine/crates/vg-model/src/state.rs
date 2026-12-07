@@ -103,7 +103,8 @@ pub struct Proposal {
     pub id: ProposalId,
     /// Unix time of creation in seconds.
     pub created_at: u64,
-    /// True once the Stop hook has told Claude about this proposal.
+    /// No longer used. Asking is remembered per session, not per proposal.
+    #[serde(default)]
     pub announced: bool,
     /// The item.
     pub item: ProposalItem,

@@ -80,21 +80,19 @@ pub fn reject(store: &Store, id: &ProposalId) -> Result<Proposal, BuildError> {
     Ok(proposal)
 }
 
-/// Returns the pending proposals the user has not been told about and marks
-/// them as announced. The Stop hook calls this.
+/// Returns the pending proposals when this session has not been asked about
+/// the review queue yet, and remembers that it now has. Every later call for
+/// the same session returns nothing. The Stop hook calls this, so a session
+/// is asked at most once.
 ///
 /// # Errors
 /// Fails when the store fails.
-pub fn announce_pending(store: &Store) -> Result<Vec<Proposal>, BuildError> {
-    let mut fresh = Vec::new();
-    for mut proposal in store.proposals()? {
-        if !proposal.announced {
-            proposal.announced = true;
-            store.save_proposal(&proposal)?;
-            fresh.push(proposal);
-        }
+pub fn pending_to_ask(store: &Store, session_id: &str) -> Result<Vec<Proposal>, BuildError> {
+    let pending = store.proposals()?;
+    if pending.is_empty() || !store.mark_once(session_id, "asked")? {
+        return Ok(Vec::new());
     }
-    Ok(fresh)
+    Ok(pending)
 }
 
 /// Something the user stated in the conversation.
@@ -108,7 +106,7 @@ pub enum Stated {
         quote: String,
     },
     /// A rule. The draft carries the user's words in its `quote`.
-    Rule(RuleDraft),
+    Rule(Box<RuleDraft>),
 }
 
 /// What happened to a statement.
