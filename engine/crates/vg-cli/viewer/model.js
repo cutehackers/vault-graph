@@ -192,7 +192,7 @@ function findIssues() {
   }
   addIssue(
     "noquote", "근거 문장이 문서에서 사라진 사실", "warn", "edge",
-    listUnconfirmed(EDGES.filter((edge) => !hasVerifiedQuote(edge))),
+    listUnconfirmed(EDGES.filter((edge) => !edge.superseded && !hasVerifiedQuote(edge))),
     "지금 문서에서 근거 문장을 찾지 못했습니다.",
   );
   addIssue(

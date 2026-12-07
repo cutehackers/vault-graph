@@ -169,6 +169,16 @@ mod tests {
     use super::*;
     use crate::Source;
 
+    #[test]
+    fn the_schema_asks_for_terms_before_the_relations_that_use_them() {
+        let schema = make_extraction_schema();
+        let asked: Vec<&String> = schema["properties"]
+            .as_object()
+            .map(|properties| properties.keys().collect())
+            .unwrap_or_default();
+        assert_eq!(asked, ["terms", "relations", "rules"]);
+    }
+
     fn draft(kind: ConstraintKind) -> RuleDraft {
         RuleDraft {
             statement: "Never force push to main".into(),
