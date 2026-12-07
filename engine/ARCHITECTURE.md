@@ -81,7 +81,7 @@ The originals are text files in the project folder. People can read them and ver
   sessions/
     <session_id>.jsonl  user prompts as recorded by the engine itself
     <session_id>.asked, .problem   markers for what this session was already told
-    allow-once.json     calls the user allowed once, each used up by the first matching call
+    allow-once.json     calls the user allowed once, and notes of opened permission prompts; each is used up once
   cache/
     inferred.ttl     facts expanded by the reasoner; safe to delete
     built.json       content hash of every built document, so unchanged ones are skipped
@@ -159,7 +159,7 @@ The four hooks read JSON from standard input. They print nothing unless a rule i
 | --- | --- | --- |
 | session-start | Nothing when the engine is installed. The shell line of the hook prints the install notice when `vg` is not on `PATH`. | Nothing, or the notice. |
 | prompt | Records the prompt under `sessions/`. Finds terms in it. | Only when the prompt relates to published rules or facts: at most five of each, 1200 characters, as context for Claude. |
-| pre-tool | Asks the verify layer for a verdict and logs it. A denied call that the user allowed once passes and uses the allowance up. | On deny, JSON with `permissionDecision: "deny"` and the reason: rule, quote, source, alternative, and what only the user can do. On allow, nothing. |
+| pre-tool | Asks the verify layer for a verdict and logs it. A denied call that the user allowed once passes and uses the allowance up. A call of `vg_review approve`, `vg_rule fix` or `vg_rule allow_once` is sent to the user. | On deny, JSON with `permissionDecision: "deny"` and the reason: rule, quote, source, alternative, and what only the user can do. For the three requests, `"ask"` with a description, so Claude Code shows its permission prompt. On allow, nothing. |
 | stop | Looks for pending proposals. | Once per session, `decision: "block"` with at most five proposals. Claude then asks the user: approve, reject or later. |
 
 A hook never blocks Claude Code because of an internal error. When it cannot check, for example because an original file is not valid Turtle or has a newer format, it exits with 0, denies nothing, and tells the user once per session that the check did not run and to run `vg doctor`. See [decision 0026](docs/decisions/0026-hooks-fail-open-and-say-so.md).
@@ -170,8 +170,8 @@ There are four MCP tools. The server instructions tell Claude which one belongs 
 | --- | --- |
 | `vg_lookup` | Finds terms in a text and returns concepts, related rules and facts. |
 | `vg_state` | Publishes a fact or rule the user stated, with examples and an alternative. If the quote is not in the recorded user prompts, the item goes to the review queue. The answer tells Claude to mention that teammates get the rule through a pull request. |
-| `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Approval is accepted only when the latest user prompt contains an approval word ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). |
-| `vg_rule` | Lists and tries published rules, narrows a rule that blocked by mistake (`fix`), or lets one blocked call pass once (`allow_once`). Both need the user's words in the latest prompt ([decision 0031](docs/decisions/0031-fix-and-allow-once-need-the-users-words.md)). |
+| `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Approval runs only after the user confirmed it in Claude Code's permission prompt ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). |
+| `vg_rule` | Lists and tries published rules, narrows a rule that blocked by mistake (`fix`), or lets one blocked call pass once (`allow_once`). Both run only after the user confirmed them in the permission prompt ([decisions 0021](docs/decisions/0021-approval-in-conversation.md) and [0031](docs/decisions/0031-fix-and-allow-once-need-the-users-words.md)). |
 
 ## Replaceable parts
 

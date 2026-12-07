@@ -70,7 +70,7 @@ Written conventions can become rules. This uses a local model, so start the serv
 vg build docs/conventions.md docs/runbooks/
 ```
 
-A rule the model wrote blocks nothing until a person approves it. When rules wait, Claude shows them once at the end of an answer in your next session and asks: approve, reject, or later. Say "later" and that session does not ask again. In the conversation you can ask Claude to show a waiting rule, try it on a command, change it and approve it. Approval needs the word `approve` (or `승인`) in your own message. The same is available in a terminal as `vg review`, `vg review test`, `vg review edit`, `vg review approve` and `vg review reject`.
+A rule the model wrote blocks nothing until a person approves it. When rules wait, Claude shows them once at the end of an answer in your next session and asks: approve, reject, or later. Say "later" and that session does not ask again. In the conversation you can ask Claude to show a waiting rule, try it on a command, change it and approve it. Claude Code asks you to confirm an approval in a permission prompt that shows the rule and its tried examples. Claude cannot approve on its own. The same is available in a terminal as `vg review`, `vg review test`, `vg review edit`, `vg review approve` and `vg review reject`.
 
 ## 5. Pull requests and CI
 
@@ -126,6 +126,7 @@ Run `vg doctor` first. It checks the installed binary, the rule files, every rul
 - The same reason leaves gaps in both directions. A separator inside quotes still counts as a command start, so `echo "a; npm publish"` is blocked. A command hidden in a script file, an alias, `xargs` or `bash -c '...'` is not seen. Rules are a guard against mistakes, not against someone who wants to get around them.
 - A rule with `--anywhere` matches the text wherever it appears. Use it when the forbidden text is an argument, such as SQL given to `psql -c`. It also blocks commands that only mention the text.
 - "Allow once" lets one exact command pass one time within ten minutes. The record of it is in a personal log that is not committed.
+- Approving a rule, narrowing a rule and "allow once" need Claude Code's permission prompt. In headless runs (`claude -p`) and in the permission modes that show no prompts they are refused, and the terminal commands (`vg review approve`, `vg rules edit`) are the way.
 - Engines older than the first release do not know the format number and may read newer files without noticing. From the first release on, an engine that meets a newer format stops checking and tells the user to update.
 - Claude Code loads hooks only from the folder a session starts in. See step 2 for subfolders.
 

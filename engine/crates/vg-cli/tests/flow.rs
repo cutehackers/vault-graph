@@ -164,6 +164,29 @@ fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
         .to_owned()
 }
 
+/// What the PreToolUse hook answers when Claude calls a vg MCP tool: `ask`
+/// opens Claude Code's permission prompt, `deny` refuses, empty lets it run.
+fn hook_answer(project: &Path, tool: &str, arguments: &Value, mode: &str) -> String {
+    let input = json!({
+        "session_id": "s1", "tool_name": format!("mcp__vg__{tool}"),
+        "tool_input": arguments, "permission_mode": mode,
+    });
+    let out = vg(project, &["hook", "pre-tool"], &input.to_string()).out;
+    if out.is_empty() {
+        return out;
+    }
+    serde_json::from_str::<Value>(&out).unwrap()["hookSpecificOutput"]["permissionDecision"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The user saw the permission prompt for this call and allowed it.
+fn user_allows(project: &Path, tool: &str, arguments: &Value) -> String {
+    assert_eq!(hook_answer(project, tool, arguments, "default"), "ask");
+    mcp(project, tool, arguments)
+}
+
 fn git(dir: &Path, args: &[&str]) -> Run {
     let mut command = Command::new("git");
     command
@@ -331,26 +354,45 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
         "pattern": r"git\s+push\s+(?:--force|-f)\s+origin\s+(?P<branch>\S+)",
     });
 
-    // Claude cannot weaken a rule on its own.
-    say(dir.path(), "s1", "계속 진행해");
+    // Claude cannot weaken a rule on its own: without the permission prompt
+    // the engine refuses, whatever the user's last message says.
+    say(dir.path(), "s1", "이 규칙이 잘못 막았어. 고쳐 줘.");
     assert!(mcp(dir.path(), "vg_rule", &fix).starts_with("Refused."));
     assert!(blocked(dir.path(), wrong));
-
-    say(
-        dir.path(),
-        "s1",
-        "이 규칙이 잘못 막았어. fork에 올리는 건 괜찮아.",
+    // The call goes to the user as a permission prompt. Where no prompt can
+    // be shown, it is denied.
+    assert_eq!(
+        hook_answer(dir.path(), "vg_rule", &fix, "bypassPermissions"),
+        "deny"
     );
+    assert_eq!(hook_answer(dir.path(), "vg_rule", &fix, "dontAsk"), "deny");
+    assert!(mcp(dir.path(), "vg_rule", &fix).starts_with("Refused."));
+    // A prompt the user allowed covers exactly that request, not another one.
+    assert_eq!(hook_answer(dir.path(), "vg_rule", &fix, "default"), "ask");
+    let other =
+        json!({ "action": "fix", "id": id, "text": wrong, "pattern": r"nothing(?P<branch>x)" });
+    assert!(mcp(dir.path(), "vg_rule", &other).starts_with("Refused."));
+    // Reading and trying rules needs no prompt.
+    assert_eq!(
+        hook_answer(
+            dir.path(),
+            "vg_rule",
+            &json!({ "action": "list" }),
+            "default"
+        ),
+        ""
+    );
+
     // A change that does not let the wrongly blocked call pass is not saved.
     let useless =
         json!({ "action": "fix", "id": id, "text": wrong, "values": ["main", "release"] });
-    assert!(mcp(dir.path(), "vg_rule", &useless).contains("must stay allowed"));
+    assert!(user_allows(dir.path(), "vg_rule", &useless).contains("must stay allowed"));
     assert!(blocked(dir.path(), wrong));
     // A change that breaks the rule's own example is not saved either.
     let broken = json!({ "action": "fix", "id": id, "text": wrong, "pattern": r"git\s+pull\s+(?P<branch>\S+)" });
-    assert!(mcp(dir.path(), "vg_rule", &broken).contains("does not block its own example"));
+    assert!(user_allows(dir.path(), "vg_rule", &broken).contains("does not block its own example"));
 
-    let answer = mcp(dir.path(), "vg_rule", &fix);
+    let answer = user_allows(dir.path(), "vg_rule", &fix);
     assert!(answer.starts_with("Fixed."), "{answer}");
     assert!(!blocked(dir.path(), wrong));
     assert!(blocked(dir.path(), "git push --force origin main"));
@@ -369,22 +411,29 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
     let command = "git push --force origin main";
     let allow = json!({ "action": "allow_once", "text": command });
 
-    say(dir.path(), "s1", "배포 준비해 줘");
+    say(dir.path(), "s1", "이번 한 번만 허용할게. 실행해.");
     assert!(blocked(dir.path(), command));
     assert!(
         mcp(dir.path(), "vg_rule", &allow).starts_with("Refused."),
-        "no user word"
+        "no permission prompt"
     );
     assert!(blocked(dir.path(), command));
+    assert_eq!(
+        hook_answer(dir.path(), "vg_rule", &allow, "bypassPermissions"),
+        "deny"
+    );
 
-    say(dir.path(), "s1", "이번 한 번만 허용할게. 실행해.");
     let never_blocked =
         json!({ "action": "allow_once", "text": "git push --force origin release" });
     assert!(
-        mcp(dir.path(), "vg_rule", &never_blocked).starts_with("Refused."),
+        user_allows(dir.path(), "vg_rule", &never_blocked).starts_with("Refused."),
         "not a blocked call"
     );
-    assert!(mcp(dir.path(), "vg_rule", &allow).starts_with("Allowed once."));
+    assert!(user_allows(dir.path(), "vg_rule", &allow).starts_with("Allowed once."));
+    assert!(
+        mcp(dir.path(), "vg_rule", &allow).starts_with("Refused."),
+        "one prompt, one use"
+    );
 
     assert!(!blocked(dir.path(), command), "the allowed call passes");
     assert!(blocked(dir.path(), command), "and only once");
@@ -462,9 +511,14 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
     let edit = json!({ "action": "edit", "id": "no-npm", "alternative": "Let the release pipeline publish." });
     assert!(mcp(dir.path(), "vg_review", &edit).starts_with("Saved."));
     let approve = json!({ "action": "approve", "id": "no-npm" });
-    assert!(mcp(dir.path(), "vg_review", &approve).starts_with("Refused."));
     say(dir.path(), "s1", "npm 규칙 승인");
-    assert!(mcp(dir.path(), "vg_review", &approve).starts_with("Approved"));
+    assert!(mcp(dir.path(), "vg_review", &approve).starts_with("Refused."));
+    assert_eq!(
+        hook_answer(dir.path(), "vg_review", &test, "default"),
+        "",
+        "trying needs no prompt"
+    );
+    assert!(user_allows(dir.path(), "vg_review", &approve).starts_with("Approved"));
     let out = pre_tool(dir.path(), "npm publish").out;
     assert!(out.contains("Let the release pipeline publish."));
     // With nothing waiting, a new session is not asked at all.

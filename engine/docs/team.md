@@ -30,7 +30,7 @@ Say so in the conversation.
 That rule blocked this by mistake. It should only apply to the main branch.
 ```
 
-Claude narrows the rule. The engine saves the change only if the rule still blocks its own example and now lets your command pass. If you are in a hurry, say `allow it once` (or `한 번만 허용`): that one command then passes one time, and the rule stays as it is. Claude cannot do either without your words, and both are logged.
+Claude proposes a narrower rule, and Claude Code asks you to confirm the change in a permission prompt. The engine saves it only if the rule still blocks its own example and now lets your command pass. If you are in a hurry, say "allow it once": after you confirm the prompt, that one command passes one time, and the rule stays as it is. Claude cannot do either without your confirmation, and both are logged.
 
 ## Proposing or changing a rule
 

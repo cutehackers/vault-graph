@@ -9,27 +9,11 @@ use vg_model::{Approval, Approver, ConstraintKind, ProposalItem, RuleDraft, Verd
 use vg_store::{Store, now};
 use vg_verify::lookup;
 
+use crate::consent;
 use crate::project;
 use crate::rules::{describe, outcome, pending_id, published, rule_id, rule_lines};
 use crate::tester::GateTester;
 
-/// Words in the user's latest prompt that count as an approval.
-/// See docs/decisions/0021-approval-in-conversation.md.
-const APPROVAL_WORDS: [&str; 2] = ["승인", "approve"];
-/// Words in the user's latest prompt that say a rule blocked something by mistake.
-const MISTAKE_WORDS: [&str; 9] = [
-    "잘못",
-    "오탐",
-    "고쳐",
-    "좁혀",
-    "wrong",
-    "mistake",
-    "false positive",
-    "narrow",
-    "fix",
-];
-/// Words in the user's latest prompt that allow one blocked call.
-const ALLOW_WORDS: [&str; 2] = ["허용", "allow"];
 /// How many of the newest verdicts are searched for a blocked call.
 const RECENT_VERDICTS: usize = 50;
 
@@ -153,13 +137,27 @@ struct VgServer {
     explicit: Option<PathBuf>,
 }
 
-/// True when the user's latest recorded prompt contains one of the words.
-/// The engine recorded that prompt itself, so Claude cannot make it up.
-fn user_said(store: &Store, words: &[&str]) -> anyhow::Result<bool> {
-    let latest = store
-        .latest_prompt()?
-        .map(|record| record.prompt.to_lowercase());
-    Ok(latest.is_some_and(|prompt| words.iter().any(|word| prompt.contains(word))))
+/// True when the user confirmed exactly this request in the permission
+/// prompt the PreToolUse hook opened. Uses the confirmation up.
+fn confirmed(
+    store: &Store,
+    action: &str,
+    id: Option<&str>,
+    text: Option<&str>,
+    pattern: Option<&str>,
+    values: Option<&[String]>,
+) -> anyhow::Result<bool> {
+    let input = serde_json::json!({ "id": id, "text": text, "pattern": pattern, "values": values });
+    Ok(store.take_consent(&consent::key(action, &input))?)
+}
+
+/// The refusal when no permission prompt was shown for the call.
+fn not_confirmed(action: &str) -> String {
+    format!(
+        "Refused. The user confirms this in a Claude Code permission prompt that the vg hook opens, and no prompt was shown for this call. \
+The hooks of this project are not active in this session. Ask the user to {}.",
+        consent::in_a_terminal(action)
+    )
 }
 
 impl VgServer {
@@ -284,12 +282,15 @@ It waits for review as {id}. Ask the user to approve it."
                 ))
             }
             ReviewAction::Approve => {
-                if !user_said(&store, &APPROVAL_WORDS)? {
-                    return Ok(
-                        "Refused. The user's latest message does not approve. Ask the user, or \
-tell them to run `vg review approve <id>` in a terminal."
-                            .into(),
-                    );
+                if !confirmed(
+                    &store,
+                    "approve",
+                    params.id.as_deref(),
+                    params.text.as_deref(),
+                    params.pattern.as_deref(),
+                    params.values.as_deref(),
+                )? {
+                    return Ok(not_confirmed("approve"));
                 }
                 let approval = Approval {
                     by: Approver::Conversation,
@@ -343,12 +344,15 @@ Tell the user in one line that it reaches teammates through a pull request with 
                 Ok(outcome(&action, &rule, text()?))
             }
             RuleAction::Fix => {
-                if !user_said(&store, &MISTAKE_WORDS)? {
-                    return Ok(
-                        "Refused. A rule is changed only when the user's latest message says it blocked something by mistake. \
-Ask the user, or tell them to run `vg rules edit <id>` in a terminal."
-                            .into(),
-                    );
+                if !confirmed(
+                    &store,
+                    "fix",
+                    params.id.as_deref(),
+                    params.text.as_deref(),
+                    params.pattern.as_deref(),
+                    params.values.as_deref(),
+                )? {
+                    return Ok(not_confirmed("fix"));
                 }
                 let id = id()?;
                 let wrongly_blocked = text()?;
@@ -380,11 +384,15 @@ Run the blocked call again. Tell the user in one line that the fix reaches teamm
                 ))
             }
             RuleAction::AllowOnce => {
-                if !user_said(&store, &ALLOW_WORDS)? {
-                    return Ok(
-                        "Refused. A blocked call is allowed once only when the user's latest message says to allow it. Ask the user."
-                            .into(),
-                    );
+                if !confirmed(
+                    &store,
+                    "allow_once",
+                    params.id.as_deref(),
+                    params.text.as_deref(),
+                    params.pattern.as_deref(),
+                    params.values.as_deref(),
+                )? {
+                    return Ok(not_confirmed("allow_once"));
                 }
                 let wanted = text()?;
                 let verdicts = store.verdicts()?;
@@ -434,7 +442,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_review",
-        description = "Rules a model proposed and the user has not decided on: list them, try one on a text, edit one, approve or reject. Approve only after the user said so in their latest message."
+        description = "Rules a model proposed and the user has not decided on: list them, try one on a text, edit one, approve or reject. Claude Code asks the user to confirm an approval."
     )]
     async fn vg_review(&self, Parameters(params): Parameters<ReviewParams>) -> String {
         text(self.review(params))
@@ -442,7 +450,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_rule",
-        description = "Published rules: list them, try one on a text, fix one that blocked a call by mistake, or let one blocked call pass once. Fix and allow_once work only after the user said so in their latest message. To add a new rule use vg_state."
+        description = "Published rules: list them, try one on a text, fix one that blocked a call by mistake, or let one blocked call pass once. Claude Code asks the user to confirm fix and allow_once. Call them when the user asked for it. To add a new rule use vg_state."
     )]
     async fn vg_rule(&self, Parameters(params): Parameters<RuleParams>) -> String {
         text(self.rule(params))

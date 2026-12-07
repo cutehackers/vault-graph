@@ -4,6 +4,7 @@
 //! takes input and calls the layers below. It holds no verdict logic.
 
 mod commands;
+mod consent;
 mod gitflow;
 mod hooks;
 mod install;

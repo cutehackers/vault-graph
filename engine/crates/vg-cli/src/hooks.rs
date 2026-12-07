@@ -8,6 +8,7 @@ use vg_store::{ChangeRecord, PromptRecord, Store, now};
 use vg_verify::lookup;
 
 use crate::commands::check_and_log;
+use crate::consent;
 use crate::rules::describe;
 use crate::{HookKind, project};
 
@@ -33,6 +34,8 @@ struct HookInput {
     tool_input: serde_json::Value,
     #[serde(default)]
     stop_hook_active: bool,
+    #[serde(default)]
+    permission_mode: String,
 }
 
 /// Runs one hook. Never fails: a hook must not stop Claude Code.
@@ -152,7 +155,90 @@ fn prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
 }
 
 /// Asks the verify layer for a verdict. Emits JSON only when the call is denied.
+/// The answer of the PreToolUse hook as Claude Code reads it.
+fn decision(kind: &str, reason: &str) -> String {
+    json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": kind,
+            "permissionDecisionReason": reason,
+        }
+    })
+    .to_string()
+}
+
+/// Describes a request to the user for the permission prompt.
+fn describe_request(
+    store: &Store,
+    request: &consent::Request,
+    input: &serde_json::Value,
+) -> String {
+    let text = |name: &str| {
+        input
+            .get(name)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+    };
+    match request.action {
+        "approve" => {
+            let what = crate::rules::pending_id(store, text("id"))
+                .ok()
+                .and_then(|id| store.proposals().ok()?.into_iter().find(|p| p.id == id))
+                .map_or_else(|| text("id").to_owned(), |p| crate::rules::describe(&p));
+            format!("vg: approve this proposed rule? It blocks from now on.\n{what}")
+        }
+        "fix" => {
+            let mut out = format!(
+                "vg: change rule `{}` so that it no longer blocks `{}`?",
+                text("id"),
+                text("text")
+            );
+            if !text("pattern").is_empty() {
+                out.push_str(&format!("\nNew pattern: {}", text("pattern")));
+            }
+            if let Some(values) = input.get("values").filter(|v| !v.is_null()) {
+                out.push_str(&format!("\nNew values: {values}"));
+            }
+            out.push_str("\nThe change is saved only if the rule still blocks its own example.");
+            out
+        }
+        _ => format!(
+            "vg: let this blocked call run one time? The rule stays as it is.\n{}",
+            text("text")
+        ),
+    }
+}
+
+/// A request that only the user may make goes to Claude Code's permission
+/// prompt. Returns the hook answer, or `None` for every other tool call.
+fn ask_the_user(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
+    let Some(request) = consent::request(&input.tool_name, &input.tool_input) else {
+        return Ok(None);
+    };
+    // In these modes Claude Code shows no prompt, so nobody could confirm.
+    if matches!(
+        input.permission_mode.as_str(),
+        "bypassPermissions" | "dontAsk"
+    ) {
+        return Ok(Some(decision(
+            "deny",
+            &format!(
+                "vg needs the user's confirmation for this, and this session shows no permission prompts. Ask the user to {}.",
+                consent::in_a_terminal(request.action)
+            ),
+        )));
+    }
+    store.open_consent(&request.key)?;
+    Ok(Some(decision(
+        "ask",
+        &describe_request(store, &request, &input.tool_input),
+    )))
+}
+
 fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
+    if let Some(answer) = ask_the_user(store, &input)? {
+        return Ok(Some(answer));
+    }
     let call = ToolCall {
         tool: input.tool_name,
         input: input.tool_input,
@@ -184,16 +270,7 @@ fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
             }
         }
     }
-    Ok(Some(
-        json!({
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "deny",
-                "permissionDecisionReason": reason,
-            }
-        })
-        .to_string(),
-    ))
+    Ok(Some(decision("deny", &reason)))
 }
 
 /// Sends Claude back to ask about the review queue, at most once per session.
