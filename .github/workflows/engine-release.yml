@@ -1,0 +1,71 @@
+name: engine-release
+
+# Builds the engine for Apple Silicon Macs.
+#
+# - A tag `engine-vX.Y.Z` builds the binary and attaches it to a GitHub release
+#   of that tag. The tag must match the version in engine/Cargo.toml.
+# - A manual run builds the same asset and keeps it as a workflow artifact,
+#   without a release. Use it to try the build before tagging.
+on:
+  push:
+    tags:
+      - "engine-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: engine-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'cutehackers/vault-graph'
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - name: Build the asset
+        run: cargo xtask dist
+      - name: Check that the tag and the binary agree
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          built="$(target/release/vg --version | awk '{print $2}')"
+          if [ "engine-v$built" != "$TAG" ]; then
+            echo "The tag is $TAG, and the binary says $built. Set the version in engine/Cargo.toml first." >&2
+            exit 1
+          fi
+      - name: Try the install script with the built asset
+        run: |
+          home="$(mktemp -d)"
+          HOME="$home" VG_DIST="$PWD/target/dist/vg-aarch64-apple-darwin.tar.gz" sh install.sh
+          "$home/.local/bin/vg" --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vg-aarch64-apple-darwin
+          path: |
+            engine/target/dist/vg-aarch64-apple-darwin.tar.gz
+            engine/target/dist/vg-aarch64-apple-darwin.tar.gz.sha256
+          if-no-files-found: error
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            target/dist/vg-aarch64-apple-darwin.tar.gz \
+            target/dist/vg-aarch64-apple-darwin.tar.gz.sha256 \
+            --title "vg engine ${TAG#engine-v}" \
+            --generate-notes \
+            --latest=false

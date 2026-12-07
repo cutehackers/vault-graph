@@ -5,6 +5,8 @@
 //! - `schema`: rewrites `docs/schema/extraction.schema.json` from the Rust type.
 //! - `install`: builds the release binary and installs it as `vg`. The older
 //!   Python `vg` becomes `vg-py`, and the settings that named it follow.
+//! - `dist`: builds the release binary and packs it as the release asset in
+//!   `target/dist`, with its checksum file. The release workflow runs this.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -157,12 +159,53 @@ fn install() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Name of the release asset. `install.sh` downloads this name.
+const ASSET: &str = "vg-aarch64-apple-darwin.tar.gz";
+
+/// Packs the release binary and writes its SHA-256 next to it.
+fn dist() -> anyhow::Result<()> {
+    ensure!(
+        cfg!(all(target_os = "macos", target_arch = "aarch64")),
+        "the release asset is built only on a Mac with Apple Silicon"
+    );
+    run(
+        "cargo",
+        &["build", "--release", "--locked", "--package", "vg-cli"],
+    )?;
+    let out = root().join("target/dist");
+    std::fs::create_dir_all(&out)?;
+    let asset = out.join(ASSET);
+    let status = Command::new("tar")
+        .args(["-czf"])
+        .arg(&asset)
+        .arg("-C")
+        .arg(root().join("target/release"))
+        .arg("vg")
+        .status()
+        .context("cannot run tar")?;
+    ensure!(status.success(), "tar failed");
+    let sum = Command::new("shasum")
+        .args(["-a", "256", ASSET])
+        .current_dir(&out)
+        .output()
+        .context("cannot run shasum")?;
+    ensure!(sum.status.success(), "shasum failed");
+    std::fs::write(out.join(format!("{ASSET}.sha256")), &sum.stdout)?;
+    let version = Command::new(root().join("target/release/vg"))
+        .arg("--version")
+        .output()?;
+    print!("{}", String::from_utf8_lossy(&version.stdout));
+    println!("wrote {}", asset.display());
+    Ok(())
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("ci") => ci(),
         Some("measure") => measure(),
         Some("schema") => schema(false),
         Some("install") => install(),
-        other => bail!("unknown task {other:?}. Tasks: ci, measure, schema, install"),
+        Some("dist") => dist(),
+        other => bail!("unknown task {other:?}. Tasks: ci, measure, schema, install, dist"),
     }
 }
