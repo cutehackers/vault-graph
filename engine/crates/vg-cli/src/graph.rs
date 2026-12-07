@@ -317,7 +317,7 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
             .collect();
         report.warn(
             &format!(
-                "{} fact(s) quote a sentence that names only one of their two terms: {}{}. A build no longer publishes such a fact",
+                "{} fact(s) quote a sentence that does not name both of their terms: {}{}. A build no longer publishes such a fact",
                 thin.len(),
                 shown.join("; "),
                 if more > 0 {

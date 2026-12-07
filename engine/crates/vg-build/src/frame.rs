@@ -632,22 +632,62 @@ pub fn find_frame_problem(ontology: &Ontology, triple: &Triple) -> Option<(Strin
     }
 }
 
+fn fold_sentence(text: &str) -> String {
+    text.to_lowercase().replace('`', "")
+}
+
+fn list_folded_names(ontology: &Ontology, id: &TermId) -> Vec<String> {
+    ontology
+        .find_term(id)
+        .map(|term| term.list_names().map(|name| fold_sentence(name)).collect())
+        .unwrap_or_default()
+}
+
+fn cover_longer_names(ontology: &Ontology, sentence: &str, names: &[String]) -> String {
+    let mut longer: Vec<String> = ontology
+        .terms
+        .iter()
+        .flat_map(|term| term.list_names().map(|name| fold_sentence(name)))
+        .filter(|other| {
+            names
+                .iter()
+                .any(|name| other.len() > name.len() && other.contains(name.as_str()))
+        })
+        .filter(|other| !names.contains(other))
+        .collect();
+    longer.sort_by_key(|name| std::cmp::Reverse(name.len()));
+    let mut covered = sentence.to_owned();
+    for name in longer {
+        covered = covered.replace(&name, &"\u{1}".repeat(name.len()));
+    }
+    covered
+}
+
 #[must_use]
 pub fn find_evidence_problem(ontology: &Ontology, fact: &Fact) -> Option<String> {
     let triple = fact.triple.as_ref()?;
     if !matches!(fact.evidence.source, Source::Document { .. }) {
         return None;
     }
-    let sentence = fact.evidence.quote.to_lowercase();
-    [&triple.subject, &triple.object]
-        .into_iter()
-        .filter_map(|id| ontology.find_term(id))
-        .find(|term| {
-            !term
-                .list_names()
-                .any(|name| sentence.contains(&name.to_lowercase()))
-        })
-        .map(|term| format!("the sentence of the document does not name {}", term.label))
+    let sentence = fold_sentence(&fact.evidence.quote);
+    for id in [&triple.subject, &triple.object] {
+        let names = list_folded_names(ontology, id);
+        if !names.is_empty() && !names.iter().any(|name| sentence.contains(name.as_str())) {
+            return Some(format!(
+                "the sentence of the document does not name {}",
+                ontology.label_of(id)
+            ));
+        }
+    }
+    let names = list_folded_names(ontology, &triple.subject);
+    let covered = cover_longer_names(ontology, &sentence, &names);
+    if !names.is_empty() && !names.iter().any(|name| covered.contains(name.as_str())) {
+        return Some(format!(
+            "the sentence names {} only inside the name of another term",
+            ontology.label_of(&triple.subject)
+        ));
+    }
+    None
 }
 
 #[must_use]

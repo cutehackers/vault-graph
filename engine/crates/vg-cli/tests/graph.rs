@@ -716,7 +716,7 @@ fn doctor_names_a_published_fact_whose_sentence_names_one_term_only() {
     add_fact(&store, "billing-api", "uses", "postgres");
     let clean = run_vg(dir.path(), &["doctor"], "").out;
     assert!(
-        !clean.contains("names only one of their two terms"),
+        !clean.contains("does not name both of their terms"),
         "{clean}"
     );
 
@@ -740,7 +740,7 @@ fn doctor_names_a_published_fact_whose_sentence_names_one_term_only() {
     let out = run_vg(dir.path(), &["doctor"], "").out;
     assert!(
         out.contains(
-            "1 fact(s) quote a sentence that names only one of their two terms: payments team owns billing-api"
+            "1 fact(s) quote a sentence that does not name both of their terms: payments team owns billing-api"
         ),
         "{out}"
     );
