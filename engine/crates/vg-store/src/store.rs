@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::Write as _;
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
+use std::os::unix::fs::{FileExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -31,11 +34,21 @@ const IGNORED: [&str; 5] = [
 /// file, instead of reporting a conflict.
 const ATTRIBUTES: &str = "*.ttl merge=union\n";
 
-/// Seconds a one-time allowance stays valid.
 /// Tool name under which consent records share the allowance file. No real
 /// tool has this name.
 const CONSENT: &str = "vg:consent";
+/// Seconds a one-time allowance stays valid.
 const ALLOWANCE_SECS: u64 = 600;
+/// Longest wait for the lock of the store. A writer holds it for a few
+/// milliseconds, so a longer wait means the holder hangs.
+const LOCK_WAIT: Duration = Duration::from_secs(2);
+/// Size at which the verdict log is set aside as `verdicts.jsonl.1`. The file
+/// set aside before it is dropped.
+const MAX_LOG_BYTES: u64 = 4 * 1024 * 1024;
+/// How much of the end of the verdict log [`Store::recent_verdicts`] reads.
+const LOG_TAIL_BYTES: u64 = 1024 * 1024;
+/// Longest file name made from a session identifier.
+const MAX_NAME_BYTES: usize = 80;
 
 /// A problem in an original file that a person has to repair.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,10 +84,16 @@ struct Allowance {
     tool: String,
     text: String,
     at: u64,
+    /// The session that opened a consent record. Empty for an allowance.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    session: String,
 }
 
+/// Turns any text into a file name. A long text is cut and gets a hash of
+/// the whole text, so it stays unique and within the limit of the file system.
 fn file_safe(text: &str) -> String {
-    text.chars()
+    let mut name: String = text
+        .chars()
         .map(|ch| {
             if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
                 ch
@@ -82,7 +101,16 @@ fn file_safe(text: &str) -> String {
                 '_'
             }
         })
-        .collect()
+        .collect();
+    if name.len() > MAX_NAME_BYTES {
+        // FNV-1a, 64 bit.
+        let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+        name.truncate(MAX_NAME_BYTES - 17);
+        name.push_str(&format!("-{hash:016x}"));
+    }
+    name
 }
 
 /// The files of one project: the `.vg` folder, plus the optional personal ontology.
@@ -128,11 +156,74 @@ fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
     }
+    // The name is new on every call and the file must not exist yet, so a
+    // file or link somebody else put there is never written through.
+    static SERIAL: AtomicU64 = AtomicU64::new(0);
     let mut temp = path.as_os_str().to_owned();
-    temp.push(format!(".tmp{}", std::process::id()));
+    temp.push(format!(
+        ".tmp{}.{}.{}",
+        std::process::id(),
+        crate::now(),
+        SERIAL.fetch_add(1, Ordering::Relaxed)
+    ));
     let temp = PathBuf::from(temp);
-    fs::write(&temp, text).map_err(StoreError::io(&temp))?;
-    fs::rename(&temp, path).map_err(StoreError::io(path))
+    let written = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            // Without this a power loss right after the rename can leave an
+            // empty file under the final name.
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(&temp, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    written.map_err(StoreError::io(path))
+}
+
+/// Whether the file is empty or its last byte ends a line.
+fn ends_a_line(file: &File) -> bool {
+    let Ok(len) = file.metadata().map(|meta| meta.len()) else {
+        return true;
+    };
+    let mut last = *b"\n";
+    len == 0 || file.read_at(&mut last, len - 1).is_err() || last[0] == b'\n'
+}
+
+/// Reads the complete lines in the last `max` bytes of a file.
+fn tail_lines(path: &Path, max: u64) -> Result<(String, bool), StoreError> {
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((String::new(), true));
+        }
+        Err(err) => return Err(StoreError::io(path)(err)),
+    };
+    let len = file.metadata().map_err(StoreError::io(path))?.len();
+    let start = len.saturating_sub(max);
+    file.seek(SeekFrom::Start(start))
+        .map_err(StoreError::io(path))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(StoreError::io(path))?;
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    if start > 0 {
+        // The first line is cut somewhere in its middle.
+        let cut = text.find('\n').map_or(text.len(), |at| at + 1);
+        text.drain(..cut);
+    }
+    Ok((text, start == 0))
+}
+
+/// Parses one record per line. A line that is not a record is skipped: a
+/// process that died while writing leaves one, and it must not make the
+/// whole file unreadable.
+fn records<T: DeserializeOwned>(text: &str) -> Vec<T> {
+    text.lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect()
 }
 
 impl Store {
@@ -228,6 +319,7 @@ impl Store {
                 tool: tool.to_owned(),
                 text: text.to_owned(),
                 at: now,
+                session: String::new(),
             });
             let json = serde_json::to_string(&all).map_err(StoreError::json(&path))?;
             write_atomic(&path, &json)
@@ -239,8 +331,74 @@ impl Store {
     ///
     /// # Errors
     /// Fails when the file cannot be written.
-    pub fn open_consent(&self, key: &str) -> Result<(), StoreError> {
-        self.allow_once(CONSENT, key)
+    pub fn open_consent(&self, key: &str, session_id: &str) -> Result<(), StoreError> {
+        let path = self.allowance_path();
+        self.locked(|| {
+            let now = crate::now();
+            let mut all = self.allowances();
+            // One session waits for one answer at a time, so an older record
+            // of the session belongs to a prompt the user did not confirm.
+            all.retain(|one| {
+                now.saturating_sub(one.at) < ALLOWANCE_SECS
+                    && !(one.tool == CONSENT && (one.session == session_id || one.text == key))
+            });
+            all.push(Allowance {
+                tool: CONSENT.to_owned(),
+                text: key.to_owned(),
+                at: now,
+                session: session_id.to_owned(),
+            });
+            let json = serde_json::to_string(&all).map_err(StoreError::json(&path))?;
+            write_atomic(&path, &json)
+        })
+    }
+
+    /// Drops the consent records this session opened and nobody used. The
+    /// Stop hook calls it: when a turn ends, every prompt of the turn has
+    /// been answered, so a record that is still there was declined.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn close_consents(&self, session_id: &str) -> Result<(), StoreError> {
+        let open = |one: &Allowance| one.tool == CONSENT && one.session == session_id;
+        if !self.allowances().iter().any(open) {
+            return Ok(());
+        }
+        let path = self.allowance_path();
+        self.locked(|| {
+            let mut all = self.allowances();
+            all.retain(|one| !open(one));
+            let json = serde_json::to_string(&all).map_err(StoreError::json(&path))?;
+            write_atomic(&path, &json)
+        })
+    }
+
+    /// Removes the prompt records and markers of sessions that did not write
+    /// for `max_age`. Returns how many files went. Never fails: this is
+    /// housekeeping, and the next session tries again.
+    #[must_use]
+    pub fn prune_sessions(&self, max_age: Duration) -> usize {
+        let Ok(entries) = fs::read_dir(self.sessions_dir()) else {
+            return 0;
+        };
+        let now = SystemTime::now();
+        let mut removed = 0;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path == self.allowance_path() {
+                continue;
+            }
+            let old = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|at| now.duration_since(at).ok())
+                .is_some_and(|age| age > max_age);
+            if old && entry.file_type().is_ok_and(|kind| kind.is_file()) {
+                removed += usize::from(fs::remove_file(&path).is_ok());
+            }
+        }
+        removed
     }
 
     /// Uses up the record of [`Store::open_consent`]. Returns true when the
@@ -373,7 +531,18 @@ impl Store {
             .write(true)
             .open(&path)
             .map_err(StoreError::io(&path))?;
-        file.lock().map_err(StoreError::io(&path))?;
+        // A holder that hangs must not hang every hook with it.
+        let deadline = Instant::now() + LOCK_WAIT;
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(TryLockError::WouldBlock) => return Err(StoreError::Busy { path }),
+                Err(TryLockError::Error(err)) => return Err(StoreError::io(&path)(err)),
+            }
+        }
         // The lock is released when `file` is dropped.
         work()
     }
@@ -454,18 +623,7 @@ impl Store {
     /// # Errors
     /// Fails when a file cannot be read or is not valid Turtle.
     pub fn load(&self) -> Result<Ontology, StoreError> {
-        // A newer engine may write things this one would read wrongly. Refuse
-        // loudly instead of checking with half an understanding.
-        if let Ok(text) = fs::read_to_string(self.format_path())
-            && let Ok(found) = text.trim().parse::<u32>()
-            && found > Self::FORMAT
-        {
-            return Err(StoreError::NewerFormat {
-                path: self.ontology_dir(),
-                found,
-                supported: Self::FORMAT,
-            });
-        }
+        self.check_format()?;
         let inferred = match fs::read_to_string(self.inferred_path()) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -478,6 +636,47 @@ impl Store {
             self.read_original(FACTS)?,
             inferred,
         )
+    }
+
+    /// Reads only the published action definitions. A check of a tool call
+    /// starts with these, and most calls need nothing else.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read or is not valid Turtle.
+    pub fn load_actions(&self) -> Result<Vec<Published<ActionDef>>, StoreError> {
+        self.check_format()?;
+        let only_actions = Ontology::from_texts(
+            String::new(),
+            self.read_original(ACTIONS)?,
+            String::new(),
+            String::new(),
+            String::new(),
+        )?;
+        Ok(only_actions.actions)
+    }
+
+    /// The text of the rule files, project and personal.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read.
+    pub fn rules_text(&self) -> Result<String, StoreError> {
+        self.read_original(RULES)
+    }
+
+    fn check_format(&self) -> Result<(), StoreError> {
+        // A newer engine may write things this one would read wrongly. Refuse
+        // loudly instead of checking with half an understanding.
+        if let Ok(text) = fs::read_to_string(self.format_path())
+            && let Ok(found) = text.trim().parse::<u32>()
+            && found > Self::FORMAT
+        {
+            return Err(StoreError::NewerFormat {
+                path: self.ontology_dir(),
+                found,
+                supported: Self::FORMAT,
+            });
+        }
+        Ok(())
     }
 
     fn project_text(&self, file: &str) -> Result<String, StoreError> {
@@ -704,34 +903,39 @@ impl Store {
         })
     }
 
+    /// Appends one record as one line.
+    ///
+    /// The line goes out in a single write to a file opened for appending,
+    /// which the operating system keeps whole among concurrent writers. So
+    /// no lock is taken, and a hook never waits here for another process.
     fn append_json<T: Serialize>(&self, path: &Path, record: &T) -> Result<(), StoreError> {
         let mut line = serde_json::to_string(record).map_err(StoreError::json(path))?;
         line.push('\n');
-        self.locked(|| {
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
-            }
-            let mut handle = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-                .map_err(StoreError::io(path))?;
-            handle
-                .write_all(line.as_bytes())
-                .map_err(StoreError::io(path))
-        })
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
+        }
+        // A link in place of the log would send the records somewhere else.
+        let mut handle = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(path)
+            .map_err(StoreError::io(path))?;
+        if !ends_a_line(&handle) {
+            line.insert(0, '\n');
+        }
+        handle
+            .write_all(line.as_bytes())
+            .map_err(StoreError::io(path))
     }
 
     fn read_json_lines<T: DeserializeOwned>(path: &Path) -> Result<Vec<T>, StoreError> {
-        let text = match fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(err) => return Err(StoreError::io(path)(err)),
-        };
-        text.lines()
-            .filter(|line| !line.trim().is_empty())
-            .map(|line| serde_json::from_str(line).map_err(StoreError::json(path)))
-            .collect()
+        match fs::read(path) {
+            Ok(bytes) => Ok(records(&String::from_utf8_lossy(&bytes))),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(err) => Err(StoreError::io(path)(err)),
+        }
     }
 
     fn verdict_log(&self) -> PathBuf {
@@ -747,13 +951,44 @@ impl Store {
     /// # Errors
     /// Fails when the file cannot be written.
     pub fn log_verdict(&self, record: &VerdictRecord) -> Result<(), StoreError> {
-        self.append_json(&self.verdict_log(), record)
+        let path = self.verdict_log();
+        if fs::metadata(&path).is_ok_and(|meta| meta.len() > MAX_LOG_BYTES) {
+            // Two processes may both do this. The second one moves a short
+            // file over the long one, which loses old records and nothing else.
+            let _ = fs::rename(&path, Self::set_aside(&path));
+        }
+        self.append_json(&path, record)
     }
 
-    /// Reads the audit log of verdicts.
+    fn set_aside(path: &Path) -> PathBuf {
+        let mut name = path.as_os_str().to_owned();
+        name.push(".1");
+        PathBuf::from(name)
+    }
+
+    /// The last `count` verdicts, oldest first, read from the end of the log
+    /// without reading the whole file.
     ///
     /// # Errors
-    /// Fails when the file cannot be read or parsed.
+    /// Fails when the file cannot be read.
+    pub fn recent_verdicts(&self, count: usize) -> Result<Vec<VerdictRecord>, StoreError> {
+        let path = self.verdict_log();
+        let (text, whole) = tail_lines(&path, LOG_TAIL_BYTES)?;
+        let mut found: Vec<VerdictRecord> = records(&text);
+        if whole && found.len() < count {
+            // The log was set aside a moment ago.
+            let (text, _) = tail_lines(&Self::set_aside(&path), LOG_TAIL_BYTES)?;
+            let mut older: Vec<VerdictRecord> = records(&text);
+            older.append(&mut found);
+            found = older;
+        }
+        Ok(found.split_off(found.len().saturating_sub(count)))
+    }
+
+    /// Reads the audit log of verdicts since it was last set aside.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be read.
     pub fn verdicts(&self) -> Result<Vec<VerdictRecord>, StoreError> {
         Self::read_json_lines(&self.verdict_log())
     }
@@ -1063,5 +1298,158 @@ mod tests {
             .unwrap();
         let merged = store.with_personal(Some(personal.path().join("ontology")));
         assert_eq!(merged.load().unwrap().rules.len(), 1);
+    }
+
+    fn verdict(at: u64, command: &str) -> VerdictRecord {
+        VerdictRecord {
+            at,
+            session_id: Some("s1".into()),
+            call: vg_model::ToolCall {
+                tool: "Bash".into(),
+                input: serde_json::json!({ "command": command }),
+            },
+            verdict: vg_model::Verdict::Allow,
+        }
+    }
+
+    #[test]
+    fn a_line_cut_off_by_a_dead_process_does_not_hide_the_other_records() {
+        let (_dir, store) = store();
+        store.log_verdict(&verdict(1, "ls")).unwrap();
+        let mut log = OpenOptions::new()
+            .append(true)
+            .open(store.verdict_log())
+            .unwrap();
+        log.write_all(br#"{"at":2,"session_id":"s1","call":{"to"#)
+            .unwrap();
+        drop(log);
+        store.log_verdict(&verdict(3, "pwd")).unwrap();
+        let at: Vec<u64> = store.verdicts().unwrap().iter().map(|v| v.at).collect();
+        assert_eq!(at, [1, 3]);
+        let recent: Vec<u64> = store
+            .recent_verdicts(1)
+            .unwrap()
+            .iter()
+            .map(|v| v.at)
+            .collect();
+        assert_eq!(recent, [3]);
+    }
+
+    #[test]
+    fn a_full_verdict_log_is_set_aside_and_recent_verdicts_still_finds_the_last_ones() {
+        let (_dir, store) = store();
+        // Exactly at the limit, so the next record still fits and the one
+        // after it starts a new file.
+        let filler = vec![b'\n'; usize::try_from(MAX_LOG_BYTES).unwrap()];
+        fs::create_dir_all(store.verdict_log().parent().unwrap()).unwrap();
+        fs::write(store.verdict_log(), filler).unwrap();
+        store.log_verdict(&verdict(1, "ls")).unwrap();
+        store.log_verdict(&verdict(2, "pwd")).unwrap();
+        assert!(Store::set_aside(&store.verdict_log()).exists());
+        assert_eq!(store.verdicts().unwrap().len(), 1);
+        let recent: Vec<u64> = store
+            .recent_verdicts(5)
+            .unwrap()
+            .iter()
+            .map(|v| v.at)
+            .collect();
+        assert_eq!(recent, [1, 2]);
+    }
+
+    #[test]
+    fn a_link_in_place_of_the_log_is_not_written_through() {
+        let (dir, store) = store();
+        let outside = dir.path().join("outside.txt");
+        fs::write(&outside, "mine\n").unwrap();
+        fs::create_dir_all(store.verdict_log().parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&outside, store.verdict_log()).unwrap();
+        assert!(store.log_verdict(&verdict(1, "ls")).is_err());
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "mine\n");
+    }
+
+    #[test]
+    fn a_very_long_session_id_still_gets_its_own_files() {
+        let (_dir, store) = store();
+        let long = "x".repeat(300);
+        let other = format!("{long}y");
+        assert!(store.mark_once(&long, "problem").unwrap());
+        assert!(!store.mark_once(&long, "problem").unwrap());
+        assert!(store.mark_once(&other, "problem").unwrap());
+        store
+            .record_prompt(&PromptRecord {
+                at: 1,
+                session_id: long,
+                prompt: "main에는 force push 금지".into(),
+            })
+            .unwrap();
+        assert!(store.verify_quote("force push 금지").unwrap().is_some());
+    }
+
+    #[test]
+    fn a_lock_that_is_never_released_is_reported_instead_of_waited_for() {
+        let (_dir, store) = store();
+        let holder = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(store.root().join(".lock"))
+            .unwrap();
+        holder.lock().unwrap();
+        let start = Instant::now();
+        let result = store.allow_once("Bash", "ls");
+        assert!(matches!(result, Err(StoreError::Busy { .. })), "{result:?}");
+        assert!(start.elapsed() < LOCK_WAIT + Duration::from_secs(1));
+        // Logging does not need the lock at all.
+        store.log_verdict(&verdict(1, "ls")).unwrap();
+        drop(holder);
+        store.allow_once("Bash", "ls").unwrap();
+    }
+
+    #[test]
+    fn a_consent_record_is_used_once_and_goes_when_the_session_moves_on() {
+        let (_dir, store) = store();
+        store.open_consent("approve|a", "s1").unwrap();
+        assert!(store.take_consent("approve|a").unwrap());
+        assert!(!store.take_consent("approve|a").unwrap());
+
+        // A second prompt of the same session replaces the first.
+        store.open_consent("approve|a", "s1").unwrap();
+        store.open_consent("approve|b", "s1").unwrap();
+        assert!(!store.take_consent("approve|a").unwrap());
+
+        // The end of the turn closes what is left, for that session only.
+        store.open_consent("approve|c", "s2").unwrap();
+        store.close_consents("s1").unwrap();
+        assert!(!store.take_consent("approve|b").unwrap());
+        assert!(store.take_consent("approve|c").unwrap());
+    }
+
+    #[test]
+    fn old_session_files_are_pruned_and_fresh_ones_stay() {
+        let (_dir, store) = store();
+        for session in ["old", "new"] {
+            store
+                .record_prompt(&PromptRecord {
+                    at: 1,
+                    session_id: session.into(),
+                    prompt: "hello there".into(),
+                })
+                .unwrap();
+        }
+        store.allow_once("Bash", "ls").unwrap();
+        let long_ago = SystemTime::now() - Duration::from_secs(40 * 24 * 60 * 60);
+        for name in ["old.jsonl", "allow-once.json"] {
+            File::options()
+                .write(true)
+                .open(store.sessions_dir().join(name))
+                .unwrap()
+                .set_modified(long_ago)
+                .unwrap();
+        }
+        let month = Duration::from_secs(30 * 24 * 60 * 60);
+        assert_eq!(store.prune_sessions(month), 1);
+        assert!(!store.sessions_dir().join("old.jsonl").exists());
+        assert!(store.sessions_dir().join("new.jsonl").exists());
+        assert!(store.allowance_path().exists());
     }
 }

@@ -190,14 +190,51 @@ pub(crate) fn check_and_log(
     session_id: Option<String>,
     call: ToolCall,
 ) -> anyhow::Result<vg_model::Verdict> {
-    let verdict = Gate::new(ShaclChecker).check(&store.load()?, &call)?;
-    store.log_verdict(&VerdictRecord {
+    let verdict = Gate::new(ShaclChecker).check_project(store, &call)?;
+    // The log is a record, not a condition. A verdict that cannot be written
+    // down still stands: a full disk must not let a blocked call through.
+    if let Err(err) = store.log_verdict(&VerdictRecord {
         at: now(),
         session_id,
-        call,
+        call: for_the_log(call, &verdict),
         verdict: verdict.clone(),
-    })?;
+    }) {
+        eprintln!("vg: the verdict was not logged: {err}");
+    }
     Ok(verdict)
+}
+
+/// Longest text of one input field the log keeps for a call that passed.
+const LOGGED_CHARS: usize = 400;
+
+/// A call that passed is logged with long texts cut short, so a file written
+/// by `Write` is not copied into the log. A blocked call is kept whole,
+/// because `allow_once` has to find its exact text.
+fn for_the_log(mut call: ToolCall, verdict: &vg_model::Verdict) -> ToolCall {
+    if !verdict.is_allow() {
+        return call;
+    }
+    if let Some(fields) = call.input.as_object_mut() {
+        for value in fields.values_mut() {
+            let long = match value {
+                serde_json::Value::String(text) => text.chars().count() > LOGGED_CHARS,
+                serde_json::Value::Array(_) | serde_json::Value::Object(_) => true,
+                _ => false,
+            };
+            if long {
+                let text = match &*value {
+                    serde_json::Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                };
+                let mut short: String = text.chars().take(LOGGED_CHARS).collect();
+                if short.len() < text.len() {
+                    short.push('…');
+                }
+                *value = serde_json::Value::String(short);
+            }
+        }
+    }
+    call
 }
 
 pub(crate) fn check(explicit: Option<&Path>, tool: String, input: &str) -> anyhow::Result<()> {

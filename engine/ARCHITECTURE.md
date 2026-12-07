@@ -91,7 +91,7 @@ The personal ontology has the same layout in `$VG_PERSONAL_DIR`, or `$HOME/.vg/o
 
 Names are URNs. `urn:vg:ns:` is the vocabulary of the engine. `urn:vg:concept:`, `urn:vg:action:`, `urn:vg:rule:`, `urn:vg:fact:` and `urn:vg:param:` are the namespaces of items.
 
-Every write takes the lock on `.vg/.lock`, writes the whole new text to a temporary file and renames it over the original. Each item the engine writes sits between `# vg:begin <iri>` and `# vg:end <iri>` comment lines, and a rule also carries itself as JSON in `vg:definition`. This is how the engine edits or retires one rule without touching what people wrote by hand. See [decision 0025](docs/decisions/0025-writes-are-locked-and-marked.md).
+Every write of a whole file takes the lock on `.vg/.lock`, writes the new text to a temporary file with a name of its own, flushes it to disk and renames it over the original. A process waits at most two seconds for the lock and then reports that another process holds it. A log line is appended in one write without the lock, so a hook never waits for another process to log. A log file that is a link is refused. The verdict log is set aside as `verdicts.jsonl.1` when it passes 4 MB, and a call that passed is logged with long input texts cut to 400 characters. A line that a dead process left half written is skipped when a log is read. Each item the engine writes sits between `# vg:begin <iri>` and `# vg:end <iri>` comment lines, and a rule also carries itself as JSON in `vg:definition`. This is how the engine edits or retires one rule without touching what people wrote by hand. See [decision 0025](docs/decisions/0025-writes-are-locked-and-marked.md).
 
 The published ontology, `.gitattributes`, `format` and `config.toml` are committed. Logs, proposals, sessions and the cache are personal ([decision 0029](docs/decisions/0029-personal-files-and-union-merge.md)). An engine that finds a higher format number than it knows does not read the ontology ([decision 0032](docs/decisions/0032-format-number.md)).
 
@@ -123,11 +123,15 @@ Facts and rules the user states in the conversation arrive through the MCP tool 
 One tool call is checked in this order.
 
 1. Find the action definitions in `actions.ttl` with the same tool name. If the text of the input field matches the regular expression, the call is that action. If no action matches, the call passes. For the `command` of `Bash` the expression matches only where a command starts, unless the action says `anywhere` ([decision 0027](docs/decisions/0027-match-where-a-command-starts.md)).
-2. Build the sandbox copy: the published concepts and inferred facts, plus one node that stands for this call. The values of the named groups become properties of that node.
-3. Validate the copy against the SHACL shapes in `rules.ttl`. The validator sits behind the `RuleChecker` trait.
+2. Build one node that stands for this call. The values of the named groups become properties of that node, without the quotes around them and the shell punctuation after them.
+3. Validate the node against the SHACL shapes in `rules.ttl` that target a matched action. The validator sits behind the `RuleChecker` trait.
 4. If a shape is violated the verdict is `Deny`, with the rule statement, quote, source and the alternative the rule names. Otherwise it is `Allow`.
 
-The copy is dropped after the check. The originals never change.
+The originals never change.
+
+A check reads only what the call needs ([decision 0034](docs/decisions/0034-a-check-reads-only-what-the-call-needs.md)). `actions.ttl` is always read. An expression is compiled only when the input holds the plain text the expression starts with. `rules.ttl` is read only when an action matched, and only the blocks of that action are parsed. `terms.ttl`, `facts.ttl` and the reasoner output are not read at all, unless `rules.ttl` holds a shape that the engine did not write between its markers. Such a shape may refer to anything, so then the node is validated together with the concepts and inferred facts against every shape, as before.
+
+An action whose expression does not compile is skipped, and the other rules keep working. A call that could be that action is reported as a failed check instead of passing in silence.
 
 Only tool calls that are defined as actions can be checked. An action without a rule passes.
 
@@ -160,9 +164,9 @@ The four hooks read JSON from standard input. They print nothing unless a rule i
 | session-start | Nothing when the engine is installed. The shell line of the hook prints the install notice when `vg` is not on `PATH`. | Nothing, or the notice. |
 | prompt | Records the prompt under `sessions/`. Finds terms in it. | Only when the prompt relates to published rules or facts: at most five of each, 1200 characters, as context for Claude. |
 | pre-tool | Asks the verify layer for a verdict and logs it. A denied call that the user allowed once passes and uses the allowance up. A call of `vg_review approve`, `vg_rule fix` or `vg_rule allow_once` is sent to the user. | On deny, JSON with `permissionDecision: "deny"` and the reason: rule, quote, source, alternative, and what only the user can do. For the three requests, `"ask"` with a description, so Claude Code shows its permission prompt. On allow, nothing. |
-| stop | Looks for pending proposals. | Once per session, `decision: "block"` with at most five proposals. Claude then asks the user: approve, reject or later. |
+| stop | Drops the confirmation notes of this session that nobody used. Looks for pending proposals. | Once per session, `decision: "block"` with at most five proposals. Claude then asks the user: approve, reject or later. |
 
-A hook never blocks Claude Code because of an internal error. When it cannot check, for example because an original file is not valid Turtle or has a newer format, it exits with 0, denies nothing, and tells the user once per session that the check did not run and to run `vg doctor`. See [decision 0026](docs/decisions/0026-hooks-fail-open-and-say-so.md).
+A hook never blocks Claude Code because of an internal error. When it cannot check, for example because a file it needs is not valid Turtle or has a newer format, it exits with 0, denies nothing, and tells the user once per session that the check did not run and to run `vg doctor`. A defect inside the engine is caught and reported the same way. A verdict that cannot be written to the log still stands: a blocked call stays blocked on a full or read-only disk. The session start also removes prompt records of sessions that did not write for 30 days. See [decision 0026](docs/decisions/0026-hooks-fail-open-and-say-so.md).
 
 There are four MCP tools. The server instructions tell Claude which one belongs to which moment.
 
@@ -208,12 +212,12 @@ These are decided but not built.
 - The separate process that merges terms with GLiNER-Relex. The `TermMerger` slot holds an embedding-based implementation today ([decision 0014](docs/decisions/0014-decision-model-process.md)).
 - Parent concept judgment ([decision 0013](docs/decisions/0013-parent-concept-staged.md)).
 - Answer checking in the Stop hook: finding undefined terms or out-of-range values in Claude's answer.
-- Checking with the remaining files when one original is broken. Today one broken file turns all checks off, and the hooks say so.
+- Checking with the remaining rules when `actions.ttl` or `rules.ttl` is broken. A broken `terms.ttl` or `facts.ttl` no longer turns the checks of tool calls off, because a check does not read them. The session start still reports them.
+- The disk cache of the query copy ([decision 0019](docs/decisions/0019-query-copy-in-memory.md)). A check no longer builds the whole query copy, so the cache would only speed up the prompt hook and the MCP tools.
 - Builds for Linux, Windows and Intel Macs, and a Homebrew package. The release holds one asset for Apple Silicon Macs.
 - A published release. The workflow and the install script exist, and no `engine-v` tag has been pushed yet, so the install line works only after the first release.
 - Understanding the shell. Rules match text with regular expressions ([decision 0027](docs/decisions/0027-match-where-a-command-starts.md)).
 - Repairing a rule block that a merge mixed from two versions. `vg doctor` names it and a person repairs it.
 - A shared record of "allow once". The change log is a personal file.
 - Loading the hooks in a session that starts in a subfolder without its own settings. Claude Code decides that, and `vg setup` in the subfolder is the way around it.
-- A disk cache of the query copy. Every run parses the originals today. The user decided to add the cache ([decision 0019](docs/decisions/0019-query-copy-in-memory.md)).
 - Deleting the Python code the engine replaces ([decision 0007](docs/decisions/0007-same-repo-new-folder.md)).

@@ -284,6 +284,158 @@ fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
     assert!(lookup(&store.load().unwrap(), "오늘 날씨").is_empty());
 }
 
+fn main_rule(store: &Store) {
+    let push = action("git force push", FORCE_PUSH);
+    publish(
+        store,
+        rule(
+            "Never force push to main",
+            &push,
+            Constraint::ParamNotIn {
+                param: "branch".into(),
+                values: vec!["main".into()],
+            },
+        ),
+        push,
+    );
+}
+
+#[test]
+fn quotes_around_a_value_do_not_get_it_past_a_rule() {
+    let (_dir, store) = store();
+    main_rule(&store);
+    let gate = Gate::new(ShaclChecker);
+    for command in [
+        "git push --force origin \"main\"",
+        "git push --force origin 'main'",
+        "(git push --force origin \"main\")",
+    ] {
+        assert!(
+            !gate
+                .check_project(&store, &bash(command))
+                .unwrap()
+                .is_allow(),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything() {
+    let (dir, store) = store();
+    main_rule(&store);
+    let deploy = action("deploy", r"deploy\s+--env\s+(?P<env>\S+)");
+    publish(
+        &store,
+        rule(
+            "Deploy only to staging",
+            &deploy,
+            Constraint::ParamIn {
+                param: "env".into(),
+                values: vec!["staging".into()],
+            },
+        ),
+        deploy,
+    );
+    let gate = Gate::new(ShaclChecker);
+    let calls = [
+        "ls",
+        "git push --force origin main",
+        "git push --force origin dev",
+        "deploy --env production",
+        "deploy --env staging",
+        "git push --force origin main && deploy --env production",
+    ];
+    // The message of a hand-written shape holds a blank node name that is
+    // new on every run, so the rules are compared, not the texts.
+    let rules = |verdict: Verdict| match verdict {
+        Verdict::Allow => None,
+        Verdict::Deny { violations } => Some(
+            violations
+                .into_iter()
+                .map(|violation| violation.rule)
+                .collect::<Vec<_>>(),
+        ),
+    };
+    let same = |store: &Store| {
+        let whole = store.load().unwrap();
+        for command in calls {
+            assert_eq!(
+                rules(gate.check_project(store, &bash(command)).unwrap()),
+                rules(gate.check(&whole, &bash(command)).unwrap()),
+                "{command}"
+            );
+        }
+    };
+    same(&store);
+    let both = gate
+        .check_project(&store, &bash(calls[5]))
+        .unwrap()
+        .reason()
+        .unwrap();
+    assert!(both.contains("Never force push to main") && both.contains("Deploy only to staging"));
+
+    // A shape written by hand may refer to anything, so everything is read.
+    let rules = dir.path().join(".vg/ontology/rules.ttl");
+    let mut text = std::fs::read_to_string(&rules).unwrap();
+    text.push_str(
+        "\n<urn:example:no-deploy> a sh:NodeShape ;\n    sh:targetClass <urn:vg:action:deploy> ;\n    sh:message \"by hand\" ;\n    sh:not [ sh:class <urn:vg:action:deploy> ] .\n",
+    );
+    std::fs::write(&rules, text).unwrap();
+    same(&store);
+    assert!(
+        !gate
+            .check_project(&store, &bash("deploy --env staging"))
+            .unwrap()
+            .is_allow()
+    );
+}
+
+#[test]
+fn a_call_is_checked_without_reading_terms_or_facts() {
+    let (dir, store) = store();
+    main_rule(&store);
+    for file in ["terms.ttl", "facts.ttl"] {
+        std::fs::write(dir.path().join(".vg/ontology").join(file), "not turtle").unwrap();
+    }
+    assert!(store.load().is_err());
+    let gate = Gate::new(ShaclChecker);
+    assert!(
+        !gate
+            .check_project(&store, &bash("git push --force origin main"))
+            .unwrap()
+            .is_allow()
+    );
+    assert!(gate.check_project(&store, &bash("ls")).unwrap().is_allow());
+}
+
+#[test]
+fn one_invalid_pattern_does_not_switch_off_the_other_rules() {
+    let (_dir, store) = store();
+    main_rule(&store);
+    let broken = action("broken", r"brokentool\s+(unclosed");
+    publish(
+        &store,
+        rule("Never run brokentool", &broken, Constraint::Never),
+        broken,
+    );
+    let gate = Gate::new(ShaclChecker);
+    // The rule that works still blocks, also in a command that mentions the broken one.
+    assert!(
+        !gate
+            .check_project(&store, &bash("git push --force origin main; brokentool x"))
+            .unwrap()
+            .is_allow()
+    );
+    // Unrelated work is not disturbed.
+    assert!(gate.check_project(&store, &bash("ls")).unwrap().is_allow());
+    // A call of the broken action is reported, not passed in silence.
+    let err = gate
+        .check_project(&store, &bash("brokentool x"))
+        .unwrap_err();
+    assert!(err.to_string().contains("invalid pattern"), "{err}");
+}
+
 /// Completion condition of the goal: one check takes less than 0.3 seconds.
 /// The measured part is what a hook does per call: read the originals, build
 /// the query copy, validate. 200 published rules stand for a large project.
@@ -313,8 +465,7 @@ fn one_check_with_200_rules_takes_less_than_300_ms() {
     let mut worst = std::time::Duration::ZERO;
     for _ in 0..5 {
         let start = Instant::now();
-        let ontology = store.load().unwrap();
-        let verdict = gate.check(&ontology, &call).unwrap();
+        let verdict = gate.check_project(&store, &call).unwrap();
         worst = worst.max(start.elapsed());
         assert!(!verdict.is_allow());
     }

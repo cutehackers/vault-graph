@@ -870,6 +870,56 @@ fn doctor_says_when_a_newer_release_is_out() {
     assert!(out.contains("install.sh"));
 }
 
+// ---- Staying correct when the disk does not cooperate.
+
+#[test]
+fn a_blocked_call_stays_blocked_when_nothing_can_be_written() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = project();
+    publish_rule(dir.path(), "main");
+    let folders = [".vg", ".vg/ontology", ".vg/ontology/log", ".vg/sessions"];
+    let set = |mode: u32| {
+        for folder in folders {
+            let path = dir.path().join(folder);
+            if path.exists() {
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            }
+        }
+    };
+    set(0o555);
+    let denied = pre_tool(dir.path(), "git push --force origin main");
+    let allowed = pre_tool(dir.path(), "git status");
+    set(0o755);
+    assert!(
+        denied.out.contains("\"deny\""),
+        "{} {}",
+        denied.out,
+        denied.err
+    );
+    assert!(denied.err.contains("not logged"), "{}", denied.err);
+    assert!(allowed.out.is_empty(), "{}", allowed.out);
+}
+
+#[test]
+fn a_file_written_by_claude_is_not_copied_into_the_verdict_log() {
+    let dir = project();
+    publish_rule(dir.path(), "main");
+    let input = json!({
+        "session_id": "s1", "tool_name": "Write",
+        "tool_input": { "file_path": "notes.md", "content": "x".repeat(50_000) },
+    });
+    assert!(
+        vg(dir.path(), &["hook", "pre-tool"], &input.to_string())
+            .out
+            .is_empty()
+    );
+    assert!(blocked(dir.path(), "git push --force origin main"));
+    let log = std::fs::read_to_string(dir.path().join(".vg/ontology/log/verdicts.jsonl")).unwrap();
+    assert!(log.len() < 5_000, "{}", log.len());
+    assert!(log.contains("notes.md"));
+    assert!(log.contains("git push --force origin main"));
+}
+
 // ---- Installing.
 
 #[test]

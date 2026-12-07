@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 vg-model.workspace = true
+libc.workspace = true
 oxrdf.workspace = true
 oxttl.workspace = true
 serde.workspace = true

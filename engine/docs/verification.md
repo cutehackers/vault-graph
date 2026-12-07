@@ -167,3 +167,34 @@ After the scenes above were run, the user chose to replace the check for a word 
 - Real headless session with the new check: after "이번 한 번만 허용할게. 실행해." Claude called `vg_rule allow_once`. No prompt can be shown in `claude -p`, so Claude Code refused the call with the text of the prompt, the push stayed blocked, and Claude told the user to confirm in the Claude Code window.
 - Tests in `flow.rs`: without the prompt each of the three requests is refused whatever the user's last message says. The hook answers `ask` in the default mode and `deny` in `bypassPermissions` and `dontAsk`. A confirmed prompt covers exactly one request and is used up by it. Listing and trying need no prompt.
 - Not verified, because a headless run cannot press the prompt and Claude must not answer a permission prompt for the user: how the prompt looks, that allowing it lets the request run, and what happens when the `vg` tools are in `permissions.allow` or prompts are skipped. These are rows 4 to 6 of [checklist.md](checklist.md).
+
+## Performance and safety review (2026-12-07)
+
+A separate agent reviewed the engine for speed and memory safety and reported 15 findings. All of them that called for a change are fixed. The numbers are the wall time of the whole hook process on this Mac, median of 7 runs, measured with the scripts and generated projects of the review.
+
+| Project | Call | Before | After |
+| --- | --- | --- | --- |
+| 200 rules | matches no action | 17.6 ms | 4.2 ms |
+| 200 rules | matches an action | 44.2 ms | 5.3 ms |
+| 1,000 rules | matches no action | 77.3 ms | 6.5 ms |
+| 1,000 rules | matches an action | 333 ms | 8.1 ms |
+| 5,000 rules | matches no action | 357 ms | 18.7 ms |
+| 5,000 rules | matches an action | 5,190 ms | 22.3 ms |
+| 200 rules, 10,000 concepts and facts | matches no action | 82 ms | 4.2 ms |
+| 200 rules, 10,000 concepts and facts | matches an action | 230 ms | 5.3 ms |
+
+Peak memory of a matched call with 5,000 rules went from 248 MB to 35 MB. The verdicts are the same: the blocked call is still blocked in every project. The release binary is 9.5 MB with symbols stripped, down from 11.6 MB.
+
+What each fix is checked by:
+
+- Only the rules of the matched action are validated, and only the needed files are read: `reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything` and `a_call_is_checked_without_reading_terms_or_facts` in `vg-verify/tests/gate.rs`.
+- An expression is compiled only when its leading text is in the input: `required_text_is_only_what_every_match_must_contain`.
+- A blocked call stays blocked when `.vg` cannot be written: `a_blocked_call_stays_blocked_when_nothing_can_be_written` in `flow.rs`. Before the fix the same steps let the push through.
+- A half-written log line, a full log, a log that is a link, a 300-character session id, a lock that is never released, confirmation notes and old session files: seven tests at the end of `vg-store/src/store.rs`.
+- Quotes around a value: `quotes_around_a_value_do_not_get_it_past_a_rule`.
+- One invalid expression: `one_invalid_pattern_does_not_switch_off_the_other_rules`.
+- Long inputs in the log: `a_file_written_by_claude_is_not_copied_into_the_verdict_log`.
+- The update check of `vg doctor` used an HTTP client built without TLS against an https address, so it could never succeed. It now runs `curl`. `doctor_says_when_a_newer_release_is_out` covers it against a local server. Not verified against GitHub, because no release exists yet.
+
+Not changed: publishing rewrites the whole file, which only the build and approval paths pay. The prompt hook still reads everything: 6 ms with 200 rules, 73 ms with 5,000.
+

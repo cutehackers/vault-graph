@@ -16,3 +16,7 @@ An engine that blocks every tool call because one file is broken makes Claude Co
 
 - Deny every call until the file is repaired: rejected. A typo in one file would stop all work in the project.
 - Skip only the broken file and keep checking with the rest: not built. The originals are read as one graph today.
+
+## Update after the safety review of 2026-12-07
+
+Failing open applies to a check that could not run. It does not apply to a check that ran: when the verdict is a block and only the log line cannot be written, the call stays blocked. A panic inside a hook is caught and reported like any other failure. A log line cut off by a dead process is skipped on reading, so it cannot make "allow once" or `vg_state` fail from then on.

@@ -395,8 +395,8 @@ Run the blocked call again. Tell the user in one line that the fix reaches teamm
                     return Ok(not_confirmed("allow_once"));
                 }
                 let wanted = text()?;
-                let verdicts = store.verdicts()?;
-                let blocked = verdicts.iter().rev().take(RECENT_VERDICTS).find(|record| {
+                let verdicts = store.recent_verdicts(RECENT_VERDICTS)?;
+                let blocked = verdicts.iter().rev().find(|record| {
                     matches!(record.verdict, Verdict::Deny { .. })
                         && record.call.input.as_object().is_some_and(|fields| {
                             fields.values().any(|value| value.as_str() == Some(wanted))

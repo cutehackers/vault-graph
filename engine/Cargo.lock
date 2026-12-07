@@ -2988,7 +2988,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
- "ureq",
  "vg-build",
  "vg-model",
  "vg-store",
@@ -3020,6 +3019,7 @@ dependencies = [
 name = "vg-store"
 version = "0.0.0"
 dependencies = [
+ "libc",
  "oxrdf",
  "oxttl",
  "serde",

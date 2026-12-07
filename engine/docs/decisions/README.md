@@ -39,3 +39,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0031](0031-fix-and-allow-once-need-the-users-words.md) | A wrong block is repaired in the conversation: fix and allow once | Decided while building the engine |
 | [0032](0032-format-number.md) | The ontology folder carries a format number | Decided while building the engine |
 | [0033](0033-release-tags-and-install-script.md) | Engine releases use `engine-v` tags, one asset and an install script | Confirmed by the user. The version number is open |
+| [0034](0034-a-check-reads-only-what-the-call-needs.md) | A check reads only what the call needs | Decided while building the engine, after the performance and safety review |

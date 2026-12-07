@@ -21,3 +21,10 @@ Several Claude Code sessions run hooks in the same project at the same time. Wit
 - A lock file that is created and deleted: rejected. A crashed process would leave it behind and block everyone.
 - Rewrite the whole file from parsed triples on every edit: rejected. It would destroy comments and hand-written shapes.
 - Open point: an editor that saves an original file while the engine writes can still lose one of the two versions. The files are in git, so the loss is visible.
+
+## Update after the safety review of 2026-12-07
+
+- Waiting for the lock ends after two seconds with an error that names the lock file. Before, a stopped process that held the lock made every hook hang.
+- Log lines are appended in one write without the lock. A hook does not wait for another process to log.
+- The temporary file gets a name of its own on every write and must not exist yet, and it is flushed to disk before the rename.
+- A log file that is a symbolic link is refused.
