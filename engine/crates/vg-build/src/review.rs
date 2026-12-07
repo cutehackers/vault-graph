@@ -383,14 +383,32 @@ fn find_fact_to_replace(store: &Store, named: &str) -> Result<vg_model::FactId, 
     let wanted = named.trim().trim_end_matches('.').to_lowercase();
     let ontology = store.load()?;
     let replaced = ontology.list_superseded();
-    ontology
+    let current: Vec<&vg_model::Fact> = ontology
         .facts
         .iter()
         .filter(|fact| !replaced.contains(&fact.id))
-        .find(|fact| {
-            fact.id.read_text().to_lowercase() == wanted
-                || fact.statement.trim_end_matches('.').to_lowercase() == wanted
+        .collect();
+    let stated = current.iter().find(|fact| {
+        fact.id.read_text().to_lowercase() == wanted
+            || fact.statement.trim_end_matches('.').to_lowercase() == wanted
+    });
+    let quoted: Vec<&&vg_model::Fact> = current
+        .iter()
+        .filter(|fact| {
+            fact.evidence
+                .quote
+                .trim()
+                .trim_end_matches('.')
+                .to_lowercase()
+                == wanted
         })
+        .collect();
+    let only_quoted = match quoted.as_slice() {
+        [fact] => Some(*fact),
+        _ => None,
+    };
+    stated
+        .or(only_quoted)
         .map(|fact| fact.id.clone())
         .ok_or_else(|| {
             BuildError::Invalid(format!(

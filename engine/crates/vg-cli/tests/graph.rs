@@ -940,6 +940,46 @@ fn a_fact_the_user_corrects_in_the_conversation_is_no_longer_looked_up() {
     assert!(!found.contains("billing-api uses mysql"), "{found}");
 }
 
+#[test]
+fn a_fact_can_be_replaced_by_naming_the_sentence_it_came_from() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "mysql", "postgres"] {
+        add_term(&store, name, None);
+    }
+    let sentence = "The billing service keeps its rows in MySQL.";
+    let triple = Triple {
+        subject: TermId::make("billing-api").unwrap(),
+        predicate: "uses".into(),
+        object: TermId::make("mysql").unwrap(),
+    };
+    let fact = Fact::make_from_triple(
+        triple,
+        "billing-api uses mysql".into(),
+        make_evidence("docs/services.md", sentence),
+    )
+    .unwrap();
+    store
+        .publish_fact(&Published::wrap_verified(
+            fact,
+            CodeVerified::make_by_filter(),
+        ))
+        .unwrap();
+    say(dir.path(), "s1", "billing-api uses postgres now");
+    let recorded = call_mcp(
+        dir.path(),
+        "vg_state",
+        &json!({
+            "statement": "billing-api uses postgres now",
+            "quote": "billing-api uses postgres now",
+            "replaces": sentence,
+        }),
+    );
+    assert!(recorded.starts_with("Published"), "{recorded}");
+    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    assert!(!found.contains("billing-api uses mysql"), "{found}");
+}
+
 fn change_file(project: &Path, session: &str, path: &str) -> String {
     let input = json!({
         "session_id": session,
