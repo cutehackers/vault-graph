@@ -1,0 +1,588 @@
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use vg_model::{
+    ActionDef, Concept, Fact, Proposal, ProposalId, Published, Relation, Rule, VerifiedQuote,
+    turtle, vocab,
+};
+
+use crate::{ChangeRecord, Config, Ontology, PromptRecord, StoreError, VerdictRecord};
+
+const TERMS: &str = "terms.ttl";
+const ACTIONS: &str = "actions.ttl";
+const RULES: &str = "rules.ttl";
+const FACTS: &str = "facts.ttl";
+
+/// The files of one project: the `.vg` folder, plus the optional personal ontology.
+#[derive(Debug, Clone)]
+pub struct Store {
+    root: PathBuf,
+    personal: Option<PathBuf>,
+}
+
+fn normalize(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+impl Store {
+    /// Shortest quote, in characters, that can prove a user statement.
+    pub const MIN_QUOTE_CHARS: usize = 4;
+
+    /// Opens the store of a project folder. Nothing is created.
+    #[must_use]
+    pub fn open(project: &Path) -> Self {
+        Self {
+            root: project.join(".vg"),
+            personal: None,
+        }
+    }
+
+    /// Adds the personal ontology folder that is read together with the project's.
+    #[must_use]
+    pub fn with_personal(mut self, dir: Option<PathBuf>) -> Self {
+        self.personal = dir;
+        self
+    }
+
+    /// The `.vg` folder.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// True when `vg init` has run for this project.
+    #[must_use]
+    pub fn exists(&self) -> bool {
+        self.ontology_dir().is_dir()
+    }
+
+    fn ontology_dir(&self) -> PathBuf {
+        self.root.join("ontology")
+    }
+
+    fn proposed_dir(&self) -> PathBuf {
+        self.ontology_dir().join("proposed")
+    }
+
+    fn sessions_dir(&self) -> PathBuf {
+        self.root.join("sessions")
+    }
+
+    /// Path of the reasoner output.
+    #[must_use]
+    pub fn inferred_path(&self) -> PathBuf {
+        self.root.join("cache").join("inferred.ttl")
+    }
+
+    /// Path of the configuration file.
+    #[must_use]
+    pub fn config_path(&self) -> PathBuf {
+        self.root.join("config.toml")
+    }
+
+    /// Reads the configuration, or the defaults when there is no file.
+    ///
+    /// # Errors
+    /// Fails when the file exists but is not valid.
+    pub fn config(&self) -> Result<Config, StoreError> {
+        Config::load(&self.config_path())
+    }
+
+    /// Creates the folders, the four original files and the configuration file.
+    /// Existing files are left alone.
+    ///
+    /// # Errors
+    /// Fails when a folder or file cannot be created.
+    pub fn init(&self) -> Result<(), StoreError> {
+        for dir in [
+            self.proposed_dir(),
+            self.ontology_dir().join("log"),
+            self.sessions_dir(),
+        ] {
+            fs::create_dir_all(&dir).map_err(StoreError::io(&dir))?;
+        }
+        for file in [TERMS, ACTIONS, RULES, FACTS] {
+            let path = self.ontology_dir().join(file);
+            if !path.exists() {
+                fs::write(&path, vocab::HEADER).map_err(StoreError::io(&path))?;
+            }
+        }
+        let config = self.config_path();
+        if !config.exists() {
+            fs::write(&config, Config::default().to_toml()?).map_err(StoreError::io(&config))?;
+        }
+        Ok(())
+    }
+
+    fn read_original(&self, file: &str) -> Result<String, StoreError> {
+        let mut text = String::new();
+        let dirs = [Some(self.ontology_dir()), self.personal.clone()];
+        for dir in dirs.into_iter().flatten() {
+            let path = dir.join(file);
+            match fs::read_to_string(&path) {
+                Ok(part) => {
+                    text.push_str(&part);
+                    text.push('\n');
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(StoreError::io(path)(err)),
+            }
+        }
+        Ok(text)
+    }
+
+    /// Reads the originals and builds the query copy in memory.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read or is not valid Turtle.
+    pub fn load(&self) -> Result<Ontology, StoreError> {
+        let inferred = match fs::read_to_string(self.inferred_path()) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(err) => return Err(StoreError::io(self.inferred_path())(err)),
+        };
+        Ontology::from_texts(
+            self.read_original(TERMS)?,
+            self.read_original(ACTIONS)?,
+            self.read_original(RULES)?,
+            self.read_original(FACTS)?,
+            inferred,
+        )
+    }
+
+    fn append_original(&self, file: &str, block: &str) -> Result<(), StoreError> {
+        let path = self.ontology_dir().join(file);
+        if !path.exists() {
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
+            }
+            fs::write(&path, vocab::HEADER).map_err(StoreError::io(&path))?;
+        }
+        let mut handle = OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .map_err(StoreError::io(&path))?;
+        handle
+            .write_all(format!("\n{block}").as_bytes())
+            .map_err(StoreError::io(&path))
+    }
+
+    /// Appends a published concept to `terms.ttl`.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn publish_concept(&self, concept: &Published<Concept>) -> Result<(), StoreError> {
+        self.append_original(TERMS, &turtle::concept(concept.get()))
+    }
+
+    /// Appends a published relation to `terms.ttl`.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn publish_relation(&self, relation: &Published<Relation>) -> Result<(), StoreError> {
+        self.append_original(TERMS, &turtle::relation(relation.get()))
+    }
+
+    /// Appends a published fact to `facts.ttl`.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn publish_fact(&self, fact: &Published<Fact>) -> Result<(), StoreError> {
+        self.append_original(FACTS, &turtle::fact(fact.get()))
+    }
+
+    /// Appends a published rule to `rules.ttl` and its action definition to
+    /// `actions.ttl`. An action that is already defined is not written again.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read or written.
+    pub fn publish_rule(
+        &self,
+        rule: &Published<Rule>,
+        action: &Published<ActionDef>,
+    ) -> Result<(), StoreError> {
+        let known = self
+            .load()?
+            .actions
+            .iter()
+            .any(|a| a.get().id == action.get().id);
+        if !known {
+            self.append_original(ACTIONS, &turtle::action(action.get()))?;
+        }
+        self.append_original(RULES, &turtle::rule(rule.get()))
+    }
+
+    /// Writes the reasoner output to the cache.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn write_inferred(&self, text: &str) -> Result<(), StoreError> {
+        let path = self.inferred_path();
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
+        }
+        fs::write(&path, text).map_err(StoreError::io(&path))
+    }
+
+    fn proposal_path(&self, id: &ProposalId) -> PathBuf {
+        self.proposed_dir().join(format!("{id}.json"))
+    }
+
+    /// Writes a proposal to the review queue, replacing one with the same id.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn save_proposal(&self, proposal: &Proposal) -> Result<(), StoreError> {
+        let dir = self.proposed_dir();
+        fs::create_dir_all(&dir).map_err(StoreError::io(&dir))?;
+        let path = self.proposal_path(&proposal.id);
+        let text = serde_json::to_string_pretty(proposal).map_err(StoreError::json(&path))?;
+        fs::write(&path, text).map_err(StoreError::io(&path))
+    }
+
+    /// Reads the review queue, oldest first.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read or parsed.
+    pub fn proposals(&self) -> Result<Vec<Proposal>, StoreError> {
+        let dir = self.proposed_dir();
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => return Err(StoreError::io(dir)(err)),
+        };
+        let mut out = Vec::new();
+        for entry in entries {
+            let path = entry.map_err(StoreError::io(&dir))?.path();
+            if path.extension().is_some_and(|ext| ext == "json") {
+                let text = fs::read_to_string(&path).map_err(StoreError::io(&path))?;
+                let proposal: Proposal =
+                    serde_json::from_str(&text).map_err(StoreError::json(&path))?;
+                out.push(proposal);
+            }
+        }
+        out.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+        Ok(out)
+    }
+
+    /// Removes a proposal from the review queue and returns it.
+    ///
+    /// # Errors
+    /// Fails when no proposal has this id or the file cannot be removed.
+    pub fn take_proposal(&self, id: &ProposalId) -> Result<Proposal, StoreError> {
+        let path = self.proposal_path(id);
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Err(StoreError::UnknownProposal(id.to_string()));
+            }
+            Err(err) => return Err(StoreError::io(path)(err)),
+        };
+        let proposal: Proposal = serde_json::from_str(&text).map_err(StoreError::json(&path))?;
+        fs::remove_file(&path).map_err(StoreError::io(&path))?;
+        Ok(proposal)
+    }
+
+    fn append_json<T: Serialize>(path: &Path, record: &T) -> Result<(), StoreError> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(StoreError::io(parent))?;
+        }
+        let mut line = serde_json::to_string(record).map_err(StoreError::json(path))?;
+        line.push('\n');
+        let mut handle = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(StoreError::io(path))?;
+        handle
+            .write_all(line.as_bytes())
+            .map_err(StoreError::io(path))
+    }
+
+    fn read_json_lines<T: DeserializeOwned>(path: &Path) -> Result<Vec<T>, StoreError> {
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => return Err(StoreError::io(path)(err)),
+        };
+        text.lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| serde_json::from_str(line).map_err(StoreError::json(path)))
+            .collect()
+    }
+
+    fn verdict_log(&self) -> PathBuf {
+        self.ontology_dir().join("log").join("verdicts.jsonl")
+    }
+
+    fn change_log(&self) -> PathBuf {
+        self.ontology_dir().join("log").join("changes.jsonl")
+    }
+
+    /// Appends one verdict to the audit log.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn log_verdict(&self, record: &VerdictRecord) -> Result<(), StoreError> {
+        Self::append_json(&self.verdict_log(), record)
+    }
+
+    /// Reads the audit log of verdicts.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be read or parsed.
+    pub fn verdicts(&self) -> Result<Vec<VerdictRecord>, StoreError> {
+        Self::read_json_lines(&self.verdict_log())
+    }
+
+    /// Appends one change to the change log.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn log_change(&self, record: &ChangeRecord) -> Result<(), StoreError> {
+        Self::append_json(&self.change_log(), record)
+    }
+
+    /// Reads the change log.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be read or parsed.
+    pub fn changes(&self) -> Result<Vec<ChangeRecord>, StoreError> {
+        Self::read_json_lines(&self.change_log())
+    }
+
+    /// Records what the user wrote. The prompt hook calls this.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn record_prompt(&self, record: &PromptRecord) -> Result<(), StoreError> {
+        let name: String = record
+            .session_id
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                    ch
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        Self::append_json(&self.sessions_dir().join(format!("{name}.jsonl")), record)
+    }
+
+    /// Reads every recorded user prompt of this project, oldest first.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read or parsed.
+    pub fn prompts(&self) -> Result<Vec<PromptRecord>, StoreError> {
+        let dir = self.sessions_dir();
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => return Err(StoreError::io(dir)(err)),
+        };
+        let mut out: Vec<PromptRecord> = Vec::new();
+        for entry in entries {
+            let path = entry.map_err(StoreError::io(&dir))?.path();
+            if path.extension().is_some_and(|ext| ext == "jsonl") {
+                out.extend(Self::read_json_lines::<PromptRecord>(&path)?);
+            }
+        }
+        out.sort_by_key(|record| record.at);
+        Ok(out)
+    }
+
+    /// The most recent recorded user prompt.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read or parsed.
+    pub fn latest_prompt(&self) -> Result<Option<PromptRecord>, StoreError> {
+        Ok(self.prompts()?.pop())
+    }
+
+    /// Looks for the quote in the recorded user prompts. Whitespace and letter
+    /// case are ignored. A quote shorter than [`Self::MIN_QUOTE_CHARS`] proves nothing.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be read or parsed.
+    pub fn verify_quote(&self, quote: &str) -> Result<Option<VerifiedQuote>, StoreError> {
+        let needle = normalize(quote);
+        if needle.chars().count() < Self::MIN_QUOTE_CHARS {
+            return Ok(None);
+        }
+        Ok(self
+            .prompts()?
+            .into_iter()
+            .rev()
+            .find(|record| normalize(&record.prompt).contains(&needle))
+            .map(|record| VerifiedQuote {
+                session_id: record.session_id,
+                quote: quote.to_owned(),
+            }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vg_model::{
+        ActionId, Approval, Approver, Basis, CodeVerified, ConceptId, Constraint, Evidence,
+        ProposalItem, RuleId, Source,
+    };
+
+    fn store() -> (tempfile::TempDir, Store) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path());
+        store.init().unwrap();
+        (dir, store)
+    }
+
+    fn evidence() -> Evidence {
+        Evidence {
+            source: Source::Document {
+                path: "docs/git.md".into(),
+            },
+            quote: "main에는 \"force push\"를 하지 않는다".into(),
+        }
+    }
+
+    fn rule_and_action() -> (Rule, ActionDef) {
+        let action = ActionDef {
+            id: ActionId::new("git force push").unwrap(),
+            label: "git force push".into(),
+            tool: "Bash".into(),
+            field: "command".into(),
+            pattern: r"git\s+push\s+--force\s+\S+\s+(?P<branch>\S+)".into(),
+        };
+        let rule = Rule {
+            id: RuleId::new("no force push to main").unwrap(),
+            statement: "Never force push to main".into(),
+            action: action.id.clone(),
+            constraint: Constraint::ParamNotIn {
+                param: "branch".into(),
+                values: vec!["main".into()],
+            },
+            evidence: evidence(),
+            basis: Basis::ModelExtracted,
+        };
+        (rule, action)
+    }
+
+    #[test]
+    fn published_items_are_read_back_from_the_originals() {
+        let (_dir, store) = store();
+        let concept = Concept {
+            id: ConceptId::new("force push").unwrap(),
+            label: "force push".into(),
+            aliases: vec!["강제 푸시".into()],
+            parent: None,
+            evidence: evidence(),
+        };
+        store
+            .publish_concept(&Published::verified(concept, CodeVerified::by_filter()))
+            .unwrap();
+        let (rule, action) = rule_and_action();
+        store
+            .publish_rule(
+                &Published::from_original(rule),
+                &Published::from_original(action.clone()),
+            )
+            .unwrap();
+
+        let ontology = store.load().unwrap();
+        assert_eq!(ontology.concepts.len(), 1);
+        assert_eq!(ontology.concepts[0].aliases, vec!["강제 푸시".to_owned()]);
+        assert_eq!(ontology.actions.len(), 1);
+        assert_eq!(ontology.actions[0].get(), &action);
+        let info = ontology.rules.values().next().unwrap();
+        assert_eq!(info.statement, "Never force push to main");
+        assert_eq!(info.action.as_ref(), Some(&action.id));
+        assert_eq!(info.evidence.as_ref().unwrap().quote, evidence().quote);
+    }
+
+    #[test]
+    fn a_proposal_is_not_part_of_the_loaded_ontology_until_taken_and_published() {
+        let (_dir, store) = store();
+        let (rule, action) = rule_and_action();
+        let proposal = Proposal {
+            id: ProposalId::new(rule.id.as_str()).unwrap(),
+            created_at: 1,
+            announced: false,
+            item: ProposalItem::Rule { action, rule },
+        };
+        store.save_proposal(&proposal).unwrap();
+        assert!(store.load().unwrap().rules.is_empty());
+        assert_eq!(store.proposals().unwrap(), vec![proposal.clone()]);
+
+        let taken = store.take_proposal(&proposal.id).unwrap();
+        let approval = Approval {
+            by: Approver::Terminal,
+            at: 2,
+        };
+        let ProposalItem::Rule { action, rule } = taken.approve(&approval).into_inner() else {
+            panic!("expected a rule");
+        };
+        store
+            .publish_rule(
+                &Published::from_original(rule),
+                &Published::from_original(action),
+            )
+            .unwrap();
+        assert_eq!(store.load().unwrap().rules.len(), 1);
+        assert!(store.proposals().unwrap().is_empty());
+        assert!(matches!(
+            store.take_proposal(&proposal.id),
+            Err(StoreError::UnknownProposal(_))
+        ));
+    }
+
+    #[test]
+    fn a_quote_is_verified_only_against_recorded_user_prompts() {
+        let (_dir, store) = store();
+        assert!(
+            store
+                .verify_quote("배포는 금요일에 하지 않는다")
+                .unwrap()
+                .is_none()
+        );
+        store
+            .record_prompt(&PromptRecord {
+                at: 10,
+                session_id: "s1".into(),
+                prompt: "기억해. 배포는   금요일에 하지 않는다.".into(),
+            })
+            .unwrap();
+        let proof = store
+            .verify_quote("배포는 금요일에 하지 않는다")
+            .unwrap()
+            .unwrap();
+        assert_eq!(proof.session_id, "s1");
+        assert!(store.verify_quote("배포").unwrap().is_none());
+        assert_eq!(store.latest_prompt().unwrap().unwrap().at, 10);
+    }
+
+    #[test]
+    fn the_personal_ontology_is_read_together_with_the_project() {
+        let (_dir, store) = store();
+        let personal = tempfile::tempdir().unwrap();
+        let other = Store {
+            root: personal.path().to_owned(),
+            personal: None,
+        };
+        let (rule, action) = rule_and_action();
+        other
+            .publish_rule(
+                &Published::from_original(rule),
+                &Published::from_original(action),
+            )
+            .unwrap();
+        let merged = store.with_personal(Some(personal.path().join("ontology")));
+        assert_eq!(merged.load().unwrap().rules.len(), 1);
+    }
+}

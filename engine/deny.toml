@@ -1,0 +1,36 @@
+# License gate. See docs/decisions/0015-accept-mpl.md.
+# A crate that offers only LGPL, GPL or AGPL is not in `allow`, so it fails.
+[graph]
+all-features = false
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+    # Root certificate data of webpki-roots. It comes in through rudof_iri, which pulls reqwest.
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.8
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+[advisories]
+# Both advisories are denial-of-service bugs of the XML reader in quick-xml.
+# The engine parses Turtle from local files only and never reads XML.
+# quick-xml comes in through oxrdfxml, sparesults and reasonable, which pin old versions.
+ignore = ["RUSTSEC-2026-0194", "RUSTSEC-2026-0195"]

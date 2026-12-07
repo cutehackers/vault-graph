@@ -1,0 +1,22 @@
+[package]
+name = "vg-verify"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+vg-model.workspace = true
+vg-store.workspace = true
+regex.workspace = true
+rudof_rdf.workspace = true
+serde_json.workspace = true
+shacl.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

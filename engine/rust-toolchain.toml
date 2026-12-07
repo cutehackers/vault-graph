@@ -1,0 +1,5 @@
+# Read by rustup. A Homebrew Rust ignores this file; `rust-version` in
+# Cargo.toml still guards the minimum.
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
