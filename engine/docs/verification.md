@@ -479,3 +479,12 @@ Checked in a headless Claude Code session (`claude -p`, model haiku) in a projec
 
 - Same project, prompt "아니야, billing-api는 지난달부터 PostgreSQL이 아니라 MySQL을 써. 이걸 프로젝트 기억에 바로잡아 줘." Claude called `vg_state` with `replaces` by itself. The first call named the old fact by its sentence, "billing-api는 PostgreSQL을 쓴다.", and was refused. The second call named it as "billing-api uses PostgreSQL" and was published. The prompt hook of a new session then showed the MySQL fact and no longer the PostgreSQL fact.
 - After this run `replaces` also accepts the sentence the old fact came from, when exactly one current fact came from that sentence. A test replaces a fact by its sentence.
+
+### Two answers in different documents (2026-12-08)
+
+- Project `conf`: `docs/services.md` says "billing-api는 MySQL을 쓴다." and `docs/migration.md` says "billing-api는 PostgreSQL을 쓴다." Built with the real model server. Before the kinds were approved nothing was reported. After `vg review approve --all`, `vg facts conflicts` listed both facts with their sentences, `vg doctor` warned, and the prompt hook added the line "two answers: ... Ask the user which one holds before relying on either." The hook took 0.008 s.
+- Real Claude Code session (`claude -p`, haiku) in that project. Second turn: "billing-api는 PostgreSQL이 맞아. services.md가 옛 내용이야. 이걸 프로젝트 기억에 반영해 줘." Claude called `vg_state` with `replaces` set to the sentence "billing-api는 MySQL을 쓴다." The MySQL fact was replaced, `vg facts conflicts` printed "No two documents give different answers", and Claude told the user that the document itself was not changed.
+- In the first turn the Stop hook's list of proposals took the place of Claude's answer, so the question "which one holds" was not seen in that turn.
+- Tests: the report in `vg facts conflicts`, `vg doctor`, the prompt hook and `vg_lookup`. Choosing one through `vg_state`. Keeping both through `vg_state` and in the terminal. No report when one document gives the relation twice or the objects have no kind. The branch summary ([decision 0054](decisions/0054-two-documents-that-answer-differently-are-reported.md)).
+- Not run in a real session: `holds_with`.
+

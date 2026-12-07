@@ -369,6 +369,7 @@ pub enum Stated {
         statement: String,
         quote: String,
         replaces: Option<String>,
+        holds_with: Option<String>,
     },
     Rule(Box<RuleDraft>),
 }
@@ -377,6 +378,8 @@ pub enum Stated {
 pub enum StateOutcome {
     Published { id: String },
     Proposed { id: ProposalId },
+    KeptBoth { first: String, second: String },
+    Dropped { kept: String, dropped: String },
 }
 
 fn find_fact_to_replace(store: &Store, named: &str) -> Result<vg_model::FactId, BuildError> {
@@ -428,6 +431,31 @@ pub fn state(
         Stated::Rule(draft) => draft.quote.clone(),
     };
     let proof = store.verify_quote(&quote)?;
+    if let Stated::Fact {
+        statement,
+        holds_with: Some(other),
+        ..
+    } = &stated
+        && !other.trim().is_empty()
+    {
+        if proof.is_none() {
+            return Err(BuildError::Invalid(
+                "the quote is not in what the user wrote, so nothing was recorded. Copy the user's own words that say both facts hold".into(),
+            ));
+        }
+        let conflict = crate::conflict::keep_both(store, statement, other, Approver::Conversation)?;
+        log(
+            store,
+            "kept_both",
+            "fact",
+            &conflict.format_key(),
+            "user_stated",
+        )?;
+        return Ok(StateOutcome::KeptBoth {
+            first: statement.trim().to_owned(),
+            second: other.trim().to_owned(),
+        });
+    }
     let session_id = proof
         .as_ref()
         .map_or_else(|| "unverified".to_owned(), |p| p.session_id.clone());
@@ -474,6 +502,24 @@ pub fn state(
                 ProposalItem::Rule { rule, .. } => ontology.rules.contains_key(&rule.id),
                 _ => false,
             };
+            if known
+                && let ProposalItem::Fact { fact } = &item
+                && let Some(old) = fact.supersedes.as_ref().filter(|old| **old != fact.id)
+            {
+                store.remove_fact(old)?;
+                write_judgment(
+                    store,
+                    Approver::Conversation,
+                    "reject_fact",
+                    old.read_text(),
+                    &[("kept", id.clone())],
+                )?;
+                log(store, "retired", item_kind, old.read_text(), "user_stated")?;
+                return Ok(StateOutcome::Dropped {
+                    kept: id,
+                    dropped: old.to_string(),
+                });
+            }
             if !known {
                 publish(
                     store,

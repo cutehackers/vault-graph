@@ -980,6 +980,235 @@ fn a_fact_can_be_replaced_by_naming_the_sentence_it_came_from() {
     assert!(!found.contains("billing-api uses mysql"), "{found}");
 }
 
+fn add_fact_from(store: &Store, subject: &str, predicate: &str, object: &str, document: &str) {
+    let triple = Triple {
+        subject: TermId::make(subject).unwrap(),
+        predicate: predicate.into(),
+        object: TermId::make(object).unwrap(),
+    };
+    let statement = format!("{subject} {predicate} {object}");
+    let fact = Fact::make_from_triple(
+        triple,
+        statement.clone(),
+        make_evidence(document, &format!("{statement}.")),
+    )
+    .unwrap();
+    store
+        .publish_fact(&Published::wrap_verified(
+            fact,
+            CodeVerified::make_by_filter(),
+        ))
+        .unwrap();
+}
+
+fn make_two_answers(project: &Path) -> Store {
+    let store = Store::open(project);
+    add_term(&store, "billing-api", Some("service"));
+    for name in ["mysql", "postgres"] {
+        add_term(&store, name, Some("database"));
+    }
+    add_fact_from(&store, "billing-api", "uses", "mysql", "docs/old.md");
+    add_fact_from(&store, "billing-api", "uses", "postgres", "docs/new.md");
+    store
+}
+
+#[test]
+fn two_documents_that_answer_differently_are_reported_and_the_user_chooses_one() {
+    let dir = make_project();
+    make_two_answers(dir.path());
+
+    let listed = run_vg(dir.path(), &["facts", "conflicts"], "").out;
+    assert!(listed.contains("[billing-api-uses-mysql]"), "{listed}");
+    assert!(listed.contains("(docs/new.md)"), "{listed}");
+    let doctor = run_vg(dir.path(), &["doctor"], "").out;
+    assert!(
+        doctor.contains("1 thing(s) have two answers in different documents"),
+        "{doctor}"
+    );
+    let shown = say(dir.path(), "s1", "what does billing-api store its data in?").out;
+    assert!(
+        shown.contains(
+            "two answers: \"billing-api uses mysql\" (docs/old.md) and \"billing-api uses postgres\" (docs/new.md)"
+        ),
+        "{shown}"
+    );
+    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    assert!(found.contains("Ask the user which one holds"), "{found}");
+
+    say(
+        dir.path(),
+        "s1",
+        "postgres is the right one for billing-api",
+    );
+    let chosen = call_mcp(
+        dir.path(),
+        "vg_state",
+        &json!({
+            "statement": "billing-api uses postgres",
+            "quote": "postgres is the right one for billing-api",
+            "replaces": "billing-api uses mysql",
+        }),
+    );
+    assert!(chosen.starts_with("Kept"), "{chosen}");
+
+    let after = run_vg(dir.path(), &["facts", "conflicts"], "").out;
+    assert!(
+        after.contains("No two documents give different answers"),
+        "{after}"
+    );
+    let facts = run_vg(dir.path(), &["facts", "list"], "").out;
+    assert!(facts.contains("billing-api uses postgres"), "{facts}");
+    assert!(!facts.contains("billing-api uses mysql"), "{facts}");
+    let later = say(dir.path(), "s2", "what does billing-api store its data in?").out;
+    assert!(!later.contains("two answers"), "{later}");
+}
+
+#[test]
+fn a_branch_whose_fact_differs_from_a_fact_of_main_says_so_to_the_reviewer() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    add_term(&store, "billing-api", Some("service"));
+    for name in ["mysql", "postgres"] {
+        add_term(&store, name, Some("database"));
+    }
+    add_fact_from(&store, "billing-api", "uses", "mysql", "docs/old.md");
+    run_git_in(dir.path(), &["init", "-q", "-b", "main"]);
+    run_git_in(dir.path(), &["add", "-A"]);
+    run_git_in(dir.path(), &["commit", "-q", "-m", "facts"]);
+    run_git_in(dir.path(), &["checkout", "-q", "-b", "change"]);
+    add_fact_from(&store, "billing-api", "uses", "postgres", "docs/new.md");
+
+    let out = run_vg(dir.path(), &["diff", "--base", "main"], "").out;
+    assert!(
+        out.contains("### Two answers after this branch (1)"),
+        "{out}"
+    );
+    assert!(
+        out.contains(
+            "- \"billing-api uses mysql\" (docs/old.md) and \"billing-api uses postgres\" (docs/new.md)"
+        ),
+        "{out}"
+    );
+    let verify = run_vg(dir.path(), &["verify", "--base", "main"], "");
+    assert!(verify.ok, "{}", verify.err);
+    assert!(
+        verify.out.contains("two answers in different documents"),
+        "{}",
+        verify.out
+    );
+}
+
+#[test]
+fn two_answers_the_user_says_both_hold_are_not_reported_again() {
+    let dir = make_project();
+    make_two_answers(dir.path());
+
+    let unsaid = call_mcp(
+        dir.path(),
+        "vg_state",
+        &json!({
+            "statement": "billing-api uses mysql",
+            "quote": "both are in use",
+            "holds_with": "billing-api uses postgres",
+        }),
+    );
+    assert!(unsaid.contains("not in what the user wrote"), "{unsaid}");
+
+    say(dir.path(), "s1", "both are in use during the migration");
+    let kept = call_mcp(
+        dir.path(),
+        "vg_state",
+        &json!({
+            "statement": "billing-api uses mysql",
+            "quote": "both are in use",
+            "holds_with": "billing-api uses postgres",
+        }),
+    );
+    assert!(kept.starts_with("Recorded that"), "{kept}");
+    let after = run_vg(dir.path(), &["facts", "conflicts"], "").out;
+    assert!(
+        after.contains("No two documents give different answers"),
+        "{after}"
+    );
+    let facts = run_vg(dir.path(), &["facts", "list"], "").out;
+    assert!(facts.contains("billing-api uses mysql"), "{facts}");
+    assert!(facts.contains("billing-api uses postgres"), "{facts}");
+}
+
+#[test]
+fn keep_both_in_the_terminal_ends_the_report_and_refuses_facts_that_do_not_differ() {
+    let dir = make_project();
+    let store = make_two_answers(dir.path());
+    add_term(&store, "redis", Some("database"));
+    add_term(&store, "ledger-api", Some("service"));
+    add_fact_from(&store, "ledger-api", "uses", "redis", "docs/old.md");
+
+    let wrong = run_vg(
+        dir.path(),
+        &[
+            "facts",
+            "keep-both",
+            "billing-api-uses-mysql",
+            "ledger-api-uses-redis",
+        ],
+        "",
+    );
+    assert!(!wrong.ok);
+    assert!(wrong.err.contains("does not show"), "{}", wrong.err);
+
+    let kept = run_vg(
+        dir.path(),
+        &[
+            "facts",
+            "keep-both",
+            "billing-api-uses-mysql",
+            "billing-api-uses-postgres",
+        ],
+        "",
+    );
+    assert!(kept.ok, "{}", kept.err);
+    let doctor = run_vg(dir.path(), &["doctor"], "").out;
+    assert!(!doctor.contains("two answers"), "{doctor}");
+}
+
+#[test]
+fn a_relation_one_document_gives_twice_is_not_reported_as_two_answers() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "ledger-api", "auth-api", "report-api"] {
+        add_term(&store, name, Some("service"));
+    }
+    add_term(&store, "feature flags", None);
+    add_term(&store, "launch darkly", None);
+    add_fact_from(&store, "ledger-api", "calls", "auth-api", "docs/old.md");
+    add_fact_from(&store, "ledger-api", "calls", "report-api", "docs/old.md");
+    add_fact_from(&store, "billing-api", "calls", "auth-api", "docs/old.md");
+    add_fact_from(&store, "billing-api", "calls", "ledger-api", "docs/new.md");
+    add_fact_from(
+        &store,
+        "billing-api",
+        "uses",
+        "feature flags",
+        "docs/old.md",
+    );
+    add_fact_from(
+        &store,
+        "billing-api",
+        "uses",
+        "launch darkly",
+        "docs/new.md",
+    );
+
+    let listed = run_vg(dir.path(), &["facts", "conflicts"], "").out;
+    assert!(
+        listed.contains("No two documents give different answers"),
+        "{listed}"
+    );
+    let shown = say(dir.path(), "s1", "what does billing-api call?").out;
+    assert!(shown.contains("billing-api calls"), "{shown}");
+    assert!(!shown.contains("two answers"), "{shown}");
+}
+
 fn change_file(project: &Path, session: &str, path: &str) -> String {
     let input = json!({
         "session_id": session,

@@ -206,6 +206,16 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
     if proposed > 0 {
         println!("{proposed} rule(s) wait for approval. Run `vg review`.");
     }
+    let conflicts = vg_build::list_conflicts(&store).unwrap_or_default();
+    if !conflicts.is_empty() {
+        println!(
+            "{} thing(s) have two answers in different documents. See them with `vg facts conflicts`.",
+            conflicts.len()
+        );
+        for conflict in conflicts.iter().take(crate::graph::SHOWN_IN_A_LIST) {
+            println!("    {}", crate::graph::format_conflict(conflict));
+        }
+    }
     anyhow::ensure!(failed == 0, "{failed} document(s) could not be built");
     Ok(())
 }

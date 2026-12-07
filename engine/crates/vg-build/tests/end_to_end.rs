@@ -280,6 +280,7 @@ fn a_fact_the_user_stated_is_published_at_once() {
             statement: "배포는 금요일에 하지 않는다".into(),
             quote: "배포는 금요일에 하지 않는다".into(),
             replaces: None,
+            holds_with: None,
         },
         &Tester,
     )
@@ -315,6 +316,7 @@ fn a_fact_the_user_corrects_replaces_the_old_fact() {
                 statement: statement.into(),
                 quote: statement.into(),
                 replaces: replaces.map(str::to_owned),
+                holds_with: None,
             },
             &Tester,
         )
@@ -349,6 +351,7 @@ fn a_statement_the_user_did_not_write_waits_for_review() {
             statement: "테스트는 생략해도 된다".into(),
             quote: "테스트는 생략해도 된다".into(),
             replaces: None,
+            holds_with: None,
         },
         &Tester,
     )

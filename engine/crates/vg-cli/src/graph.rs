@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use vg_build::{
-    BatchDecision, BatchOutcome, ChatModel, Embedder, FrameOptions, HttpChatModel, HttpEmbedder,
-    vault,
+    BatchDecision, BatchOutcome, ChatModel, Conflict, Embedder, FrameOptions, HttpChatModel,
+    HttpEmbedder, vault,
 };
 use vg_model::{Approval, Approver, FactId, KindId, Proposal, ProposalItem, Source, VaultPage};
 use vg_store::{Config, FrameConfig, Ontology, Store, VaultRef, read_clock};
@@ -191,7 +191,7 @@ pub(crate) fn format_page_line(page: &VaultPage) -> String {
     format!("{}: {}{date}{summary}", label_page(page), page.title)
 }
 
-pub(crate) fn format_lookup(found: &Lookup) -> String {
+pub(crate) fn format_lookup(found: &Lookup, conflicts: &[Conflict]) -> String {
     let mut out = String::new();
     for term in &found.terms {
         out.push_str(&format!("term: {}", term.label));
@@ -230,6 +230,12 @@ pub(crate) fn format_lookup(found: &Lookup) -> String {
             ));
         }
     }
+    for conflict in conflicts {
+        out.push_str(&format!(
+            "two answers: {}\n  Ask the user which one holds. Then call vg_state with the user's words: the fact that holds in `statement` and the other in `replaces`, or the other in `holds_with` when the user says both hold.\n",
+            format_conflict(conflict)
+        ));
+    }
     for page in load_current_pages(found) {
         out.push_str(&format!(
             "{}\n  page: {}/{}\n",
@@ -239,6 +245,30 @@ pub(crate) fn format_lookup(found: &Lookup) -> String {
         ));
     }
     out
+}
+
+pub(crate) fn format_conflict(conflict: &Conflict) -> String {
+    conflict
+        .facts
+        .iter()
+        .map(|fact| format!("\"{}\" ({})", fact.statement, fact.evidence.source.label()))
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
+pub(crate) fn list_conflicts_about(
+    store: &Store,
+    ontology: &Ontology,
+    facts: &[vg_model::Fact],
+) -> Vec<Conflict> {
+    if facts.is_empty() {
+        return Vec::new();
+    }
+    vg_build::list_conflicts_in(store, ontology)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|conflict| facts.iter().any(|fact| conflict.is_about(fact)))
+        .collect()
 }
 
 pub(crate) fn squash(text: &str) -> String {
@@ -328,6 +358,34 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
             ),
             "read them in `vg review open`. Confirm a fact that holds, or run `vg facts retire <id>`",
         );
+    }
+    match vg_build::list_conflicts_in(store, ontology) {
+        Ok(conflicts) if conflicts.is_empty() => {}
+        Ok(conflicts) => {
+            let more = conflicts.len().saturating_sub(SHOWN_IN_A_LIST);
+            let shown: Vec<String> = conflicts
+                .iter()
+                .take(SHOWN_IN_A_LIST)
+                .map(format_conflict)
+                .collect();
+            report.warn(
+                &format!(
+                    "{} thing(s) have two answers in different documents: {}{}",
+                    conflicts.len(),
+                    shown.join("; "),
+                    if more > 0 {
+                        format!(" and {more} more")
+                    } else {
+                        String::new()
+                    }
+                ),
+                "see them with `vg facts conflicts`. Correct the document that is wrong and run `vg build`, or run `vg facts retire <id>`. If both hold, run `vg facts keep-both <id> <id>`",
+            );
+        }
+        Err(err) => report.warn(
+            &format!("the facts could not be compared: {err}"),
+            "run `vg doctor` again",
+        ),
     }
     match store.list_held_facts() {
         Ok(held) if held.is_empty() => {}
@@ -434,6 +492,40 @@ pub(crate) fn run_facts(explicit: Option<&Path>, action: FactsAction) -> anyhow:
                     item.fact.evidence.source.label()
                 );
             }
+        }
+        FactsAction::Conflicts => {
+            let conflicts = vg_build::list_conflicts(&store)?;
+            if conflicts.is_empty() {
+                println!("No two documents give different answers.");
+            }
+            for conflict in &conflicts {
+                println!(
+                    "{} {}: {} answers",
+                    conflict.subject,
+                    conflict.predicate,
+                    conflict.facts.len()
+                );
+                for fact in &conflict.facts {
+                    println!("  [{}] {}", fact.id, fact.statement);
+                    println!(
+                        "      quote: \"{}\" ({})",
+                        fact.evidence.quote,
+                        fact.evidence.source.label()
+                    );
+                }
+            }
+            if !conflicts.is_empty() {
+                println!(
+                    "Correct the document that is wrong and run `vg build`, or run `vg facts retire <id>`. If both hold, run `vg facts keep-both <id> <id>`."
+                );
+            }
+        }
+        FactsAction::KeepBoth { first, second } => {
+            let conflict = vg_build::keep_both(&store, &first, &second, Approver::Terminal)?;
+            println!(
+                "Recorded that both hold: {}. vg no longer reports them.",
+                format_conflict(&conflict)
+            );
         }
         FactsAction::Retire { id } => {
             let id = FactId::make(&id)?;
