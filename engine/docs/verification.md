@@ -409,6 +409,7 @@ Run on the project built from `docs/adopting.md` (22 terms, 14 facts), with `vg 
 | "how do I retire one of the rules with vg rules retire" | ".vg/ontology/*.ttl writes rules" first | "vg rules retire removes rules" first |
 
 - Tests: a prompt that names one plain word gets no facts, a short term inside a longer named term is not looked up, and the fact of the most exactly named term comes first ([decision 0049](decisions/0049-a-prompt-must-name-a-term-clearly.md)).
+- Added later the same day: a name with a hyphen or an underscore is found when the text writes it with a space, such as "Billing API" for `billing-api`. A test covers it.
 - Not covered: a Korean ordinary word still makes the hook speak.
 
 ### Wrong facts from merged names and one-term sentences (2026-12-07)

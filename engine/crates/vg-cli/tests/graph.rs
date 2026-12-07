@@ -803,6 +803,25 @@ fn a_short_term_inside_a_longer_named_term_is_not_looked_up() {
 }
 
 #[test]
+fn a_name_with_a_hyphen_is_found_when_the_text_writes_it_with_a_space() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "postgres", "release_notes", "docs"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "billing-api", "uses", "postgres");
+    add_fact(&store, "release_notes", "live in", "docs");
+
+    let spaced = call_mcp(
+        dir.path(),
+        "vg_lookup",
+        &json!({ "text": "why is the Billing API slow, and where are the release notes?" }),
+    );
+    assert!(spaced.contains("billing-api uses postgres"), "{spaced}");
+    assert!(spaced.contains("release_notes live in docs"), "{spaced}");
+}
+
+#[test]
 fn the_fact_of_the_most_exactly_named_term_comes_first() {
     let dir = make_project();
     let store = Store::open(dir.path());

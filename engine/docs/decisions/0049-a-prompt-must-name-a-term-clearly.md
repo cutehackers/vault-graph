@@ -7,6 +7,7 @@ Status: Decided while building. It waits for the user's confirmation.
 Lookup finds the terms a text names in three steps that call no model.
 
 - The longest name is matched first, and the words it matched are not matched again. A prompt with "vg rules retire" names that term and not the term `vg`.
+- A hyphen, an underscore and a space count as the same letter, and case does not count. "Billing API" names the term `billing-api`.
 - Facts that touch a term the text names come first, ordered by the length of the names the text used. The fact of "vg rules retire" stands above a fact of "rules".
 - The prompt hook prints no fact and no Vault page when the prompt names one term only and names it with one lowercase English word, such as "rules" or "branch". Rules about the term are still printed. `vg_lookup` and `vg lookup` are not limited this way, because there the caller asked.
 
