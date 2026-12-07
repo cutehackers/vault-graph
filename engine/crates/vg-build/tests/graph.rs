@@ -956,3 +956,47 @@ fn a_fact_whose_subject_is_only_part_of_a_longer_name_in_the_sentence_is_held() 
         )]
     );
 }
+
+#[test]
+fn a_line_of_a_code_block_is_not_the_sentence_of_a_fact() {
+    let (_dir, store) = make_store();
+    let text = "vg rules retire removes a rule for good.\n\n```sh\nvg rules retire <id>\n```\n";
+    let chat = ScriptedChat {
+        extraction: Extraction {
+            terms: vec![
+                make_term(
+                    "vg rules retire",
+                    "vg rules retire removes a rule for good.",
+                ),
+                make_term("rule", "vg rules retire removes a rule for good."),
+                make_term("id", "vg rules retire removes a rule for good."),
+            ],
+            relations: vec![
+                make_relation("vg rules retire", "takes", "id", "vg rules retire <id>"),
+                make_relation(
+                    "vg rules retire",
+                    "removes",
+                    "rule",
+                    "vg rules retire removes a rule for good.",
+                ),
+            ],
+            rules: vec![],
+        },
+        answers: BTreeMap::new(),
+    };
+    let report = build(&store, &chat, "docs/rules.md", text);
+
+    assert_eq!(report.published_facts, ["vg rules retire removes rule"]);
+    let refused: Vec<(&str, &str)> = report
+        .rejected
+        .iter()
+        .map(|rejected| (rejected.what.as_str(), rejected.reason.as_str()))
+        .collect();
+    assert_eq!(
+        refused,
+        [(
+            "relation vg rules retire takes id",
+            "the quote is a line of a code block, not a sentence: \"vg rules retire <id>\""
+        )]
+    );
+}
