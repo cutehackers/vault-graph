@@ -17,7 +17,7 @@ An upper layer calls lower layers only. Each layer is one crate, and each crate'
 
 | Layer     | Crate       | Does                                                                                                                | Does not                           |
 | --------- | ----------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 6 surface | `vg-cli`    | The binary `vg`: terminal commands, three Claude Code hooks, three MCP tools. Takes input and calls the layers below. | Hold verdict logic.                |
+| 6 surface | `vg-cli`    | The binary `vg`: terminal commands, four Claude Code hooks, four MCP tools. Takes input and calls the layers below. | Hold verdict logic.                |
 | 5 verify  | `vg-verify` | Turns a tool call into an action. Puts the action into a sandbox copy and checks the rules. Finds terms in text.     | Call a model server. Write files.  |
 | 4 build   | `vg-build`  | Chunks a document, extracts, filters, then publishes or queues for review. Handles approval and rejection.           | Produce verdicts.                  |
 | 3 reason  | `vg-reason` | Expands hidden subclass relations from published concepts. Reports contradictions.                                   | Change the originals.              |
@@ -65,9 +65,11 @@ The originals are text files in the project folder. People can read them and ver
 ```text
 .vg/
   config.toml        model server address, model names, model folder, build limits
-  .gitignore         keeps sessions/, cache/ and .lock out of git
+  .gitignore         keeps the personal files out of git: sessions/, cache/, .lock, ontology/log/, ontology/proposed/
   .lock              taken by every write, so sessions do not overwrite each other
   ontology/
+    format           format number of these files, `1` today
+    .gitattributes   `*.ttl merge=union`, so branches that each add an item merge without a conflict
     terms.ttl        concepts and relations (Turtle)
     actions.ttl      action definitions (Turtle)
     rules.ttl        published rules: SHACL shapes with vg annotations (Turtle)
@@ -78,6 +80,8 @@ The originals are text files in the project folder. People can read them and ver
       changes.jsonl  one line appended per publish, approval or rejection
   sessions/
     <session_id>.jsonl  user prompts as recorded by the engine itself
+    <session_id>.asked, .problem   markers for what this session was already told
+    allow-once.json     calls the user allowed once, each used up by the first matching call
   cache/
     inferred.ttl     facts expanded by the reasoner; safe to delete
     built.json       content hash of every built document, so unchanged ones are skipped
@@ -88,6 +92,8 @@ The personal ontology has the same layout in `$VG_PERSONAL_DIR`, or `$HOME/.vg/o
 Names are URNs. `urn:vg:ns:` is the vocabulary of the engine. `urn:vg:concept:`, `urn:vg:action:`, `urn:vg:rule:`, `urn:vg:fact:` and `urn:vg:param:` are the namespaces of items.
 
 Every write takes the lock on `.vg/.lock`, writes the whole new text to a temporary file and renames it over the original. Each item the engine writes sits between `# vg:begin <iri>` and `# vg:end <iri>` comment lines, and a rule also carries itself as JSON in `vg:definition`. This is how the engine edits or retires one rule without touching what people wrote by hand. See [decision 0025](docs/decisions/0025-writes-are-locked-and-marked.md).
+
+The published ontology, `.gitattributes`, `format` and `config.toml` are committed. Logs, proposals, sessions and the cache are personal ([decision 0029](docs/decisions/0029-personal-files-and-union-merge.md)). An engine that finds a higher format number than it knows does not read the ontology ([decision 0032](docs/decisions/0032-format-number.md)).
 
 The query copy is not a file. Every run parses the original text into an in-memory graph. See [decision 0019](docs/decisions/0019-query-copy-in-memory.md).
 
@@ -116,10 +122,10 @@ Facts and rules the user states in the conversation arrive through the MCP tool 
 
 One tool call is checked in this order.
 
-1. Find the action definitions in `actions.ttl` with the same tool name. If the text of the input field matches the regular expression, the call is that action. If no action matches, the call passes.
+1. Find the action definitions in `actions.ttl` with the same tool name. If the text of the input field matches the regular expression, the call is that action. If no action matches, the call passes. For the `command` of `Bash` the expression matches only where a command starts, unless the action says `anywhere` ([decision 0027](docs/decisions/0027-match-where-a-command-starts.md)).
 2. Build the sandbox copy: the published concepts and inferred facts, plus one node that stands for this call. The values of the named groups become properties of that node.
 3. Validate the copy against the SHACL shapes in `rules.ttl`. The validator sits behind the `RuleChecker` trait.
-4. If a shape is violated the verdict is `Deny`, with the rule statement, quote and source. Otherwise it is `Allow`.
+4. If a shape is violated the verdict is `Deny`, with the rule statement, quote, source and the alternative the rule names. Otherwise it is `Allow`.
 
 The copy is dropped after the check. The originals never change.
 
@@ -127,44 +133,45 @@ Only tool calls that are defined as actions can be checked. An action without a 
 
 ## Surface (layer 6)
 
-There is one binary, `vg`. `cargo xtask install` installs it ([decision 0023](docs/decisions/0023-engine-takes-the-name-vg.md)).
+There is one binary, `vg`. The install script or `cargo xtask install` installs it ([decisions 0023](docs/decisions/0023-engine-takes-the-name-vg.md) and [0033](docs/decisions/0033-release-tags-and-install-script.md)).
 
 | Command | Does |
 | --- | --- |
-| `vg setup` | Creates `.vg/ontology`, adds the three hooks to `.claude/settings.json` and the MCP server to `.mcp.json`. Settings that are already there are kept. Safe to run again. |
-| `vg doctor` | Checks the installed binary, the ontology, every published rule against its example, the hooks, the MCP server and the model server. Each problem comes with its fix. |
+| `vg setup [--absolute]` | Creates `.vg/ontology`, adds the four hooks to `.claude/settings.json` and the MCP server to `.mcp.json`. Settings that are already there are kept. Safe to run again. In a subfolder of a project it also writes the two settings files there. |
+| `vg doctor` | Checks the installed binary, the ontology, leftovers of a merge, every published rule against its examples, quotes that left their document, the review queue, the hooks, the MCP server, the model server and whether a newer release is out. Each problem comes with its fix. |
+| `vg verify [--base <rev>]` | The ontology part of `vg doctor` for CI, followed by the summary of `vg diff`. Exits with 1 on a failure. |
+| `vg diff [--base <rev>]` | Says in Markdown sentences which rules the branch adds, changes or retires, with their examples. The base defaults to where the branch left the main branch. |
 | `vg init` | Creates `.vg/ontology` and the configuration file only. |
 | `vg build <paths> [--force]` | Builds the ontology from documents and folders. |
-| `vg review [list]` | Shows the review queue with quotes and tried examples. |
-| `vg review test <id> <text>` | Tries a pending rule on a text and prints `blocked` or `allowed`. |
-| `vg review edit <id> [--pattern] [--values] [--blocked-example] [--allowed-example]` | Changes a pending rule. |
-| `vg review approve <id>`, `vg review reject <id>` | Decides a pending proposal. |
-| `vg rules [list]` | Shows the published rules. |
-| `vg rules test <id> <text>`, `vg rules edit <id> ...`, `vg rules retire <id>` | Tries, changes or removes a published rule. |
+| `vg review [list]`, `test`, `edit`, `approve`, `reject` | Shows and decides the review queue. |
+| `vg rules [list]`, `test`, `edit`, `retire` | Shows, tries, changes or removes published rules. |
 | `vg check --tool <name> --input <JSON>` | Checks one tool call against all rules and prints the verdict. |
 | `vg models start` | Starts the model server with the configured model folder as `HF_HUB_CACHE`. |
-| `vg hook prompt`, `vg hook pre-tool`, `vg hook stop` | The Claude Code hooks. |
+| `vg hook session-start`, `prompt`, `pre-tool`, `stop` | The Claude Code hooks. |
 | `vg mcp` | MCP server on standard input and output. |
+| `vg install [--bin-dir]` | Hidden. Copies the running binary to `~/.local/bin/vg`, after renaming a `vg` that is not this engine to `vg-py`. |
 
-`vg setup` writes the full path of the running binary into both settings files. A `vg` hook that is already there is pointed at this binary instead of being added twice. A settings file that is not valid JSON stops the setup before anything is written.
+`vg setup` writes hook commands that run `vg` from `PATH` and do nothing when it is missing, so the settings files are the same for every teammate and are committed ([decision 0028](docs/decisions/0028-shared-settings-run-vg-from-path.md)). A `vg` hook that is already there is replaced instead of being added twice. A settings file that is not valid JSON stops the setup before anything is written.
 
-The three hooks read JSON from standard input.
+The four hooks read JSON from standard input. They print nothing unless a rule is involved ([decision 0030](docs/decisions/0030-quiet-by-default.md)).
 
-| Hook     | Receives                                | Does                                                         | Emits                                                                                                              |
-| -------- | --------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| prompt   | `session_id`, `prompt`                  | Records the prompt under `sessions/`. Finds terms in it.     | Matching concepts, related rules and the number of pending proposals on standard output. Claude reads this text.   |
-| pre-tool | `session_id`, `tool_name`, `tool_input` | Asks the verify layer for a verdict and logs it.             | On deny, JSON with `permissionDecision: "deny"` and the reason. On allow, nothing.                                 |
-| stop     | `session_id`, `stop_hook_active`        | Looks for pending proposals the user has not been told about. | If there are any, `decision: "block"` with the list, once. Claude then asks the user for approval.                 |
+| Hook | Does | Emits |
+| --- | --- | --- |
+| session-start | Nothing when the engine is installed. The shell line of the hook prints the install notice when `vg` is not on `PATH`. | Nothing, or the notice. |
+| prompt | Records the prompt under `sessions/`. Finds terms in it. | Only when the prompt relates to published rules or facts: at most five of each, 1200 characters, as context for Claude. |
+| pre-tool | Asks the verify layer for a verdict and logs it. A denied call that the user allowed once passes and uses the allowance up. | On deny, JSON with `permissionDecision: "deny"` and the reason: rule, quote, source, alternative, and what only the user can do. On allow, nothing. |
+| stop | Looks for pending proposals. | Once per session, `decision: "block"` with at most five proposals. Claude then asks the user: approve, reject or later. |
 
-A hook never blocks Claude Code because of an internal error. When it cannot check, for example because an original file is not valid Turtle, it exits with 0, denies nothing, and prints a `systemMessage` that tells the user the check did not run and to run `vg doctor`. On a prompt the same text is added to Claude's context. See [decision 0026](docs/decisions/0026-hooks-fail-open-and-say-so.md).
+A hook never blocks Claude Code because of an internal error. When it cannot check, for example because an original file is not valid Turtle or has a newer format, it exits with 0, denies nothing, and tells the user once per session that the check did not run and to run `vg doctor`. See [decision 0026](docs/decisions/0026-hooks-fail-open-and-say-so.md).
 
-There are three MCP tools.
+There are four MCP tools. The server instructions tell Claude which one belongs to which moment.
 
-| Tool        | Input                         | Does                                                                                                                                  |
-| ----------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `vg_lookup` | `text`                        | Finds terms in the text and returns concepts, related rules and facts.                                                                |
-| `vg_state`  | a fact or a rule with its examples, and a quote | Publishes what the user stated. If the quote is not in the recorded user prompts, the item goes to the review queue.                  |
-| `vg_review` | `action`, `id`                | Lists, approves or rejects pending proposals. Approval is accepted only when the latest user prompt contains an approval word.        |
+| Tool | Does |
+| --- | --- |
+| `vg_lookup` | Finds terms in a text and returns concepts, related rules and facts. |
+| `vg_state` | Publishes a fact or rule the user stated, with examples and an alternative. If the quote is not in the recorded user prompts, the item goes to the review queue. The answer tells Claude to mention that teammates get the rule through a pull request. |
+| `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Approval is accepted only when the latest user prompt contains an approval word ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). |
+| `vg_rule` | Lists and tries published rules, narrows a rule that blocked by mistake (`fix`), or lets one blocked call pass once (`allow_once`). Both need the user's words in the latest prompt ([decision 0031](docs/decisions/0031-fix-and-allow-once-need-the-users-words.md)). |
 
 ## Replaceable parts
 
@@ -186,11 +193,12 @@ Everything that touches the outside is a trait. Tests plug in fakes.
 - `unsafe` is forbidden. Public items have doc comments.
 - Lint configuration lives in one place, the workspace `Cargo.toml`. Every crate inherits it.
 - `cargo deny check` checks licenses. A crate that allows only LGPL, GPL or AGPL fails the check.
-- Repeated tasks live in `cargo xtask`. `cargo xtask ci` runs fmt, clippy, test and deny, and checks that the generated schema file is current. `cargo xtask measure` times a check. `cargo xtask schema` rewrites the JSON schema of `Extraction` in `docs/schema/`. `cargo xtask install` builds the release binary and installs it as `vg`.
+- Repeated tasks live in `cargo xtask`. `cargo xtask ci` runs fmt, clippy, test and deny, and checks that the generated schema file is current. `cargo xtask measure` times a check. `cargo xtask schema` rewrites the JSON schema of `Extraction` in `docs/schema/`. `cargo xtask install` builds the release binary and installs it as `vg`. `cargo xtask dist` packs the release asset and its checksum into `target/dist`.
+- Two workflows in `.github/workflows` cover the engine: `engine-ci.yml` runs `cargo xtask ci` and the install script on pull requests that touch `engine/`, and `engine-release.yml` builds the asset for a tag `engine-vX.Y.Z`.
 
 ## Measurements and verification
 
-Measured times and what was verified in a real Claude Code session are in [docs/verification.md](docs/verification.md). The user guide is [docs/guide.md](docs/guide.md).
+Measured times and what was verified in a real Claude Code session are in [docs/verification.md](docs/verification.md). The guide for teammates is [docs/team.md](docs/team.md), the guide for the person who adds vg to a repository is [docs/adopting.md](docs/adopting.md), and the list of things to check by hand in the interactive screen is [docs/checklist.md](docs/checklist.md).
 
 ## Not built yet
 
@@ -200,7 +208,11 @@ These are decided but not built.
 - The separate process that merges terms with GLiNER-Relex. The `TermMerger` slot holds an embedding-based implementation today ([decision 0014](docs/decisions/0014-decision-model-process.md)).
 - Parent concept judgment ([decision 0013](docs/decisions/0013-parent-concept-staged.md)).
 - Answer checking in the Stop hook: finding undefined terms or out-of-range values in Claude's answer.
-- Editing a pending rule from the conversation. `vg_review` lists, approves and rejects. Editing is a terminal command.
 - Checking with the remaining files when one original is broken. Today one broken file turns all checks off, and the hooks say so.
-- A packaged download. The engine is installed by building it from this repository.
+- Builds for Linux, Windows and Intel Macs, and a Homebrew package. The release holds one asset for Apple Silicon Macs.
+- A published release. The workflow and the install script exist, and no `engine-v` tag has been pushed yet, so the install line works only after the first release.
+- Understanding the shell. Rules match text with regular expressions ([decision 0027](docs/decisions/0027-match-where-a-command-starts.md)).
+- Repairing a rule block that a merge mixed from two versions. `vg doctor` names it and a person repairs it.
+- A shared record of "allow once". The change log is a personal file.
+- Loading the hooks in a session that starts in a subfolder without its own settings. Claude Code decides that, and `vg setup` in the subfolder is the way around it.
 - Deleting the Python code the engine replaces ([decision 0007](docs/decisions/0007-same-repo-new-folder.md)).

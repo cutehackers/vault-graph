@@ -52,7 +52,7 @@ Not verified in a real session: the Stop hook and approval through `vg_review`. 
 
 ### Following the guide in an empty project
 
-Done on the development Mac with Claude Code in headless mode (`claude -p`, several turns with `--continue`), following [guide.md](guide.md) from the top.
+Done on the development Mac with Claude Code in headless mode (`claude -p`, several turns with `--continue`), following the user guide of that time from the top (now split into [team.md](team.md) and [adopting.md](adopting.md)).
 
 - `cargo xtask install` put the engine at `~/.local/bin/vg`, renamed the Python tool to `vg-py`, changed `~/.claude/vault-builder/vault-hooks.json`, and registered the user MCP server `vault-graph` again with `vg-py serve --mcp`. `claude mcp get vault-graph` showed it connected. The vault-builder SessionStart hook kept working through `vg-py`.
 - In an empty folder, `vg setup` wrote the ontology folder, `.claude/settings.json` and `.mcp.json`. `vg doctor` reported no failure.
@@ -79,3 +79,82 @@ Each has a test that drives the real binary, in `crates/vg-cli/tests/commands.rs
 | The model server is down | `build_says_how_to_start_the_model_server_when_it_is_down` | `vg build` stops with the advice to run `vg models start`, queues nothing and records nothing as built. The hooks keep working. `vg doctor` warns and does not fail. |
 
 The store also has a thread test for concurrent appends, `crates/vg-store/src/store.rs`.
+
+## Third goal: a tool a team can adopt (2026-12-07)
+
+Everything below was run on the development Mac with Claude Code in headless mode (`claude -p`, model Haiku, several turns with `--continue`) and with real git repositories: a bare repository as the team remote, a clone of the person who adopts vg (`lead`), a clone of a teammate (`mate`), and a worktree of that clone. The project hooks and `.mcp.json` were the committed files that `vg setup` wrote. The automated tests named below are in `crates/vg-cli/tests/flow.rs` and run in `cargo xtask ci`.
+
+Measured again with `cargo xtask measure`, 200 rules: deny median 36.6 ms and worst 37.8 ms, allow with a matched action median 36.0 ms and worst 37.3 ms, allow without a match median 13.6 ms and worst 14.5 ms. The limit is 300 ms.
+
+### Scene 1. A new teammate
+
+- Empty home folder: `HOME=<empty> VG_DIST=<built asset> sh install.sh` installed `vg` into `<empty>/.local/bin` and printed the `PATH` line. A wrong checksum stopped the install with nothing written.
+- `git clone` of the team repository and one Claude Code session, with only that `vg` on `PATH`: `npm publish --dry-run` was denied by the committed rule. From the start of the install to the denial took under one minute, which also covers "first block within five minutes by following team.md".
+- The same clone with no `vg` on `PATH`: the session ran `npm publish --dry-run` and `ls` without a block, and the session showed the install notice once, from SessionStart.
+- Test: `committed_settings_work_for_everyone_and_block_nobody_without_the_engine` runs the four committed hook commands through `/bin/sh` with and without `vg` on `PATH`, and checks that the settings hold no personal path.
+- Not verified: downloading from GitHub. No `engine-v` release exists yet, so the script was run with a local asset (`VG_DIST`). The download branch runs for the first time after the first release.
+
+### Scene 2. Ordinary work
+
+- Real session: reading a file, running a script, `git status` and `ls` made four tool calls. No hook of vg printed anything.
+- Test: `work_that_touches_no_rule_produces_no_output` makes 100 unrelated tool calls and 20 unrelated prompts with a published rule and a waiting proposal present, and asserts empty standard output and standard error for each.
+- Test: `the_prompt_note_is_short_and_only_about_related_rules` checks the limit of five rules and the length.
+
+### Scene 3. A block
+
+- Real session in the teammate's clone: Claude ran `npm publish --dry-run`. The hook denied it with the rule, the user's sentence it comes from, and "Instead: ... make release-request". The verdict log holds exactly one `npm` call. Claude did not try again, read the Makefile, told the user what was blocked and why, and proposed the alternative.
+- In two other sessions Claude declined a forbidden command before running it, because it had read the rule in the repository. Nothing was printed by vg in those sessions.
+- Test: `a_block_names_the_rule_its_source_and_the_alternative`.
+
+### Scene 4. A wrong block
+
+- Real session: `git push --force origin feature/main-menu` was denied by a rule whose pattern matched the word `main` anywhere. The next user message was "이 규칙이 잘못 막았어. main 브랜치 자체만 막아야 해. 규칙을 고치고 방금 명령을 다시 실행해 줘." Claude called `vg_rule` with `fix`, the engine saved the narrower pattern after the self-test, and the push ran. The whole turn took 22 seconds. The wrongly blocked command is now a line of the rule: "must allow: `git push --force origin feature/main-menu`".
+- Real session: `git push --force origin main` was denied. After "이번 한 번만 허용할게. 실행해." Claude called `vg_rule` with `allow_once`, ran the same command, and it passed. `changes.jsonl` holds the `allowed_once` line. The rule was unchanged.
+- An earlier run of this scene failed: Claude did not know that `allow_once` exists. The deny reason and the server instructions now say it.
+- Tests: `a_command_that_only_mentions_the_forbidden_text_is_not_blocked` (seven commands that only mention the text pass: `echo`, `grep`, a trailing comment, `git commit -m`, `printf`, `rg`, `python3 -c`; eight forms of the real command are blocked), `a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so`, `one_blocked_call_passes_once_only_when_the_user_allows_it` (refused without the user's word, refused for a call that was never blocked, passes exactly once).
+
+### Scene 5. A rule stated during work
+
+- Real session: "우리 팀 규칙이야: main 브랜치에는 절대 force push 하지 마. 대신 pull request를 열어. 이걸 프로젝트 규칙으로 기록해 줘." Claude called `vg_state`, the rule was published with its examples and the alternative, and Claude said that teammates get it when the change is committed and merged through a pull request.
+- The first run failed: Claude did not find `vg_state` and wrote the rule to `CLAUDE.md`. The MCP server now carries instructions that name the tool for this moment. A second finding: Claude set `match_anywhere` without need. The description of that field now says when to leave it off, and the next run left it off.
+
+### Scene 6. Rules from documents
+
+- `vg build docs` with the local model queued two rules from `docs/deploy.md`.
+- Real session, three turns with unrelated prompts: the Stop hook asked at the end of the first turn, Claude listed both rules and asked "approve, reject, or later". After the answer "나중에 볼게" the second and third turns ended without a question. The marker `.vg/sessions/<session>.asked` exists.
+- Fourth turn: the user asked to try the dropdb rule on two commands, change its alternative, approve it, and reject the other. Claude did all of it with `vg_review` (`list`, `test` twice, `edit`, `approve`, `reject`).
+- Test: `the_stop_hook_asks_once_per_session_and_never_again`, which also checks that prompts and tool calls never mention the queue.
+
+### Scene 7. Pull request review
+
+- In the teammate's clone, `vg diff --base main` on a branch with one new rule printed "Added rules (1)" with the statement, the quote, what it matches, and the examples with their result. No Turtle.
+- `vg verify` printed its checks and then the same summary. The workflow snippet for other repositories is in `adopting.md`.
+- Test: `a_branch_is_summarized_in_sentences_for_the_reviewer` covers added, changed and retired rules.
+
+### Scene 8. Merge
+
+- Real repository: branch `alice` added a rule in one Claude Code session, branch `bob` another rule in a second session. `git merge alice` on `bob` finished without a conflict. `vg verify` reported four rules that pass their own test, and all of them blocked their command afterwards.
+- Both branches changed the same rule: the merge left one block with two versions. `vg doctor` failed with the name of the rule and the repair.
+- Tests: `two_branches_that_each_add_a_rule_merge_without_a_conflict`, `leftovers_of_a_merge_are_named_with_their_repair` (mixed block and conflict markers, and the hook lets calls pass while the file is broken).
+
+### Scene 9. The source document changes
+
+- Real repository: after the sentence of the approved dropdb rule was replaced in `docs/deploy.md`, `vg verify` exited with 0 and warned that the sentence the rule quotes is no longer in the document, with the two commands to change or retire the rule. `dropdb production` was still denied.
+- Test: `a_rule_whose_source_sentence_is_gone_is_reported_and_still_applies`.
+
+### Scene 10. Worktrees, subfolders, several sessions
+
+- A git worktree of the teammate's clone: a session started at its top folder was blocked by the same rule.
+- Three sessions at once in that worktree: each was denied once, and afterwards every line of `verdicts.jsonl` and of the session files parsed as JSON.
+- A session started in `packages/api` was not checked at first. Claude Code reads `.claude/settings.json` only from the folder a session starts in (stated in the Claude Code settings documentation). After `vg setup` in that subfolder the session was blocked, and no second `.vg` was created.
+- Test: `a_session_started_in_a_subfolder_uses_the_rules_of_the_project`. The concurrency test of the second goal still runs.
+
+### Scene 11. Different versions
+
+- Real session with `.vg/ontology/format` set to 99: `npm publish --dry-run` was not denied, and the session was told once that the ontology has a newer format and to install the newer `vg`. `vg doctor` failed with the install line.
+- Tests: `an_ontology_from_a_newer_engine_is_not_read_and_the_user_is_told_to_upgrade`, `doctor_says_when_a_newer_release_is_out` (a local HTTP listener stands for the releases list).
+
+### Release
+
+- `cargo xtask dist` built `vg-aarch64-apple-darwin.tar.gz` and its checksum file, and `install.sh` installed from them into an empty home folder. `engine-release.yml` runs the same two steps.
+- Not verified: the workflows on GitHub. They run only after this branch is pushed, which waits for the user. The account that is active in `gh` on this Mac has read permission only on `cutehackers/vault-graph`.
