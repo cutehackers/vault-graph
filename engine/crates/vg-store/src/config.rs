@@ -49,6 +49,7 @@ pub struct BuildConfig {
     pub chunk_min_chars: usize,
     pub chunk_threshold: f32,
     pub merge_threshold: f32,
+    pub ask_for_missed: bool,
 }
 
 impl Default for BuildConfig {
@@ -58,6 +59,7 @@ impl Default for BuildConfig {
             chunk_min_chars: 300,
             chunk_threshold: 0.45,
             merge_threshold: 0.86,
+            ask_for_missed: false,
         }
     }
 }

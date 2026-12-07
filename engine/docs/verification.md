@@ -427,3 +427,10 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 - `vg doctor` on the project built before this change names its 2 such facts: "vg opens Claude Code" and "vg writes vg setup files". A test covers the warning.
 - Seen and not fixed: for the same Korean text the model returned "인증팀 owns auth-api" in one answer and left it out in another. One request per chunk misses relations that a second request finds.
 
+### A second request for missed relations (2026-12-08)
+
+- Four builds of `docs/adopting.md` and the Korean document with the local model. Off: 128 and 122 seconds, 29 and 31 facts, 5 and 4 held. On: 231 and 193 seconds, 44 and 42 facts, 18 and 14 held.
+- Of the 20 facts only the second request gave, 9 are right, 3 weak and 8 wrong. The setting stays off by default ([decision 0051](decisions/0051-a-second-request-for-missed-relations-is-off-by-default.md)).
+- In the build without the second request "vg runs Claude Code" was both held and published, from two sentences. A held fact is now published and released when a later sentence names both terms. A test covers it.
+- Tests: the second request is shown what was found and adds only what was missed, and without the setting a chunk is asked once for its graph.
+- Weak facts remain in every build, such as "hooks let every call" and "pattern starts with group". Their terms are common words the model was told not to return.

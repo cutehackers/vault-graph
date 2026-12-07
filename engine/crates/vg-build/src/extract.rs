@@ -50,8 +50,84 @@ Example rule: {"statement":"production 데이터베이스에는 DROP TABLE을 �
 
 Return an empty list when the text states no rule. Most texts state none."#;
 
-pub fn extract(model: &dyn ChatModel, chunk: &str) -> Result<Extraction, BuildError> {
-    let graph: GraphExtraction = ask(model, GRAPH_SYSTEM, chunk, &make_graph_schema())?;
+const MISSED_SYSTEM: &str = r#"
+
+The user message holds the text and then, after the line "ALREADY FOUND", the terms and relations an earlier pass found in it. Read the text again sentence by sentence. Return only the terms and relations of the text that are missing from the lists. Do not repeat an item that is already found. Return empty lists when nothing is missing."#;
+
+fn list_found(chunk: &str, found: &GraphExtraction) -> String {
+    let names: Vec<&str> = found.terms.iter().map(|term| term.name.as_str()).collect();
+    let mut listed = format!(
+        "{chunk}\n\nALREADY FOUND\nterms: {}\nrelations:",
+        names.join(", ")
+    );
+    for relation in &found.relations {
+        listed.push_str(&format!(
+            "\n- {} | {} | {}",
+            relation.subject, relation.predicate, relation.object
+        ));
+    }
+    listed
+}
+
+fn add_missed(found: &mut GraphExtraction, more: GraphExtraction) {
+    for term in more.terms {
+        let name = term.name.to_lowercase();
+        let is_known = found.terms.iter().any(|known| {
+            known.name.to_lowercase() == name
+                || known
+                    .aliases
+                    .iter()
+                    .any(|alias| alias.to_lowercase() == name)
+        });
+        if !is_known {
+            found.terms.push(term);
+        }
+    }
+    for relation in more.relations {
+        let ends = (
+            relation.subject.to_lowercase(),
+            relation.object.to_lowercase(),
+        );
+        let is_known = found
+            .relations
+            .iter()
+            .any(|known| (known.subject.to_lowercase(), known.object.to_lowercase()) == ends);
+        if !is_known {
+            found.relations.push(relation);
+        }
+    }
+}
+
+fn ask_for_missed(
+    model: &dyn ChatModel,
+    chunk: &str,
+    found: &mut GraphExtraction,
+) -> Result<(), BuildError> {
+    let system = format!("{GRAPH_SYSTEM}{MISSED_SYSTEM}");
+    match ask(
+        model,
+        &system,
+        &list_found(chunk, found),
+        &make_graph_schema(),
+    ) {
+        Ok(more) => {
+            add_missed(found, more);
+            Ok(())
+        }
+        Err(BuildError::BadModelOutput(_)) => Ok(()),
+        Err(other) => Err(other),
+    }
+}
+
+pub fn extract(
+    model: &dyn ChatModel,
+    chunk: &str,
+    asks_for_missed: bool,
+) -> Result<Extraction, BuildError> {
+    let mut graph: GraphExtraction = ask(model, GRAPH_SYSTEM, chunk, &make_graph_schema())?;
+    if asks_for_missed {
+        ask_for_missed(model, chunk, &mut graph)?;
+    }
     let rules: RuleExtraction = ask(model, RULE_SYSTEM, chunk, &make_rule_schema())?;
     Ok(Extraction {
         terms: graph.terms,
@@ -103,7 +179,7 @@ mod tests {
         let chat = RecordingChat {
             asked: RefCell::new(Vec::new()),
         };
-        let extraction = extract(&chat, "vg checks commands.").unwrap();
+        let extraction = extract(&chat, "vg checks commands.", false).unwrap();
 
         assert_eq!(
             *chat.asked.borrow(),
@@ -114,5 +190,69 @@ mod tests {
         );
         assert_eq!(extraction.terms.len(), 1);
         assert!(extraction.rules.is_empty());
+    }
+
+    struct TwoAnswers {
+        asked: RefCell<Vec<String>>,
+    }
+
+    impl ChatModel for TwoAnswers {
+        fn complete_json(
+            &self,
+            system: &str,
+            user: &str,
+            _: &serde_json::Value,
+        ) -> Result<String, BuildError> {
+            if system.contains("blocked_example") {
+                return Ok(r#"{"rules":[]}"#.into());
+            }
+            self.asked.borrow_mut().push(user.to_owned());
+            if system.contains("ALREADY FOUND") {
+                return Ok(r#"{"terms":[{"name":"VG","aliases":[],"parent":"","quote":"vg checks commands."},{"name":"hooks","aliases":[],"parent":"","quote":"vg runs hooks."}],"relations":[{"subject":"vg","predicate":"verifies","object":"commands","quote":"vg checks commands."},{"subject":"vg","predicate":"runs","object":"hooks","quote":"vg runs hooks."}]}"#.into());
+            }
+            Ok(r#"{"terms":[{"name":"vg","aliases":[],"parent":"","quote":"vg checks commands."},{"name":"commands","aliases":[],"parent":"","quote":"vg checks commands."}],"relations":[{"subject":"vg","predicate":"checks","object":"commands","quote":"vg checks commands."}]}"#.into())
+        }
+    }
+
+    #[test]
+    fn the_second_request_shows_what_was_found_and_adds_only_what_was_missed() {
+        let chat = TwoAnswers {
+            asked: RefCell::new(Vec::new()),
+        };
+        let text = "vg checks commands. vg runs hooks.";
+        let extraction = extract(&chat, text, true).unwrap();
+
+        let asked = chat.asked.borrow();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[0], text);
+        assert!(
+            asked[1].ends_with(
+                "ALREADY FOUND\nterms: vg, commands\nrelations:\n- vg | checks | commands"
+            ),
+            "{}",
+            asked[1]
+        );
+        let names: Vec<&str> = extraction
+            .terms
+            .iter()
+            .map(|term| term.name.as_str())
+            .collect();
+        assert_eq!(names, ["vg", "commands", "hooks"]);
+        let relations: Vec<(&str, &str)> = extraction
+            .relations
+            .iter()
+            .map(|relation| (relation.predicate.as_str(), relation.object.as_str()))
+            .collect();
+        assert_eq!(relations, [("checks", "commands"), ("runs", "hooks")]);
+    }
+
+    #[test]
+    fn without_the_second_request_a_chunk_is_asked_once_for_its_graph() {
+        let chat = TwoAnswers {
+            asked: RefCell::new(Vec::new()),
+        };
+        let extraction = extract(&chat, "vg checks commands. vg runs hooks.", false).unwrap();
+        assert_eq!(chat.asked.borrow().len(), 1);
+        assert_eq!(extraction.relations.len(), 1);
     }
 }

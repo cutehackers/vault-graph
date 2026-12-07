@@ -165,6 +165,7 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
                 max_chars: config.build.chunk_max_chars,
                 min_chars: config.build.chunk_min_chars,
                 threshold: config.build.chunk_threshold,
+                asks_for_missed: config.build.ask_for_missed,
             },
             frame,
         };
