@@ -82,7 +82,7 @@ struct StateParams {
     quote: String,
     #[serde(default)]
     #[schemars(
-        description = "Give this only when the user corrects a fact vg showed: the old fact, exactly as vg showed it. The new fact replaces it, and the old one is no longer looked up. Leave it out otherwise."
+        description = "Give this only when the user corrects a fact vg showed: the old fact or the sentence quoted with it, exactly as vg showed it. The new fact replaces it, and the old one is no longer looked up. Leave it out otherwise."
     )]
     replaces: Option<String>,
     #[serde(default)]

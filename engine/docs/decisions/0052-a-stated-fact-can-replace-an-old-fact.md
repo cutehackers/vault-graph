@@ -4,7 +4,7 @@ Status: Decided while building. It waits for the user's confirmation.
 
 ## Decision
 
-`vg_state` takes an optional `replaces`: the old fact, as its statement or its id, exactly as vg showed it. The new fact is stored with a link to the old one, and the old fact is no longer returned by lookup, the prompt hook or the viewer's current list. The old fact stays in `facts.ttl`.
+`vg_state` takes an optional `replaces`: the old fact, as its statement or its id, exactly as vg showed it, or as the sentence it came from when only one current fact came from that sentence. The new fact is stored with a link to the old one, and the old fact is no longer returned by lookup, the prompt hook or the viewer's current list. The old fact stays in `facts.ttl`.
 
 - A name that matches no current fact is refused, and nothing is recorded.
 - The instructions of the MCP server tell Claude to use it when the user says a fact vg showed is wrong or out of date.

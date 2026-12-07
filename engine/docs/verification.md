@@ -462,7 +462,6 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 ### A correction in the conversation (2026-12-08)
 
 - The prompt hook showed "billing-api uses mysql". After the prompt "no, billing-api uses postgres since last month" and a `vg_state` call with `replaces`, `vg_lookup` returned the new fact and not the old one. A second test refuses a `replaces` that names no current fact ([decision 0052](decisions/0052-a-stated-fact-can-replace-an-old-fact.md)).
-- Not run: a real Claude Code session in which Claude decides by itself to pass `replaces`.
 
 ### Facts when a file is changed (2026-12-08)
 
@@ -476,4 +475,7 @@ Checked in a headless Claude Code session (`claude -p`, model haiku) in a projec
 - After `Read` was added: Claude received the note before reading the file and quoted it word for word in the next turn. It held the three facts about billing-api with their sentences and `docs/services.md`. The file got the line.
 - A change made only through a shell command still brings no note.
 
-Not checked: whether Claude passes `replaces` to `vg_state` by itself when the user corrects a fact.
+### A correction in a real session (2026-12-08)
+
+- Same project, prompt "아니야, billing-api는 지난달부터 PostgreSQL이 아니라 MySQL을 써. 이걸 프로젝트 기억에 바로잡아 줘." Claude called `vg_state` with `replaces` by itself. The first call named the old fact by its sentence, "billing-api는 PostgreSQL을 쓴다.", and was refused. The second call named it as "billing-api uses PostgreSQL" and was published. The prompt hook of a new session then showed the MySQL fact and no longer the PostgreSQL fact.
+- After this run `replaces` also accepts the sentence the old fact came from, when exactly one current fact came from that sentence. A test replaces a fact by its sentence.
