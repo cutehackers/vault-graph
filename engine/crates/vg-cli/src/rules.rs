@@ -1,5 +1,3 @@
-//! The review queue and the published rules, as a person sees them.
-
 use std::path::Path;
 
 use anyhow::Context as _;
@@ -28,7 +26,6 @@ fn constraint_text(constraint: &Constraint) -> String {
     }
 }
 
-/// Tries the rule on a text and says the outcome in one word.
 pub(crate) fn outcome(action: &ActionDef, rule: &Rule, text: &str) -> String {
     match GateTester.blocks(action, rule, text) {
         Ok(true) => "blocked".into(),
@@ -37,8 +34,6 @@ pub(crate) fn outcome(action: &ActionDef, rule: &Rule, text: &str) -> String {
     }
 }
 
-/// The lines that show what a rule does: its quote, what it matches, and its
-/// examples, each tried right now.
 pub(crate) fn rule_lines(action: &ActionDef, rule: &Rule) -> String {
     let place = if action.tool == "Bash" && action.field == "command" && !action.anywhere {
         " where a command starts"
@@ -79,7 +74,6 @@ pub(crate) fn rule_lines(action: &ActionDef, rule: &Rule) -> String {
     out
 }
 
-/// One block of text that describes a pending proposal to a person.
 pub(crate) fn describe(proposal: &Proposal) -> String {
     match &proposal.item {
         ProposalItem::Rule { action, rule } => format!(
@@ -98,8 +92,6 @@ pub(crate) fn describe(proposal: &Proposal) -> String {
     }
 }
 
-/// Finds the one id that `text` names: the whole id, or the start of exactly
-/// one id. Ids are made from sentences and are long, so people type the start.
 fn pick<I: Clone + std::fmt::Display>(
     text: &str,
     ids: &[I],
@@ -131,7 +123,6 @@ fn pick<I: Clone + std::fmt::Display>(
     }
 }
 
-/// The pending proposal `text` names, by its id or the start of its id.
 pub(crate) fn pending_id(store: &Store, text: &str) -> anyhow::Result<ProposalId> {
     let ids: Vec<ProposalId> = store.proposals()?.into_iter().map(|p| p.id).collect();
     pick(text, &ids, "pending proposal", "vg review")
@@ -209,7 +200,6 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
     Ok(())
 }
 
-/// The rule and action of a published rule the engine wrote.
 pub(crate) fn published(ontology: &Ontology, id: &RuleId) -> anyhow::Result<(ActionDef, Rule)> {
     let info = ontology
         .rules

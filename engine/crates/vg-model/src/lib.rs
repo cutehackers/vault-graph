@@ -1,8 +1,3 @@
-//! Layer 1: data structures and vocabulary of the vg engine.
-//!
-//! This crate defines every data structure once. It renders items as Turtle
-//! and SHACL text with pure functions. It never touches files or the network.
-
 mod call;
 mod error;
 mod extraction;

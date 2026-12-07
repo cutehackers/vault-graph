@@ -1,13 +1,8 @@
-//! Pure functions that render items as Turtle and SHACL text.
-//!
-//! Every block assumes the prefixes of [`crate::vocab::HEADER`].
-
 use std::fmt::Write as _;
 
 use crate::vocab::{CURRENT_CALL, PARAM, REL};
 use crate::{ActionDef, ActionId, Concept, Constraint, Evidence, Fact, Relation, Rule, Slug};
 
-/// Writes a string as a Turtle literal with escapes.
 #[must_use]
 pub fn literal(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
@@ -46,7 +41,6 @@ fn value_list(values: &[String]) -> String {
     format!("( {} )", items.join(" "))
 }
 
-/// Renders a concept.
 #[must_use]
 pub fn concept(concept: &Concept) -> String {
     let mut out = format!(
@@ -65,7 +59,6 @@ pub fn concept(concept: &Concept) -> String {
     out
 }
 
-/// Renders a relation as a direct triple plus a node that carries the evidence.
 #[must_use]
 pub fn relation(relation: &Relation) -> String {
     let predicate = Slug::new(&relation.predicate)
@@ -81,7 +74,6 @@ pub fn relation(relation: &Relation) -> String {
     out
 }
 
-/// Renders a fact.
 #[must_use]
 pub fn fact(fact: &Fact) -> String {
     let mut out = format!(
@@ -94,7 +86,6 @@ pub fn fact(fact: &Fact) -> String {
     out
 }
 
-/// Renders an action definition.
 #[must_use]
 pub fn action(action: &ActionDef) -> String {
     format!(
@@ -112,10 +103,6 @@ pub fn action(action: &ActionDef) -> String {
     )
 }
 
-/// Renders a rule as a SHACL node shape with vg annotations.
-///
-/// Every constraint is expressed at the node level, so a violation always
-/// reports the rule itself as its source shape.
 #[must_use]
 pub fn rule(rule: &Rule) -> String {
     let target = rule.action.iri();
@@ -156,7 +143,6 @@ pub fn rule(rule: &Rule) -> String {
     if !rule.alternative.is_empty() {
         let _ = write!(out, " ;\n    vg:alternative {}", literal(&rule.alternative));
     }
-    // The JSON form lets the engine read the rule back for editing.
     let definition = serde_json::to_string(rule).unwrap_or_default();
     let _ = write!(out, " ;\n    vg:definition {}", literal(&definition));
     let _ = write!(
@@ -167,10 +153,6 @@ pub fn rule(rule: &Rule) -> String {
     out
 }
 
-/// Renders the node that stands for the tool call being checked.
-///
-/// `actions` are the action definitions the call matched. `params` are the
-/// named groups that took part in a match, with their values.
 #[must_use]
 pub fn call(actions: &[ActionId], params: &[(String, String)]) -> String {
     let mut out = String::new();

@@ -1,9 +1,3 @@
-//! The scenes of a developer's day, driven through the real binary.
-//!
-//! Each test is one promise of the engine to someone who uses it inside a
-//! normal development flow: it stays out of the way, it blocks without
-//! stopping the work, a wrong block is repaired from the conversation, and
-//! rules travel through git like code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -62,7 +56,6 @@ fn project() -> tempfile::TempDir {
     dir
 }
 
-/// Publishes the rule "never force push to `branch`", with an alternative.
 fn publish_rule(project: &Path, branch: &str) -> String {
     let action = ActionDef {
         id: ActionId::new(&format!("force push {branch}")).unwrap(),
@@ -125,19 +118,13 @@ fn say(project: &Path, session: &str, prompt: &str) -> Run {
     vg(project, &["hook", "prompt"], &input.to_string())
 }
 
-/// What the client does when vg asks the user to confirm in a dialog.
 #[derive(Clone, Copy)]
 enum Dialog {
-    /// The client cannot show dialogs, like an old or headless Claude Code.
     None,
-    /// The user presses accept.
     Accept,
-    /// The user presses decline.
     Decline,
 }
 
-/// Calls one MCP tool of `vg mcp` the way Claude Code does. Returns the text
-/// of the answer and every dialog the server asked the user to confirm.
 fn mcp_as(project: &Path, tool: &str, arguments: &Value, dialog: Dialog) -> (String, Vec<String>) {
     let mut child = Command::new(VG)
         .arg("mcp")
@@ -155,8 +142,6 @@ fn mcp_as(project: &Path, tool: &str, arguments: &Value, dialog: Dialog) -> (Str
         Dialog::None => json!({}),
         Dialog::Accept | Dialog::Decline => json!({ "elicitation": { "form": {} } }),
     };
-    // Claude Code offers the newest protocol first. The server must answer
-    // with the one in which it may still ask the user.
     send(json!({
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": { "protocolVersion": "2025-11-25", "capabilities": capabilities,
@@ -195,28 +180,24 @@ fn mcp_as(project: &Path, tool: &str, arguments: &Value, dialog: Dialog) -> (Str
     (text, asked)
 }
 
-/// A call in a session that cannot show dialogs.
 fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
     let (text, asked) = mcp_as(project, tool, arguments, Dialog::None);
     assert!(asked.is_empty(), "{asked:?}");
     text
 }
 
-/// The user sees the dialog for this call and accepts it.
 fn user_allows(project: &Path, tool: &str, arguments: &Value) -> String {
     let (text, asked) = mcp_as(project, tool, arguments, Dialog::Accept);
     assert_eq!(asked.len(), 1, "{text}");
     text
 }
 
-/// The user sees the dialog for this call and declines it.
 fn user_declines(project: &Path, tool: &str, arguments: &Value) -> String {
     let (text, asked) = mcp_as(project, tool, arguments, Dialog::Decline);
     assert_eq!(asked.len(), 1, "{text}");
     text
 }
 
-/// What the PreToolUse hook prints when Claude calls a vg MCP tool.
 fn hook_answer(project: &Path, tool: &str, arguments: &Value) -> String {
     let input = json!({
         "session_id": "s1", "tool_name": format!("mcp__vg__{tool}"), "tool_input": arguments,
@@ -247,13 +228,10 @@ fn repository() -> tempfile::TempDir {
     dir
 }
 
-// ---- Scene 2: ordinary work is silent.
-
 #[test]
 fn work_that_touches_no_rule_produces_no_output() {
     let dir = project();
     publish_rule(dir.path(), "main");
-    // Something waits for review as well. It must not leak into ordinary work.
     Store::open(dir.path())
         .save_proposal(&Proposal {
             id: ProposalId::new("waiting").unwrap(),
@@ -326,8 +304,6 @@ fn the_prompt_note_is_short_and_only_about_related_rules() {
     assert!(out.chars().count() <= 1300);
 }
 
-// ---- Scene 3: a block says what to do instead.
-
 #[test]
 fn a_block_names_the_rule_its_source_and_the_alternative() {
     let dir = project();
@@ -345,8 +321,6 @@ fn a_block_names_the_rule_its_source_and_the_alternative() {
     assert!(reason.contains("Do not run it again"));
 }
 
-// ---- Scene 4: wrong blocks.
-
 #[test]
 fn a_command_that_only_mentions_the_forbidden_text_is_not_blocked() {
     let dir = project();
@@ -363,7 +337,6 @@ fn a_command_that_only_mentions_the_forbidden_text_is_not_blocked() {
     for command in mentions {
         assert!(!blocked(dir.path(), command), "must not block: {command}");
     }
-    // The command itself is blocked wherever a command can start.
     let real = [
         "git push --force origin main",
         "cd repo && git push -f origin main",
@@ -383,7 +356,6 @@ fn a_command_that_only_mentions_the_forbidden_text_is_not_blocked() {
 fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
     let dir = project();
     let id = publish_rule(dir.path(), "main");
-    // The rule is too wide for this team: pushing to a fork is fine.
     let wrong = "git push --force fork main";
     assert!(blocked(dir.path(), wrong));
     let fix = json!({
@@ -391,27 +363,20 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
         "pattern": r"git\s+push\s+(?:--force|-f)\s+origin\s+(?P<branch>\S+)",
     });
 
-    // Claude cannot weaken a rule on its own. Where no dialog can be shown
-    // the engine refuses, whatever the user's last message says, and names
-    // the terminal command.
     say(dir.path(), "s1", "이 규칙이 잘못 막았어. 고쳐 줘.");
     let refused = mcp(dir.path(), "vg_rule", &fix);
     assert!(refused.starts_with("Refused."), "{refused}");
     assert!(refused.contains("vg rules edit"), "{refused}");
     assert!(blocked(dir.path(), wrong));
-    // The engine asks the user itself. The dialog says what would change.
     let (declined, asked) = mcp_as(dir.path(), "vg_rule", &fix, Dialog::Decline);
     assert!(asked[0].starts_with("vg: change rule"), "{asked:?}");
     assert!(
         asked[0].contains(wrong) && asked[0].contains("origin"),
         "{asked:?}"
     );
-    // A declined dialog changes nothing, and Claude is told not to insist.
     assert!(declined.starts_with("Not done."), "{declined}");
     assert!(blocked(dir.path(), wrong));
-    // An earlier answer does not carry over: every call asks again.
     assert!(user_declines(dir.path(), "vg_rule", &fix).starts_with("Not done."));
-    // Reading and trying rules asks nothing.
     let (_, asked) = mcp_as(
         dir.path(),
         "vg_rule",
@@ -419,15 +384,12 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
         Dialog::Accept,
     );
     assert!(asked.is_empty());
-    // The hook leaves these calls to the engine.
     assert_eq!(hook_answer(dir.path(), "vg_rule", &fix), "");
 
-    // A change that does not let the wrongly blocked call pass is not saved.
     let useless =
         json!({ "action": "fix", "id": id, "text": wrong, "values": ["main", "release"] });
     assert!(user_allows(dir.path(), "vg_rule", &useless).contains("must stay allowed"));
     assert!(blocked(dir.path(), wrong));
-    // A change that breaks the rule's own example is not saved either.
     let broken = json!({ "action": "fix", "id": id, "text": wrong, "pattern": r"git\s+pull\s+(?P<branch>\S+)" });
     assert!(user_allows(dir.path(), "vg_rule", &broken).contains("does not block its own example"));
 
@@ -435,7 +397,6 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
     assert!(answer.starts_with("Fixed."), "{answer}");
     assert!(!blocked(dir.path(), wrong));
     assert!(blocked(dir.path(), "git push --force origin main"));
-    // The wrongly blocked call is now part of the rule's own test.
     assert!(
         vg(dir.path(), &["rules"], "")
             .out
@@ -459,7 +420,6 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
     assert!(user_declines(dir.path(), "vg_rule", &allow).starts_with("Not done."));
     assert!(blocked(dir.path(), command));
 
-    // A call that was never blocked is refused without bothering the user.
     let never_blocked =
         json!({ "action": "allow_once", "text": "git push --force origin release" });
     let (refused, asked) = mcp_as(dir.path(), "vg_rule", &never_blocked, Dialog::Accept);
@@ -477,8 +437,6 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
     assert!(changes.contains("\"allowed_once\""));
     assert!(changes.contains(command));
 }
-
-// ---- Scene 6: review inside the conversation, asked once.
 
 #[test]
 fn the_stop_hook_asks_once_per_session_and_never_again() {
@@ -533,14 +491,11 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
     for _ in 0..5 {
         assert_eq!(stop("s1"), "", "the same session is not asked twice");
     }
-    // A prompt and a tool call never bring the queue up.
     assert_eq!(say(dir.path(), "s1", "go on").out, "");
     assert_eq!(pre_tool(dir.path(), "ls").out, "");
-    // Another session is asked once on its own.
     assert!(stop("s2").contains("\"block\""));
     assert_eq!(stop("s2"), "");
 
-    // The rule is tried, edited and approved without leaving the conversation.
     let test = json!({ "action": "test", "id": "no-npm", "text": "npm  publish --tag next" });
     assert_eq!(mcp(dir.path(), "vg_review", &test), "blocked");
     let edit = json!({ "action": "edit", "id": "no-npm", "alternative": "Let the release pipeline publish." });
@@ -563,11 +518,8 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
     assert!(user_allows(dir.path(), "vg_review", &approve).starts_with("Approved"));
     let out = pre_tool(dir.path(), "npm publish").out;
     assert!(out.contains("Let the release pipeline publish."));
-    // With nothing waiting, a new session is not asked at all.
     assert_eq!(stop("s3"), "");
 }
-
-// ---- Scene 1: shared settings, with and without the engine.
 
 fn hook_commands(project: &Path) -> Vec<(String, String)> {
     let text = std::fs::read_to_string(project.join(".claude/settings.json")).unwrap();
@@ -621,8 +573,6 @@ fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
         "tool_input": { "command": "git push --force origin main" },
     })
     .to_string();
-    // A teammate without the engine: no hook fails, nothing is blocked, and
-    // only the start of the session says how to install it.
     for (event, command) in &commands {
         let run = shell(dir.path(), "/usr/bin:/bin", command, &call);
         assert!(run.ok, "{event} must exit with 0 without vg: {}", run.err);
@@ -634,7 +584,6 @@ fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
             assert_eq!(run.out, "", "{event} must be silent without vg");
         }
     }
-    // A teammate with the engine on PATH: the same commands block.
     let bin: PathBuf = Path::new(VG).parent().unwrap().to_owned();
     let path = format!("{}:/usr/bin:/bin", bin.display());
     for (event, command) in &commands {
@@ -647,8 +596,6 @@ fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
         }
     }
 }
-
-// ---- Scene 10: subfolders.
 
 #[test]
 fn a_session_started_in_a_subfolder_uses_the_rules_of_the_project() {
@@ -666,11 +613,8 @@ fn a_session_started_in_a_subfolder_uses_the_rules_of_the_project() {
         .current_dir(&sub)
         .env("VG_PERSONAL_DIR", sub.join("none"));
     assert!(run(command, &input.to_string()).out.contains("\"deny\""));
-    // The record goes to the project, not to a new folder inside the subfolder.
     assert!(!sub.join(".vg").exists());
 
-    // Claude Code reads settings only from the folder a session starts in.
-    // `vg setup` in the subfolder gives it the hooks, and no second `.vg`.
     let mut setup = Command::new(VG);
     setup.arg("setup").current_dir(&sub);
     assert!(run(setup, "").ok);
@@ -679,8 +623,6 @@ fn a_session_started_in_a_subfolder_uses_the_rules_of_the_project() {
     assert!(settings.contains("vg hook pre-tool"));
     assert!(sub.join(".mcp.json").exists());
 }
-
-// ---- Scenes 7, 8, 9: rules in git.
 
 #[test]
 fn two_branches_that_each_add_a_rule_merge_without_a_conflict() {
@@ -718,7 +660,6 @@ fn leftovers_of_a_merge_are_named_with_their_repair() {
     let path = dir.path();
     let id = publish_rule(path, "main");
     commit_all(path, "rule");
-    // Both branches change the same rule. Git keeps both versions.
     assert!(git(path, &["checkout", "-q", "-b", "alice"]).ok);
     assert!(
         vg(
@@ -757,8 +698,6 @@ fn leftovers_of_a_merge_are_named_with_their_repair() {
     );
     assert!(verify.out.contains("one `vg:definition` line is left"));
 
-    // A file with conflict markers: the hook lets the call pass and says so,
-    // and the check names the file, the rule and the repair.
     let rules = path.join(".vg/ontology/rules.ttl");
     let text = std::fs::read_to_string(&rules).unwrap();
     let marked =
@@ -808,9 +747,7 @@ fn a_branch_is_summarized_in_sentences_for_the_reviewer() {
     assert!(out.contains("forbidden when `branch` is one of: main, trunk"));
     assert!(out.contains("### Retired rules (1)"));
     assert!(out.contains("**Never force push to legacy**"));
-    // The reviewer never has to read Turtle.
     assert!(!out.contains("sh:NodeShape") && !out.contains("@prefix"));
-    // CI prints the same summary after its checks.
     let verify = vg(path, &["verify", "--base", "main"], "");
     assert!(verify.ok);
     assert!(verify.out.contains("### Added rules (1)"));
@@ -851,8 +788,6 @@ fn a_rule_whose_source_sentence_is_gone_is_reported_and_still_applies() {
         "the rule still applies"
     );
 }
-
-// ---- Scene 11: versions.
 
 #[test]
 fn an_ontology_from_a_newer_engine_is_not_read_and_the_user_is_told_to_upgrade() {
@@ -911,8 +846,6 @@ fn doctor_says_when_a_newer_release_is_out() {
     assert!(out.contains("warn  vg 99.1.0 is out"), "{out}");
     assert!(out.contains("install.sh"));
 }
-
-// ---- Staying correct when the disk does not cooperate.
 
 #[test]
 fn a_blocked_call_stays_blocked_when_nothing_can_be_written() {
@@ -983,7 +916,6 @@ fn doctor_says_when_a_rule_written_by_hand_slows_every_check() {
         "{}",
         doctor.out
     );
-    // The rule the engine wrote keeps blocking beside it.
     assert!(blocked(dir.path(), "git push --force origin main"));
 }
 
@@ -1007,8 +939,6 @@ fn doctor_says_when_a_hook_could_answer_the_confirmation_for_the_user() {
         doctor.out
     );
 }
-
-// ---- Installing.
 
 #[test]
 fn install_puts_the_engine_in_place_and_renames_an_older_vg() {
@@ -1047,7 +977,6 @@ fn install_puts_the_engine_in_place_and_renames_an_older_vg() {
         "python vg"
     );
     assert!(std::fs::read_to_string(&hooks).unwrap().contains("vg-py"));
-    // Running it again, as an update does, changes nothing else.
     let second = install();
     assert!(second.ok);
     assert!(!second.out.contains("renamed"));

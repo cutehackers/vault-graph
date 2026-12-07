@@ -3,88 +3,97 @@ use serde::{Deserialize, Serialize};
 
 use crate::{ActionDef, ActionId, Basis, Constraint, Evidence, ModelError, Rule, RuleId};
 
-/// A concept as the generative model returns it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "A concept as the generative model returns it.")]
 pub struct ExtractedConcept {
-    /// Preferred name, as written in the text.
+    #[schemars(description = "Preferred name, as written in the text.")]
     pub name: String,
-    /// Other names in the text with the same meaning, for example the English or Korean form.
+    #[schemars(
+        description = "Other names in the text with the same meaning, for example the English or Korean form."
+    )]
     pub aliases: Vec<String>,
-    /// Name of the broader concept, or an empty string.
+    #[schemars(description = "Name of the broader concept, or an empty string.")]
     pub parent: String,
-    /// Exact words copied from the text that show the concept.
+    #[schemars(description = "Exact words copied from the text that show the concept.")]
     pub quote: String,
 }
 
-/// A relation as the generative model returns it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "A relation as the generative model returns it.")]
 pub struct ExtractedRelation {
-    /// Name of the concept the relation starts from.
+    #[schemars(description = "Name of the concept the relation starts from.")]
     pub subject: String,
-    /// Short name of the relation, for example `uses`.
+    #[schemars(description = "Short name of the relation, for example `uses`.")]
     pub predicate: String,
-    /// Name of the concept the relation points to.
+    #[schemars(description = "Name of the concept the relation points to.")]
     pub object: String,
-    /// Exact words copied from the text that show the relation.
+    #[schemars(description = "Exact words copied from the text that show the relation.")]
     pub quote: String,
 }
 
-/// The kind of constraint in a rule draft.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(description = "The kind of constraint in a rule draft.")]
 pub enum ConstraintKind {
-    /// The action is always forbidden.
+    #[schemars(description = "The action is always forbidden.")]
     Never,
-    /// The action is forbidden when the parameter has one of the values.
+    #[schemars(description = "The action is forbidden when the parameter has one of the values.")]
     ParamNotIn,
-    /// The action is allowed only when the parameter has one of the values.
+    #[schemars(
+        description = "The action is allowed only when the parameter has one of the values."
+    )]
     ParamIn,
 }
 
-/// A rule with its action, in the flat form a model or Claude writes.
-///
-/// The same type is the rule part of [`Extraction`] and the rule input of the
-/// MCP tool `vg_state`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(
+    description = "A rule with its action, in the flat form a model or Claude writes.\n\nThe same type is the rule part of [`Extraction`] and the rule input of the\nMCP tool `vg_state`."
+)]
 pub struct RuleDraft {
-    /// The rule as one sentence.
+    #[schemars(description = "The rule as one sentence.")]
     pub statement: String,
-    /// Exact words copied from the text that state the rule.
+    #[schemars(description = "Exact words copied from the text that state the rule.")]
     pub quote: String,
-    /// Short name of the action the rule is about, for example `git push`.
+    #[schemars(
+        description = "Short name of the action the rule is about, for example `git push`."
+    )]
     pub action_name: String,
-    /// Claude Code tool that performs the action: `Bash`, `Edit`, `Write` or another tool name.
+    #[schemars(
+        description = "Claude Code tool that performs the action: `Bash`, `Edit`, `Write` or another tool name."
+    )]
     pub tool: String,
-    /// Input field of the tool that holds the text to match: `command` for Bash, `file_path` for Edit and Write.
+    #[schemars(
+        description = "Input field of the tool that holds the text to match: `command` for Bash, `file_path` for Edit and Write."
+    )]
     pub field: String,
-    /// Regular expression (Rust regex syntax) that matches the text of that field when the call is this action. Use named groups such as `(?P<branch>\S+)` for parameters.
+    #[schemars(
+        description = r#"Regular expression (Rust regex syntax) that matches the text of that field when the call is this action. Use named groups such as `(?P<branch>\S+)` for parameters."#
+    )]
     pub pattern: String,
-    /// The kind of constraint.
+    #[schemars(description = "The kind of constraint.")]
     pub constraint: ConstraintKind,
-    /// Parameter the constraint is about: a named group of `pattern`. Empty for `never`.
+    #[schemars(
+        description = "Parameter the constraint is about: a named group of `pattern`. Empty for `never`."
+    )]
     pub param: String,
-    /// Values of the parameter. Empty for `never`.
+    #[schemars(description = "Values of the parameter. Empty for `never`.")]
     pub values: Vec<String>,
-    /// One realistic content of `field` that the rule must block.
+    #[schemars(description = "One realistic content of `field` that the rule must block.")]
     pub blocked_example: String,
-    /// One realistic content of `field` that is similar but must stay allowed. Empty when there is none.
+    #[schemars(
+        description = "One realistic content of `field` that is similar but must stay allowed. Empty when there is none."
+    )]
     pub allowed_example: String,
-    /// What to do instead of the forbidden action, as one sentence taken from the text. Empty when the text names none.
+    #[schemars(
+        description = "What to do instead of the forbidden action, as one sentence taken from the text. Empty when the text names none."
+    )]
     pub alternative: String,
-    /// Match the pattern anywhere in the text, not only where a command starts.
-    /// Not part of what a model writes.
     #[serde(default)]
     #[schemars(skip)]
     pub anywhere: bool,
 }
 
 impl RuleDraft {
-    /// Turns the draft into an action definition and a rule.
-    ///
-    /// This checks the structure only. The build layer checks the pattern.
-    ///
-    /// # Errors
-    /// Fails when a name is unusable as an identifier or the constraint is incomplete.
     pub fn into_items(
         self,
         evidence: Evidence,
@@ -138,18 +147,17 @@ impl RuleDraft {
     }
 }
 
-/// Everything the generative model returns for one chunk.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "Everything the generative model returns for one chunk.")]
 pub struct Extraction {
-    /// Concepts found in the chunk.
+    #[schemars(description = "Concepts found in the chunk.")]
     pub concepts: Vec<ExtractedConcept>,
-    /// Relations between those concepts.
+    #[schemars(description = "Relations between those concepts.")]
     pub relations: Vec<ExtractedRelation>,
-    /// Rules that forbid or restrict an action.
+    #[schemars(description = "Rules that forbid or restrict an action.")]
     pub rules: Vec<RuleDraft>,
 }
 
-/// The JSON schema of [`Extraction`], generated from the type.
 #[must_use]
 pub fn extraction_schema() -> serde_json::Value {
     let schema = schemars::schema_for!(Extraction);

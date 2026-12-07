@@ -8,63 +8,39 @@ use vg_model::{
 
 use crate::StoreError;
 
-/// A published concept as read from `terms.ttl`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConceptInfo {
-    /// Identifier.
     pub id: ConceptId,
-    /// Preferred name.
     pub label: String,
-    /// Other names.
     pub aliases: Vec<String>,
 }
 
-/// The annotations of a published rule as read from `rules.ttl`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleInfo {
-    /// Identifier.
     pub id: RuleId,
-    /// The rule as one sentence.
     pub statement: String,
-    /// The action the rule targets, when it targets one of the engine's actions.
     pub action: Option<ActionId>,
-    /// Where the rule comes from.
     pub evidence: Option<Evidence>,
-    /// What to do instead of the forbidden action, when the rule says.
     pub alternative: Option<String>,
-    /// The full rule, when the engine wrote it. A hand-written shape has none.
     pub rule: Option<Rule>,
 }
 
-/// A published fact as read from `facts.ttl`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FactInfo {
-    /// Identifier.
     pub id: FactId,
-    /// The fact as one sentence.
     pub statement: String,
 }
 
-/// The published ontology: the query copy, rebuilt in memory on every run.
 #[derive(Debug, Clone, Default)]
 pub struct Ontology {
-    /// Text of the term files, project and personal.
     pub terms_ttl: String,
-    /// Text of the action files.
     pub actions_ttl: String,
-    /// Text of the rule files: the SHACL shapes graph.
     pub rules_ttl: String,
-    /// Text of the fact files.
     pub facts_ttl: String,
-    /// Text of the reasoner output, empty when there is none.
     pub inferred_ttl: String,
-    /// Published concepts.
     pub concepts: Vec<ConceptInfo>,
-    /// Published action definitions.
     pub actions: Vec<Published<ActionDef>>,
-    /// Published rules by identifier.
     pub rules: BTreeMap<RuleId, RuleInfo>,
-    /// Published facts.
     pub facts: Vec<FactInfo>,
 }
 
@@ -108,10 +84,6 @@ fn is_a(props: &BTreeMap<String, Vec<String>>, class: &str) -> bool {
 }
 
 impl Ontology {
-    /// Builds the query copy from the text of the original files.
-    ///
-    /// # Errors
-    /// Fails when a file is not valid Turtle.
     pub fn from_texts(
         terms_ttl: String,
         actions_ttl: String,

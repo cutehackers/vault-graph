@@ -2,26 +2,14 @@ use vg_model::ExtractedConcept;
 
 use crate::BuildError;
 
-/// Turns texts into vectors.
 pub trait Embedder {
-    /// Returns one vector per text, in order.
-    ///
-    /// # Errors
-    /// Fails when the embedding server fails.
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, BuildError>;
 }
 
-/// Merges terms that mean the same thing. This is the slot of the decision
-/// model in the third build stage.
 pub trait TermMerger {
-    /// Returns the concepts with duplicates folded into aliases.
-    ///
-    /// # Errors
-    /// Fails when the underlying model fails.
     fn merge(&self, concepts: Vec<ExtractedConcept>) -> Result<Vec<ExtractedConcept>, BuildError>;
 }
 
-/// Cosine similarity of two vectors. Zero when either has no length.
 #[must_use]
 pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
@@ -34,18 +22,14 @@ pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     }
 }
 
-/// Merges concepts whose names are the same after normalization or whose
-/// name embeddings are closer than a threshold.
 pub struct EmbeddingMerger<'a> {
     embedder: &'a dyn Embedder,
     threshold: f32,
 }
 
 impl<'a> EmbeddingMerger<'a> {
-    /// Similarity above which two names count as the same term.
     pub const DEFAULT_THRESHOLD: f32 = 0.86;
 
-    /// Makes a merger with the default threshold.
     #[must_use]
     pub fn new(embedder: &'a dyn Embedder) -> Self {
         Self {
@@ -54,7 +38,6 @@ impl<'a> EmbeddingMerger<'a> {
         }
     }
 
-    /// Sets the similarity threshold.
     #[must_use]
     pub fn with_threshold(mut self, threshold: f32) -> Self {
         self.threshold = threshold;

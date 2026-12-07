@@ -1,4 +1,3 @@
-//! The gate blocks only tool calls that violate a published rule.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 use std::time::Instant;
@@ -171,8 +170,6 @@ fn a_call_without_a_matching_action_or_rule_passes() {
 #[test]
 fn never_blocks_every_call_of_the_action() {
     let (_dir, store) = store();
-    // The forbidden text is inside the argument of another command, so this
-    // action matches anywhere in the command, not only where a command starts.
     let mut drop = action("drop database", r"(?i)drop\s+database");
     drop.anywhere = true;
     publish(
@@ -346,8 +343,6 @@ fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything
         "deploy --env staging",
         "git push --force origin main && deploy --env production",
     ];
-    // The message of a hand-written shape holds a blank node name that is
-    // new on every run, so the rules are compared, not the texts.
     let rules = |verdict: Verdict| match verdict {
         Verdict::Allow => None,
         Verdict::Deny { violations } => Some(
@@ -375,7 +370,6 @@ fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything
         .unwrap();
     assert!(both.contains("Never force push to main") && both.contains("Deploy only to staging"));
 
-    // A shape written by hand may refer to anything, so everything is read.
     let rules = dir.path().join(".vg/ontology/rules.ttl");
     let mut text = std::fs::read_to_string(&rules).unwrap();
     text.push_str(
@@ -420,25 +414,19 @@ fn one_invalid_pattern_does_not_switch_off_the_other_rules() {
         broken,
     );
     let gate = Gate::new(ShaclChecker);
-    // The rule that works still blocks, also in a command that mentions the broken one.
     assert!(
         !gate
             .check_project(&store, &bash("git push --force origin main; brokentool x"))
             .unwrap()
             .is_allow()
     );
-    // Unrelated work is not disturbed.
     assert!(gate.check_project(&store, &bash("ls")).unwrap().is_allow());
-    // A call of the broken action is reported, not passed in silence.
     let err = gate
         .check_project(&store, &bash("brokentool x"))
         .unwrap_err();
     assert!(err.to_string().contains("invalid pattern"), "{err}");
 }
 
-/// Completion condition of the goal: one check takes less than 0.3 seconds.
-/// The measured part is what a hook does per call: read the originals, build
-/// the query copy, validate. 200 published rules stand for a large project.
 #[test]
 fn one_check_with_200_rules_takes_less_than_300_ms() {
     let (_dir, store) = store();

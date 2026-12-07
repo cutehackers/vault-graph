@@ -1,14 +1,8 @@
-//! `vg install`: puts this binary in place as `vg`.
-//!
-//! The install script downloads a release and runs this. `cargo xtask install`
-//! builds and runs this. So there is one implementation of the steps.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context as _, ensure};
 
-/// The text `vg --version` prints only for this engine.
 pub(crate) const ENGINE_MARK: &str = "vault-graph engine";
 
 fn is_engine(binary: &Path) -> bool {
@@ -18,8 +12,6 @@ fn is_engine(binary: &Path) -> bool {
         .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains(ENGINE_MARK))
 }
 
-/// Moves a `vg` that is not this engine out of the way as `vg-py`.
-/// Returns true when it moved one.
 fn rename_old_vg(bin: &Path) -> anyhow::Result<bool> {
     let vg = bin.join("vg");
     let old = bin.join("vg-py");
@@ -38,7 +30,6 @@ fn rename_old_vg(bin: &Path) -> anyhow::Result<bool> {
     Ok(true)
 }
 
-/// The vault-builder hooks read the path of the Python tool from this file.
 fn repoint_vault_hooks(home: &Path, vg: &Path, old: &Path) -> anyhow::Result<()> {
     let path = home.join(".claude/vault-builder/vault-hooks.json");
     let Ok(text) = std::fs::read_to_string(&path) else {
@@ -59,8 +50,6 @@ fn repoint_vault_hooks(home: &Path, vg: &Path, old: &Path) -> anyhow::Result<()>
     Ok(())
 }
 
-/// Registers user-scope MCP servers that started the Python tool again, with
-/// its new name. Uses the `claude` command, never edits its file directly.
 fn repoint_user_mcp(home: &Path, vg: &Path, old: &Path) {
     let Ok(text) = std::fs::read_to_string(home.join(".claude.json")) else {
         return;
@@ -130,7 +119,6 @@ pub(crate) fn install(bin_dir: Option<PathBuf>) -> anyhow::Result<()> {
         (Ok(a), Ok(b)) if a == b
     );
     if !same {
-        // Copy next to the target first, so a running `vg` is replaced in one step.
         let temp = bin.join(".vg-installing");
         std::fs::copy(&this, &temp)
             .with_context(|| format!("cannot write into {}", bin.display()))?;

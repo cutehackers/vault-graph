@@ -196,10 +196,11 @@ Everything that touches the outside is a trait. Tests plug in fakes.
 
 - Library crates define error types with `thiserror`. `anyhow` is used only in `vg-cli` and `xtask`.
 - Library crates contain no `unwrap`, `expect` or `panic!`. Clippy enforces this. Test code is exempt.
-- `unsafe` is forbidden. Public items have doc comments.
+- `unsafe` is forbidden.
+- Code carries no comments: no line or block comments, no doc comments (`///`, `//!`), none in tests. A name says what a thing is, and this file or a decision record says why. Sentences a program reads, such as help texts and JSON schema descriptions, are attributes (`#[arg(help = "...")]`, `#[schemars(description = "...")]`). `cargo xtask ci` fails when a Rust file under `crates/` or `xtask/` has a comment. `vendor/` holds another project's code and is not checked. See decision 0035.
 - Lint configuration lives in one place, the workspace `Cargo.toml`. Every crate inherits it.
 - `cargo deny check` checks licenses. A crate that allows only LGPL, GPL or AGPL fails the check.
-- Repeated tasks live in `cargo xtask`. `cargo xtask ci` runs fmt, clippy, test and deny, and checks that the generated schema file is current. `cargo xtask measure` times a check. `cargo xtask schema` rewrites the JSON schema of `Extraction` in `docs/schema/`. `cargo xtask install` builds the release binary and installs it as `vg`. `cargo xtask dist` packs the release asset and its checksum into `target/dist`.
+- Repeated tasks live in `cargo xtask`. `cargo xtask ci` runs the comment check, fmt, clippy, test and deny, and checks that the generated schema file is current. `cargo xtask measure` times a check. `cargo xtask schema` rewrites the JSON schema of `Extraction` in `docs/schema/`. `cargo xtask install` builds the release binary and installs it as `vg`. `cargo xtask dist` packs the release asset and its checksum into `target/dist`.
 - Two workflows in `.github/workflows` cover the engine: `engine-ci.yml` runs `cargo xtask ci` and the install script on pull requests that touch `engine/`, and `engine-release.yml` builds the asset for a tag `engine-vX.Y.Z`.
 
 ## Measurements and verification

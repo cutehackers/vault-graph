@@ -1,28 +1,19 @@
 use vg_store::{ConceptInfo, FactInfo, Ontology, RuleInfo};
 
-/// What the ontology knows about a piece of text.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Lookup {
-    /// Concepts whose name or alias appears in the text.
     pub concepts: Vec<ConceptInfo>,
-    /// Published rules that mention one of those concepts.
     pub rules: Vec<RuleInfo>,
-    /// Published facts that mention one of those concepts.
     pub facts: Vec<FactInfo>,
 }
 
 impl Lookup {
-    /// True when nothing was found.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.concepts.is_empty() && self.rules.is_empty() && self.facts.is_empty()
     }
 }
 
-/// Finds the terms of the ontology in `text` and collects what relates to them.
-///
-/// Matching is plain substring search without letter case. Names shorter than
-/// two characters are ignored.
 #[must_use]
 pub fn lookup(ontology: &Ontology, text: &str) -> Lookup {
     let haystack = text.to_lowercase();

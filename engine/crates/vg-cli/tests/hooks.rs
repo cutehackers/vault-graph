@@ -1,4 +1,3 @@
-//! The hooks, driven through the real binary the way Claude Code drives them.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 use std::io::Write as _;

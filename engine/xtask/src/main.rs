@@ -1,12 +1,4 @@
-//! Repeated tasks of the workspace. Run with `cargo xtask <task>`.
-//!
-//! - `ci`: fmt check, clippy with warnings as errors, tests, license check.
-//! - `measure`: times the PreToolUse hook of the release binary.
-//! - `schema`: rewrites `docs/schema/extraction.schema.json` from the Rust type.
-//! - `install`: builds the release binary and installs it as `vg`. The older
-//!   Python `vg` becomes `vg-py`, and the settings that named it follow.
-//! - `dist`: builds the release binary and packs it as the release asset in
-//!   `target/dist`, with its checksum file. The release workflow runs this.
+mod comments;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -32,7 +24,12 @@ fn run(program: &str, args: &[&str]) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn code_folders() -> Vec<PathBuf> {
+    vec![root().join("crates"), root().join("xtask")]
+}
+
 fn ci() -> anyhow::Result<()> {
+    comments::check(&code_folders())?;
     run("cargo", &["fmt", "--all", "--check"])?;
     run(
         "cargo",
@@ -71,9 +68,6 @@ fn schema(check_only: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Times the whole hook process, which is what Claude Code waits for:
-/// process start, reading the originals, building the query copy, validation,
-/// writing the log line.
 fn measure() -> anyhow::Result<()> {
     const RULES: usize = 200;
     const RUNS: usize = 30;
@@ -87,7 +81,6 @@ fn measure() -> anyhow::Result<()> {
     let header = vg_model::vocab::HEADER;
     let mut actions = String::from(header);
     let mut rules = String::from(header);
-    // Rules stand between the markers the engine writes, as published rules do.
     for i in 0..RULES {
         actions.push_str(&format!(
             "<urn:vg:action:a{i}> a vg:Action ; rdfs:label \"action {i}\" ; vg:tool \"Bash\" ; vg:field \"command\" ; vg:pattern \"tool{i}\\\\s+(?P<target>\\\\S+)\" .\n"
@@ -130,8 +123,6 @@ fn measure() -> anyhow::Result<()> {
             ensure!(denied == expect_deny, "unexpected verdict for `{command}`");
             Ok(elapsed)
         };
-        // The first run of a freshly built binary is slower: the operating
-        // system checks a new executable once. It is reported but not judged.
         let first = once()?;
         let mut times = Vec::with_capacity(RUNS);
         for _ in 0..RUNS {
@@ -151,7 +142,6 @@ fn measure() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Builds the release binary and lets it install itself as `vg`.
 fn install() -> anyhow::Result<()> {
     run("cargo", &["build", "--release", "--package", "vg-cli"])?;
     let vg = root().join("target/release/vg");
@@ -160,10 +150,8 @@ fn install() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Name of the release asset. `install.sh` downloads this name.
 const ASSET: &str = "vg-aarch64-apple-darwin.tar.gz";
 
-/// Packs the release binary and writes its SHA-256 next to it.
 fn dist() -> anyhow::Result<()> {
     ensure!(
         cfg!(all(target_os = "macos", target_arch = "aarch64")),
@@ -203,10 +191,13 @@ fn dist() -> anyhow::Result<()> {
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("ci") => ci(),
+        Some("comments") => comments::check(&code_folders()),
         Some("measure") => measure(),
         Some("schema") => schema(false),
         Some("install") => install(),
         Some("dist") => dist(),
-        other => bail!("unknown task {other:?}. Tasks: ci, measure, schema, install, dist"),
+        other => {
+            bail!("unknown task {other:?}. Tasks: ci, comments, measure, schema, install, dist")
+        }
     }
 }

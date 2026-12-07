@@ -1,7 +1,3 @@
-//! The completion conditions of the goal, as tests.
-//!
-//! One rule goes all the way: extracted from a document, held for approval,
-//! approved, used to block a tool call, and recorded.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
 use serde_json::json;
@@ -22,7 +18,6 @@ const DOC: &str = "# Git 규칙\n\n\
 force push(강제 푸시)는 git push의 한 종류다.\n\n\
 main 브랜치에는 force push를 하지 않는다.\n";
 
-/// Stands for the generative model: returns a fixed extraction.
 struct FakeChat(Extraction);
 impl ChatModel for FakeChat {
     fn complete_json(&self, _: &str, _: &str, _: &serde_json::Value) -> Result<String, BuildError> {
@@ -30,7 +25,6 @@ impl ChatModel for FakeChat {
     }
 }
 
-/// Stands for bge-m3: every text gets its own direction, so nothing merges on meaning.
 struct FakeEmbedder;
 impl Embedder for FakeEmbedder {
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, BuildError> {
@@ -44,7 +38,6 @@ impl Embedder for FakeEmbedder {
     }
 }
 
-/// Tries rules with the real verify layer, as the binary does.
 struct Tester;
 impl RuleTester for Tester {
     fn blocks(
@@ -110,8 +103,6 @@ fn extraction() -> Extraction {
                 pattern: "(".into(),
                 ..force_push_rule("main 브랜치에는 force push를 하지 않는다")
             },
-            // Compiles, but takes the remote name for the branch, so it cannot
-            // block its own example. The self-test must refuse it.
             RuleDraft {
                 statement: "wrong capture".into(),
                 pattern: r"git\s+push\s+--force\s+(?P<branch>\S+)".into(),
@@ -171,7 +162,6 @@ fn check(store: &Store, call: &ToolCall) -> Verdict {
 fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded() {
     let (_dir, store) = store();
 
-    // Build: concepts are published at once, the rule waits.
     let report = build(&store);
     assert_eq!(report.chunks, 1);
     assert_eq!(
@@ -183,8 +173,6 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
         report.proposed_rules,
         vec!["main 브랜치에는 force push를 하지 않는다".to_owned()]
     );
-    // Refused: the ungrounded concept, the broken pattern, and the rule that
-    // cannot block its own example.
     assert_eq!(report.rejected.len(), 3);
     assert!(
         report.rejected[2]
@@ -195,10 +183,8 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
     assert_eq!(ontology.concepts.len(), 2);
     assert!(ontology.rules.is_empty());
 
-    // Before approval the rule blocks nothing.
     assert!(check(&store, &force_push_to_main()).is_allow());
 
-    // Approval moves the rule into the originals.
     let pending = store.proposals().unwrap();
     assert_eq!(pending.len(), 1);
     approve(
@@ -213,7 +199,6 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
     assert!(store.proposals().unwrap().is_empty());
     assert_eq!(store.load().unwrap().rules.len(), 1);
 
-    // After approval the call is refused with the rule and its evidence.
     let verdict = check(&store, &force_push_to_main());
     let reason = verdict.reason().expect("the call must be denied");
     assert!(reason.contains("main 브랜치에는 force push를 하지 않는다"));
@@ -224,7 +209,6 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
     };
     assert!(check(&store, &other).is_allow());
 
-    // Everything is on record.
     let verdicts = store.verdicts().unwrap();
     assert_eq!(verdicts.len(), 3);
     assert!(verdicts[0].verdict.is_allow());
@@ -351,7 +335,6 @@ fn a_session_is_asked_about_the_review_queue_once() {
     build(&store);
     assert_eq!(pending_to_ask(&store, "s1").unwrap().len(), 1);
     assert!(pending_to_ask(&store, "s1").unwrap().is_empty());
-    // Another session is asked once too.
     assert_eq!(pending_to_ask(&store, "s2").unwrap().len(), 1);
     assert_eq!(store.proposals().unwrap().len(), 1);
     let _ = ProposalId::new("x").unwrap();
@@ -363,7 +346,6 @@ fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
     build(&store);
     let id = store.proposals().unwrap()[0].id.clone();
 
-    // An edit that makes the rule miss its own example is refused and nothing changes.
     let bad = RuleEdit {
         pattern: Some(r"git\s+pull\s+(?P<branch>\S+)".into()),
         ..RuleEdit::default()
@@ -375,7 +357,6 @@ fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
     };
     assert!(action.pattern.contains("push"));
 
-    // A good edit is saved and takes effect after approval.
     let good = RuleEdit {
         values: Some(vec!["main".into(), "release".into()]),
         ..RuleEdit::default()

@@ -17,54 +17,71 @@ use crate::project;
 use crate::rules::{describe, outcome, pending_id, published, rule_id, rule_lines};
 use crate::tester::GateTester;
 
-/// How many of the newest verdicts are searched for a blocked call.
 const RECENT_VERDICTS: usize = 50;
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct LookupParams {
-    /// Text to search for terms of the project ontology.
+    #[schemars(description = "Text to search for terms of the project ontology.")]
     text: String,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct RuleShape {
-    /// Short name of the action the rule is about, for example `git force push`.
+    #[schemars(
+        description = "Short name of the action the rule is about, for example `git force push`."
+    )]
     action_name: String,
-    /// Claude Code tool that performs the action, for example `Bash`.
+    #[schemars(description = "Claude Code tool that performs the action, for example `Bash`.")]
     tool: String,
-    /// Input field of the tool that holds the text to match, for example `command`.
+    #[schemars(
+        description = "Input field of the tool that holds the text to match, for example `command`."
+    )]
     field: String,
-    /// Regular expression (Rust regex syntax) that recognizes the tool call. For Bash it is matched where a command starts, so begin it with the command name, for example `git\s+push`. Use named groups for parameters.
+    #[schemars(
+        description = r#"Regular expression (Rust regex syntax) that recognizes the tool call. For Bash it is matched where a command starts, so begin it with the command name, for example `git\s+push`. Use named groups for parameters."#
+    )]
     pattern: String,
-    /// The kind of constraint.
+    #[schemars(description = "The kind of constraint.")]
     constraint: ConstraintKind,
-    /// Parameter the constraint is about: a named group of `pattern`. Empty for `never`.
     #[serde(default)]
+    #[schemars(
+        description = "Parameter the constraint is about: a named group of `pattern`. Empty for `never`."
+    )]
     param: String,
-    /// Values of the parameter. Empty for `never`.
     #[serde(default)]
+    #[schemars(description = "Values of the parameter. Empty for `never`.")]
     values: Vec<String>,
-    /// One realistic content of `field` that the rule must block. The engine tries the rule on it and refuses a rule that does not block it.
+    #[schemars(
+        description = "One realistic content of `field` that the rule must block. The engine tries the rule on it and refuses a rule that does not block it."
+    )]
     blocked_example: String,
-    /// A similar content of `field` that must stay allowed. May be empty.
     #[serde(default)]
+    #[schemars(description = "A similar content of `field` that must stay allowed. May be empty.")]
     allowed_example: String,
-    /// What to do instead of the forbidden action, as one sentence. Claude reads it when the rule blocks a call. Empty when the user named nothing.
     #[serde(default)]
+    #[schemars(
+        description = "What to do instead of the forbidden action, as one sentence. Claude reads it when the rule blocks a call. Empty when the user named nothing."
+    )]
     alternative: String,
-    /// Leave this false for a command. The pattern then matches only where a command starts (also after `&&`, `;`, `|`, `sudo` or `VAR=x`), so `echo`, `grep` or a commit message that only mentions the text is not blocked. Set true only when the forbidden text is an argument inside another command, such as SQL given to `psql -c`.
     #[serde(default)]
+    #[schemars(
+        description = "Leave this false for a command. The pattern then matches only where a command starts (also after `&&`, `;`, `|`, `sudo` or `VAR=x`), so `echo`, `grep` or a commit message that only mentions the text is not blocked. Set true only when the forbidden text is an argument inside another command, such as SQL given to `psql -c`."
+    )]
     match_anywhere: bool,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct StateParams {
-    /// The fact or rule as one sentence.
+    #[schemars(description = "The fact or rule as one sentence.")]
     statement: String,
-    /// The user's exact words that state it, copied from the user's message.
+    #[schemars(
+        description = "The user's exact words that state it, copied from the user's message."
+    )]
     quote: String,
-    /// Give this only for a rule that should block tool calls. Leave it out for a fact.
     #[serde(default)]
+    #[schemars(
+        description = "Give this only for a rule that should block tool calls. Leave it out for a fact."
+    )]
     rule: Option<RuleShape>,
 }
 
@@ -80,28 +97,32 @@ enum ReviewAction {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ReviewParams {
-    /// list: show what waits. test: try a pending rule on `text`. edit: change a pending rule. approve, reject: decide.
+    #[schemars(
+        description = "list: show what waits. test: try a pending rule on `text`. edit: change a pending rule. approve, reject: decide."
+    )]
     action: ReviewAction,
-    /// Proposal id, or the start of it. Needed for everything but list.
     #[serde(default)]
+    #[schemars(description = "Proposal id, or the start of it. Needed for everything but list.")]
     id: Option<String>,
-    /// For test: the content of the tool's input field to try, for example a shell command.
     #[serde(default)]
+    #[schemars(
+        description = "For test: the content of the tool's input field to try, for example a shell command."
+    )]
     text: Option<String>,
-    /// For edit: new regular expression.
     #[serde(default)]
+    #[schemars(description = "For edit: new regular expression.")]
     pattern: Option<String>,
-    /// For edit: new values of the constraint.
     #[serde(default)]
+    #[schemars(description = "For edit: new values of the constraint.")]
     values: Option<Vec<String>>,
-    /// For edit: new text the rule must block.
     #[serde(default)]
+    #[schemars(description = "For edit: new text the rule must block.")]
     blocked_example: Option<String>,
-    /// For edit: new text the rule must let pass.
     #[serde(default)]
+    #[schemars(description = "For edit: new text the rule must let pass.")]
     allowed_example: Option<String>,
-    /// For edit: new sentence that says what to do instead.
     #[serde(default)]
+    #[schemars(description = "For edit: new sentence that says what to do instead.")]
     alternative: Option<String>,
 }
 
@@ -116,22 +137,26 @@ enum RuleAction {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct RuleParams {
-    /// list: show the published rules. test: try a rule on `text`. fix: narrow a rule that blocked `text` by mistake. allow_once: let the blocked call `text` pass one time.
+    #[schemars(
+        description = "list: show the published rules. test: try a rule on `text`. fix: narrow a rule that blocked `text` by mistake. allow_once: let the blocked call `text` pass one time."
+    )]
     action: RuleAction,
-    /// Rule id, or the start of it. Needed for test and fix.
     #[serde(default)]
+    #[schemars(description = "Rule id, or the start of it. Needed for test and fix.")]
     id: Option<String>,
-    /// test: the text to try. fix: the exact text that was blocked by mistake. allow_once: the exact text of the blocked call.
     #[serde(default)]
+    #[schemars(
+        description = "test: the text to try. fix: the exact text that was blocked by mistake. allow_once: the exact text of the blocked call."
+    )]
     text: Option<String>,
-    /// For fix: the narrower regular expression.
     #[serde(default)]
+    #[schemars(description = "For fix: the narrower regular expression.")]
     pattern: Option<String>,
-    /// For fix: new values of the constraint.
     #[serde(default)]
+    #[schemars(description = "For fix: new values of the constraint.")]
     values: Option<Vec<String>>,
-    /// For fix: new sentence that says what to do instead.
     #[serde(default)]
+    #[schemars(description = "For fix: new sentence that says what to do instead.")]
     alternative: Option<String>,
 }
 
@@ -140,7 +165,6 @@ struct VgServer {
     explicit: Option<PathBuf>,
 }
 
-/// What the user can do instead when no dialog can be shown.
 fn in_a_terminal(action: &str) -> &'static str {
     match action {
         "approve" => "run `vg review approve <id>` in a terminal",
@@ -149,17 +173,6 @@ fn in_a_terminal(action: &str) -> &'static str {
     }
 }
 
-/// Asks the user to confirm one request, in a dialog of Claude Code.
-///
-/// Three requests may only come from the user: approving a proposed rule,
-/// narrowing a published rule, and letting one blocked call pass once. The
-/// engine does not trust Claude's word that the user agreed. It asks the user
-/// itself, through MCP elicitation: Claude Code shows `message` with the
-/// choices to accept or decline, and hands the answer back to this call.
-/// Claude cannot answer it. See docs/decisions/0021-approval-in-conversation.md.
-///
-/// Returns `None` when the user accepted. Otherwise returns what to tell
-/// Claude, and the request must not run.
 async fn refusal(
     context: &RequestContext<RoleServer>,
     action: &str,
@@ -180,7 +193,6 @@ async fn refusal(
             "this client cannot show one. It needs an interactive session of Claude Code 2.1.287 or later",
         );
     }
-    // No fields: the dialog is the description and the two choices.
     let asked = context
         .peer
         .create_elicitation(ElicitRequestParams::FormElicitationParams {
@@ -423,8 +435,6 @@ Tell the user in one line that it reaches teammates through a pull request with 
                     also_allow: Some(wrongly_blocked.to_owned()),
                     ..RuleEdit::default()
                 };
-                // The edit is saved only when the rule still blocks its own
-                // example and now lets the wrongly blocked text pass.
                 vg_build::edit_rule(&store, &id, edit, &GateTester)?;
                 let (action, rule) = published(&store.load()?, &id)?;
                 Ok(format!(
@@ -511,16 +521,11 @@ impl VgServer {
     }
 }
 
-// Claude Code shows these instructions even while the tools themselves are
-// not loaded yet, so they say which tool belongs to which moment.
 #[tool_handler(
     name = "vg",
     instructions = "vg checks Claude's tool calls against the rules of this project. When the user states a project rule or fact (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide rules waiting for review, use vg_review."
 )]
 impl ServerHandler for VgServer {
-    // From 2026-07-28 on a server may not send a request to the client, and
-    // the confirmation dialog is such a request. So the server speaks the
-    // version before it, which Claude Code falls back to.
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
         Cow::Borrowed(ProtocolVersion::known_up_to(&ProtocolVersion::V_2025_11_25))
     }

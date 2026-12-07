@@ -1,8 +1,3 @@
-//! Layer 2: files of the vg engine.
-//!
-//! This crate reads and writes the original Turtle files, the review queue,
-//! the logs and the record of user prompts. It does not judge content.
-
 mod config;
 mod error;
 mod ontology;
