@@ -70,7 +70,7 @@ Written conventions can become rules. This uses a local model, so start the serv
 vg build docs/conventions.md docs/runbooks/
 ```
 
-A rule the model wrote blocks nothing until a person approves it. When rules wait, Claude shows them once at the end of an answer in your next session and asks: approve, reject, or later. Say "later" and that session does not ask again. In the conversation you can ask Claude to show a waiting rule, try it on a command, change it and approve it. Claude Code asks you to confirm an approval in a permission prompt that shows the rule and its tried examples. Claude cannot approve on its own. The same is available in a terminal as `vg review`, `vg review test`, `vg review edit`, `vg review approve` and `vg review reject`.
+A rule the model wrote blocks nothing until a person approves it. When rules wait, Claude shows them once at the end of an answer in your next session and asks: approve, reject, or later. Say "later" and that session does not ask again. In the conversation you can ask Claude to show a waiting rule, try it on a command, change it and approve it. `vg` asks you to confirm an approval in a dialog inside Claude Code that shows the rule and its tried examples. Claude cannot approve on its own. The same is available in a terminal as `vg review`, `vg review test`, `vg review edit`, `vg review approve` and `vg review reject`.
 
 ## 5. Pull requests and CI
 
@@ -129,7 +129,7 @@ Run `vg doctor` first. It checks the installed binary, the rule files, every rul
 - The personal log of checks keeps about 8 MB: the current file and the one before it. Recorded prompts of a session are removed 30 days after the session last wrote. A sentence you said longer ago can no longer prove a rule you state, so the rule then waits for approval like one from a document.
 - A rule that a person typed into `rules.ttl`, outside the `# vg:begin` and `# vg:end` lines, still blocks. But every check then reads all rules and concepts. `vg doctor` warns and shows the first such line.
 - A rule is fast when its pattern starts with plain text, such as `git\s+push`. A pattern that starts with a group or holds `|` is compiled on every call of its tool. That costs about 0.1 ms each and matters only with hundreds of such rules.
-- Approving a rule, narrowing a rule and "allow once" need Claude Code's permission prompt. In headless runs (`claude -p`) and in the permission modes that show no prompts they are refused, and the terminal commands (`vg review approve`, `vg rules edit`) are the way.
+- Approving a rule, narrowing a rule and "allow once" need your answer in a dialog that `vg` opens in Claude Code. It needs an interactive session of Claude Code 2.1.287 or later. In headless runs (`claude -p`) and older versions they are refused, and the terminal commands (`vg review approve`, `vg rules edit`) are the way. A hook on the `Elicitation` event could answer the dialog for you. `vg doctor` warns when your settings have one.
 - Engines older than the first release do not know the format number and may read newer files without noticing. From the first release on, an engine that meets a newer format stops checking and tells the user to update.
 - Claude Code loads hooks only from the folder a session starts in. See step 2 for subfolders.
 

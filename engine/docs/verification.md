@@ -190,11 +190,21 @@ What each fix is checked by:
 - Only the rules of the matched action are validated, and only the needed files are read: `reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything` and `a_call_is_checked_without_reading_terms_or_facts` in `vg-verify/tests/gate.rs`.
 - An expression is compiled only when its leading text is in the input: `required_text_is_only_what_every_match_must_contain`.
 - A blocked call stays blocked when `.vg` cannot be written: `a_blocked_call_stays_blocked_when_nothing_can_be_written` in `flow.rs`. Before the fix the same steps let the push through.
-- A half-written log line, a full log, a log that is a link, a 300-character session id, a lock that is never released, confirmation notes and old session files: seven tests at the end of `vg-store/src/store.rs`.
+- A half-written log line, a full log, a log that is a link, a 300-character session id, a lock that is never released, and old session files: six tests at the end of `vg-store/src/store.rs`.
 - Quotes around a value: `quotes_around_a_value_do_not_get_it_past_a_rule`.
 - One invalid expression: `one_invalid_pattern_does_not_switch_off_the_other_rules`.
 - Long inputs in the log: `a_file_written_by_claude_is_not_copied_into_the_verdict_log`.
 - The update check of `vg doctor` used an HTTP client built without TLS against an https address, so it could never succeed. It now runs `curl`. `doctor_says_when_a_newer_release_is_out` covers it against a local server. Not verified against GitHub, because no release exists yet.
 
 Not changed: publishing rewrites the whole file, which only the build and approval paths pay. The prompt hook still reads everything: 6 ms with 200 rules, 73 ms with 5,000.
+
+## Confirmation in a dialog of the engine (decision 0021, changed again on 2026-12-07)
+
+The user chose to replace the permission prompt opened by the hook with a dialog the MCP server opens itself. The section "Confirmation by permission prompt" above describes the design before this one.
+
+- Tests in `flow.rs` play Claude Code over the MCP connection. A client without the dialog is refused with the terminal command. A declined dialog changes nothing, and the next call asks again. An accepted dialog lets exactly that request run. The text of each dialog is checked: it names the rule or command and what changes. Listing and trying ask nothing. A call that was never blocked is refused without a dialog.
+- The server answers `initialize` for protocol 2025-11-25 and sends `elicitation/create` during the tool call. The same tests cover this.
+- Real headless session with Claude Code 2.1.337, with the `vg` tools in the allowed tools: Claude called `vg_rule allow_once` for the blocked push. No dialog can be shown in `claude -p`. The server got no accept and answered "Not done", the push stayed blocked, and Claude told the user to accept the dialog or run the command in a terminal.
+- `vg doctor` warns about a hook on the `Elicitation` event: `doctor_says_when_a_hook_could_answer_the_confirmation_for_the_user`.
+- Not verified, because Claude must not answer the dialog for the user and a headless run shows none: how the dialog looks, that accepting it runs the request in a real session, and what `--dangerously-skip-permissions` does. Rows 4 to 6 of [checklist.md](checklist.md).
 

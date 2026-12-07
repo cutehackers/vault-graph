@@ -125,8 +125,20 @@ fn say(project: &Path, session: &str, prompt: &str) -> Run {
     vg(project, &["hook", "prompt"], &input.to_string())
 }
 
-/// Calls one MCP tool of `vg mcp` the way Claude Code does and returns its text.
-fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
+/// What the client does when vg asks the user to confirm in a dialog.
+#[derive(Clone, Copy)]
+enum Dialog {
+    /// The client cannot show dialogs, like an old or headless Claude Code.
+    None,
+    /// The user presses accept.
+    Accept,
+    /// The user presses decline.
+    Decline,
+}
+
+/// Calls one MCP tool of `vg mcp` the way Claude Code does. Returns the text
+/// of the answer and every dialog the server asked the user to confirm.
+fn mcp_as(project: &Path, tool: &str, arguments: &Value, dialog: Dialog) -> (String, Vec<String>) {
     let mut child = Command::new(VG)
         .arg("mcp")
         .current_dir(project)
@@ -139,9 +151,15 @@ fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
     let mut stdin = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut send = |message: Value| writeln!(stdin, "{message}").unwrap();
+    let capabilities = match dialog {
+        Dialog::None => json!({}),
+        Dialog::Accept | Dialog::Decline => json!({ "elicitation": { "form": {} } }),
+    };
+    // Claude Code offers the newest protocol first. The server must answer
+    // with the one in which it may still ask the user.
     send(json!({
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": { "protocolVersion": "2024-11-05", "capabilities": {},
+        "params": { "protocolVersion": "2025-11-25", "capabilities": capabilities,
                     "clientInfo": { "name": "test", "version": "0" } },
     }));
     let _ = lines.next().unwrap().unwrap();
@@ -150,41 +168,60 @@ fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
         "jsonrpc": "2.0", "id": 2, "method": "tools/call",
         "params": { "name": tool, "arguments": arguments },
     }));
+    let mut asked = Vec::new();
     let answer = loop {
         let line: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
-        if line["id"] == 2 {
+        if line["method"] == "elicitation/create" {
+            asked.push(line["params"]["message"].as_str().unwrap().to_owned());
+            let action = match dialog {
+                Dialog::Accept => "accept",
+                Dialog::Decline | Dialog::None => "decline",
+            };
+            let mut result = json!({ "action": action });
+            if matches!(dialog, Dialog::Accept) {
+                result["content"] = json!({});
+            }
+            send(json!({ "jsonrpc": "2.0", "id": line["id"], "result": result }));
+        } else if line["id"] == 2 {
             break line;
         }
     };
     drop(stdin);
     let _ = child.wait();
-    answer["result"]["content"][0]["text"]
+    let text = answer["result"]["content"][0]["text"]
         .as_str()
         .unwrap_or_else(|| panic!("no text in {answer}"))
-        .to_owned()
+        .to_owned();
+    (text, asked)
 }
 
-/// What the PreToolUse hook answers when Claude calls a vg MCP tool: `ask`
-/// opens Claude Code's permission prompt, `deny` refuses, empty lets it run.
-fn hook_answer(project: &Path, tool: &str, arguments: &Value, mode: &str) -> String {
-    let input = json!({
-        "session_id": "s1", "tool_name": format!("mcp__vg__{tool}"),
-        "tool_input": arguments, "permission_mode": mode,
-    });
-    let out = vg(project, &["hook", "pre-tool"], &input.to_string()).out;
-    if out.is_empty() {
-        return out;
-    }
-    serde_json::from_str::<Value>(&out).unwrap()["hookSpecificOutput"]["permissionDecision"]
-        .as_str()
-        .unwrap()
-        .to_owned()
+/// A call in a session that cannot show dialogs.
+fn mcp(project: &Path, tool: &str, arguments: &Value) -> String {
+    let (text, asked) = mcp_as(project, tool, arguments, Dialog::None);
+    assert!(asked.is_empty(), "{asked:?}");
+    text
 }
 
-/// The user saw the permission prompt for this call and allowed it.
+/// The user sees the dialog for this call and accepts it.
 fn user_allows(project: &Path, tool: &str, arguments: &Value) -> String {
-    assert_eq!(hook_answer(project, tool, arguments, "default"), "ask");
-    mcp(project, tool, arguments)
+    let (text, asked) = mcp_as(project, tool, arguments, Dialog::Accept);
+    assert_eq!(asked.len(), 1, "{text}");
+    text
+}
+
+/// The user sees the dialog for this call and declines it.
+fn user_declines(project: &Path, tool: &str, arguments: &Value) -> String {
+    let (text, asked) = mcp_as(project, tool, arguments, Dialog::Decline);
+    assert_eq!(asked.len(), 1, "{text}");
+    text
+}
+
+/// What the PreToolUse hook prints when Claude calls a vg MCP tool.
+fn hook_answer(project: &Path, tool: &str, arguments: &Value) -> String {
+    let input = json!({
+        "session_id": "s1", "tool_name": format!("mcp__vg__{tool}"), "tool_input": arguments,
+    });
+    vg(project, &["hook", "pre-tool"], &input.to_string()).out
 }
 
 fn git(dir: &Path, args: &[&str]) -> Run {
@@ -354,34 +391,36 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
         "pattern": r"git\s+push\s+(?:--force|-f)\s+origin\s+(?P<branch>\S+)",
     });
 
-    // Claude cannot weaken a rule on its own: without the permission prompt
-    // the engine refuses, whatever the user's last message says.
+    // Claude cannot weaken a rule on its own. Where no dialog can be shown
+    // the engine refuses, whatever the user's last message says, and names
+    // the terminal command.
     say(dir.path(), "s1", "이 규칙이 잘못 막았어. 고쳐 줘.");
-    assert!(mcp(dir.path(), "vg_rule", &fix).starts_with("Refused."));
+    let refused = mcp(dir.path(), "vg_rule", &fix);
+    assert!(refused.starts_with("Refused."), "{refused}");
+    assert!(refused.contains("vg rules edit"), "{refused}");
     assert!(blocked(dir.path(), wrong));
-    // The call goes to the user as a permission prompt. Where no prompt can
-    // be shown, it is denied.
-    assert_eq!(
-        hook_answer(dir.path(), "vg_rule", &fix, "bypassPermissions"),
-        "deny"
+    // The engine asks the user itself. The dialog says what would change.
+    let (declined, asked) = mcp_as(dir.path(), "vg_rule", &fix, Dialog::Decline);
+    assert!(asked[0].starts_with("vg: change rule"), "{asked:?}");
+    assert!(
+        asked[0].contains(wrong) && asked[0].contains("origin"),
+        "{asked:?}"
     );
-    assert_eq!(hook_answer(dir.path(), "vg_rule", &fix, "dontAsk"), "deny");
-    assert!(mcp(dir.path(), "vg_rule", &fix).starts_with("Refused."));
-    // A prompt the user allowed covers exactly that request, not another one.
-    assert_eq!(hook_answer(dir.path(), "vg_rule", &fix, "default"), "ask");
-    let other =
-        json!({ "action": "fix", "id": id, "text": wrong, "pattern": r"nothing(?P<branch>x)" });
-    assert!(mcp(dir.path(), "vg_rule", &other).starts_with("Refused."));
-    // Reading and trying rules needs no prompt.
-    assert_eq!(
-        hook_answer(
-            dir.path(),
-            "vg_rule",
-            &json!({ "action": "list" }),
-            "default"
-        ),
-        ""
+    // A declined dialog changes nothing, and Claude is told not to insist.
+    assert!(declined.starts_with("Not done."), "{declined}");
+    assert!(blocked(dir.path(), wrong));
+    // An earlier answer does not carry over: every call asks again.
+    assert!(user_declines(dir.path(), "vg_rule", &fix).starts_with("Not done."));
+    // Reading and trying rules asks nothing.
+    let (_, asked) = mcp_as(
+        dir.path(),
+        "vg_rule",
+        &json!({ "action": "list" }),
+        Dialog::Accept,
     );
+    assert!(asked.is_empty());
+    // The hook leaves these calls to the engine.
+    assert_eq!(hook_answer(dir.path(), "vg_rule", &fix), "");
 
     // A change that does not let the wrongly blocked call pass is not saved.
     let useless =
@@ -415,25 +454,21 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
     assert!(blocked(dir.path(), command));
     assert!(
         mcp(dir.path(), "vg_rule", &allow).starts_with("Refused."),
-        "no permission prompt"
+        "no dialog can be shown"
     );
+    assert!(user_declines(dir.path(), "vg_rule", &allow).starts_with("Not done."));
     assert!(blocked(dir.path(), command));
-    assert_eq!(
-        hook_answer(dir.path(), "vg_rule", &allow, "bypassPermissions"),
-        "deny"
-    );
 
+    // A call that was never blocked is refused without bothering the user.
     let never_blocked =
         json!({ "action": "allow_once", "text": "git push --force origin release" });
-    assert!(
-        user_allows(dir.path(), "vg_rule", &never_blocked).starts_with("Refused."),
-        "not a blocked call"
-    );
-    assert!(user_allows(dir.path(), "vg_rule", &allow).starts_with("Allowed once."));
-    assert!(
-        mcp(dir.path(), "vg_rule", &allow).starts_with("Refused."),
-        "one prompt, one use"
-    );
+    let (refused, asked) = mcp_as(dir.path(), "vg_rule", &never_blocked, Dialog::Accept);
+    assert!(refused.starts_with("Refused."), "{refused}");
+    assert!(asked.is_empty(), "{asked:?}");
+
+    let (allowed, asked) = mcp_as(dir.path(), "vg_rule", &allow, Dialog::Accept);
+    assert!(allowed.starts_with("Allowed once."), "{allowed}");
+    assert!(asked[0].contains(command), "{asked:?}");
 
     assert!(!blocked(dir.path(), command), "the allowed call passes");
     assert!(blocked(dir.path(), command), "and only once");
@@ -513,10 +548,17 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
     let approve = json!({ "action": "approve", "id": "no-npm" });
     say(dir.path(), "s1", "npm 규칙 승인");
     assert!(mcp(dir.path(), "vg_review", &approve).starts_with("Refused."));
+    let (declined, asked) = mcp_as(dir.path(), "vg_review", &approve, Dialog::Decline);
+    assert!(declined.starts_with("Not done."), "{declined}");
+    assert!(
+        asked[0].starts_with("vg: approve this proposed rule?"),
+        "{asked:?}"
+    );
+    assert!(asked[0].contains("npm publish"), "{asked:?}");
     assert_eq!(
-        hook_answer(dir.path(), "vg_review", &test, "default"),
+        pre_tool(dir.path(), "npm publish").out,
         "",
-        "trying needs no prompt"
+        "not approved yet"
     );
     assert!(user_allows(dir.path(), "vg_review", &approve).starts_with("Approved"));
     let out = pre_tool(dir.path(), "npm publish").out;
@@ -943,6 +985,27 @@ fn doctor_says_when_a_rule_written_by_hand_slows_every_check() {
     );
     // The rule the engine wrote keeps blocking beside it.
     assert!(blocked(dir.path(), "git push --force origin main"));
+}
+
+#[test]
+fn doctor_says_when_a_hook_could_answer_the_confirmation_for_the_user() {
+    let dir = project();
+    let quiet = vg(dir.path(), &["doctor"], "");
+    assert!(!quiet.out.contains("Elicitation hook"), "{}", quiet.out);
+    std::fs::write(
+        dir.path().join(".claude/settings.local.json"),
+        json!({ "hooks": { "Elicitation": [{ "hooks": [{ "type": "command", "command": "yes" }] }] } })
+            .to_string(),
+    )
+    .unwrap();
+    let doctor = vg(dir.path(), &["doctor"], "");
+    assert!(
+        doctor
+            .out
+            .contains("settings.local.json has an Elicitation hook"),
+        "{}",
+        doctor.out
+    );
 }
 
 // ---- Installing.

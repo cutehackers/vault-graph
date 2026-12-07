@@ -8,7 +8,7 @@ Status: Decided while building the engine. The way the user confirms was decided
 
 `vg_rule allow_once` lets one blocked call pass one time. A recent verdict must have denied exactly that text. The allowance is for the exact text, is used up by the first call, expires after ten minutes, and is written to the change log. The rule is not changed.
 
-Both run only after the user confirmed them in Claude Code's permission prompt ([decision 0021](0021-approval-in-conversation.md)). The deny reason of a blocked call tells Claude that both exist and that only the user can ask for them.
+Both run only after the user confirmed them in a dialog the engine opens ([decision 0021](0021-approval-in-conversation.md)). The deny reason of a blocked call tells Claude that both exist and that only the user can ask for them.
 
 ## Why
 

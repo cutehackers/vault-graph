@@ -1,31 +1,33 @@
-# The user confirms approvals in Claude Code's permission prompt
+# The engine asks the user to confirm approvals in a dialog of its own
 
-Status: Confirmed by the user (2026-12-07). Replaces the earlier check for an approval word in the user's prompt
+Status: Confirmed by the user (2026-12-07). Replaces, in this order, the check for an approval word in the user's prompt and the permission prompt opened by the PreToolUse hook
 
 ## Decision
 
 Three requests may only come from the user: approving a proposed rule (`vg_review approve`), narrowing a published rule (`vg_rule fix`), and letting one blocked call pass once (`vg_rule allow_once`).
 
-When Claude calls one of them, the PreToolUse hook answers with `permissionDecision: "ask"`. Claude Code then shows the user its own permission prompt with the text the hook wrote: which rule, what changes, and the tried examples. The hook also notes that the prompt was opened for exactly this request (tool action, id, text, pattern, values). The MCP tool runs only when it finds that note, and uses it up. The note expires after ten minutes.
+When Claude calls one of them, the MCP server first checks what it can check without the user: the proposal exists, the rule really blocks the named text, the call really was blocked a moment ago. Then it asks the user through MCP elicitation. Claude Code shows the description the server wrote, with the choices to accept or decline, and returns the answer to the same tool call. The request runs only on accept.
 
-Where no prompt can be shown, the request is refused and Claude is told which terminal command the user can run instead: in the permission modes `bypassPermissions` and `dontAsk` the hook denies the call, in headless runs (`claude -p`) Claude Code denies a call that would prompt, and in a session without the hooks the MCP tool finds no note.
+- Decline or dismiss: nothing changes, and Claude is told not to ask again unless the user brings it up.
+- A client that did not declare elicitation, or a dialog that cannot be shown: the request is refused and Claude is told which terminal command the user can run instead.
 
-Listing, trying and editing a waiting rule, and rejecting one, need no prompt.
+Listing, trying and editing a waiting rule, and rejecting one, ask nothing.
+
+The server offers MCP protocol versions up to 2025-11-25. From 2026-07-28 on the protocol does not let a server send a request to the client, and rmcp refuses to send one there.
 
 ## Why
 
-The first design looked for a word such as `approve` in the user's latest prompt. The user called it too primitive, and it is: "do not approve this" passes, and it guesses intent from wording. A permission prompt is a real act of the user on a described request, and Claude cannot answer it.
+The engine has to know the user's answer, not guess it.
 
-The note closes the gap of a session without hooks: there the tool would otherwise run unconfirmed.
+The design before this one had the PreToolUse hook answer `ask`, so that Claude Code showed its permission prompt, and the hook left a note that the prompt had been opened. The MCP tool ran when it found the note. That had three weak points. The engine never saw what the user pressed. The note existed before the user answered and lived for ten minutes. And it leaned on behaviour the Claude Code documentation does not state: whether the prompt still appears when the tool is in `permissions.allow`, and what the modes `acceptEdits`, `bypassPermissions` and `dontAsk` do with `ask` from a hook.
+
+With elicitation the answer is the return value of a request the engine itself sent. There is no note and no time limit, a decline is told apart from a missing dialog, and a test can play the client and answer accept or decline, so the whole path runs in CI.
 
 ## Rejected alternatives and open points
 
-- Approval word in the latest prompt: replaced, see above.
-- Word plus the name of the rule: rejected. Still a comparison of text.
-- Terminal only: rejected. A wrong block must be repairable without leaving the conversation.
-- A user who added the `vg` tools to `permissions.allow`: the Claude Code documentation says that `ask` from a hook prompts the user, and does not say whether an allow rule suppresses that prompt. To be checked by hand, see `docs/checklist.md`.
-- If the user declines the prompt, the note stays until it expires. It can only be used by the same request, which again goes through a prompt.
-
-## Update after the safety review of 2026-12-07
-
-The note is written before the user answers, so a declined prompt used to leave a note behind for ten minutes. The note now names the session that opened it. A new prompt of the same session replaces the older notes of that session, and the Stop hook drops the notes of its session that nobody used. A note still expires after ten minutes.
+- Approval word in the latest prompt: the first design. The user called it too primitive, and it is: "do not approve this" passes.
+- Permission prompt through the hook plus a note: the second design, see above.
+- Elicitation with the hook prompt as a fallback for older Claude Code: rejected by the user's choice of one path. Two ways to confirm mean two things to test, and the fallback is the part that leans on undocumented behaviour. Older versions use the terminal commands.
+- A hook on the `Elicitation` event can answer the dialog without showing it. Only the user or the team can add such a hook to the settings. `vg doctor` warns when the project or user settings have one.
+- Not verified by the engine's own tests: how the dialog looks in Claude Code, and what the permission modes that skip prompts do with it. If no dialog can be shown the engine gets no accept, so the request does not run. Rows 4 to 6 of [checklist.md](../checklist.md).
+- A form without fields is valid by the specification. If a client draws it badly, add one checkbox.
