@@ -494,3 +494,8 @@ Checked in a headless Claude Code session (`claude -p`, model haiku) in a projec
 - Tests: a correction of a known fact is brought up once and not again in the same turn. No reminder when `vg_state` was called after the prompt, for an ordinary prompt, for "no, run the other test", or for a question. Three reminders per session at most. `remind_to_record = false` turns it off ([decision 0055](decisions/0055-a-statement-claude-did-not-record-is-brought-up-once.md)).
 - Not run: how often an ordinary prompt of real work triggers the reminder.
 
+### Codex CLI (2026-12-08)
+
+- Not run with Codex: it is not installed on the development machine.
+- Tests: `vg setup --codex` run twice writes `.codex/hooks.json` with one entry per event and adds `[mcp_servers.vg]` once to a `.codex/config.toml` that already had other content, which is kept. The PreToolUse hook answers a patch of the documented shape with the facts of the part it changes ([decision 0056](decisions/0056-setup-can-also-connect-codex.md)).
+

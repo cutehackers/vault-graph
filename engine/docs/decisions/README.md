@@ -61,3 +61,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0053](0053-facts-about-a-file-arrive-when-it-is-changed.md) | Facts and decisions about a named part arrive when Claude reads or changes one of its files | Decided while building, waits for the user |
 | [0054](0054-two-documents-that-answer-differently-are-reported.md) | Two documents that give different answers for the same thing are reported, and the user chooses or keeps both | Decided while building, waits for the user |
 | [0055](0055-a-statement-claude-did-not-record-is-brought-up-once.md) | A correction or team convention in the user's prompt that Claude did not record is brought up once when the turn ends | Decided while building, waits for the user |
+| [0056](0056-setup-can-also-connect-codex.md) | `vg setup --codex` writes the same hooks and the MCP server for Codex CLI | Decided while building, waits for the user |

@@ -44,6 +44,11 @@ enum Command {
             help = "Write the full path of this binary into the settings instead of `vg`. The settings then work on this machine only"
         )]
         absolute: bool,
+        #[arg(long)]
+        #[arg(
+            help = "Also connect this project to Codex CLI: hooks in `.codex/hooks.json` and the MCP server in `.codex/config.toml`"
+        )]
+        codex: bool,
     },
     #[command(about = "Say in plain sentences which rules a branch adds, changes or retires")]
     Diff {
@@ -366,7 +371,9 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Command::Init => commands::init(cli.project.as_deref()),
-        Command::Setup { absolute } => setup::set_up(cli.project.as_deref(), absolute),
+        Command::Setup { absolute, codex } => {
+            setup::set_up(cli.project.as_deref(), absolute, codex)
+        }
         Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),
         Command::Verify { base } => gitflow::verify(cli.project.as_deref(), base.as_deref()),
         Command::Install { bin_dir } => install::install(bin_dir),

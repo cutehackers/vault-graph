@@ -274,7 +274,28 @@ fn format_decision(kind: &str, reason: &str) -> String {
     .to_string()
 }
 
-const FILE_TOOLS: [&str; 5] = ["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"];
+const FILE_TOOLS: [&str; 6] = [
+    "Read",
+    "Edit",
+    "Write",
+    "MultiEdit",
+    "NotebookEdit",
+    "apply_patch",
+];
+const PATCH_FILE_LINES: [&str; 3] = ["*** Update File: ", "*** Add File: ", "*** Delete File: "];
+
+fn find_path_in_a_patch(call: &ToolCall) -> Option<&str> {
+    call.input
+        .get("command")
+        .and_then(serde_json::Value::as_str)?
+        .lines()
+        .find_map(|line| {
+            PATCH_FILE_LINES
+                .iter()
+                .find_map(|start| line.strip_prefix(start))
+        })
+        .map(str::trim)
+}
 
 fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Option<String> {
     if !FILE_TOOLS.contains(&call.tool.as_str()) {
@@ -282,7 +303,8 @@ fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Opti
     }
     let path = ["file_path", "notebook_path"]
         .iter()
-        .find_map(|field| call.input.get(*field).and_then(serde_json::Value::as_str))?;
+        .find_map(|field| call.input.get(*field).and_then(serde_json::Value::as_str))
+        .or_else(|| find_path_in_a_patch(call))?;
     let ontology = store.load().ok()?;
     if ontology.terms.is_empty() {
         return None;
