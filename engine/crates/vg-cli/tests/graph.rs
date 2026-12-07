@@ -858,3 +858,49 @@ fn the_fact_of_the_most_exactly_named_term_comes_first() {
     let loose = found.find("ontology file holds rules").expect(&found);
     assert!(exact < loose, "{found}");
 }
+
+fn run_git_in(dir: &Path, args: &[&str]) {
+    let done = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+}
+
+#[test]
+fn a_branch_shows_the_reviewer_the_facts_it_adds_and_removes_with_their_sentences() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "postgres", "mysql", "payments team"] {
+        add_term(&store, name, None);
+    }
+    let old = add_fact(&store, "billing-api", "uses", "mysql");
+    add_fact(&store, "payments team", "owns", "billing-api");
+    run_git_in(dir.path(), &["init", "-q", "-b", "main"]);
+    run_git_in(dir.path(), &["add", "-A"]);
+    run_git_in(dir.path(), &["commit", "-q", "-m", "facts"]);
+    run_git_in(dir.path(), &["checkout", "-q", "-b", "change"]);
+
+    add_fact(&store, "billing-api", "uses", "postgres");
+    let retired = run_vg(dir.path(), &["facts", "retire", old.id.read_text()], "");
+    assert!(retired.ok, "{}", retired.err);
+
+    let out = run_vg(dir.path(), &["diff", "--base", "main"], "").out;
+    assert!(out.contains("### Added facts (1)"), "{out}");
+    assert!(
+        out.contains(
+            "- billing-api uses postgres: \"billing-api uses postgres.\" (docs/services.md)"
+        ),
+        "{out}"
+    );
+    assert!(out.contains("### Removed facts (1)"), "{out}");
+    assert!(out.contains("- billing-api uses mysql"), "{out}");
+    assert!(!out.contains("payments team owns billing-api"), "{out}");
+}

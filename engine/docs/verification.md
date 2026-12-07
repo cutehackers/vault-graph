@@ -454,3 +454,7 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 - Tests: `vg`, `vg verify` and `vg build` stay three terms, "rule" joins "rules", "Claude" joins "Claude Code", "payment team" joins "payments team", and "vg rules edit" stays apart from "vg rules retire".
 - Tried and dropped: asking again only when the first answer for a chunk is empty. Two builds gave 30 facts each time, as without it, because the second answer was empty too.
 - A term named with a version, such as "Claude Code 2.1", no longer makes the engine hold a fact about "Claude Code".
+
+### Facts in the summary of a branch (2026-12-08)
+
+- `vg diff` and `vg verify` printed only "facts: 2 -> 3" for a branch. They now list the added, changed and removed facts, each with its sentence and document, at most 20 per list. A test builds a branch that adds one fact and retires one, and reads both in the output.
