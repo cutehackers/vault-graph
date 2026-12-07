@@ -13,6 +13,7 @@ use crate::{HookKind, project};
 
 const MAX_ITEMS: usize = 5;
 const MAX_CHARS: usize = 1200;
+const MAX_SENTENCE_CHARS: usize = 120;
 const MAX_PROPOSALS: usize = 5;
 
 #[derive(Debug, Deserialize)]
@@ -114,6 +115,16 @@ fn handle_session_start(store: &Store) -> anyhow::Result<Option<String>> {
     Ok(None)
 }
 
+fn shorten_sentence(sentence: &str) -> String {
+    let joined = sentence.split_whitespace().collect::<Vec<_>>().join(" ");
+    if joined.chars().count() <= MAX_SENTENCE_CHARS {
+        return joined;
+    }
+    let mut cut: String = joined.chars().take(MAX_SENTENCE_CHARS).collect();
+    cut.push('…');
+    cut
+}
+
 fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     store.record_prompt(&PromptRecord {
         at: read_clock(),
@@ -135,6 +146,13 @@ fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<Stri
     }
     for fact in found.facts.iter().take(MAX_ITEMS) {
         out.push_str(&format!("\n- fact: {}", fact.statement));
+        if !fact.evidence.quote.is_empty() && fact.evidence.quote != fact.statement {
+            out.push_str(&format!(
+                " (\"{}\", {})",
+                shorten_sentence(&fact.evidence.quote),
+                fact.evidence.source.label()
+            ));
+        }
     }
     for page in pages.iter().take(MAX_ITEMS) {
         out.push_str(&format!("\n- {}", crate::graph::format_page_line(page)));
