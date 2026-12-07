@@ -445,3 +445,4 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 - Kept from this run: a relation whose quote is only a line of a fenced code block is refused, with a test.
 - Rebuilt from the saved answers of a build above: 29 facts and 4 held, where it was 29 and 5. "vg runs Claude Code" is published once now.
 - Open: the model still returns nothing for about 5 of 12 chunks, and a fact about `vg verify` is often given to `vg`.
+- A relation whose subject the sentence shows only inside one piece of inline code gets that code as its subject: "vg checks for CI" from "`vg verify` is the check for CI." becomes "vg verify checks for CI". With two such pieces in the sentence nothing changes. A test covers both.

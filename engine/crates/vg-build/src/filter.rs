@@ -145,6 +145,10 @@ pub(crate) fn is_heading(quote: &str, text: &str) -> bool {
             .any(|line| line.trim_start().starts_with('#') && strip_heading_marks(line) == wanted)
 }
 
+fn is_part_of_a_word(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '-')
+}
+
 fn has_whole_word(text: &str, word: &str) -> bool {
     let mut from = 0;
     while let Some(offset) = text[from..].find(word) {
@@ -152,7 +156,7 @@ fn has_whole_word(text: &str, word: &str) -> bool {
         let end = start + word.len();
         let before = text[..start].chars().next_back();
         let after = text[end..].chars().next();
-        if !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric) {
+        if !before.is_some_and(is_part_of_a_word) && !after.is_some_and(is_part_of_a_word) {
             return true;
         }
         from = start + text[start..].chars().next().map_or(1, char::len_utf8);
