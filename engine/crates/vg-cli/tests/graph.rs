@@ -822,6 +822,24 @@ fn a_name_with_a_hyphen_is_found_when_the_text_writes_it_with_a_space() {
 }
 
 #[test]
+fn the_prompt_hook_shows_each_fact_with_its_sentence_and_document() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "postgres"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "billing-api", "uses", "postgres");
+
+    let out = say(dir.path(), "s1", "why is billing-api slow on postgres?").out;
+    assert!(
+        out.contains(
+            "- fact: billing-api uses postgres (\"billing-api uses postgres.\", docs/services.md)"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
 fn the_fact_of_the_most_exactly_named_term_comes_first() {
     let dir = make_project();
     let store = Store::open(dir.path());

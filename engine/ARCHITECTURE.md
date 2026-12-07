@@ -221,7 +221,7 @@ The four hooks read JSON from standard input. They print nothing unless a rule, 
 | Hook | Does | Emits |
 | --- | --- | --- |
 | session-start | Nothing when the engine is installed. The shell line of the hook prints the install notice when `vg` is not on `PATH`. | Nothing, or the notice. |
-| prompt | Records the prompt under `sessions/`. Reads the Vault pages that changed. Finds terms in the prompt. | Only when the prompt names a term: the rules, the facts one or two steps from the term and the Vault pages that mention it. At most five of each, 1200 characters, as context for Claude. |
+| prompt | Records the prompt under `sessions/`. Reads the Vault pages that changed. Finds terms in the prompt. | Only when the prompt names a term: the rules, the facts one or two steps from the term and the Vault pages that mention it. Each fact comes with its sentence of the document, cut at 120 characters, and the name of the document. At most five of each, 1200 characters, as context for Claude. |
 | pre-tool | Asks the verify layer for a verdict and logs it. A denied call that the user allowed once passes and uses the allowance up. | Only when a rule blocks the call: `permissionDecision: "deny"` with the rule, its source and the alternative. |
 | stop | Looks for pending proposals. | Once per session, `decision: "block"` with the numbered list of kinds and relation definitions and at most five other proposals. Claude then asks the user. |
 

@@ -434,3 +434,4 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 - In the build without the second request "vg runs Claude Code" was both held and published, from two sentences. A held fact is now published and released when a later sentence names both terms. A test covers it.
 - Tests: the second request is shown what was found and adds only what was missed, and without the setting a chunk is asked once for its graph.
 - Weak facts remain in every build, such as "hooks let every call" and "pattern starts with group". Their terms are common words the model was told not to return.
+- The prompt hook now prints each fact with its sentence and document, because three words such as "gateway sends auth-api" leave out what the sentence says. On the built project: `- fact: vg rules retire removes rules ("or remove it with `vg rules retire`", docs/adopting.md)`. The limit of 1200 characters of decision 0030 stays. A test covers the line.
