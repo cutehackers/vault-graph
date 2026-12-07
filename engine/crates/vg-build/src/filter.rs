@@ -23,6 +23,8 @@ pub(crate) fn is_grounded(quote: &str, text: &str) -> bool {
 
 const REPAIR_MIN_WORDS: usize = 4;
 const REPAIR_MIN_SHARE: f32 = 0.85;
+const REPAIR_MIN_LETTERS: usize = 12;
+const REPAIR_MIN_LETTER_SHARE: f32 = 0.9;
 
 fn drop_link_targets(text: &str) -> String {
     let mut kept = String::with_capacity(text.len());
@@ -78,13 +80,13 @@ fn list_passages(text: &str) -> Vec<&str> {
     passages
 }
 
-fn count_shared_words_in_order(a: &[String], b: &[String]) -> usize {
+fn count_shared_in_order<T: PartialEq>(a: &[T], b: &[T]) -> usize {
     let mut row = vec![0usize; b.len() + 1];
-    for word in a {
+    for item in a {
         let mut diagonal = 0;
         for (j, other) in b.iter().enumerate() {
             let above = row[j + 1];
-            row[j + 1] = if word == other {
+            row[j + 1] = if item == other {
                 diagonal + 1
             } else {
                 above.max(row[j])
@@ -95,24 +97,40 @@ fn count_shared_words_in_order(a: &[String], b: &[String]) -> usize {
     row[b.len()]
 }
 
+fn measure_share<T: PartialEq>(a: &[T], b: &[T]) -> f32 {
+    let longer = a.len().max(b.len());
+    if longer == 0 {
+        return 0.0;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let share = count_shared_in_order(a, b) as f32 / longer as f32;
+    share
+}
+
+fn list_letters(words: &[String]) -> Vec<char> {
+    words.iter().flat_map(|word| word.chars()).collect()
+}
+
 pub(crate) fn find_sentence_meant_by(quote: &str, text: &str) -> Option<String> {
     let wanted = split_words(quote);
-    if wanted.len() < REPAIR_MIN_WORDS {
+    let wanted_letters = list_letters(&wanted);
+    if wanted.len() < REPAIR_MIN_WORDS || wanted_letters.len() < REPAIR_MIN_LETTERS {
         return None;
     }
     list_passages(text)
         .into_iter()
-        .filter(|sentence| !sentence.starts_with('#'))
-        .filter_map(|sentence| {
-            let words = split_words(sentence);
-            let shared = count_shared_words_in_order(&wanted, &words);
-            let longer = wanted.len().max(words.len());
-            #[allow(clippy::cast_precision_loss)]
-            let share = shared as f32 / longer as f32;
-            (share >= REPAIR_MIN_SHARE).then_some((share, sentence))
+        .filter(|passage| !passage.starts_with('#'))
+        .filter_map(|passage| {
+            let words = split_words(passage);
+            let by_words = measure_share(&wanted, &words);
+            if by_words >= REPAIR_MIN_SHARE {
+                return Some((by_words, passage));
+            }
+            let by_letters = measure_share(&wanted_letters, &list_letters(&words));
+            (by_letters >= REPAIR_MIN_LETTER_SHARE).then_some((by_letters, passage))
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, sentence)| sentence.to_owned())
+        .map(|(_, passage)| passage.to_owned())
 }
 
 fn strip_heading_marks(line: &str) -> String {
@@ -226,6 +244,22 @@ mod tests {
         let found = find_sentence_meant_by(quote, TEXT).unwrap();
         assert!(found.ends_with("Run it again to update."), "{found}");
         assert!(found.starts_with("The script downloads"), "{found}");
+    }
+
+    #[test]
+    fn a_korean_quote_with_a_doubled_ending_is_replaced_by_the_sentence_of_the_text() {
+        let text =
+            "플랫폼팀이 gateway와 배포 파이프라인을 관리한다. 인증팀이 auth-api를 운영한다.\n";
+        let quote = "플랫폼팀이 gateway와 배포 파이프라인을 관리한다한다.";
+        assert!(!is_grounded(quote, text));
+        assert_eq!(
+            find_sentence_meant_by(quote, text).unwrap(),
+            "플랫폼팀이 gateway와 배포 파이프라인을 관리한다."
+        );
+        assert_eq!(
+            find_sentence_meant_by("플랫폼팀이 gateway와 배포 파이프라인을 버린다.", text),
+            None
+        );
     }
 
     #[test]
