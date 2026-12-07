@@ -1,21 +1,21 @@
 use std::collections::BTreeMap;
 
 use vg_model::{
-    Basis, CodeVerified, Concept, ConceptId, Evidence, ExtractedConcept, ExtractedRelation, Fact,
-    HeldFact, KindId, Proposal, ProposalId, ProposalItem, Published, RuleDraft, Source, Triple,
+    Basis, CodeVerified, Evidence, ExtractedRelation, ExtractedTerm, Fact, HeldFact, KindId,
+    Proposal, ProposalId, ProposalItem, Published, RuleDraft, Source, Term, TermId, Triple,
 };
 use vg_reason::Reasoner;
-use vg_store::{ChangeRecord, Store, date, now};
+use vg_store::{ChangeRecord, Store, format_date, now};
 
-use crate::filter::grounded;
-use crate::frame::{TermToJudge, frame_problem, judge_kinds, rejections};
+use crate::filter::is_grounded;
+use crate::frame::{TermToJudge, find_frame_problem, judge_kinds, replay_rejections};
 use crate::{
     BuildError, ChatModel, ChunkOptions, Embedder, FrameOptions, Rejected, RuleTester, TermMerger,
-    chunk, extract, self_test, validate_rule,
+    chunk, extract, test_rule_on_examples, validate_rule,
 };
 
 #[must_use]
-pub fn content_hash(text: &str) -> String {
+pub fn hash_content(text: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in text.bytes() {
         hash ^= u64::from(byte);
@@ -27,7 +27,7 @@ pub fn content_hash(text: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BuildReport {
     pub chunks: usize,
-    pub published_concepts: Vec<String>,
+    pub published_terms: Vec<String>,
     pub published_facts: Vec<String>,
     pub held_facts: Vec<Rejected>,
     pub kind_choices: Vec<String>,
@@ -52,7 +52,7 @@ pub struct Builder<'a> {
 impl Builder<'_> {
     pub fn build_document(&self, path: &str, text: &str) -> Result<BuildReport, BuildError> {
         let mut report = BuildReport::default();
-        let evidence = |quote: &str| Evidence {
+        let make_evidence = |quote: &str| Evidence {
             source: Source::Document {
                 path: path.to_owned(),
             },
@@ -61,7 +61,7 @@ impl Builder<'_> {
 
         let chunks = chunk(text, self.embedder, self.options)?;
         report.chunks = chunks.len();
-        let mut concepts: Vec<ExtractedConcept> = Vec::new();
+        let mut terms: Vec<ExtractedTerm> = Vec::new();
         let mut relations: Vec<ExtractedRelation> = Vec::new();
         let mut rules: Vec<RuleDraft> = Vec::new();
         for (index, piece) in chunks.iter().enumerate() {
@@ -78,7 +78,7 @@ impl Builder<'_> {
                 Err(other) => return Err(other),
             };
             let mut keep = |what: String, quote: &str| {
-                let ok = grounded(quote, piece);
+                let ok = is_grounded(quote, piece);
                 if !ok {
                     report.rejected.push(Rejected {
                         what,
@@ -87,11 +87,11 @@ impl Builder<'_> {
                 }
                 ok
             };
-            concepts.extend(
+            terms.extend(
                 extraction
-                    .concepts
+                    .terms
                     .into_iter()
-                    .filter(|c| keep(format!("concept {}", c.name), &c.quote)),
+                    .filter(|c| keep(format!("term {}", c.name), &c.quote)),
             );
             relations.extend(extraction.relations.into_iter().filter(|r| {
                 keep(
@@ -107,54 +107,54 @@ impl Builder<'_> {
             );
         }
 
-        let merged = self.merger.merge(concepts)?;
+        let merged = self.merger.merge(terms)?;
         let existing = self.store.load()?;
-        let rejected = rejections(self.store)?;
-        let mut names: BTreeMap<String, ConceptId> = BTreeMap::new();
-        let mut labels: BTreeMap<ConceptId, String> = BTreeMap::new();
-        for known in &existing.concepts {
+        let rejected = replay_rejections(self.store)?;
+        let mut names: BTreeMap<String, TermId> = BTreeMap::new();
+        let mut labels: BTreeMap<TermId, String> = BTreeMap::new();
+        for known in &existing.terms {
             labels.insert(known.id.clone(), known.label.clone());
             for name in known.names() {
                 names.insert(name.to_lowercase(), known.id.clone());
             }
         }
-        let mut fresh: Vec<(ExtractedConcept, ConceptId)> = Vec::new();
-        for concept in merged {
-            let Ok(id) = ConceptId::new(&concept.name) else {
+        let mut fresh: Vec<(ExtractedTerm, TermId)> = Vec::new();
+        for term in merged {
+            let Ok(id) = TermId::new(&term.name) else {
                 report.rejected.push(Rejected {
-                    what: format!("concept {:?}", concept.name),
+                    what: format!("term {:?}", term.name),
                     reason: "the name cannot be an identifier".into(),
                 });
                 continue;
             };
-            if rejected.entities.contains(id.as_str()) {
+            if rejected.terms.contains(id.as_str()) {
                 report.rejected.push(Rejected {
-                    what: format!("concept {}", concept.name),
+                    what: format!("term {}", term.name),
                     reason: "a person rejected this term before".into(),
                 });
                 continue;
             }
-            let known = names.get(&concept.name.to_lowercase()).cloned();
+            let known = names.get(&term.name.to_lowercase()).cloned();
             let is_new = known.is_none() && !labels.contains_key(&id);
             let owner = known.unwrap_or_else(|| id.clone());
-            for name in std::iter::once(&concept.name).chain(&concept.aliases) {
+            for name in std::iter::once(&term.name).chain(&term.aliases) {
                 names
                     .entry(name.to_lowercase())
                     .or_insert_with(|| owner.clone());
             }
             if is_new {
-                labels.insert(id.clone(), concept.name.clone());
-                fresh.push((concept, id));
+                labels.insert(id.clone(), term.name.clone());
+                fresh.push((term, id));
             }
         }
         let resolve = |name: &str| names.get(&name.to_lowercase()).cloned();
 
         let to_judge: Vec<TermToJudge> = fresh
             .iter()
-            .map(|(concept, id)| TermToJudge {
+            .map(|(term, id)| TermToJudge {
                 id: id.clone(),
-                label: concept.name.clone(),
-                quote: concept.quote.clone(),
+                label: term.name.clone(),
+                quote: term.quote.clone(),
             })
             .collect();
         let judged = judge_kinds(
@@ -164,22 +164,22 @@ impl Builder<'_> {
             &to_judge,
             self.frame,
         )?;
-        let mut kinds: BTreeMap<ConceptId, KindId> = BTreeMap::new();
+        let mut kinds: BTreeMap<TermId, KindId> = BTreeMap::new();
         for judgment in judged {
-            if judgment.agree() {
+            if judgment.is_agreed() {
                 if let Some(kind) = judgment.by_model {
-                    kinds.insert(judgment.concept, kind);
+                    kinds.insert(judgment.term, kind);
                 }
                 continue;
             }
-            let id = ProposalId::new(&format!("kind of {}", judgment.concept))?;
+            let id = ProposalId::new(&format!("kind of {}", judgment.term))?;
             report.kind_choices.push(judgment.label.clone());
             self.store.save_proposal(&Proposal {
                 id: id.clone(),
                 created_at: now(),
                 announced: false,
                 item: ProposalItem::KindChoice {
-                    concept: judgment.concept,
+                    term: judgment.term,
                     label: judgment.label,
                     by_embedding: judgment.by_embedding,
                     by_model: judgment.by_model,
@@ -193,33 +193,33 @@ impl Builder<'_> {
             )?;
         }
 
-        for (concept, id) in fresh {
+        for (term, id) in fresh {
             let mut aliases: Vec<String> = Vec::new();
-            for alias in &concept.aliases {
-                if alias != &concept.name && !aliases.contains(alias) {
+            for alias in &term.aliases {
+                if alias != &term.name && !aliases.contains(alias) {
                     aliases.push(alias.clone());
                 }
             }
-            let item = Concept {
-                parent: resolve(&concept.parent).filter(|parent| parent != &id),
+            let item = Term {
+                parent: resolve(&term.parent).filter(|parent| parent != &id),
                 kind: kinds.remove(&id),
                 id,
-                label: concept.name,
+                label: term.name,
                 aliases,
-                evidence: evidence(&concept.quote),
+                evidence: make_evidence(&term.quote),
             };
-            self.store.publish_concept(&Published::verified(
+            self.store.publish_term(&Published::verified(
                 item.clone(),
                 CodeVerified::by_filter(),
             ))?;
-            self.log("published", "concept", item.id.as_str(), "code_verified")?;
-            report.published_concepts.push(item.label);
+            self.log("published", "term", item.id.as_str(), "code_verified")?;
+            report.published_terms.push(item.label);
         }
 
         let ontology = self.store.load()?;
         let held: Vec<String> = self
             .store
-            .held_facts()?
+            .list_held_facts()?
             .into_iter()
             .map(|held| held.fact.id.to_string())
             .collect();
@@ -233,7 +233,7 @@ impl Builder<'_> {
             else {
                 report.rejected.push(Rejected {
                     what,
-                    reason: "the subject or object is not a known concept".into(),
+                    reason: "the subject or object is not a known term".into(),
                 });
                 continue;
             };
@@ -251,8 +251,9 @@ impl Builder<'_> {
                 predicate: relation.predicate.trim().to_owned(),
                 object,
             };
-            let mut fact = Fact::of_triple(triple.clone(), statement, evidence(&relation.quote))?;
-            fact.valid_from = Some(date(now()));
+            let mut fact =
+                Fact::of_triple(triple.clone(), statement, make_evidence(&relation.quote))?;
+            fact.valid_from = Some(format_date(now()));
             if rejected.facts.contains(fact.id.as_str()) {
                 report.rejected.push(Rejected {
                     what,
@@ -266,7 +267,7 @@ impl Builder<'_> {
             {
                 continue;
             }
-            match frame_problem(&ontology, &triple) {
+            match find_frame_problem(&ontology, &triple) {
                 None => {
                     self.store.publish_fact(&Published::verified(
                         fact.clone(),
@@ -291,16 +292,16 @@ impl Builder<'_> {
             }
         }
 
-        let pending = self.store.proposals()?;
+        let pending = self.store.list_proposals()?;
         for draft in rules {
             let statement = draft.statement.clone();
             let quote = draft.quote.clone();
             let checked = draft
-                .into_items(evidence(&quote), Basis::ModelExtracted)
+                .into_items(make_evidence(&quote), Basis::ModelExtracted)
                 .map_err(BuildError::from)
                 .and_then(|(action, rule)| validate_rule(&action, &rule).map(|()| (action, rule)))
                 .and_then(|(action, rule)| {
-                    self_test(self.tester, &action, &rule).map(|()| (action, rule))
+                    test_rule_on_examples(self.tester, &action, &rule).map(|()| (action, rule))
                 });
             let (action, rule) = match checked {
                 Ok(items) => items,

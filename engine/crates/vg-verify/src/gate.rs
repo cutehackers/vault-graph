@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 
 use regex::Regex;
 use vg_model::{
-    ActionDef, ActionId, Published, RuleId, ToolCall, Verdict, Violation, turtle, vocab,
+    ActionDefinition, ActionId, Published, RuleId, ToolCall, Verdict, Violation, turtle, vocab,
 };
-use vg_store::{Ontology, RuleInfo, Store, Texts};
+use vg_store::{Ontology, Store, StoredRule, Texts};
 
 use crate::{RuleChecker, VerifyError};
 
@@ -24,7 +24,7 @@ impl<C: RuleChecker> Gate<C> {
         if found.actions.is_empty() {
             return found.settle(Verdict::Allow);
         }
-        let verdict = match engine_blocks(&ontology.rules_ttl, &found.actions) {
+        let verdict = match list_engine_blocks(&ontology.rules_ttl, &found.actions) {
             Some(blocks) => self.judge(
                 &format!("{}{blocks}", vocab::HEADER),
                 &found.call_only(),
@@ -41,8 +41,8 @@ impl<C: RuleChecker> Gate<C> {
         if found.actions.is_empty() {
             return found.settle(Verdict::Allow);
         }
-        let rules_ttl = store.rules_text()?;
-        let verdict = match engine_blocks(&rules_ttl, &found.actions) {
+        let rules_ttl = store.read_rules_text()?;
+        let verdict = match list_engine_blocks(&rules_ttl, &found.actions) {
             Some(blocks) => {
                 let shapes = format!("{}{blocks}", vocab::HEADER);
                 let rules = Ontology::from_texts(Texts {
@@ -73,10 +73,10 @@ impl<C: RuleChecker> Gate<C> {
         &self,
         shapes: &str,
         data: &str,
-        rules: &BTreeMap<RuleId, RuleInfo>,
+        rules: &BTreeMap<RuleId, StoredRule>,
     ) -> Result<Verdict, VerifyError> {
         let mut violations: Vec<Violation> = Vec::new();
-        for found in self.checker.violations(shapes, data)? {
+        for found in self.checker.find_violations(shapes, data)? {
             let rule = found.source.as_deref().and_then(RuleId::from_iri);
             let info = rule.as_ref().and_then(|id| rules.get(id));
             let violation = match info {
@@ -137,11 +137,11 @@ fn scan_blocks<'a>(rules_ttl: &'a str, mut on_block: impl FnMut(&'a str)) -> Res
 }
 
 #[must_use]
-pub fn written_by_hand(rules_ttl: &str) -> Option<&str> {
+pub fn find_hand_written_rule(rules_ttl: &str) -> Option<&str> {
     scan_blocks(rules_ttl, |_| {}).err()
 }
 
-fn engine_blocks(rules_ttl: &str, matched: &[ActionId]) -> Option<String> {
+fn list_engine_blocks(rules_ttl: &str, matched: &[ActionId]) -> Option<String> {
     let targets: Vec<String> = matched
         .iter()
         .map(|action| format!("<{}>", action.iri()))
@@ -157,13 +157,13 @@ fn engine_blocks(rules_ttl: &str, matched: &[ActionId]) -> Option<String> {
 }
 
 pub fn blocks(
-    action: &vg_model::ActionDef,
+    action: &vg_model::ActionDefinition,
     rule: &vg_model::Rule,
     text: &str,
 ) -> Result<bool, VerifyError> {
     let ontology = Ontology::from_texts(Texts {
-        actions: format!("{}{}", vocab::HEADER, turtle::action(action)),
-        rules: format!("{}{}", vocab::HEADER, turtle::rule(rule)),
+        actions: format!("{}{}", vocab::HEADER, turtle::write_action(action)),
+        rules: format!("{}{}", vocab::HEADER, turtle::write_rule(rule)),
         ..Texts::default()
     })
     .map_err(|err| VerifyError::Rdf {
@@ -186,7 +186,7 @@ pub fn blocks(
 
 const COMMAND_START: &str = r"(?:(?m:^)|[;&|({`]|\$\()\s*(?:(?:sudo|command|exec|time|nohup|then|do|else)\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*";
 
-pub fn action_regex(action: &vg_model::ActionDef) -> Result<Regex, VerifyError> {
+pub fn compile_action_regex(action: &vg_model::ActionDefinition) -> Result<Regex, VerifyError> {
     let text = if action.tool == "Bash" && action.field == "command" && !action.anywhere {
         format!("{COMMAND_START}(?:{})", action.pattern)
     } else {
@@ -221,7 +221,7 @@ impl Found {
     }
 }
 
-fn required_text(pattern: &str) -> &str {
+fn find_required_text(pattern: &str) -> &str {
     if pattern.contains('|') {
         return "";
     }
@@ -232,7 +232,7 @@ fn required_text(pattern: &str) -> &str {
     &pattern[..end.saturating_sub(usize::from(optional))]
 }
 
-fn match_actions(actions: &[Published<ActionDef>], call: &ToolCall) -> Found {
+fn match_actions(actions: &[Published<ActionDefinition>], call: &ToolCall) -> Found {
     let mut found = Found {
         actions: Vec::new(),
         params: Vec::new(),
@@ -248,10 +248,10 @@ fn match_actions(actions: &[Published<ActionDef>], call: &ToolCall) -> Found {
             Some(other) => Cow::Owned(other.to_string()),
             None => continue,
         };
-        if !text.contains(required_text(&action.pattern)) {
+        if !text.contains(find_required_text(&action.pattern)) {
             continue;
         }
-        let pattern = match action_regex(action) {
+        let pattern = match compile_action_regex(action) {
             Ok(pattern) => pattern,
             Err(err) => {
                 found.broken.get_or_insert(err);
@@ -284,13 +284,13 @@ mod tests {
 
     #[test]
     fn required_text_is_only_what_every_match_must_contain() {
-        assert_eq!(required_text(r"git\s+push"), "git");
-        assert_eq!(required_text(r"gits?\s+push"), "git");
-        assert_eq!(required_text(r"rm*"), "r");
-        assert_eq!(required_text(r"git|hg"), "");
-        assert_eq!(required_text(r"(?i)drop\s+database"), "");
-        assert_eq!(required_text(r"terraform-apply\b"), "terraform-apply");
-        assert_eq!(required_text(""), "");
+        assert_eq!(find_required_text(r"git\s+push"), "git");
+        assert_eq!(find_required_text(r"gits?\s+push"), "git");
+        assert_eq!(find_required_text(r"rm*"), "r");
+        assert_eq!(find_required_text(r"git|hg"), "");
+        assert_eq!(find_required_text(r"(?i)drop\s+database"), "");
+        assert_eq!(find_required_text(r"terraform-apply\b"), "terraform-apply");
+        assert_eq!(find_required_text(""), "");
     }
 
     #[test]
@@ -302,17 +302,20 @@ mod tests {
             action.iri(),
             other.iri()
         );
-        let blocks = engine_blocks(&text, std::slice::from_ref(&action)).unwrap();
+        let blocks = list_engine_blocks(&text, std::slice::from_ref(&action)).unwrap();
         assert!(blocks.contains("urn:vg:rule:a"));
         assert!(!blocks.contains("urn:vg:rule:b"));
         let by_hand = format!("{text}<urn:x:shape> a sh:NodeShape .\n");
-        assert!(engine_blocks(&by_hand, &[action]).is_none());
-        assert_eq!(written_by_hand(&text), None);
+        assert!(list_engine_blocks(&by_hand, &[action]).is_none());
+        assert_eq!(find_hand_written_rule(&text), None);
         assert_eq!(
-            written_by_hand(&by_hand),
+            find_hand_written_rule(&by_hand),
             Some("<urn:x:shape> a sh:NodeShape .")
         );
         let open = "# vg:begin <urn:vg:rule:c>\n<urn:vg:rule:c> a sh:NodeShape .\n";
-        assert_eq!(written_by_hand(open), Some("# vg:begin <urn:vg:rule:c>"));
+        assert_eq!(
+            find_hand_written_rule(open),
+            Some("# vg:begin <urn:vg:rule:c>")
+        );
     }
 }

@@ -3,15 +3,15 @@ use std::path::Path;
 use anyhow::Context as _;
 use vg_build::{RuleEdit, RuleTester as _};
 use vg_model::{
-    ActionDef, Approval, Approver, Constraint, Proposal, ProposalId, ProposalItem, Published, Rule,
-    RuleId,
+    ActionDefinition, Approval, Approver, Constraint, Proposal, ProposalId, ProposalItem,
+    Published, Rule, RuleId,
 };
 use vg_store::{Ontology, Store, now};
 
 use crate::tester::GateTester;
 use crate::{EditArgs, ReviewAction, RulesAction, project};
 
-fn constraint_text(constraint: &Constraint) -> String {
+fn format_constraint(constraint: &Constraint) -> String {
     match constraint {
         Constraint::Never => "always forbidden".into(),
         Constraint::ParamNotIn { param, values } => {
@@ -26,7 +26,7 @@ fn constraint_text(constraint: &Constraint) -> String {
     }
 }
 
-pub(crate) fn outcome(action: &ActionDef, rule: &Rule, text: &str) -> String {
+pub(crate) fn describe_outcome(action: &ActionDefinition, rule: &Rule, text: &str) -> String {
     match GateTester.blocks(action, rule, text) {
         Ok(true) => "blocked".into(),
         Ok(false) => "allowed".into(),
@@ -34,7 +34,7 @@ pub(crate) fn outcome(action: &ActionDef, rule: &Rule, text: &str) -> String {
     }
 }
 
-pub(crate) fn rule_lines(action: &ActionDef, rule: &Rule) -> String {
+pub(crate) fn format_rule_lines(action: &ActionDefinition, rule: &Rule) -> String {
     let place = if action.tool == "Bash" && action.field == "command" && !action.anywhere {
         " where a command starts"
     } else {
@@ -47,7 +47,7 @@ pub(crate) fn rule_lines(action: &ActionDef, rule: &Rule) -> String {
         action.tool,
         action.field,
         action.pattern,
-        constraint_text(&rule.constraint),
+        format_constraint(&rule.constraint),
     );
     for (name, example) in [
         ("must block", &rule.blocked_example),
@@ -58,14 +58,14 @@ pub(crate) fn rule_lines(action: &ActionDef, rule: &Rule) -> String {
         } else {
             out.push_str(&format!(
                 "\n    {name}: `{example}` -> {} now",
-                outcome(action, rule, example)
+                describe_outcome(action, rule, example)
             ));
         }
     }
     for example in &rule.also_allowed {
         out.push_str(&format!(
             "\n    must allow: `{example}` -> {} now",
-            outcome(action, rule, example)
+            describe_outcome(action, rule, example)
         ));
     }
     if !rule.alternative.is_empty() {
@@ -79,17 +79,17 @@ pub(crate) fn describe(proposal: &Proposal) -> String {
         ProposalItem::Rule { action, rule } => format!(
             "[{}] {}\n{}",
             proposal.id,
-            proposal.summary(),
-            rule_lines(action, rule)
+            proposal.summarize(),
+            format_rule_lines(action, rule)
         ),
         ProposalItem::Fact { fact } => format!(
             "[{}] {}\n    quote: \"{}\" ({})",
             proposal.id,
-            proposal.summary(),
+            proposal.summarize(),
             fact.evidence.quote,
             fact.evidence.source.label(),
         ),
-        _ => format!("[{}] {}", proposal.id, proposal.summary()),
+        _ => format!("[{}] {}", proposal.id, proposal.summarize()),
     }
 }
 
@@ -124,17 +124,17 @@ fn pick<I: Clone + std::fmt::Display>(
     }
 }
 
-pub(crate) fn pending_id(store: &Store, text: &str) -> anyhow::Result<ProposalId> {
-    let ids: Vec<ProposalId> = store.proposals()?.into_iter().map(|p| p.id).collect();
+pub(crate) fn find_pending_id(store: &Store, text: &str) -> anyhow::Result<ProposalId> {
+    let ids: Vec<ProposalId> = store.list_proposals()?.into_iter().map(|p| p.id).collect();
     pick(text, &ids, "pending proposal", "vg review")
 }
 
-pub(crate) fn rule_id(ontology: &Ontology, text: &str) -> anyhow::Result<RuleId> {
+pub(crate) fn find_rule_id(ontology: &Ontology, text: &str) -> anyhow::Result<RuleId> {
     let ids: Vec<RuleId> = ontology.rules.keys().cloned().collect();
     pick(text, &ids, "published rule", "vg rules")
 }
 
-fn edit_of(args: EditArgs) -> anyhow::Result<RuleEdit> {
+fn read_edit(args: EditArgs) -> anyhow::Result<RuleEdit> {
     let edit = RuleEdit {
         pattern: args.pattern,
         values: args.values,
@@ -155,14 +155,14 @@ pub(crate) fn review(explicit: Option<&Path>, action: ReviewAction) -> anyhow::R
     let store = project::open_existing(explicit)?;
     match action {
         ReviewAction::List => {
-            let pending = store.proposals()?;
+            let pending = store.list_proposals()?;
             if pending.is_empty() {
                 println!("Nothing is waiting for review.");
                 return Ok(());
             }
             let batch = vg_build::show_batch(&store)?;
             if !batch.is_empty() {
-                print!("{}", crate::graph::batch_text(&batch));
+                print!("{}", crate::graph::format_batch(&batch));
                 println!(
                     "Approve all:    vg review approve --all\n\
 Leave some out: vg review approve --all --except 3      (they are rejected)\n\
@@ -171,7 +171,7 @@ Pick a kind:    vg review approve --all --choose 4=service\n"
             }
             let single: Vec<&Proposal> = pending
                 .iter()
-                .filter(|proposal| !proposal.item.in_a_batch())
+                .filter(|proposal| !proposal.item.is_in_a_batch())
                 .collect();
             for proposal in &single {
                 println!("{}\n", describe(proposal));
@@ -194,7 +194,7 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
             if all {
                 let outcome =
                     crate::graph::approve_all(&store, Approver::Terminal, except, &choose)?;
-                println!("{}", crate::graph::outcome_text(&outcome));
+                println!("{}", crate::graph::format_outcome(&outcome));
                 return Ok(());
             }
             let id = id.context("give a proposal id, or --all for the whole list")?;
@@ -202,36 +202,40 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
                 by: Approver::Terminal,
                 at: now(),
             };
-            let proposal = vg_build::approve(&store, &pending_id(&store, &id)?, approval)?;
-            println!("Approved and in effect now: {}", proposal.summary());
+            let proposal = vg_build::approve(&store, &find_pending_id(&store, &id)?, approval)?;
+            println!("Approved and in effect now: {}", proposal.summarize());
         }
         ReviewAction::Open { port, no_browser } => {
-            return crate::viewer::review(explicit, port, no_browser);
+            return crate::viewer::serve_review(explicit, port, no_browser);
         }
         ReviewAction::Reject { id } => {
-            let proposal = vg_build::reject(&store, &pending_id(&store, &id)?, Approver::Terminal)?;
-            println!("Rejected: {}", proposal.summary());
+            let proposal =
+                vg_build::reject(&store, &find_pending_id(&store, &id)?, Approver::Terminal)?;
+            println!("Rejected: {}", proposal.summarize());
         }
         ReviewAction::Test { id, text } => {
-            let proposal = store.proposal(&pending_id(&store, &id)?)?;
+            let proposal = store.read_proposal(&find_pending_id(&store, &id)?)?;
             let ProposalItem::Rule { action, rule } = &proposal.item else {
                 anyhow::bail!("{id} is not a rule. Only rules can be tried.");
             };
-            println!("{}", outcome(action, rule, &text));
+            println!("{}", describe_outcome(action, rule, &text));
         }
         ReviewAction::Edit { id, edit } => {
-            let id = pending_id(&store, &id)?;
-            vg_build::edit_proposal(&store, &id, edit_of(edit)?, &GateTester)?;
+            let id = find_pending_id(&store, &id)?;
+            vg_build::edit_proposal(&store, &id, read_edit(edit)?, &GateTester)?;
             println!(
                 "Saved. The rule passes its self-test.\n{}",
-                describe(&store.proposal(&id)?)
+                describe(&store.read_proposal(&id)?)
             );
         }
     }
     Ok(())
 }
 
-pub(crate) fn published(ontology: &Ontology, id: &RuleId) -> anyhow::Result<(ActionDef, Rule)> {
+pub(crate) fn format_published(
+    ontology: &Ontology,
+    id: &RuleId,
+) -> anyhow::Result<(ActionDefinition, Rule)> {
     let info = ontology
         .rules
         .get(id)
@@ -249,7 +253,7 @@ pub(crate) fn published(ontology: &Ontology, id: &RuleId) -> anyhow::Result<(Act
     Ok((action, rule))
 }
 
-pub(crate) fn rules(explicit: Option<&Path>, action: RulesAction) -> anyhow::Result<()> {
+pub(crate) fn run_rules(explicit: Option<&Path>, action: RulesAction) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
     match action {
         RulesAction::List => {
@@ -259,28 +263,28 @@ pub(crate) fn rules(explicit: Option<&Path>, action: RulesAction) -> anyhow::Res
             }
             for (id, info) in &ontology.rules {
                 println!("[{id}] {}", info.statement);
-                match published(&ontology, id) {
-                    Ok((action, rule)) => println!("{}\n", rule_lines(&action, &rule)),
+                match format_published(&ontology, id) {
+                    Ok((action, rule)) => println!("{}\n", format_rule_lines(&action, &rule)),
                     Err(_) => println!("    hand-written shape in rules.ttl\n"),
                 }
             }
         }
         RulesAction::Test { id, text } => {
             let ontology = store.load()?;
-            let (action, rule) = published(&ontology, &rule_id(&ontology, &id)?)?;
-            println!("{}", outcome(&action, &rule, &text));
+            let (action, rule) = format_published(&ontology, &find_rule_id(&ontology, &id)?)?;
+            println!("{}", describe_outcome(&action, &rule, &text));
         }
         RulesAction::Edit { id, edit } => {
-            let id = rule_id(&store.load()?, &id)?;
-            vg_build::edit_rule(&store, &id, edit_of(edit)?, &GateTester)?;
-            let (action, rule) = published(&store.load()?, &id)?;
+            let id = find_rule_id(&store.load()?, &id)?;
+            vg_build::edit_rule(&store, &id, read_edit(edit)?, &GateTester)?;
+            let (action, rule) = format_published(&store.load()?, &id)?;
             println!(
                 "Saved. The rule passes its self-test and is in effect now.\n{}",
-                rule_lines(&action, &rule)
+                format_rule_lines(&action, &rule)
             );
         }
         RulesAction::Retire { id } => {
-            let id = rule_id(&store.load()?, &id)?;
+            let id = find_rule_id(&store.load()?, &id)?;
             vg_build::retire_rule(&store, &id)?;
             println!("Retired {id}. It blocks nothing from now on.");
         }

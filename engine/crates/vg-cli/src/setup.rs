@@ -23,21 +23,21 @@ const HOOKS: [(&str, &str, bool); 4] = [
     ("Stop", "stop", false),
 ];
 
-pub(crate) fn project_dir(explicit: Option<&Path>) -> anyhow::Result<PathBuf> {
+pub(crate) fn find_project_dir(explicit: Option<&Path>) -> anyhow::Result<PathBuf> {
     match explicit {
         Some(dir) => Ok(dir.to_owned()),
         None => {
             let here = std::env::current_dir().context("cannot read the current folder")?;
-            Ok(project::find(&here))
+            Ok(project::find_project(&here))
         }
     }
 }
 
-fn this_binary() -> anyhow::Result<PathBuf> {
+fn find_this_binary() -> anyhow::Result<PathBuf> {
     std::env::current_exe().context("cannot find the path of the running vg")
 }
 
-fn hook_command(kind: &str, absolute: Option<&Path>) -> String {
+fn format_hook_command(kind: &str, absolute: Option<&Path>) -> String {
     if let Some(binary) = absolute {
         let text = binary.display().to_string();
         let program = if text.contains(' ') {
@@ -103,7 +103,7 @@ fn write_json(path: &Path, map: Map<String, Value>) -> anyhow::Result<()> {
     std::fs::rename(&temp, path).with_context(|| format!("cannot write {}", path.display()))
 }
 
-fn object<'a>(
+fn find_object<'a>(
     map: &'a mut Map<String, Value>,
     key: &str,
     file: &Path,
@@ -119,9 +119,9 @@ fn merge_hooks(
     absolute: Option<&Path>,
     file: &Path,
 ) -> anyhow::Result<()> {
-    let hooks = object(settings, "hooks", file)?;
+    let hooks = find_object(settings, "hooks", file)?;
     for (event, kind, needs_matcher) in HOOKS {
-        let command = hook_command(kind, absolute);
+        let command = format_hook_command(kind, absolute);
         let groups = hooks
             .entry(event.to_owned())
             .or_insert_with(|| json!([]))
@@ -161,7 +161,7 @@ fn merge_mcp(
     file: &Path,
 ) -> anyhow::Result<()> {
     let command = absolute.map_or_else(|| "vg".to_owned(), |binary| binary.display().to_string());
-    object(config, "mcpServers", file)?.insert(
+    find_object(config, "mcpServers", file)?.insert(
         "vg".to_owned(),
         json!({ "command": command, "args": ["mcp"] }),
     );
@@ -169,8 +169,12 @@ fn merge_mcp(
 }
 
 pub(crate) fn setup(explicit: Option<&Path>, absolute: bool) -> anyhow::Result<()> {
-    let dir = project_dir(explicit)?;
-    let binary = if absolute { Some(this_binary()?) } else { None };
+    let dir = find_project_dir(explicit)?;
+    let binary = if absolute {
+        Some(find_this_binary()?)
+    } else {
+        None
+    };
     let settings_path = dir.join(".claude").join("settings.json");
     let mcp_path = dir.join(".mcp.json");
 
@@ -258,21 +262,21 @@ impl Report {
     }
 }
 
-fn on_path(program: &str) -> Option<PathBuf> {
+fn find_on_path(program: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|dir| dir.join(program))
         .find(|candidate| candidate.is_file())
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
+fn is_same_file(a: &Path, b: &Path) -> bool {
     match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
     }
 }
 
-fn program_of(command: &str) -> &str {
+fn find_program_of(command: &str) -> &str {
     let command = command.trim();
     match command.strip_prefix('"') {
         Some(rest) => rest.split('"').next().unwrap_or(rest),
@@ -280,24 +284,24 @@ fn program_of(command: &str) -> &str {
     }
 }
 
-fn runnable(program: &str) -> bool {
+fn is_runnable(program: &str) -> bool {
     if program.contains('/') {
         Path::new(program).is_file()
     } else {
-        on_path(program).is_some()
+        find_on_path(program).is_some()
     }
 }
 
 fn check_binary(report: &mut Report) {
-    let Ok(binary) = this_binary() else {
+    let Ok(binary) = find_this_binary() else {
         report.warn(
             "cannot find the path of the running vg",
             "run vg by its full path",
         );
         return;
     };
-    match on_path("vg") {
-        Some(found) if same_file(&found, &binary) => {
+    match find_on_path("vg") {
+        Some(found) if is_same_file(&found, &binary) => {
             report.ok(&format!("`vg` on PATH is this engine ({})", found.display()));
         }
         Some(found) => report.warn(
@@ -323,7 +327,7 @@ fn squash(text: &str) -> String {
 }
 
 fn check_merge_leftovers(report: &mut Report, store: &Store) {
-    let problems = match store.original_problems() {
+    let problems = match store.find_original_problems() {
         Ok(problems) => problems,
         Err(err) => {
             report.fail(
@@ -370,7 +374,7 @@ fn check_merge_leftovers(report: &mut Report, store: &Store) {
 }
 
 pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
-    if !store.exists() {
+    if !store.has_ontology() {
         report.fail(
             &format!("no ontology folder at {}", store.root().display()),
             "run `vg setup` in the project folder",
@@ -399,18 +403,18 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
     };
     report.ok(&format!(
         "ontology loads: {} terms, {} kinds, {} relation definitions, {} facts, {} rules",
-        ontology.concepts.len(),
+        ontology.terms.len(),
         ontology.kinds.len(),
-        ontology.relation_defs.len(),
+        ontology.relation_definitions.len(),
         ontology.facts.len(),
         ontology.rules.len()
     ));
     crate::graph::check_facts(report, store, &ontology, dir);
-    if let Some(line) = vg_verify::written_by_hand(&ontology.rules_ttl) {
+    if let Some(line) = vg_verify::find_hand_written_rule(&ontology.rules_ttl) {
         let shown: String = line.chars().take(80).collect();
         report.warn(
             &format!(
-                "rules.ttl holds a rule that vg did not write, starting at `{shown}`. It still blocks, but because of it every check reads all rules and concepts instead of only the rules of the command, which is slower with many rules"
+                "rules.ttl holds a rule that vg did not write, starting at `{shown}`. It still blocks, but because of it every check reads all rules and terms instead of only the rules of the command, which is slower with many rules"
             ),
             "tell Claude the rule in one sentence so that vg writes it, then delete the hand-written lines. Keep them if vg cannot express the rule",
         );
@@ -479,10 +483,10 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
 }
 
 fn check_queue(report: &mut Report, store: &Store) {
-    if !store.exists() {
+    if !store.has_ontology() {
         return;
     }
-    match store.proposals() {
+    match store.list_proposals() {
         Ok(pending) if pending.is_empty() => report.ok("nothing waits for review"),
         Ok(pending) => report.warn(
             &format!("{} proposal(s) wait for review", pending.len()),
@@ -495,7 +499,7 @@ fn check_queue(report: &mut Report, store: &Store) {
     }
 }
 
-fn version_numbers(text: &str) -> Vec<u64> {
+fn parse_version_numbers(text: &str) -> Vec<u64> {
     text.split('.')
         .map(|part| part.trim().parse().unwrap_or(0))
         .collect()
@@ -527,12 +531,13 @@ fn check_update(report: &mut Report) {
         .flatten()
         .filter(|release| release["draft"] != json!(true) && release["prerelease"] != json!(true))
         .filter_map(|release| release["tag_name"].as_str()?.strip_prefix(TAG_PREFIX))
-        .max_by_key(|version| version_numbers(version));
+        .max_by_key(|version| parse_version_numbers(version));
     match newest {
-        Some(newest) if version_numbers(newest) > version_numbers(current) => report.warn(
-            &format!("vg {newest} is out, and this is {current}"),
-            &format!("update with: {INSTALL_LINE}"),
-        ),
+        Some(newest) if parse_version_numbers(newest) > parse_version_numbers(current) => report
+            .warn(
+                &format!("vg {newest} is out, and this is {current}"),
+                &format!("update with: {INSTALL_LINE}"),
+            ),
         Some(_) => report.ok(&format!("vg {current} is the newest release")),
         None => {}
     }
@@ -565,12 +570,12 @@ fn check_hooks(report: &mut Report, dir: &Path) {
                 "run `vg setup` in the project folder",
             ),
             Some(command)
-                if !command.contains("command -v vg") && !runnable(program_of(command)) =>
+                if !command.contains("command -v vg") && !is_runnable(find_program_of(command)) =>
             {
                 report.fail(
                     &format!(
                         "the {event} hook runs `{}`, which does not exist",
-                        program_of(command)
+                        find_program_of(command)
                     ),
                     "run `vg setup` in the project folder",
                 );
@@ -627,7 +632,7 @@ fn check_mcp(report: &mut Report, dir: &Path) {
             &format!("the `vg` MCP server is not in {}", path.display()),
             "run `vg setup` in the project folder",
         ),
-        Some(command) if !runnable(command) => report.fail(
+        Some(command) if !is_runnable(command) => report.fail(
             &format!("the `vg` MCP server runs `{command}`, which does not exist"),
             "run `vg setup` in the project folder",
         ),
@@ -636,7 +641,7 @@ fn check_mcp(report: &mut Report, dir: &Path) {
 }
 
 fn check_models(report: &mut Report, store: &Store) {
-    let config = match store.config() {
+    let config = match store.read_config() {
         Ok(config) => config,
         Err(err) => {
             report.fail(
@@ -646,7 +651,7 @@ fn check_models(report: &mut Report, store: &Store) {
             return;
         }
     };
-    if on_path(&config.models.server_command).is_none() {
+    if find_on_path(&config.models.server_command).is_none() {
         report.warn(
             &format!(
                 "`{}` is not on PATH (needed only for `vg build`)",
@@ -655,7 +660,7 @@ fn check_models(report: &mut Report, store: &Store) {
             "install the model server, or set `models.server_command` in .vg/config.toml",
         );
     }
-    match vg_build::served_models(&config.model.base_url, Duration::from_secs(3)) {
+    match vg_build::list_served_models(&config.model.base_url, Duration::from_secs(3)) {
         Err(err) => report.warn(
             &format!("the model server does not answer (needed only for `vg build`): {err}"),
             "start it in another terminal with `vg models start`",
@@ -682,8 +687,8 @@ fn check_models(report: &mut Report, store: &Store) {
     }
 }
 
-pub(crate) fn doctor(explicit: Option<&Path>) -> anyhow::Result<()> {
-    let dir = project_dir(explicit)?;
+pub(crate) fn run_doctor(explicit: Option<&Path>) -> anyhow::Result<()> {
+    let dir = find_project_dir(explicit)?;
     let store = project::open(Some(&dir), None)?;
     let mut report = Report::default();
     println!("project: {}", dir.display());

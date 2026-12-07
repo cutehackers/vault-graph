@@ -51,7 +51,7 @@ impl Documents<'_> {
             .is_some_and(|text| text.contains(&crate::graph::squash(&evidence.quote)))
     }
 
-    fn quote(&mut self, evidence: &Evidence) -> Value {
+    fn describe_quote(&mut self, evidence: &Evidence) -> Value {
         json!({
             "document": evidence.source.label(),
             "quote": evidence.quote,
@@ -60,12 +60,12 @@ impl Documents<'_> {
     }
 }
 
-fn kind_label(ontology: &Ontology, id: Option<&KindId>) -> Value {
+fn find_kind_label(ontology: &Ontology, id: Option<&KindId>) -> Value {
     id.and_then(|id| ontology.kinds.iter().find(|kind| &kind.id == id))
         .map_or(Value::Null, |kind| Value::String(kind.label.clone()))
 }
 
-fn checks(ontology: &Ontology, fact: &Fact, held: Option<&HeldFact>) -> Value {
+fn describe_frame_checks(ontology: &Ontology, fact: &Fact, held: Option<&HeldFact>) -> Value {
     if let Some(held) = held {
         return if held.reversed {
             json!({ "direction": false })
@@ -76,14 +76,14 @@ fn checks(ontology: &Ontology, fact: &Fact, held: Option<&HeldFact>) -> Value {
     match fact
         .triple
         .as_ref()
-        .map(|triple| ontology.frame_verdict(triple))
+        .map(|triple| ontology.check_against_frame(triple))
     {
         Some(FrameVerdict::Fits) => json!({ "kinds_fit": true, "direction": true }),
         _ => json!({}),
     }
 }
 
-fn relationship(
+fn describe_fact(
     ontology: &Ontology,
     documents: &mut Documents<'_>,
     superseded: &[vg_model::FactId],
@@ -93,53 +93,52 @@ fn relationship(
     let triple = fact.triple.as_ref()?;
     Some(json!({
         "id": fact.id.as_str(),
-        "source": ontology.label_of(&triple.subject),
+        "subject": ontology.label_of(&triple.subject),
         "predicate": triple.predicate,
-        "target": ontology.label_of(&triple.object),
-        "decision": if held.is_some() { "review" } else { "accepted" },
+        "object": ontology.label_of(&triple.object),
+        "state": if held.is_some() { "held" } else { "published" },
         "reason": held.map(|held| held.reason.clone()),
-        "corrected": fact.confirmed.then_some("confirmed"),
+        "confirmed": fact.confirmed,
         "valid_from": fact.valid_from,
         "supersedes": fact.supersedes.as_ref().map(ToString::to_string),
         "superseded": superseded.contains(&fact.id),
-        "checks": checks(ontology, fact, held),
-        "evidence": [documents.quote(&fact.evidence)],
+        "checks": describe_frame_checks(ontology, fact, held),
+        "evidence": [documents.describe_quote(&fact.evidence)],
     }))
 }
 
-pub(crate) fn graph(store: &Store) -> anyhow::Result<Value> {
+pub(crate) fn describe_graph(store: &Store) -> anyhow::Result<Value> {
     let ontology = store.load()?;
-    let held = store.held_facts()?;
+    let held = store.list_held_facts()?;
     let folder = store.root().parent().unwrap_or(store.root()).to_owned();
     let mut documents = Documents {
         folder: &folder,
         texts: BTreeMap::new(),
     };
-    let entities: Vec<Value> = ontology
-        .concepts
+    let terms: Vec<Value> = ontology
+        .terms
         .iter()
-        .map(|concept| {
-            let evidence: Vec<Value> = concept
+        .map(|term| {
+            let evidence: Vec<Value> = term
                 .evidence
                 .iter()
-                .map(|evidence| documents.quote(evidence))
+                .map(|evidence| documents.describe_quote(evidence))
                 .collect();
             json!({
-                "id": concept.id.as_str(),
-                "name": concept.label,
-                "kind": kind_label(&ontology, concept.kind.as_ref()),
-                "aliases": concept.aliases,
-                "decision": "accepted",
+                "id": term.id.as_str(),
+                "name": term.label,
+                "kind": find_kind_label(&ontology, term.kind.as_ref()),
+                "aliases": term.aliases,
                 "evidence": evidence,
             })
         })
         .collect();
-    let superseded = ontology.superseded();
-    let mut relationships = Vec::new();
+    let superseded = ontology.list_superseded();
+    let mut facts = Vec::new();
     let mut statements = Vec::new();
     for fact in &ontology.facts {
-        match relationship(&ontology, &mut documents, &superseded, fact, None) {
-            Some(edge) => relationships.push(edge),
+        match describe_fact(&ontology, &mut documents, &superseded, fact, None) {
+            Some(shown) => facts.push(shown),
             None => statements.push(json!({
                 "statement": fact.statement,
                 "quote": fact.evidence.quote,
@@ -148,7 +147,7 @@ pub(crate) fn graph(store: &Store) -> anyhow::Result<Value> {
         }
     }
     for entry in &held {
-        relationships.extend(relationship(
+        facts.extend(describe_fact(
             &ontology,
             &mut documents,
             &superseded,
@@ -161,14 +160,14 @@ pub(crate) fn graph(store: &Store) -> anyhow::Result<Value> {
         .iter()
         .map(|kind| json!({ "name": kind.label, "description": kind.description }))
         .collect();
-    let definitions: Vec<Value> = ontology
-        .relation_defs
+    let relation_definitions: Vec<Value> = ontology
+        .relation_definitions
         .iter()
         .map(|definition| {
             json!({
                 "predicate": definition.predicate,
-                "from": kind_label(&ontology, Some(&definition.from)),
-                "to": kind_label(&ontology, Some(&definition.to)),
+                "from": find_kind_label(&ontology, Some(&definition.from)),
+                "to": find_kind_label(&ontology, Some(&definition.to)),
             })
         })
         .collect();
@@ -178,11 +177,11 @@ pub(crate) fn graph(store: &Store) -> anyhow::Result<Value> {
     );
     Ok(json!({
         "title": title,
-        "entities": entities,
-        "relationships": relationships,
+        "terms": terms,
+        "facts": facts,
         "statements": statements,
         "kinds": kinds,
-        "definitions": definitions,
+        "relation_definitions": relation_definitions,
     }))
 }
 
@@ -193,7 +192,7 @@ fn escape_html(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-pub(crate) fn page(graph: &Value) -> String {
+pub(crate) fn render_page(graph: &Value) -> String {
     let title = graph["title"].as_str().unwrap_or("project");
     let payload = graph.to_string().replace('<', "\\u003c");
     PAGE.replace("__TITLE__", &escape_html(title))
@@ -208,7 +207,7 @@ fn open_in_browser(target: &str) {
     }
 }
 
-pub(crate) fn view(
+pub(crate) fn write_page(
     explicit: Option<&Path>,
     out: Option<PathBuf>,
     open: bool,
@@ -219,7 +218,7 @@ pub(crate) fn view(
         std::fs::create_dir_all(folder)
             .with_context(|| format!("cannot create {}", folder.display()))?;
     }
-    std::fs::write(&path, page(&graph(&store)?))
+    std::fs::write(&path, render_page(&describe_graph(&store)?))
         .with_context(|| format!("cannot write {}", path.display()))?;
     println!(
         "Wrote {}. It only shows the graph. To correct it run `vg review open`.",
@@ -260,7 +259,7 @@ struct Response {
 }
 
 impl Response {
-    fn json(status: u16, body: &Value) -> Self {
+    fn with_json(status: u16, body: &Value) -> Self {
         Self {
             status,
             content_type: "application/json; charset=utf-8",
@@ -268,8 +267,8 @@ impl Response {
         }
     }
 
-    fn refusal(status: u16, error: &str) -> Self {
-        Self::json(status, &json!({ "error": error }))
+    fn with_error(status: u16, error: &str) -> Self {
+        Self::with_json(status, &json!({ "error": error }))
     }
 }
 
@@ -341,8 +340,8 @@ impl Session<'_> {
         request.headers.get("x-token") == Some(&self.token)
     }
 
-    fn editable_graph(&self) -> anyhow::Result<Value> {
-        let mut graph = graph(self.store)?;
+    fn describe_editable_graph(&self) -> anyhow::Result<Value> {
+        let mut graph = describe_graph(self.store)?;
         let kinds: Vec<Value> = graph["kinds"]
             .as_array()
             .map(|kinds| kinds.iter().map(|kind| kind["name"].clone()).collect())
@@ -364,9 +363,14 @@ impl Session<'_> {
     fn apply(&mut self, body: &[u8]) -> anyhow::Result<Response> {
         let correction: Correction = match serde_json::from_slice(body) {
             Ok(correction) => correction,
-            Err(err) => return Ok(Response::refusal(400, &format!("not a correction: {err}"))),
+            Err(err) => {
+                return Ok(Response::with_error(
+                    400,
+                    &format!("not a correction: {err}"),
+                ));
+            }
         };
-        let before = self.store.snapshot()?;
+        let before = self.store.take_snapshot()?;
         match vg_build::correct(self.store, &correction, Approver::Viewer) {
             Ok(recorded) => {
                 self.next_id += 1;
@@ -376,11 +380,11 @@ impl Session<'_> {
                     recorded,
                     before,
                 });
-                Ok(Response::json(200, &self.editable_graph()?))
+                Ok(Response::with_json(200, &self.describe_editable_graph()?))
             }
             Err(err) => {
                 self.store.restore(&before)?;
-                Ok(Response::refusal(400, &err.to_string()))
+                Ok(Response::with_error(400, &err.to_string()))
             }
         }
     }
@@ -391,10 +395,13 @@ impl Session<'_> {
             .iter()
             .position(|applied| applied.id.to_string() == id)
         else {
-            return Ok(Response::refusal(404, "no such correction in this review"));
+            return Ok(Response::with_error(
+                404,
+                "no such correction in this review",
+            ));
         };
         if position + 1 != self.applied.len() {
-            return Ok(Response::json(
+            return Ok(Response::with_json(
                 409,
                 &json!({ "error": "later corrections build on this one", "refused": true }),
             ));
@@ -402,18 +409,18 @@ impl Session<'_> {
         let applied = self.applied.remove(position);
         self.store.restore(&applied.before)?;
         vg_build::undo(self.store, &applied.recorded, Approver::Viewer)?;
-        Ok(Response::json(200, &self.editable_graph()?))
+        Ok(Response::with_json(200, &self.describe_editable_graph()?))
     }
 
     fn answer(&mut self, request: &Request) -> anyhow::Result<Response> {
         if !self.is_local(request) {
-            return Ok(Response::refusal(403, "this address is not served"));
+            return Ok(Response::with_error(403, "this address is not served"));
         }
         let (path, query) = request.path.split_once('?').unwrap_or((&request.path, ""));
         match (request.method.as_str(), path) {
             ("GET", "/") => {
                 if query != format!("t={}", self.token) {
-                    return Ok(Response::refusal(
+                    return Ok(Response::with_error(
                         403,
                         "open the address `vg review open` printed",
                     ));
@@ -421,21 +428,21 @@ impl Session<'_> {
                 Ok(Response {
                     status: 200,
                     content_type: "text/html; charset=utf-8",
-                    body: page(&self.editable_graph()?),
+                    body: render_page(&self.describe_editable_graph()?),
                 })
             }
-            _ if !self.has_token(request) => Ok(Response::refusal(403, "the token is missing")),
+            _ if !self.has_token(request) => Ok(Response::with_error(403, "the token is missing")),
             ("POST", "/corrections") => self.apply(&request.body),
             ("DELETE", path) => match path.strip_prefix("/corrections/") {
                 Some(id) => self.take_back(id),
-                None => Ok(Response::refusal(404, "not found")),
+                None => Ok(Response::with_error(404, "not found")),
             },
-            _ => Ok(Response::refusal(404, "not found")),
+            _ => Ok(Response::with_error(404, "not found")),
         }
     }
 }
 
-fn new_token() -> anyhow::Result<String> {
+fn make_token() -> anyhow::Result<String> {
     let mut bytes = [0u8; 16];
     std::fs::File::open("/dev/urandom")
         .and_then(|mut file| file.read_exact(&mut bytes))
@@ -454,13 +461,17 @@ fn watch_for_enter() -> Arc<AtomicBool> {
     finished
 }
 
-pub(crate) fn review(explicit: Option<&Path>, port: u16, no_browser: bool) -> anyhow::Result<()> {
+pub(crate) fn serve_review(
+    explicit: Option<&Path>,
+    port: u16,
+    no_browser: bool,
+) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
     let listener = TcpListener::bind(("127.0.0.1", port)).context("cannot open a local port")?;
     listener.set_nonblocking(true)?;
     let mut session = Session {
         store: &store,
-        token: new_token()?,
+        token: make_token()?,
         port: listener.local_addr()?.port(),
         applied: Vec::new(),
         next_id: 0,
@@ -489,8 +500,8 @@ pub(crate) fn review(explicit: Option<&Path>, port: u16, no_browser: bool) -> an
         let response = match read_request(&stream) {
             Ok(request) => session
                 .answer(&request)
-                .unwrap_or_else(|err| Response::refusal(400, &err.to_string())),
-            Err(err) => Response::refusal(400, &err.to_string()),
+                .unwrap_or_else(|err| Response::with_error(400, &err.to_string())),
+            Err(err) => Response::with_error(400, &err.to_string()),
         };
         let _ = write_response(&stream, &response);
     }

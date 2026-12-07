@@ -1,6 +1,6 @@
 # Vault-Graph engine architecture
 
-The vg engine builds the concepts, relations, rules and facts of a project in advance, and checks Claude's work against them while Claude works.
+The vg engine builds the terms, relations, rules and facts of a project in advance, and checks Claude's work against them while Claude works.
 This folder (`engine/`) is the whole engine, written from scratch in Rust. The Python code and the Vault in this repository are reference material only.
 
 Each decision, with its reason and the rejected alternatives, is in [docs/decisions/](docs/decisions/). A mismatch between this document and the code is a bug.
@@ -9,7 +9,7 @@ Each decision, with its reason and the rejected alternatives, is in [docs/decisi
 
 1. Building goes through four model-based stages: chunk, extract, filter, reason. The large generative model is called once per chunk.
 2. Checking never calls a model. The same input always gets the same verdict.
-3. Only what can block work needs approval. What the user stated and concepts that pass the code checks are published immediately. A rule extracted by a model blocks nothing until a person approves it.
+3. Only what can block work needs approval. What the user stated and terms that pass the code checks are published immediately. A rule extracted by a model blocks nothing until a person approves it.
 
 ## Six layers
 
@@ -20,7 +20,7 @@ An upper layer calls lower layers only. Each layer is one crate, and each crate'
 | 6 surface | `vg-cli`    | The binary `vg`: terminal commands, four Claude Code hooks, four MCP tools. Takes input and calls the layers below. | Hold verdict logic.                |
 | 5 verify  | `vg-verify` | Turns a tool call into an action. Puts the action into a sandbox copy and checks the rules. Finds terms in text.     | Call a model server. Write files.  |
 | 4 build   | `vg-build`  | Chunks a document, extracts, filters, then publishes or queues for review. Handles approval and rejection.           | Produce verdicts.                  |
-| 3 reason  | `vg-reason` | Expands hidden subclass relations from published concepts. Reports contradictions.                                   | Change the originals.              |
+| 3 reason  | `vg-reason` | Expands hidden subclass relations from published terms. Reports contradictions.                                   | Change the originals.              |
 | 2 store   | `vg-store`  | Reads and writes the original text files, the review queue, the verdict log and the record of user prompts.          | Judge whether content is right.    |
 | 1 model   | `vg-model`  | Data structures and vocabulary. Pure functions that render items as Turtle and SHACL text.                           | Touch files or the network.        |
 
@@ -42,12 +42,12 @@ Every data structure is defined once, in `vg-model`. The JSON schema sent to the
 | Type                                                      | Meaning                                                                                                                                                                              |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Slug`                                                    | A string that is safe as an identifier. Whitespace and characters not allowed in an IRI are removed on construction.                                                                 |
-| `ConceptId`, `RuleId`, `FactId`, `ActionId`, `ProposalId` | Newtypes around `Slug`. They cannot be mixed up.                                                                                                                                     |
+| `TermId`, `RuleId`, `FactId`, `ActionId`, `ProposalId` | Newtypes around `Slug`. They cannot be mixed up.                                                                                                                                     |
 | `Evidence`                                                | A source (a document path or a user prompt) and a quote.                                                                                                                             |
-| `Concept`                                                 | A name, aliases, an optional parent concept, evidence.                                                                                                                               |
+| `Term`                                                    | A name, aliases, an optional parent term, evidence.                                                                                                                               |
 | `Relation`                                                | Subject, predicate, object, evidence.                                                                                                                                                |
 | `Fact`                                                    | A statement and evidence.                                                                                                                                                            |
-| `ActionDef`                                               | States which tool, which input field and which regular expression make a tool call this action. Named groups of the expression become the parameters of the action.                  |
+| `ActionDefinition`                                               | States which tool, which input field and which regular expression make a tool call this action. Named groups of the expression become the parameters of the action.                  |
 | `Rule` | A statement, a target action, a constraint, evidence, and two example texts: one the rule must block and one it must let pass. |
 | `Constraint`                                              | `Never` (the action is always forbidden), `ParamNotIn` (forbidden when the parameter has one of these values), `ParamIn` (allowed only when the parameter has one of these values). |
 | `Proposal`                                                | An item waiting for review: a rule with its action definition, or a fact. Stored as one JSON file.                                                                                   |
@@ -70,7 +70,7 @@ The originals are text files in the project folder. People can read them and ver
   ontology/
     format           format number of these files, `1` today
     .gitattributes   `*.ttl merge=union`, so branches that each add an item merge without a conflict
-    terms.ttl        concepts and relations (Turtle)
+    terms.ttl        terms (Turtle)
     actions.ttl      action definitions (Turtle)
     rules.ttl        published rules: SHACL shapes with vg annotations (Turtle)
     facts.ttl        published facts (Turtle)
@@ -104,7 +104,7 @@ The query copy is not a file. Every run parses the original text into an in-memo
 1. Chunk. Paragraphs are embedded, and the text is cut where the semantic distance between neighbours is large. A table or code block is cut only when it alone is larger than the chunk limit, and then at line ends. Embedding sits behind the `Embedder` trait and is requested in batches of 32 texts.
 2. Extract. The generative model is called once per chunk. The JSON schema of `Extraction` is attached to the request, and the response is parsed into the same type again. An answer that cannot be parsed costs that chunk only: it is listed in the report and the build goes on. The model sits behind the `ChatModel` trait.
 3. Filter. The `TermMerger` trait merges terms with the same meaning. Then code checks each item. Is the quote really in the chunk? Are the subject and object of a relation known concepts? Do the tool and the input field look like names? Does the regular expression of an action compile? Is the parameter of a constraint a named group of that expression? Last, every rule runs its self-test: it must block its own `blocked_example` and let its `allowed_example` pass. A rule that fails is not queued, and the report says why. See [decision 0024](docs/decisions/0024-rules-test-themselves.md).
-4. Publish and reason. Concepts and relations that pass are published to `terms.ttl` immediately. Rules and their action definitions go to `proposed/`. Finally the reasoner expands subclass relations into `cache/inferred.ttl`.
+4. Publish and reason. Terms and facts that pass are published to `terms.ttl` immediately. Rules and their action definitions go to `proposed/`. Finally the reasoner expands subclass relations into `cache/inferred.ttl`.
 
 The self-test runs the real check of the verify layer. The build layer reaches it through the `RuleTester` trait, which the binary implements with `vg_verify::blocks`, so the two layers still do not depend on each other.
 
@@ -172,7 +172,7 @@ There are four MCP tools. The server instructions tell Claude which one belongs 
 
 | Tool | Does |
 | --- | --- |
-| `vg_lookup` | Finds terms in a text and returns concepts, related rules and facts. |
+| `vg_lookup` | Finds terms in a text and returns the terms, related rules and facts. |
 | `vg_state` | Publishes a fact or rule the user stated, with examples and an alternative. If the quote is not in the recorded user prompts, the item goes to the review queue. The answer tells Claude to mention that teammates get the rule through a pull request. |
 | `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Before an approval the server asks the user to confirm it in a dialog ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). |
 | `vg_rule` | Lists and tries published rules, narrows a rule that blocked by mistake (`fix`), or lets one blocked call pass once (`allow_once`). Before either of the two the server asks the user to confirm it in a dialog. |
@@ -192,12 +192,42 @@ Everything that touches the outside is a trait. Tests plug in fakes.
 | `RuleChecker` | `vg-verify` | `ShaclChecker`: wraps the rudof shacl crate                      |
 | `RuleTester`  | `vg-build`  | `GateTester` in `vg-cli`: runs `vg_verify::blocks`               |
 
+## Names
+
+One thing has one name. Code, files, the command line, the viewer and these documents use the word in the first column.
+
+| Word | In code | Where it is kept | What it is |
+| --- | --- | --- | --- |
+| term | `Term`, `TermId`, `StoredTerm` | `ontology/terms.ttl` | A named thing of the project. The viewer shows it as 용어 |
+| kind | `Kind`, `KindId` | `ontology/frame.ttl` | What a term is, with a one-sentence description. 종류 |
+| relation definition | `RelationDefinition` | `ontology/frame.ttl` | A relation name with the kind it starts from and the kind it points to. 관계 정의 |
+| frame | `kinds` and `relation_definitions` of `Ontology` | `ontology/frame.ttl` | The kinds and relation definitions together. 틀 |
+| fact | `Fact`, `Triple` | `ontology/facts.ttl` | A subject, a relation name and an object, or one sentence, with its evidence. 사실 |
+| held fact | `HeldFact` | `ontology/held/` | A fact that does not fit the frame, kept with the reason. 보관된 사실 |
+| evidence | `Evidence` | inside each item | The quoted sentence and where it stands. 근거 문장 |
+| rule | `Rule`, `StoredRule`, `ActionDefinition` | `ontology/rules.ttl`, `ontology/actions.ttl` | The only thing that blocks a tool call |
+| proposal | `Proposal`, `ProposalItem` | `ontology/proposed/` | Something that waits for a person: a rule, a kind, a relation definition, a kind choice |
+| batch | `list_batch`, `approve_batch` | `cache/batch.json` | The numbered list of proposals a person decides in one answer |
+| judgment | `Judgment` | `ontology/judgments.jsonl` | One decision of a person, with who, when and what |
+| correction | `Correction` | recorded as judgments | A change a person makes in the viewer |
+| Vault page | `VaultPage` | `cache/vault.json` | One page read from a linked Vault |
+
+Rules for every name in `crates/`, `xtask/` and the viewer:
+
+- A name does the work a comment would do. When a name cannot say it, split the function or rename it.
+- No suffix that says nothing (`Manager`, `Helper`, `Util`, `Data`, `Info`) and no abbreviation (`cfg`, `ctx`, `Def`). `cargo xtask ci` runs `cargo xtask names` and fails on the banned suffixes and on `cfg` and `ctx`.
+- A function is named with a verb for what it does: `read_config`, `list_proposals`, `find_term`, `write_fact`. A function that answers yes or no starts with `is_` or `has_`.
+- Three groups keep the name something outside the engine gives them: constructors and conversions in Rust's own style (`new`, `from_*`, `into_*`, `to_*`, `as_str`, `of_triple`), a method that only hands out a value its owner holds (`id`, `label`, `root`, `key`, `cache_path`), and a function that must carry a published name (the MCP tools `vg_lookup`, `vg_review`, `vg_rule`, `vg_state`, the hook kinds, trait methods of libraries).
+- A function does one thing. A state that must not exist is left out of the type instead of being checked later. Code nobody calls is removed.
+
+Stored names that still differ from the word above: the Turtle files write a term as `vg:Concept` under `urn:vg:concept:` and a relation definition as `vg:RelationDef`. See decision 0036.
+
 ## Code rules
 
 - Library crates define error types with `thiserror`. `anyhow` is used only in `vg-cli` and `xtask`.
 - Library crates contain no `unwrap`, `expect` or `panic!`. Clippy enforces this. Test code is exempt.
 - `unsafe` is forbidden.
-- Code carries no comments: no line or block comments, no doc comments (`///`, `//!`), none in tests. A name says what a thing is, and this file or a decision record says why. Sentences a program reads, such as help texts and JSON schema descriptions, are attributes (`#[arg(help = "...")]`, `#[schemars(description = "...")]`). `cargo xtask ci` fails when a Rust file under `crates/` or `xtask/` has a comment. `vendor/` holds another project's code and is not checked. See decision 0035.
+- Code carries no comments: no line or block comments, no doc comments (`///`, `//!`), none in tests. A name says what a thing is, and this file or a decision record says why. Sentences a program reads, such as help texts and JSON schema descriptions, are attributes (`#[arg(help = "...")]`, `#[schemars(description = "...")]`). `cargo xtask ci` fails when a Rust file under `crates/` or `xtask/`, or a script, style sheet or page of the viewer, has a comment. `vendor/` holds another project's code and is not checked. See decision 0035.
 - Lint configuration lives in one place, the workspace `Cargo.toml`. Every crate inherits it.
 - `cargo deny check` checks licenses. A crate that allows only LGPL, GPL or AGPL fails the check.
 - Repeated tasks live in `cargo xtask`. `cargo xtask ci` runs the comment check, fmt, clippy, test and deny, and checks that the generated schema file is current. `cargo xtask measure` times a check. `cargo xtask schema` rewrites the JSON schema of `Extraction` in `docs/schema/`. `cargo xtask install` builds the release binary and installs it as `vg`. `cargo xtask dist` packs the release asset and its checksum into `target/dist`.
@@ -213,7 +243,7 @@ These are decided but not built.
 
 - The viewer: bringing the Python-side viewer into the engine ([decision 0010](docs/decisions/0010-viewer.md)).
 - The separate process that merges terms with GLiNER-Relex. The `TermMerger` slot holds an embedding-based implementation today ([decision 0014](docs/decisions/0014-decision-model-process.md)).
-- Parent concept judgment ([decision 0013](docs/decisions/0013-parent-concept-staged.md)).
+- Parent term judgment ([decision 0013](docs/decisions/0013-parent-concept-staged.md)).
 - Answer checking in the Stop hook: finding undefined terms or out-of-range values in Claude's answer.
 - Checking with the remaining rules when `actions.ttl` or `rules.ttl` is broken. A broken `terms.ttl` or `facts.ttl` no longer turns the checks of tool calls off, because a check does not read them. The session start still reports them.
 - The disk cache of the query copy ([decision 0019](docs/decisions/0019-query-copy-in-memory.md)). A check no longer builds the whole query copy, so the cache would only speed up the prompt hook and the MCP tools.

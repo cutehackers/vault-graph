@@ -1,4 +1,4 @@
-let DATA = null;
+let GRAPH_INPUT = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,66 +23,45 @@ function h(tag, props, ...children) {
 
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-const FACTUALITY = {
-  asserted: "단정",
-  negated: "부정",
-  conditional: "조건",
-  planned: "계획",
-  reported: "전언",
-};
-
 const CHECK_TEXT = {
-  named: ["관계 이름이 목록에 있다", "목록에 없는 관계"],
-  asserted: ["단정으로 말한 관계다", "단정이 아닌 관계"],
-  sentence_names_both_ends: ["근거 문장이 양 끝 표기를 모두 담는다", "근거 문장에 양 끝이 다 없음"],
   kinds_fit: ["양 끝의 종류가 관계 정의에 맞는다", "종류가 관계 정의와 맞지 않음"],
   direction: ["방향이 관계 정의와 같다", "방향이 관계 정의와 반대"],
-  quote_found: ["인용을 원문에서 찾았다", "인용을 원문에서 못 찾음"],
-  stated: ["원문 문장이 직접 말한다", "원문이 직접 말하지 않음"],
-  rederived: ["양 끝을 가리고 다시 물어도 같은 답이 나왔다", "다시 고르기에서 다른 답"],
-  predicate_rederived: ["관계 유형을 가리고 다시 물어도 같았다", "관계 유형이 다시 고르기와 다름"],
-  domain_range: ["양 끝의 종류가 관계 유형에 맞는다", "종류가 관계 유형과 맞지 않음"],
-  confirmed: ["엄격한 확인 질문을 통과했다", "확인 질문을 통과하지 못함"],
-  names_both_ends: ["인용이 양 끝 이름을 모두 담는다", "인용에 양 끝이 다 없음"],
-  quote_names_entity: ["인용이 엔티티 이름을 담는다", "인용에 엔티티 이름이 없음"],
-  mentioned_enough: ["문서가 충분히 자주 언급한다", "언급 횟수가 적음"],
-  surface_found: ["표기가 원문에 있다", "표기가 원문에 없음"],
 };
-const checkText = (name, passed) => (CHECK_TEXT[name] || [name, name])[passed ? 0 : 1];
+const describeCheck = (name, passed) => (CHECK_TEXT[name] || [name, name])[passed ? 0 : 1];
 
 let NODES = [];
 let EDGES = [];
 let DOCUMENTS = [];
 
 const isEdge = (item) => Boolean(item && item.source);
-const edgesOf = (node) => [...node.outgoing, ...node.incoming];
-const neighboursOf = (node) => [
+const isHeld = (edge) => edge.state === "held";
+const hasVerifiedQuote = (item) => (item.evidence || []).some((quote) => quote.verified);
+const listEdgesOf = (node) => [...node.outgoing, ...node.incoming];
+const listNeighboursOf = (node) => [
   ...node.outgoing.map((edge) => edge.target),
   ...node.incoming.map((edge) => edge.source),
 ];
 
-const neighbourhoodOf = (node) => ({ centre: node, nodes: new Set([node, ...neighboursOf(node)]) });
-const documentsOf = (item) => [...new Set((item.evidence || []).map((ev) => ev.document))];
+const openNeighbourhoodOf = (node) => ({ centre: node, nodes: new Set([node, ...listNeighboursOf(node)]) });
+const listDocumentsOf = (item) => [...new Set((item.evidence || []).map((quote) => quote.document))];
 
-const unruled = (items) => items.filter((item) => !item.corrected);
+const listUnconfirmed = (edges) => edges.filter((edge) => !edge.confirmed);
 
-const tripleOf = (edge) => ({
-  source: edge.source.name,
+const nameTriple = (edge) => ({
+  subject: edge.source.name,
   predicate: edge.predicate,
-  target: edge.target.name,
-  factuality: edge.factuality || null,
+  object: edge.target.name,
 });
-const tripleKey = (triple) =>
-  `e:${[triple.source, triple.predicate, triple.target, triple.factuality || ""].join("\u0000")}`;
+const tripleKey = (triple) => `e:${[triple.subject, triple.predicate, triple.object].join("\u0000")}`;
 const nodeKey = (name) => `n:${name}`;
-const itemKey = (item) => (isEdge(item) ? tripleKey(tripleOf(item)) : nodeKey(item.name));
+const itemKey = (item) => (isEdge(item) ? tripleKey(nameTriple(item)) : nodeKey(item.name));
 const findByKey = (key) => [...NODES, ...EDGES].find((item) => itemKey(item) === key);
 
-function buildNodes(entities, before) {
-  return entities.map((entity, index) => {
-    const old = before.get(entity.name);
+function buildNodes(terms, before) {
+  return terms.map((term, index) => {
+    const old = before.get(term.name);
     return {
-      ...entity,
+      ...term,
       index,
       degree: 0,
       outgoing: [],
@@ -102,20 +81,18 @@ function buildNodes(entities, before) {
   });
 }
 
-function buildEdges(relationships) {
+function buildEdges(facts) {
   const byName = new Map(NODES.map((node) => [node.name, node]));
   const edges = [];
-  for (const relationship of relationships) {
-    const source = byName.get(relationship.source);
-    const target = byName.get(relationship.target);
+  for (const fact of facts) {
+    const source = byName.get(fact.subject);
+    const target = byName.get(fact.object);
     if (!source || !target) continue;
 
-    const failed = relationship.corrected
-      ? []
-      : Object.entries(relationship.checks || {})
-          .filter(([, passed]) => !passed)
-          .map(([name]) => name);
-    const edge = { ...relationship, index: edges.length, source, target, failed, flags: new Set(), lit: 1 };
+    const failed = Object.entries(fact.checks || {})
+      .filter(([, passed]) => !passed)
+      .map(([name]) => name);
+    const edge = { ...fact, index: edges.length, source, target, failed, flags: new Set(), lit: 1 };
     edges.push(edge);
     source.outgoing.push(edge);
     target.incoming.push(edge);
@@ -135,7 +112,7 @@ function listKinds() {
   return [...new Set(NODES.map(kindOf))].sort((a, b) => last(a) - last(b) || a.localeCompare(b));
 }
 
-function kindSlot(kind) {
+function pickKindSlot(kind) {
   return kind === NO_KIND ? 7 : Math.max(0, KINDS.indexOf(kind)) % 7;
 }
 
@@ -175,13 +152,9 @@ function groupEdgesByPair() {
     edgesByPair.get(key).push(edge);
   }
   for (const edges of edgesByPair.values()) {
-
     edges.forEach((edge, i) => (edge.lane = i - (edges.length - 1) / 2));
-    const readings = new Set(
-      edges.map((edge) => `${edge.predicate}>${edge.source.index}>${edge.factuality || ""}`),
-    );
-
-    if (readings.size > 1) unruled(edges).forEach((edge) => edge.flags.add("conflict"));
+    const readings = new Set(edges.map((edge) => `${edge.predicate}>${edge.source.index}`));
+    if (readings.size > 1) listUnconfirmed(edges).forEach((edge) => edge.flags.add("conflict"));
   }
 }
 
@@ -193,15 +166,12 @@ function addIssue(id, label, tone, kind, items, why) {
   for (const item of items) item.flags.add(id);
 }
 
-const HARD_CHECKS = ["named", "kinds_fit", "direction", "domain_range"];
-const HEDGED = ["conditional", "planned", "reported"];
-
 function findIssues() {
   ISSUES = [];
   addIssue(
-    "isolated", "어떤 관계에도 없는 엔티티", "warn", "node",
+    "isolated", "어떤 사실에도 없는 용어", "warn", "node",
     NODES.filter((node) => node.degree === 0),
-    "추출은 됐지만 다른 엔티티와 이어지지 않았습니다. 관계를 놓쳤거나 엔티티가 아닐 수 있습니다.",
+    "추출은 됐지만 다른 용어와 이어지지 않았습니다. 사실을 놓쳤거나 용어가 아닐 수 있습니다.",
   );
   addIssue(
     "island", "본체와 떨어진 묶음", "info", "node",
@@ -209,91 +179,65 @@ function findIssues() {
     "가장 큰 묶음과 이어지지 않는 작은 묶음입니다. 같은 것을 다른 이름으로 뽑았을 때 자주 생깁니다.",
   );
   addIssue(
-    "conflict", "같은 두 엔티티에 다른 관계", "bad", "edge",
+    "conflict", "같은 두 용어에 다른 사실", "bad", "edge",
     EDGES.filter((edge) => edge.flags.has("conflict")),
-    "같은 쌍에 이름, 방향, 사실성이 다른 관계가 함께 있습니다. 둘 중 하나가 틀렸을 수 있습니다.",
+    "같은 쌍에 관계 이름이나 방향이 다른 사실이 함께 있습니다. 둘 중 하나가 틀렸을 수 있습니다.",
   );
   for (const check of new Set(EDGES.flatMap((edge) => edge.failed))) {
-    if (check === "asserted") continue;
     addIssue(
-      `fail:${check}`, checkText(check, false), HARD_CHECKS.includes(check) ? "bad" : "warn", "edge",
+      `fail:${check}`, describeCheck(check, false), "bad", "edge",
       EDGES.filter((edge) => edge.failed.includes(check)),
-      "코드로 돌린 확인을 통과하지 못한 관계입니다.",
+      "틀에 어긋나 게시되지 않고 보관된 사실입니다.",
     );
   }
   addIssue(
-    "negated", "부정된 관계", "bad", "edge",
-    unruled(EDGES.filter((edge) => edge.factuality === "negated")),
-    "원문이 '그렇지 않다'고 말한 관계입니다. 긍정문 형태로 적혀 있으니 사실로 쓰면 안 됩니다.",
-  );
-  addIssue(
-    "hedged", "조건, 계획, 전언인 관계", "info", "edge",
-    unruled(EDGES.filter((edge) => HEDGED.includes(edge.factuality))),
-    "원문이 사실로 단정하지 않은 관계입니다.",
-  );
-
-  const quoted = EDGES.some((edge) => (edge.evidence || []).length);
-  addIssue(
-    "noquote", "근거 문장이 없는 관계", "bad", "edge",
-    unruled(EDGES.filter((edge) => quoted && !(edge.evidence || []).some((ev) => ev.verified))),
-    "원문에서 확인된 근거 문장이 없습니다.",
-  );
-  addIssue(
-    "inferred", "관계 때문에 만들어진 엔티티", "info", "node",
-    NODES.filter((node) => node.inferred),
-    "엔티티 단계에서는 나오지 않았고 관계의 한쪽 끝으로만 나왔습니다.",
+    "noquote", "근거 문장이 문서에서 사라진 사실", "warn", "edge",
+    listUnconfirmed(EDGES.filter((edge) => !hasVerifiedQuote(edge))),
+    "지금 문서에서 근거 문장을 찾지 못했습니다.",
   );
   addIssue(
     "nokind", "종류가 없는 용어", "info", "node",
     NODES.filter((node) => !node.kind),
     "아직 어느 종류에도 붙지 않았습니다. 종류를 골라 주세요.",
   );
-  addIssue(
-    "ereview", "검증을 통과하지 못한 엔티티", "warn", "node",
-    unruled(NODES.filter((node) => Object.values(node.checks || {}).some((passed) => !passed))),
-    "코드로 돌린 확인을 통과하지 못한 엔티티입니다.",
-  );
 }
 
-const issueLabels = (item) =>
+const listIssueLabels = (item) =>
   ISSUES.filter((issue) => item.flags.has(issue.id)).map((issue) => issue.label);
 
-function edgeTone(edge) {
-  if (edge.factuality === "negated" || edge.flags.has("conflict")) return "bad";
-  if (edge.failed.includes("named")) return "bad";
-  if (edge.failed.some((check) => check !== "asserted")) return "warn";
-  if (edge.factuality && edge.factuality !== "asserted") return "info";
-  return edge.decision === "accepted" ? "ok" : "warn";
+function pickEdgeTone(edge) {
+  if (isHeld(edge) || edge.failed.length || edge.flags.has("conflict")) return "bad";
+  if (edge.flags.has("noquote")) return "warn";
+  return "ok";
 }
 
-const needsRing = (node) => node.flags.has("isolated") || node.flags.has("ereview");
+const hasWarningRing = (node) => node.flags.has("isolated");
 
-function buildModel(data) {
+function buildModel(input) {
   const before = new Map(NODES.map((node) => [node.name, node]));
-  DATA = data;
-  NODES = buildNodes(data.entities, before);
-  EDGES = buildEdges(data.relationships);
-  DOCUMENTS = [...new Set([...NODES, ...EDGES].flatMap(documentsOf))].sort();
+  GRAPH_INPUT = input;
+  NODES = buildNodes(input.terms, before);
+  EDGES = buildEdges(input.facts);
+  DOCUMENTS = [...new Set([...NODES, ...EDGES].flatMap(listDocumentsOf))].sort();
   KINDS = listKinds();
   findGroups();
   groupEdgesByPair();
   findIssues();
-  for (const edge of EDGES) edge.tone = edgeTone(edge);
+  for (const edge of EDGES) edge.tone = pickEdgeTone(edge);
 }
 
 const state = {
   view: "graph",
   hiddenKinds: new Set(),
   predicate: null,
-  decision: "all",
-  factuality: "all",
+  factState: "all",
   document: "",
   issue: null,
   issueCursor: -1,
   selected: null,
   hovered: null,
   neighbourhood: null,
-  sort: { entities: ["degree", -1], relations: ["tone", 1] },
+  sort: { terms: ["degree", -1], facts: ["tone", 1] },
 };
 
 let visibleNodes = [];
@@ -301,39 +245,34 @@ let visibleEdges = [];
 let visibleNodeSet = new Set();
 let visibleEdgeSet = new Set();
 
-const edgeFilterOn = () =>
-  Boolean(state.predicate) || state.decision !== "all" || state.factuality !== "all";
+const hasEdgeFilter = () => Boolean(state.predicate) || state.factState !== "all";
 
-function nodePasses(node) {
+function isNodeShown(node) {
   if (state.hiddenKinds.has(kindOf(node))) return false;
-  if (state.document && !documentsOf(node).includes(state.document)) return false;
+  if (state.document && !listDocumentsOf(node).includes(state.document)) return false;
   return !state.neighbourhood || state.neighbourhood.nodes.has(node);
 }
 
-function edgePasses(edge) {
-  if (!nodePasses(edge.source) || !nodePasses(edge.target)) return false;
+function isEdgeShown(edge) {
+  if (!isNodeShown(edge.source) || !isNodeShown(edge.target)) return false;
   if (state.predicate && edge.predicate !== state.predicate) return false;
-  if (state.decision !== "all" && (state.decision === "accepted") !== (edge.decision === "accepted")) {
-    return false;
-  }
-  if (state.factuality !== "all" && (edge.factuality || "asserted") !== state.factuality) return false;
-  return !state.document || documentsOf(edge).includes(state.document);
+  if (state.factState !== "all" && edge.state !== state.factState) return false;
+  return !state.document || listDocumentsOf(edge).includes(state.document);
 }
 
 function applyFilters() {
-  visibleEdges = EDGES.filter(edgePasses);
+  visibleEdges = EDGES.filter(isEdgeShown);
   visibleEdgeSet = new Set(visibleEdges);
   const touched = new Set(visibleEdges.flatMap((edge) => [edge.source, edge.target]));
 
-  visibleNodes = NODES.filter((node) => nodePasses(node) && (!edgeFilterOn() || touched.has(node)));
+  visibleNodes = NODES.filter((node) => isNodeShown(node) && (!hasEdgeFilter() || touched.has(node)));
   visibleNodeSet = new Set(visibleNodes);
 }
 
 function clearFilters() {
   state.hiddenKinds.clear();
   state.predicate = null;
-  state.decision = "all";
-  state.factuality = "all";
+  state.factState = "all";
   state.document = "";
   state.neighbourhood = null;
 }
@@ -343,11 +282,10 @@ function rebindState(selectedKey) {
   state.hovered = null;
   state.issue = (state.issue && ISSUES.find((issue) => issue.id === state.issue.id)) || null;
   const centre = state.neighbourhood && findByKey(itemKey(state.neighbourhood.centre));
-  state.neighbourhood = centre ? neighbourhoodOf(centre) : null;
+  state.neighbourhood = centre ? openNeighbourhoodOf(centre) : null;
 
   if (!EDGES.some((edge) => edge.predicate === state.predicate)) state.predicate = null;
-  if (!EDGES.some((edge) => (edge.factuality || "asserted") === state.factuality)) state.factuality = "all";
   if (!DOCUMENTS.includes(state.document)) state.document = "";
 }
 
-buildModel(JSON.parse(document.getElementById("data").textContent));
+buildModel(JSON.parse(document.getElementById("graph-input").textContent));

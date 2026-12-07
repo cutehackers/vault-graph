@@ -35,7 +35,7 @@ pub struct ChangeRecord {
 }
 
 #[must_use]
-pub fn date(at: u64) -> String {
+pub fn format_date(at: u64) -> String {
     let days = i64::try_from(at / 86_400).unwrap_or(0) + 719_468;
     let era = days.div_euclid(146_097);
     let day_of_era = days.rem_euclid(146_097);
@@ -55,12 +55,12 @@ pub fn date(at: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::date;
+    use super::format_date;
 
     #[test]
     fn a_time_becomes_its_calendar_date() {
-        assert_eq!(date(0), "1970-01-01");
-        assert_eq!(date(951_782_400), "2000-02-29");
-        assert_eq!(date(1_796_601_600), "2026-12-07");
+        assert_eq!(format_date(0), "1970-01-01");
+        assert_eq!(format_date(951_782_400), "2000-02-29");
+        assert_eq!(format_date(1_796_601_600), "2026-12-07");
     }
 }

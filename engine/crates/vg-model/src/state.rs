@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use std::collections::BTreeMap;
 
-use crate::{ActionDef, ConceptId, Fact, Kind, KindId, ProposalId, RelationDef, Rule};
+use crate::{ActionDefinition, Fact, Kind, KindId, ProposalId, RelationDefinition, Rule, TermId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -76,7 +76,7 @@ impl<T> Published<T> {
 #[allow(clippy::large_enum_variant)]
 pub enum ProposalItem {
     Rule {
-        action: ActionDef,
+        action: ActionDefinition,
         rule: Rule,
     },
     Fact {
@@ -84,16 +84,16 @@ pub enum ProposalItem {
     },
     Kind {
         proposed: Kind,
-        members: Vec<ConceptId>,
+        members: Vec<TermId>,
         examples: Vec<String>,
     },
-    RelationDef {
-        definition: RelationDef,
+    RelationDefinition {
+        definition: RelationDefinition,
         examples: Vec<String>,
         seen: usize,
     },
     KindChoice {
-        concept: ConceptId,
+        term: TermId,
         label: String,
         by_embedding: Option<KindId>,
         by_model: Option<KindId>,
@@ -102,26 +102,26 @@ pub enum ProposalItem {
 
 impl ProposalItem {
     #[must_use]
-    pub fn kind_name(&self) -> &'static str {
+    pub fn name_kind(&self) -> &'static str {
         match self {
             Self::Rule { .. } => "rule",
             Self::Fact { .. } => "fact",
             Self::Kind { .. } => "kind",
-            Self::RelationDef { .. } => "relation_definition",
+            Self::RelationDefinition { .. } => "relation_definition",
             Self::KindChoice { .. } => "kind_choice",
         }
     }
 
     #[must_use]
-    pub fn can_block(&self) -> bool {
+    pub fn is_blocking(&self) -> bool {
         matches!(self, Self::Rule { .. })
     }
 
     #[must_use]
-    pub fn in_a_batch(&self) -> bool {
+    pub fn is_in_a_batch(&self) -> bool {
         matches!(
             self,
-            Self::Kind { .. } | Self::RelationDef { .. } | Self::KindChoice { .. }
+            Self::Kind { .. } | Self::RelationDefinition { .. } | Self::KindChoice { .. }
         )
     }
 }
@@ -162,7 +162,7 @@ impl Proposal {
     }
 
     #[must_use]
-    pub fn summary(&self) -> String {
+    pub fn summarize(&self) -> String {
         match &self.item {
             ProposalItem::Rule { rule, .. } => format!("rule: {}", rule.statement),
             ProposalItem::Fact { fact } => format!("fact: {}", fact.statement),
@@ -187,7 +187,7 @@ impl Proposal {
                     }
                 )
             }
-            ProposalItem::RelationDef {
+            ProposalItem::RelationDefinition {
                 definition,
                 examples,
                 seen,
@@ -219,7 +219,7 @@ impl Proposal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VaultNode {
+pub struct VaultPage {
     pub vault: String,
     pub path: String,
     pub title: String,
@@ -231,12 +231,12 @@ pub struct VaultNode {
     #[serde(default)]
     pub summary: String,
     #[serde(default)]
-    pub mentions: Vec<ConceptId>,
+    pub mentions: Vec<TermId>,
     pub modified: u64,
     pub size: u64,
 }
 
-impl VaultNode {
+impl VaultPage {
     #[must_use]
     pub fn key(&self) -> String {
         format!("{}:{}", self.vault, self.path)
@@ -248,5 +248,5 @@ pub struct VaultCache {
     #[serde(default)]
     pub terms: String,
     #[serde(default)]
-    pub nodes: Vec<VaultNode>,
+    pub pages: Vec<VaultPage>,
 }

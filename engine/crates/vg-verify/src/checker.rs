@@ -15,7 +15,7 @@ pub struct ShapeViolation {
 }
 
 pub trait RuleChecker {
-    fn violations(
+    fn find_violations(
         &self,
         shapes_ttl: &str,
         data_ttl: &str,
@@ -25,7 +25,7 @@ pub trait RuleChecker {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ShaclChecker;
 
-fn graph(what: &'static str, text: &str) -> Result<OxigraphInMemory, VerifyError> {
+fn load_graph(what: &'static str, text: &str) -> Result<OxigraphInMemory, VerifyError> {
     OxigraphInMemory::from_str(text, &RDFFormat::Turtle, None, &ReaderMode::Strict).map_err(|err| {
         VerifyError::Rdf {
             what,
@@ -35,18 +35,18 @@ fn graph(what: &'static str, text: &str) -> Result<OxigraphInMemory, VerifyError
 }
 
 impl RuleChecker for ShaclChecker {
-    fn violations(
+    fn find_violations(
         &self,
         shapes_ttl: &str,
         data_ttl: &str,
     ) -> Result<Vec<ShapeViolation>, VerifyError> {
-        let ast = ShaclParser::new(graph("shapes", shapes_ttl)?)
+        let ast = ShaclParser::new(load_graph("shapes", shapes_ttl)?)
             .parse()
             .map_err(|err| VerifyError::Shapes(err.to_string()))?;
         let schema: IRSchema = ast
             .try_into()
             .map_err(|err| VerifyError::Shapes(format!("{err}")))?;
-        let mut validation: GraphValidation = Graph::from(graph("data", data_ttl)?).into();
+        let mut validation: GraphValidation = Graph::from(load_graph("data", data_ttl)?).into();
         let report = validation
             .validate(
                 &schema,

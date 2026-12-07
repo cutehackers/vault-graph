@@ -18,7 +18,7 @@ fn post(agent: &ureq::Agent, url: &str, body: &Value) -> Result<Value, BuildErro
         .map_err(|err| fail(err.to_string()))
 }
 
-fn agent(timeout: Duration) -> ureq::Agent {
+fn make_agent(timeout: Duration) -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(timeout).build()
 }
 
@@ -33,7 +33,7 @@ impl HttpChatModel {
     #[must_use]
     pub fn new(base_url: &str, model: &str, timeout: Duration) -> Self {
         Self {
-            agent: agent(timeout),
+            agent: make_agent(timeout),
             url: format!("{}/v1/chat/completions", base_url.trim_end_matches('/')),
             model: model.to_owned(),
         }
@@ -83,7 +83,7 @@ impl HttpEmbedder {
     #[must_use]
     pub fn new(base_url: &str, model: &str, timeout: Duration) -> Self {
         Self {
-            agent: agent(timeout),
+            agent: make_agent(timeout),
             url: format!("{}/v1/embeddings", base_url.trim_end_matches('/')),
             model: model.to_owned(),
         }
@@ -110,13 +110,13 @@ impl Embedder for HttpEmbedder {
     }
 }
 
-pub fn served_models(base_url: &str, timeout: Duration) -> Result<Vec<String>, BuildError> {
+pub fn list_served_models(base_url: &str, timeout: Duration) -> Result<Vec<String>, BuildError> {
     let url = format!("{}/v1/models", base_url.trim_end_matches('/'));
     let fail = |message: String| BuildError::Server {
         url: url.clone(),
         message,
     };
-    let answer = agent(timeout)
+    let answer = make_agent(timeout)
         .get(&url)
         .call()
         .map_err(|err| fail(err.to_string()))?

@@ -6,8 +6,8 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use vg_model::{
-    ActionDef, ActionId, Basis, Constraint, Evidence, Proposal, ProposalId, ProposalItem, Rule,
-    RuleId, Source,
+    ActionDefinition, ActionId, Basis, Constraint, Evidence, Proposal, ProposalId, ProposalItem,
+    Rule, RuleId, Source,
 };
 use vg_store::Store;
 
@@ -57,7 +57,7 @@ fn project() -> tempfile::TempDir {
 }
 
 fn publish_rule(project: &Path, branch: &str) -> String {
-    let action = ActionDef {
+    let action = ActionDefinition {
         id: ActionId::new(&format!("force push {branch}")).unwrap(),
         label: format!("force push {branch}"),
         tool: "Bash".into(),
@@ -109,7 +109,7 @@ fn pre_tool(project: &Path, command: &str) -> Run {
     pre_tool_in(project, "s1", command)
 }
 
-fn blocked(project: &Path, command: &str) -> bool {
+fn is_blocked(project: &Path, command: &str) -> bool {
     pre_tool(project, command).out.contains("\"deny\"")
 }
 
@@ -339,7 +339,10 @@ fn a_command_that_only_mentions_the_forbidden_text_is_not_blocked() {
         r#"python3 -c 'print("git push --force origin main")'"#,
     ];
     for command in mentions {
-        assert!(!blocked(dir.path(), command), "must not block: {command}");
+        assert!(
+            !is_blocked(dir.path(), command),
+            "must not block: {command}"
+        );
     }
     let real = [
         "git push --force origin main",
@@ -352,7 +355,7 @@ fn a_command_that_only_mentions_the_forbidden_text_is_not_blocked() {
         "git status\ngit push --force origin main",
     ];
     for command in real {
-        assert!(blocked(dir.path(), command), "must block: {command}");
+        assert!(is_blocked(dir.path(), command), "must block: {command}");
     }
 }
 
@@ -361,7 +364,7 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
     let dir = project();
     let id = publish_rule(dir.path(), "main");
     let wrong = "git push --force fork main";
-    assert!(blocked(dir.path(), wrong));
+    assert!(is_blocked(dir.path(), wrong));
     let fix = json!({
         "action": "fix", "id": id, "text": wrong,
         "pattern": r"git\s+push\s+(?:--force|-f)\s+origin\s+(?P<branch>\S+)",
@@ -371,7 +374,7 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
     let refused = mcp(dir.path(), "vg_rule", &fix);
     assert!(refused.starts_with("Refused."), "{refused}");
     assert!(refused.contains("vg rules edit"), "{refused}");
-    assert!(blocked(dir.path(), wrong));
+    assert!(is_blocked(dir.path(), wrong));
     let (declined, asked) = mcp_as(dir.path(), "vg_rule", &fix, Dialog::Decline);
     assert!(asked[0].starts_with("vg: change rule"), "{asked:?}");
     assert!(
@@ -379,7 +382,7 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
         "{asked:?}"
     );
     assert!(declined.starts_with("Not done."), "{declined}");
-    assert!(blocked(dir.path(), wrong));
+    assert!(is_blocked(dir.path(), wrong));
     assert!(user_declines(dir.path(), "vg_rule", &fix).starts_with("Not done."));
     let (_, asked) = mcp_as(
         dir.path(),
@@ -393,14 +396,14 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
     let useless =
         json!({ "action": "fix", "id": id, "text": wrong, "values": ["main", "release"] });
     assert!(user_allows(dir.path(), "vg_rule", &useless).contains("must stay allowed"));
-    assert!(blocked(dir.path(), wrong));
+    assert!(is_blocked(dir.path(), wrong));
     let broken = json!({ "action": "fix", "id": id, "text": wrong, "pattern": r"git\s+pull\s+(?P<branch>\S+)" });
     assert!(user_allows(dir.path(), "vg_rule", &broken).contains("does not block its own example"));
 
     let answer = user_allows(dir.path(), "vg_rule", &fix);
     assert!(answer.starts_with("Fixed."), "{answer}");
-    assert!(!blocked(dir.path(), wrong));
-    assert!(blocked(dir.path(), "git push --force origin main"));
+    assert!(!is_blocked(dir.path(), wrong));
+    assert!(is_blocked(dir.path(), "git push --force origin main"));
     assert!(
         vg(dir.path(), &["rules"], "")
             .out
@@ -416,13 +419,13 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
     let allow = json!({ "action": "allow_once", "text": command });
 
     say(dir.path(), "s1", "이번 한 번만 허용할게. 실행해.");
-    assert!(blocked(dir.path(), command));
+    assert!(is_blocked(dir.path(), command));
     assert!(
         mcp(dir.path(), "vg_rule", &allow).starts_with("Refused."),
         "no dialog can be shown"
     );
     assert!(user_declines(dir.path(), "vg_rule", &allow).starts_with("Not done."));
-    assert!(blocked(dir.path(), command));
+    assert!(is_blocked(dir.path(), command));
 
     let never_blocked =
         json!({ "action": "allow_once", "text": "git push --force origin release" });
@@ -434,8 +437,8 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
     assert!(allowed.starts_with("Allowed once."), "{allowed}");
     assert!(asked[0].contains(command), "{asked:?}");
 
-    assert!(!blocked(dir.path(), command), "the allowed call passes");
-    assert!(blocked(dir.path(), command), "and only once");
+    assert!(!is_blocked(dir.path(), command), "the allowed call passes");
+    assert!(is_blocked(dir.path(), command), "and only once");
     let changes =
         std::fs::read_to_string(dir.path().join(".vg/ontology/log/changes.jsonl")).unwrap();
     assert!(changes.contains("\"allowed_once\""));
@@ -446,7 +449,7 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
 fn the_stop_hook_asks_once_per_session_and_never_again() {
     let dir = project();
     let store = Store::open(dir.path());
-    let action = ActionDef {
+    let action = ActionDefinition {
         id: ActionId::new("npm publish").unwrap(),
         label: "npm publish".into(),
         tool: "Bash".into(),
@@ -651,8 +654,8 @@ fn two_branches_that_each_add_a_rule_merge_without_a_conflict() {
         .expect("the merged originals must parse");
     assert_eq!(ontology.rules.len(), 2);
     assert_eq!(ontology.actions.len(), 2);
-    assert!(blocked(path, "git push --force origin main"));
-    assert!(blocked(path, "git push --force origin release"));
+    assert!(is_blocked(path, "git push --force origin main"));
+    assert!(is_blocked(path, "git push --force origin release"));
     let verify = vg(path, &["verify"], "");
     assert!(verify.ok, "{}", verify.out);
     assert!(verify.out.contains("2 rule(s) pass their own test"));
@@ -788,7 +791,7 @@ fn a_rule_whose_source_sentence_is_gone_is_reported_and_still_applies() {
             .contains("is no longer in docs/git.md")
     );
     assert!(
-        blocked(path, "git push --force origin main"),
+        is_blocked(path, "git push --force origin main"),
         "the rule still applies"
     );
 }
@@ -892,7 +895,7 @@ fn a_file_written_by_claude_is_not_copied_into_the_verdict_log() {
             .out
             .is_empty()
     );
-    assert!(blocked(dir.path(), "git push --force origin main"));
+    assert!(is_blocked(dir.path(), "git push --force origin main"));
     let log = std::fs::read_to_string(dir.path().join(".vg/ontology/log/verdicts.jsonl")).unwrap();
     assert!(log.len() < 5_000, "{}", log.len());
     assert!(log.contains("notes.md"));
@@ -920,7 +923,7 @@ fn doctor_says_when_a_rule_written_by_hand_slows_every_check() {
         "{}",
         doctor.out
     );
-    assert!(blocked(dir.path(), "git push --force origin main"));
+    assert!(is_blocked(dir.path(), "git push --force origin main"));
 }
 
 #[test]

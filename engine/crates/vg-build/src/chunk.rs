@@ -1,4 +1,4 @@
-use crate::{BuildError, Embedder, cosine};
+use crate::{BuildError, Embedder, measure_cosine};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChunkOptions {
@@ -17,7 +17,7 @@ impl Default for ChunkOptions {
     }
 }
 
-fn blocks(text: &str) -> Vec<String> {
+fn split_into_blocks(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
     let mut in_fence = false;
@@ -65,7 +65,7 @@ pub fn chunk(
     embedder: &dyn Embedder,
     options: ChunkOptions,
 ) -> Result<Vec<String>, BuildError> {
-    let blocks: Vec<String> = blocks(text)
+    let blocks: Vec<String> = split_into_blocks(text)
         .into_iter()
         .flat_map(|block| split_oversized(block, options.max_chars))
         .collect();
@@ -86,7 +86,7 @@ pub fn chunk(
         if !current.is_empty() {
             let size = current.chars().count();
             let too_big = size + block.chars().count() > options.max_chars;
-            let shift = cosine(&vectors[index - 1], &vectors[index]) < options.threshold;
+            let shift = measure_cosine(&vectors[index - 1], &vectors[index]) < options.threshold;
             if too_big || (shift && size >= options.min_chars) {
                 chunks.push(std::mem::take(&mut current));
             } else {

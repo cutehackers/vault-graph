@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use vg_model::{
-    CodeVerified, Concept, ConceptId, Evidence, Fact, Kind, KindId, Proposal, ProposalId,
-    ProposalItem, Published, RelationDef, Source, Triple,
+    CodeVerified, Evidence, Fact, Kind, KindId, Proposal, ProposalId, ProposalItem, Published,
+    RelationDefinition, Source, Term, TermId, Triple,
 };
 use vg_store::Store;
 
@@ -116,11 +116,11 @@ fn evidence(path: &str, quote: &str) -> Evidence {
     }
 }
 
-fn term(store: &Store, name: &str, kind: Option<&str>) -> ConceptId {
-    let id = ConceptId::new(name).unwrap();
+fn term(store: &Store, name: &str, kind: Option<&str>) -> TermId {
+    let id = TermId::new(name).unwrap();
     store
-        .publish_concept(&Published::verified(
-            Concept {
+        .publish_term(&Published::verified(
+            Term {
                 id: id.clone(),
                 label: name.into(),
                 aliases: vec![],
@@ -136,9 +136,9 @@ fn term(store: &Store, name: &str, kind: Option<&str>) -> ConceptId {
 
 fn fact(store: &Store, subject: &str, predicate: &str, object: &str) -> Fact {
     let triple = Triple {
-        subject: ConceptId::new(subject).unwrap(),
+        subject: TermId::new(subject).unwrap(),
         predicate: predicate.into(),
-        object: ConceptId::new(object).unwrap(),
+        object: TermId::new(object).unwrap(),
     };
     let statement = format!("{subject} {predicate} {object}");
     let mut fact = Fact::of_triple(
@@ -258,7 +258,7 @@ fn ten_proposals_are_approved_in_the_conversation_with_one_sentence_of_the_user(
     let kinds = kinds(dir.path());
     assert_eq!(kinds.len(), 9);
     assert!(!kinds.contains(&"kind03".to_owned()));
-    assert!(store.proposals().unwrap().is_empty());
+    assert!(store.list_proposals().unwrap().is_empty());
 }
 
 #[test]
@@ -420,7 +420,7 @@ fn decision_page(title: &str, body: &str) -> String {
     )
 }
 
-fn vault() -> tempfile::TempDir {
+fn make_vault() -> tempfile::TempDir {
     let vault = tempfile::tempdir().unwrap();
     let decisions = vault.path().join("wiki/decisions");
     std::fs::create_dir_all(&decisions).unwrap();
@@ -449,7 +449,7 @@ fn vault() -> tempfile::TempDir {
 fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read() {
     let dir = project();
     small_graph(dir.path());
-    let vault = vault();
+    let vault = make_vault();
     let before = tree(vault.path());
     let read_only = |on: bool| {
         let mode = if on { "a-w" } else { "u+w" };
@@ -508,7 +508,7 @@ fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read()
 fn what_was_read_from_a_vault_never_enters_git() {
     let dir = project();
     small_graph(dir.path());
-    let vault = vault();
+    let vault = make_vault();
     assert!(git(dir.path(), &["init", "-q", "-b", "main"]).ok);
     assert!(
         vg(
@@ -596,14 +596,14 @@ fn a_fact_whose_direction_is_reversed_is_held_and_listed_with_its_reason() {
     }
     term(&store, "billing-api", Some("service"));
     term(&store, "payments team", Some("team"));
-    let owns = RelationDef::new(
+    let owns = RelationDefinition::new(
         "owns",
         &KindId::new("team").unwrap(),
         &KindId::new("service").unwrap(),
     )
     .unwrap();
     store
-        .publish_relation_def(&Published::from_original(owns))
+        .publish_relation_definition(&Published::from_original(owns))
         .unwrap();
     fact(&store, "billing-api", "owns", "payments team");
     let settled = vg(dir.path(), &["frame", "propose"], "");

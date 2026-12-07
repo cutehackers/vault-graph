@@ -1,31 +1,31 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ActionDef, ActionId, Basis, Constraint, Evidence, ModelError, Rule, RuleId};
+use crate::{ActionDefinition, ActionId, Basis, Constraint, Evidence, ModelError, Rule, RuleId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[schemars(description = "A concept as the generative model returns it.")]
-pub struct ExtractedConcept {
+#[schemars(description = "A term as the generative model returns it.")]
+pub struct ExtractedTerm {
     #[schemars(description = "Preferred name, as written in the text.")]
     pub name: String,
     #[schemars(
         description = "Other names in the text with the same meaning, for example the English or Korean form."
     )]
     pub aliases: Vec<String>,
-    #[schemars(description = "Name of the broader concept, or an empty string.")]
+    #[schemars(description = "Name of the broader term, or an empty string.")]
     pub parent: String,
-    #[schemars(description = "Exact words copied from the text that show the concept.")]
+    #[schemars(description = "Exact words copied from the text that show the term.")]
     pub quote: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(description = "A relation as the generative model returns it.")]
 pub struct ExtractedRelation {
-    #[schemars(description = "Name of the concept the relation starts from.")]
+    #[schemars(description = "Name of the term the relation starts from.")]
     pub subject: String,
     #[schemars(description = "Short name of the relation, for example `uses`.")]
     pub predicate: String,
-    #[schemars(description = "Name of the concept the relation points to.")]
+    #[schemars(description = "Name of the term the relation points to.")]
     pub object: String,
     #[schemars(description = "Exact words copied from the text that show the relation.")]
     pub quote: String,
@@ -98,7 +98,7 @@ impl RuleDraft {
         self,
         evidence: Evidence,
         basis: Basis,
-    ) -> Result<(ActionDef, Rule), ModelError> {
+    ) -> Result<(ActionDefinition, Rule), ModelError> {
         let action_id = ActionId::new(&self.action_name)?;
         let constraint = match self.constraint {
             ConstraintKind::Never => Constraint::Never,
@@ -123,7 +123,7 @@ impl RuleDraft {
                 }
             }
         };
-        let action = ActionDef {
+        let action = ActionDefinition {
             id: action_id.clone(),
             label: self.action_name,
             tool: self.tool,
@@ -150,16 +150,16 @@ impl RuleDraft {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[schemars(description = "Everything the generative model returns for one chunk.")]
 pub struct Extraction {
-    #[schemars(description = "Concepts found in the chunk.")]
-    pub concepts: Vec<ExtractedConcept>,
-    #[schemars(description = "Relations between those concepts.")]
+    #[schemars(description = "Terms found in the chunk.")]
+    pub terms: Vec<ExtractedTerm>,
+    #[schemars(description = "Relations between those terms.")]
     pub relations: Vec<ExtractedRelation>,
     #[schemars(description = "Rules that forbid or restrict an action.")]
     pub rules: Vec<RuleDraft>,
 }
 
 #[must_use]
-pub fn extraction_schema() -> serde_json::Value {
+pub fn make_extraction_schema() -> serde_json::Value {
     let schema = schemars::schema_for!(Extraction);
     serde_json::Value::from(schema)
 }
@@ -187,7 +187,7 @@ mod tests {
         }
     }
 
-    fn evidence() -> Evidence {
+    fn make_evidence() -> Evidence {
         Evidence {
             source: Source::Document {
                 path: "a.md".into(),
@@ -199,7 +199,7 @@ mod tests {
     #[test]
     fn draft_becomes_action_and_rule() {
         let (action, rule) = draft(ConstraintKind::ParamNotIn)
-            .into_items(evidence(), Basis::ModelExtracted)
+            .into_items(make_evidence(), Basis::ModelExtracted)
             .unwrap();
         assert_eq!(action.id.as_str(), "git-force-push");
         assert_eq!(rule.action, action.id);
@@ -216,14 +216,17 @@ mod tests {
     fn draft_without_values_is_rejected() {
         let mut d = draft(ConstraintKind::ParamIn);
         d.values.clear();
-        assert!(d.into_items(evidence(), Basis::ModelExtracted).is_err());
+        assert!(
+            d.into_items(make_evidence(), Basis::ModelExtracted)
+                .is_err()
+        );
     }
 
     #[test]
     fn schema_lists_the_three_parts() {
-        let schema = extraction_schema();
+        let schema = make_extraction_schema();
         let props = &schema["properties"];
-        assert!(props["concepts"].is_object());
+        assert!(props["terms"].is_object());
         assert!(props["relations"].is_object());
         assert!(props["rules"].is_object());
     }

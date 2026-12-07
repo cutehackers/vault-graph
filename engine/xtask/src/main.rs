@@ -1,4 +1,5 @@
 mod comments;
+mod names;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -24,12 +25,13 @@ fn run(program: &str, args: &[&str]) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn code_folders() -> Vec<PathBuf> {
+fn list_code_folders() -> Vec<PathBuf> {
     vec![root().join("crates"), root().join("xtask")]
 }
 
 fn ci() -> anyhow::Result<()> {
-    comments::check(&code_folders())?;
+    comments::check(&list_code_folders())?;
+    names::check(&list_code_folders())?;
     run("cargo", &["fmt", "--all", "--check"])?;
     run(
         "cargo",
@@ -49,7 +51,7 @@ fn ci() -> anyhow::Result<()> {
 
 fn schema(check_only: bool) -> anyhow::Result<()> {
     let path = root().join("docs/schema/extraction.schema.json");
-    let mut text = serde_json::to_string_pretty(&vg_model::extraction_schema())?;
+    let mut text = serde_json::to_string_pretty(&vg_model::make_extraction_schema())?;
     text.push('\n');
     if check_only {
         let current = std::fs::read_to_string(&path).unwrap_or_default();
@@ -191,13 +193,16 @@ fn dist() -> anyhow::Result<()> {
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("ci") => ci(),
-        Some("comments") => comments::check(&code_folders()),
+        Some("comments") => comments::check(&list_code_folders()),
+        Some("names") => names::check(&list_code_folders()),
         Some("measure") => measure(),
         Some("schema") => schema(false),
         Some("install") => install(),
         Some("dist") => dist(),
         other => {
-            bail!("unknown task {other:?}. Tasks: ci, comments, measure, schema, install, dist")
+            bail!(
+                "unknown task {other:?}. Tasks: ci, comments, names, measure, schema, install, dist"
+            )
         }
     }
 }

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use aho_corasick::{AhoCorasick, MatchKind};
-use vg_model::{ConceptId, VaultCache, VaultNode, short_hash};
+use vg_model::{TermId, VaultCache, VaultPage, shorten_hash};
 use vg_store::{Ontology, Store};
 
 use crate::BuildError;
@@ -29,7 +29,7 @@ pub fn expand_home(path: &str) -> PathBuf {
     }
 }
 
-fn pages_under(folder: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+fn list_pages_under(folder: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(folder)?
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .collect();
@@ -43,7 +43,7 @@ fn pages_under(folder: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
             continue;
         }
         if entry.is_dir() {
-            pages_under(&entry, out)?;
+            list_pages_under(&entry, out)?;
         } else if name.ends_with(".md") && !SKIPPED_PAGES.contains(&name) {
             out.push(entry);
         }
@@ -109,7 +109,7 @@ fn parse(text: &str) -> Page {
     page
 }
 
-fn first_paragraph(body: &str) -> String {
+fn take_first_paragraph(body: &str) -> String {
     let line = body
         .lines()
         .map(str::trim)
@@ -120,24 +120,24 @@ fn first_paragraph(body: &str) -> String {
 
 struct Terms {
     matcher: Option<AhoCorasick>,
-    owners: Vec<ConceptId>,
+    owners: Vec<TermId>,
     names: Vec<String>,
     hash: String,
 }
 
-fn terms(ontology: &Ontology) -> Terms {
+fn index_terms(ontology: &Ontology) -> Terms {
     let mut names = Vec::new();
     let mut owners = Vec::new();
-    for concept in &ontology.concepts {
-        for name in concept.names() {
+    for term in &ontology.terms {
+        for name in term.names() {
             let name = name.to_lowercase();
             if name.chars().count() >= MIN_NAME_CHARS {
                 names.push(name);
-                owners.push(concept.id.clone());
+                owners.push(term.id.clone());
             }
         }
     }
-    let hash = short_hash(&names.join("\n"));
+    let hash = shorten_hash(&names.join("\n"));
     let matcher = AhoCorasick::builder()
         .match_kind(MatchKind::LeftmostLongest)
         .build(&names)
@@ -154,12 +154,12 @@ fn is_ascii_word(c: char) -> bool {
     c.is_ascii_alphanumeric()
 }
 
-fn mentioned(terms: &Terms, text: &str) -> Vec<ConceptId> {
+fn find_mentioned(terms: &Terms, text: &str) -> Vec<TermId> {
     let Some(matcher) = &terms.matcher else {
         return Vec::new();
     };
     let haystack = text.to_lowercase();
-    let mut out: Vec<ConceptId> = Vec::new();
+    let mut out: Vec<TermId> = Vec::new();
     for found in matcher.find_iter(&haystack) {
         let index = found.pattern().as_usize();
         let name = &terms.names[index];
@@ -177,7 +177,7 @@ fn mentioned(terms: &Terms, text: &str) -> Vec<ConceptId> {
     out
 }
 
-fn node(vault: &str, root: &Path, file: &Path, terms: &Terms) -> std::io::Result<VaultNode> {
+fn read_page(vault: &str, root: &Path, file: &Path, terms: &Terms) -> std::io::Result<VaultPage> {
     let meta = std::fs::metadata(file)?;
     let text = std::fs::read_to_string(file)?;
     let page = parse(&text);
@@ -199,14 +199,14 @@ fn node(vault: &str, root: &Path, file: &Path, terms: &Terms) -> std::io::Result
             .to_owned()
     });
     let searched = format!("{title}\n{}\n{}", page.aliases.join("\n"), page.body);
-    Ok(VaultNode {
+    Ok(VaultPage {
         vault: vault.to_owned(),
         path: relative,
         kind: field("type").unwrap_or_default(),
         date: field("updated").or_else(|| field("created")),
         status: field("status"),
-        summary: field("summary").unwrap_or_else(|| first_paragraph(&page.body)),
-        mentions: mentioned(terms, &searched),
+        summary: field("summary").unwrap_or_else(|| take_first_paragraph(&page.body)),
+        mentions: find_mentioned(terms, &searched),
         modified: meta
             .modified()
             .ok()
@@ -218,20 +218,20 @@ fn node(vault: &str, root: &Path, file: &Path, terms: &Terms) -> std::io::Result
 }
 
 pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
-    let config = store.local_config()?;
+    let config = store.read_local_config()?;
     let mut report = VaultReport::default();
-    let old = store.vault_cache()?;
+    let old = store.read_vault_cache()?;
     if config.vault.is_empty() {
-        if !old.nodes.is_empty() {
+        if !old.pages.is_empty() {
             store.write_vault_cache(&VaultCache::default())?;
         }
         return Ok(report);
     }
-    let terms = terms(&store.load()?);
+    let terms = index_terms(&store.load()?);
     let same_terms = old.terms == terms.hash;
-    let known: BTreeMap<String, &VaultNode> =
-        old.nodes.iter().map(|node| (node.key(), node)).collect();
-    let mut nodes: Vec<VaultNode> = Vec::new();
+    let known: BTreeMap<String, &VaultPage> =
+        old.pages.iter().map(|page| (page.key(), page)).collect();
+    let mut pages: Vec<VaultPage> = Vec::new();
     for vault in &config.vault {
         let root = expand_home(&vault.path);
         let name = root
@@ -242,7 +242,7 @@ pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
         let wiki = root.join("wiki");
         let pages_root = if wiki.is_dir() { wiki } else { root.clone() };
         let mut files = Vec::new();
-        if let Err(err) = pages_under(&pages_root, &mut files) {
+        if let Err(err) = list_pages_under(&pages_root, &mut files) {
             report
                 .problems
                 .push(format!("cannot read {}: {err}", pages_root.display()));
@@ -269,11 +269,11 @@ pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
                     })
                 });
             match unchanged {
-                Some(have) => nodes.push((*have).clone()),
-                None => match node(&name, &root, &file, &terms) {
-                    Ok(node) => {
+                Some(have) => pages.push((*have).clone()),
+                None => match read_page(&name, &root, &file, &terms) {
+                    Ok(page) => {
                         report.read_again += 1;
-                        nodes.push(node);
+                        pages.push(page);
                     }
                     Err(err) => report
                         .problems
@@ -282,14 +282,14 @@ pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
             }
         }
     }
-    report.pages = nodes.len();
-    report.linked = nodes
+    report.pages = pages.len();
+    report.linked = pages
         .iter()
-        .filter(|node| !node.mentions.is_empty())
+        .filter(|page| !page.mentions.is_empty())
         .count();
     let cache = VaultCache {
         terms: terms.hash,
-        nodes,
+        pages,
     };
     if cache != old {
         store.write_vault_cache(&cache)?;
@@ -309,7 +309,7 @@ mod tests {
         assert_eq!(page.fields["title"], "Use Postgres");
         assert_eq!(page.fields["type"], "decision");
         assert_eq!(page.aliases, vec!["pg choice"]);
-        assert_eq!(first_paragraph(&page.body), "We chose Postgres.");
+        assert_eq!(take_first_paragraph(&page.body), "We chose Postgres.");
         assert!(!page.fields.contains_key("links"));
     }
 }

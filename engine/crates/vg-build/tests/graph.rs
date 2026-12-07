@@ -5,10 +5,11 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use vg_build::{
     BatchDecision, BuildError, BuildReport, Builder, ChatModel, ChunkOptions, Embedder,
-    EmbeddingMerger, FrameOptions, RuleTester, approve_batch, batch, propose_frame, show_batch,
+    EmbeddingMerger, FrameOptions, RuleTester, approve_batch, list_batch, propose_frame,
+    show_batch,
 };
 use vg_model::{
-    Approval, Approver, ExtractedConcept, ExtractedRelation, Extraction, Kind, KindId, Proposal,
+    Approval, Approver, ExtractedRelation, ExtractedTerm, Extraction, Kind, KindId, Proposal,
     ProposalId, ProposalItem, ToolCall,
 };
 use vg_reason::OwlRlReasoner;
@@ -101,13 +102,18 @@ impl ChatModel for ScriptedChat {
 
 struct NoRules;
 impl RuleTester for NoRules {
-    fn blocks(&self, _: &vg_model::ActionDef, _: &vg_model::Rule, _: &str) -> Result<bool, String> {
+    fn blocks(
+        &self,
+        _: &vg_model::ActionDefinition,
+        _: &vg_model::Rule,
+        _: &str,
+    ) -> Result<bool, String> {
         Ok(false)
     }
 }
 
-fn concept(name: &str, quote: &str) -> ExtractedConcept {
-    ExtractedConcept {
+fn term(name: &str, quote: &str) -> ExtractedTerm {
+    ExtractedTerm {
         name: name.into(),
         aliases: vec![],
         parent: String::new(),
@@ -136,19 +142,19 @@ platform team owns gateway.\n";
 
 fn first_extraction() -> Extraction {
     Extraction {
-        concepts: vec![
-            concept(
+        terms: vec![
+            term(
                 "billing-api",
                 "billing-api is a service that charges cards.",
             ),
-            concept("auth-api", "auth-api is a service that signs users in."),
-            concept("gateway", "gateway is a service in front of all others."),
-            concept("payments team", "payments team is a team of five people."),
-            concept(
+            term("auth-api", "auth-api is a service that signs users in."),
+            term("gateway", "gateway is a service in front of all others."),
+            term("payments team", "payments team is a team of five people."),
+            term(
                 "platform team",
                 "platform team is a team that runs the cluster.",
             ),
-            concept("identity team", "identity team is a team for sign-in."),
+            term("identity team", "identity team is a team for sign-in."),
         ],
         relations: vec![
             relation(
@@ -181,12 +187,12 @@ platform team owns search-api.\n";
 
 fn second_extraction() -> Extraction {
     Extraction {
-        concepts: vec![
-            concept(
+        terms: vec![
+            term(
                 "search-api",
                 "search-api is a service that answers queries.",
             ),
-            concept("redis", "redis is a cache that every service reads."),
+            term("redis", "redis is a cache that every service reads."),
         ],
         relations: vec![
             relation(
@@ -273,7 +279,7 @@ fn a_build_turns_relations_into_facts_with_three_parts_a_sentence_and_evidence()
         answers: BTreeMap::new(),
     };
     let report = build(&store, &chat, "docs/services.md", FIRST);
-    assert_eq!(report.published_concepts.len(), 6);
+    assert_eq!(report.published_terms.len(), 6);
     assert_eq!(
         report.published_facts,
         vec![
@@ -308,10 +314,10 @@ fn the_first_kinds_are_proposed_and_approved_without_anyone_writing_the_frame_fi
     let report = propose_frame(&store, &WordEmbedder, &chat, FrameOptions::default()).unwrap();
     assert_eq!(report.kinds.len(), 2);
     assert_eq!(frame_file(&dir), untouched);
-    let lines: Vec<String> = batch(&store)
+    let lines: Vec<String> = list_batch(&store)
         .unwrap()
         .iter()
-        .map(Proposal::summary)
+        .map(Proposal::summarize)
         .collect();
     assert_eq!(
         lines,
@@ -325,25 +331,20 @@ fn the_first_kinds_are_proposed_and_approved_without_anyone_writing_the_frame_fi
     let ontology = store.load().unwrap();
     let kinds: Vec<&str> = ontology.kinds.iter().map(|kind| kind.id.as_str()).collect();
     assert_eq!(kinds, vec!["service", "team"]);
-    assert!(
-        ontology
-            .concepts
-            .iter()
-            .all(|concept| concept.kind.is_some())
-    );
+    assert!(ontology.terms.iter().all(|term| term.kind.is_some()));
 
-    let definitions = batch(&store).unwrap();
+    let definitions = list_batch(&store).unwrap();
     assert_eq!(definitions.len(), 1);
     assert!(
         definitions[0]
-            .summary()
+            .summarize()
             .starts_with("relation owns: team -> service (seen 3)"),
         "{}",
-        definitions[0].summary()
+        definitions[0].summarize()
     );
     assert_eq!(approve_everything(&store), 1);
-    assert_eq!(store.load().unwrap().relation_defs.len(), 1);
-    assert!(store.judgments().unwrap().len() >= 3);
+    assert_eq!(store.load().unwrap().relation_definitions.len(), 1);
+    assert!(store.read_judgments().unwrap().len() >= 3);
 }
 
 #[test]
@@ -375,7 +376,7 @@ fn a_fact_that_runs_against_its_definition_is_kept_with_the_reason_and_not_publi
             .iter()
             .any(|fact| fact.statement == "billing-api owns payments team")
     );
-    let held = store.held_facts().unwrap();
+    let held = store.list_held_facts().unwrap();
     assert_eq!(held.len(), 1);
     assert!(held[0].reversed);
     assert_eq!(
@@ -385,9 +386,9 @@ fn a_fact_that_runs_against_its_definition_is_kept_with_the_reason_and_not_publi
     assert!(held[0].reason.contains("`owns` goes from team to service"));
 
     let search = ontology
-        .concepts
+        .terms
         .iter()
-        .find(|concept| concept.id.as_str() == "search-api")
+        .find(|term| term.id.as_str() == "search-api")
         .unwrap();
     assert_eq!(search.kind.as_ref().map(KindId::as_str), Some("service"));
 }
@@ -404,16 +405,16 @@ fn a_term_the_two_models_judge_differently_stays_without_a_kind_and_waits_apart(
     assert_eq!(report.kind_choices, vec!["redis"]);
     let ontology = store.load().unwrap();
     let redis = ontology
-        .concepts
+        .terms
         .iter()
-        .find(|concept| concept.id.as_str() == "redis")
+        .find(|term| term.id.as_str() == "redis")
         .unwrap();
     assert_eq!(redis.kind, None);
 
     let waiting = show_batch(&store).unwrap();
     assert_eq!(waiting.len(), 1);
     assert_eq!(
-        waiting[0].summary(),
+        waiting[0].summarize(),
         "kind of redis: the large model says none, bge-m3 says service"
     );
     let decision = BatchDecision {
@@ -424,11 +425,16 @@ fn a_term_the_two_models_judge_differently_stays_without_a_kind_and_waits_apart(
     let ontology = store.load().unwrap();
     assert_eq!(
         ontology
-            .kind_of(&vg_model::ConceptId::new("redis").unwrap())
+            .kind_of(&vg_model::TermId::new("redis").unwrap())
             .map(KindId::as_str),
         Some("service")
     );
-    let corrected = store.judgments().unwrap().into_iter().next_back().unwrap();
+    let corrected = store
+        .read_judgments()
+        .unwrap()
+        .into_iter()
+        .next_back()
+        .unwrap();
     assert_eq!(corrected.action, "kind_chosen");
     assert_eq!(corrected.details["by_model"], "none");
     assert_eq!(corrected.details["by_embedding"], "service");
@@ -464,7 +470,7 @@ fn ten_proposals_are_decided_at_once_and_the_one_named_is_rejected() {
     let shown = show_batch(&store).unwrap();
     assert_eq!(shown.len(), 10);
     assert_eq!(
-        shown[2].summary(),
+        shown[2].summarize(),
         "kind kind03: Things of kind03. e.g. a, b, c (+1 more)"
     );
     let decision = BatchDecision {
@@ -474,7 +480,7 @@ fn ten_proposals_are_decided_at_once_and_the_one_named_is_rejected() {
     let outcome = approve_batch(&store, terminal(), &decision).unwrap();
     assert_eq!(outcome.approved.len(), 9);
     assert_eq!(outcome.rejected.len(), 1);
-    assert!(store.proposals().unwrap().is_empty());
+    assert!(store.list_proposals().unwrap().is_empty());
     let kinds: Vec<String> = store
         .load()
         .unwrap()
@@ -484,7 +490,7 @@ fn ten_proposals_are_decided_at_once_and_the_one_named_is_rejected() {
         .collect();
     assert_eq!(kinds.len(), 9);
     assert!(!kinds.contains(&"kind03".to_owned()));
-    assert_eq!(store.judgments().unwrap().len(), 10);
+    assert_eq!(store.read_judgments().unwrap().len(), 10);
     assert!(approve_batch(&store, terminal(), &BatchDecision::default()).is_err());
 }
 
@@ -493,17 +499,17 @@ fn proposals_nobody_answered_do_not_stop_a_build() {
     let (_dir, store) = store();
     let chat = first_build(&store);
     propose_frame(&store, &WordEmbedder, &chat, FrameOptions::default()).unwrap();
-    assert_eq!(batch(&store).unwrap().len(), 2);
+    assert_eq!(list_batch(&store).unwrap().len(), 2);
 
     let more = ScriptedChat {
         extraction: second_extraction(),
         answers: BTreeMap::new(),
     };
     let report = build(&store, &more, "docs/more.md", SECOND);
-    assert_eq!(report.published_concepts, vec!["search-api", "redis"]);
+    assert_eq!(report.published_terms, vec!["search-api", "redis"]);
     assert_eq!(report.published_facts.len(), 2);
     assert!(report.held_facts.is_empty());
-    assert_eq!(batch(&store).unwrap().len(), 2);
+    assert_eq!(list_batch(&store).unwrap().len(), 2);
 }
 
 #[test]
@@ -543,7 +549,7 @@ fn a_fact_a_person_retired_does_not_come_back_with_the_next_build() {
     let chat = first_build(&store);
     let id = store.load().unwrap().facts[0].id.clone();
     store.remove_fact(&id).unwrap();
-    vg_build::judged(&store, Approver::Terminal, "reject_fact", id.as_str(), &[]).unwrap();
+    vg_build::write_judgment(&store, Approver::Terminal, "reject_fact", id.as_str(), &[]).unwrap();
     let report = build(&store, &chat, "docs/services.md", FIRST);
     assert!(report.published_facts.is_empty());
     assert!(!store.load().unwrap().facts.iter().any(|fact| fact.id == id));
