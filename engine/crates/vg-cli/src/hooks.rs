@@ -196,7 +196,7 @@ fn format_decision(kind: &str, reason: &str) -> String {
     .to_string()
 }
 
-const FILE_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+const FILE_TOOLS: [&str; 5] = ["Read", "Edit", "Write", "MultiEdit", "NotebookEdit"];
 
 fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Option<String> {
     if !FILE_TOOLS.contains(&call.tool.as_str()) {
@@ -221,7 +221,7 @@ fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Opti
         return None;
     }
     let context = format_context(
-        "[vg] What the project knows about the file being changed:",
+        "[vg] What the project knows about this file:",
         &found,
         &pages,
     );
