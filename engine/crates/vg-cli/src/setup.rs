@@ -168,7 +168,52 @@ fn merge_mcp(
     Ok(())
 }
 
-pub(crate) fn set_up(explicit: Option<&Path>, absolute: bool) -> anyhow::Result<()> {
+const CODEX_SERVER: &str = "[mcp_servers.vg]";
+
+fn set_up_codex(dir: &Path, binary: Option<&Path>) -> anyhow::Result<()> {
+    let hooks_path = dir.join(".codex").join("hooks.json");
+    let config_path = dir.join(".codex").join("config.toml");
+    let mut hooks = read_json(&hooks_path)?;
+    merge_hooks(&mut hooks, binary, &hooks_path)?;
+    write_json(&hooks_path, hooks)?;
+    println!("Codex hooks: {}", hooks_path.display());
+
+    let before = match std::fs::read_to_string(&config_path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(err) => {
+            return Err(err).with_context(|| format!("cannot read {}", config_path.display()));
+        }
+    };
+    if before.lines().any(|line| line.trim() == CODEX_SERVER) {
+        println!(
+            "Codex MCP server: {} already names vg, left as it is",
+            config_path.display()
+        );
+    } else {
+        let command = binary.map_or_else(|| "vg".to_owned(), |binary| binary.display().to_string());
+        let mut text = before;
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&format!(
+            "{CODEX_SERVER}\ncommand = {}\nargs = [\"mcp\"]\n",
+            json!(command)
+        ));
+        std::fs::write(&config_path, text)
+            .with_context(|| format!("cannot write {}", config_path.display()))?;
+        println!("Codex MCP server: {}", config_path.display());
+    }
+    println!(
+        "Codex reads `.codex/` only in a project it trusts, and runs a new or changed hook only after you review it with `/hooks` in Codex."
+    );
+    Ok(())
+}
+
+pub(crate) fn set_up(explicit: Option<&Path>, absolute: bool, codex: bool) -> anyhow::Result<()> {
     let dir = find_project_dir(explicit)?;
     let binary = if absolute {
         Some(find_this_binary()?)
@@ -191,6 +236,9 @@ pub(crate) fn set_up(explicit: Option<&Path>, absolute: bool) -> anyhow::Result<
     write_json(&mcp_path, mcp)?;
     println!("MCP server: {}", mcp_path.display());
     set_up_subfolder(explicit, &dir, binary.as_deref())?;
+    if codex {
+        set_up_codex(&dir, binary.as_deref())?;
+    }
     if absolute {
         println!("\nThese settings name the vg of this machine. Do not commit them for a team.");
     } else {

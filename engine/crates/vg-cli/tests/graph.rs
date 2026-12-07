@@ -1322,6 +1322,71 @@ fn the_reminder_stops_after_three_in_a_session_and_can_be_turned_off() {
     assert_eq!(stop(dir.path(), "s2"), "");
 }
 
+#[test]
+fn setup_for_codex_writes_its_hooks_and_server_and_keeps_what_was_there() {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join(".codex")).unwrap();
+    std::fs::write(
+        dir.path().join(".codex/config.toml"),
+        "model = \"gpt-5\"\n\n[mcp_servers.other]\ncommand = \"other\"",
+    )
+    .unwrap();
+
+    for _ in 0..2 {
+        let done = run_vg(dir.path(), &["setup", "--codex"], "");
+        assert!(done.ok, "{}", done.err);
+    }
+    let config = std::fs::read_to_string(dir.path().join(".codex/config.toml")).unwrap();
+    assert!(config.starts_with("model = \"gpt-5\""), "{config}");
+    assert!(config.contains("[mcp_servers.other]"), "{config}");
+    assert_eq!(config.matches("[mcp_servers.vg]").count(), 1, "{config}");
+    assert!(
+        config.ends_with("[mcp_servers.vg]\ncommand = \"vg\"\nargs = [\"mcp\"]\n"),
+        "{config}"
+    );
+    let hooks: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join(".codex/hooks.json")).unwrap(),
+    )
+    .unwrap();
+    for event in ["SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"] {
+        assert_eq!(
+            hooks["hooks"][event].as_array().unwrap().len(),
+            1,
+            "{event}"
+        );
+    }
+    assert!(
+        hooks["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+            .as_str()
+            .unwrap()
+            .contains("vg hook pre-tool")
+    );
+}
+
+#[test]
+fn a_patch_of_codex_brings_the_facts_of_the_part_it_changes() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "postgres"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "billing-api", "uses", "postgres");
+    let input = json!({
+        "session_id": "c1",
+        "turn_id": "t1",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "apply_patch",
+        "tool_use_id": "u1",
+        "tool_input": {
+            "command": "*** Begin Patch\n*** Update File: services/billing-api/db.py\n@@\n-x = 1\n+x = 2\n*** End Patch"
+        },
+    });
+    let out = run_vg(dir.path(), &["hook", "pre-tool"], &input.to_string()).out;
+    assert!(out.contains("billing-api uses postgres"), "{out}");
+    assert!(out.contains("additionalContext"), "{out}");
+    assert!(!out.contains("permissionDecision"), "{out}");
+}
+
 fn change_file(project: &Path, session: &str, path: &str) -> String {
     let input = json!({
         "session_id": session,
