@@ -10,7 +10,7 @@ use vg_store::{Store, now};
 use vg_verify::lookup;
 
 use crate::project;
-use crate::rules::describe;
+use crate::rules::{describe, pending_id};
 use crate::tester::GateTester;
 
 /// Words in the user's latest prompt that count as an approval.
@@ -149,9 +149,10 @@ It waits for review as {id}. Ask the user to approve it."
     fn review(&self, params: &ReviewParams) -> anyhow::Result<String> {
         let store = self.store()?;
         let id = || -> anyhow::Result<ProposalId> {
-            Ok(ProposalId::new(
+            pending_id(
+                &store,
                 params.id.as_deref().context("this action needs an id")?,
-            )?)
+            )
         };
         match params.action {
             ReviewAction::List => {
@@ -180,13 +181,13 @@ tell them to run `vg review approve <id>` in a terminal."
                 };
                 let proposal = vg_build::approve(&store, &id()?, approval)?;
                 Ok(format!(
-                    "Approved {}. It is in effect now.",
+                    "Approved and in effect now: {}",
                     proposal.summary()
                 ))
             }
             ReviewAction::Reject => {
                 let proposal = vg_build::reject(&store, &id()?)?;
-                Ok(format!("Rejected {}.", proposal.summary()))
+                Ok(format!("Rejected: {}", proposal.summary()))
             }
         }
     }

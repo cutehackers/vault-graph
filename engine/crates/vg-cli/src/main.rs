@@ -19,6 +19,8 @@ use clap::{Parser, Subcommand};
 #[derive(Parser)]
 #[command(
     name = "vg",
+    // `cargo xtask install` reads this text to tell the engine from the older Python `vg`.
+    version = concat!(env!("CARGO_PKG_VERSION"), " (vault-graph engine)"),
     about = "Checks Claude's work against the ontology of the project"
 )]
 struct Cli {
@@ -174,7 +176,23 @@ enum HookKind {
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => {
+            // Printing can only fail when the terminal is gone.
+            let _ = err.print();
+            if err.kind() == clap::error::ErrorKind::InvalidSubcommand {
+                eprintln!(
+                    "\nThe commands of the Python vault-graph tool (search, recall, serve, ...) are now `vg-py`."
+                );
+            }
+            return if err.use_stderr() {
+                ExitCode::from(2)
+            } else {
+                ExitCode::SUCCESS
+            };
+        }
+    };
     let result = match cli.command {
         Command::Hook { hook } => {
             // A hook never blocks Claude Code because of an internal error.
