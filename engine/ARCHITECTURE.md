@@ -140,6 +140,8 @@ The frame is the ontology: kinds and relation definitions in `frame.ttl`. Facts 
 
 **Proposing kinds.** For the terms without a kind, the embedding model embeds their names. The engine subtracts the mean vector, groups terms that are close, and asks the large model for a name and a one-sentence description per group. Each group becomes a proposal with its member terms ([decision 0038](docs/decisions/0038-kinds-are-proposed-from-groups.md)). This runs at the end of `vg build`, in `vg frame propose`, and in `vg doctor` once `untyped_notice` terms have no kind.
 
+**A kind a person names.** When the engine proposes nothing, a person names the kind of a term in the viewer, or says it in the conversation and Claude passes it on with `vg_review` and `propose_kind`. The statement becomes a proposal in the review list and is approved like any other ([decision 0046](docs/decisions/0046-a-person-can-name-a-kind-as-a-proposal.md)).
+
 **Judging the kind of a new term.** When kinds exist, the embedding model finds the closest kinds for each new term and the large model picks one or none. If both name the same kind, the term gets it. If both say none, the term stays without a kind. If they differ, an entry with both answers joins the review list ([decision 0039](docs/decisions/0039-kind-judgment.md)).
 
 **Proposing relation definitions.** When the same relation is seen between the same pair of kinds `definition_min_count` times, the engine proposes the definition.
@@ -166,7 +168,7 @@ The thresholds are in the `[frame]` section of the configuration. They are not t
 
 `vg view` writes `cache/graph.html`, one file with styles, scripts and data that opens without a process or a network. It shows the graph, the terms, the facts with their evidence, the held facts with their reasons, and the frame.
 
-`vg review open` serves the same page with editing from a process on 127.0.0.1 that ends on Enter or after 30 minutes without a request. The page changes the kind of a term, renames, merges or rejects a term, confirms, rejects, changes or adds a fact, and takes the latest correction back. Each request needs the random token of the address and a `Host` header for the local machine. Each correction is written to the originals at once and recorded in `judgments.jsonl` ([decision 0042](docs/decisions/0042-viewer-is-built.md)).
+`vg review open` serves the same page with editing from a process on 127.0.0.1 that ends on Enter or after 30 minutes without a request. The page changes the kind of a term, proposes a new kind for it, renames, merges or rejects a term, confirms, rejects, changes or adds a fact, and takes the latest correction back. Each request needs the random token of the address and a `Host` header for the local machine. Each correction is written to the originals at once and recorded in `judgments.jsonl` ([decision 0042](docs/decisions/0042-viewer-is-built.md)).
 
 The viewer files are in `crates/vg-cli/viewer/` and are compiled into the binary. The text on the page is Korean.
 
@@ -231,7 +233,7 @@ There are four MCP tools. The server instructions tell Claude which one belongs 
 | --- | --- |
 | `vg_lookup` | Finds terms in a text and returns the terms, the rules about them, the facts one or two steps away and the Vault pages that mention them. |
 | `vg_state` | Publishes a fact or rule the user stated, with examples and an alternative. If the quote is not in the recorded user prompts, the item goes to the review queue. The answer tells Claude to mention that teammates get the rule through a pull request. |
-| `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Before the approval of a rule the server asks the user to confirm it in a dialog ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides the list of kinds and relation definitions with the user's own words. |
+| `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Before the approval of a rule the server asks the user to confirm it in a dialog ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides the list of kinds and relation definitions with the user's own words. `propose_kind` puts a kind the user named into that list. |
 | `vg_rule` | Lists and tries published rules, narrows a rule that blocked by mistake (`fix`), or lets one blocked call pass once (`allow_once`). Before either of the two the server asks the user to confirm it in a dialog. |
 
 The dialog is an MCP elicitation: the server sends the description of the request to Claude Code, Claude Code shows it to the user with the choices to accept or decline, and the answer comes back to the same tool call. Claude cannot answer it. The server speaks MCP protocol 2025-11-25 at most, because later versions do not let a server send a request to the client. A client that cannot show the dialog gets a refusal that names the terminal command.
@@ -310,7 +312,7 @@ These are decided but not built.
 - A shared record of "allow once". The change log is a personal file.
 - Loading the hooks in a session that starts in a subfolder without its own settings. Claude Code decides that, and `vg setup` in the subfolder is the way around it.
 - Tuned thresholds for grouping terms into kinds and for judging the kind of a term. The defaults come from one project and one model, and nothing measured them.
-- Editing a kind or a relation definition itself in the viewer, and naming a new kind by hand. They change through proposals and the review list. When the engine proposes no kind for a group of terms, those terms stay without one.
+- Editing a kind or a relation definition itself in the viewer: its name, its description, or removing it. They change through proposals and the review list.
 - Grouping that works on a small set of terms. With about ten terms, removing the mean vector removes what the largest group has in common, and that group is not proposed ([verification](docs/verification.md), fourth goal, scene 2).
 - Taking back a correction that is not the latest one.
 - A command that marks one fact as replacing another. Only a build does that, in one narrow case.

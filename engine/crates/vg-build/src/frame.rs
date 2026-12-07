@@ -3,12 +3,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde_json::json;
 use vg_model::{
-    CodeVerified, EXAMPLES_SHOWN, Fact, HeldFact, Kind, KindId, Proposal, ProposalId, ProposalItem,
-    Published, RelationDefinition, Slug, TermId, Triple, normalize_predicate,
+    Approver, CodeVerified, EXAMPLES_SHOWN, Fact, HeldFact, Kind, KindId, Proposal, ProposalId,
+    ProposalItem, Published, RelationDefinition, Slug, TermId, Triple, normalize_predicate,
 };
 use vg_store::{FrameVerdict, Ontology, Store, now};
 
-use crate::review::log;
+use crate::review::{log, write_judgment};
 use crate::{BuildError, ChatModel, Embedder, measure_cosine};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -480,6 +480,128 @@ pub fn propose_kinds(
         log(store, "proposed", "kind", proposal.id.as_str(), "clustered")?;
     }
     Ok(proposed)
+}
+
+pub fn propose_stated_kind(
+    store: &Store,
+    name: &str,
+    description: &str,
+    terms: &[String],
+    by: Approver,
+) -> Result<Proposal, BuildError> {
+    let ontology = store.load()?;
+    let id = KindId::new(name)?;
+    if ontology.kinds.iter().any(|kind| kind.id == id) {
+        return Err(BuildError::Invalid(format!(
+            "the kind `{id}` exists already. Give the term that kind instead"
+        )));
+    }
+    let mut members: Vec<TermId> = Vec::new();
+    let mut examples: Vec<String> = Vec::new();
+    for wanted in terms {
+        let lowered = wanted.trim().to_lowercase();
+        let term = ontology
+            .terms
+            .iter()
+            .find(|term| {
+                term.id.as_str() == lowered
+                    || term.names().any(|name| name.to_lowercase() == lowered)
+            })
+            .ok_or_else(|| BuildError::Invalid(format!("there is no term named `{wanted}`")))?;
+        if !members.contains(&term.id) {
+            members.push(term.id.clone());
+            examples.push(term.label.clone());
+        }
+    }
+    if members.is_empty() {
+        return Err(BuildError::Invalid(
+            "name at least one term that has this kind".into(),
+        ));
+    }
+    let proposal_id = ProposalId::new(&format!("kind {id}"))?;
+    let mut proposal = Proposal {
+        id: proposal_id,
+        created_at: now(),
+        announced: false,
+        item: ProposalItem::Kind {
+            proposed: Kind {
+                id: id.clone(),
+                label: name.trim().to_owned(),
+                description: description.trim().to_owned(),
+            },
+            members,
+            examples,
+        },
+    };
+    for waiting in store.list_proposals()? {
+        match waiting.item {
+            ProposalItem::Kind {
+                proposed,
+                members: old_members,
+                examples: old_examples,
+            } if waiting.id == proposal.id => {
+                if let ProposalItem::Kind {
+                    proposed: stated,
+                    members,
+                    examples,
+                } = &mut proposal.item
+                {
+                    proposal.created_at = waiting.created_at;
+                    if stated.description.is_empty() {
+                        stated.description = proposed.description;
+                    }
+                    for (member, example) in old_members.into_iter().zip(old_examples) {
+                        if !members.contains(&member) {
+                            members.push(member);
+                            examples.push(example);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    store.save_proposal(&proposal)?;
+    let named: Vec<&str> = terms.iter().map(String::as_str).collect();
+    write_judgment(
+        store,
+        by,
+        "propose_kind",
+        id.as_str(),
+        &[("terms", named.join(", "))],
+    )?;
+    log(
+        store,
+        "proposed",
+        "kind",
+        proposal.id.as_str(),
+        "stated by a person",
+    )?;
+    Ok(proposal)
+}
+
+pub fn withdraw_term_from_proposed_kinds(store: &Store, term: &TermId) -> Result<(), BuildError> {
+    for mut waiting in store.list_proposals()? {
+        let ProposalItem::Kind {
+            members, examples, ..
+        } = &mut waiting.item
+        else {
+            continue;
+        };
+        let Some(position) = members.iter().position(|member| member == term) else {
+            continue;
+        };
+        members.remove(position);
+        if position < examples.len() {
+            examples.remove(position);
+        }
+        if members.is_empty() {
+            store.take_proposal(&waiting.id)?;
+        } else {
+            store.save_proposal(&waiting)?;
+        }
+    }
+    Ok(())
 }
 
 #[must_use]

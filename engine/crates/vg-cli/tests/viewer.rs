@@ -505,3 +505,39 @@ fn a_held_fact_is_shown_with_its_reason_and_a_person_can_publish_it() {
     vg_build::settle_facts(&store).unwrap();
     assert!(store.list_held_facts().unwrap().is_empty());
 }
+
+#[test]
+fn a_kind_a_person_names_waits_in_the_review_list_until_it_is_approved() {
+    let (dir, store) = project();
+    let review = Review::open(dir.path());
+
+    let refused = review.correct(&json!({ "action": "set_kind", "term": "pg", "value": "store" }));
+    assert_eq!(refused.status, 400, "{}", refused.body);
+
+    let named =
+        review.correct(&json!({ "action": "propose_kind", "term": "pg", "value": "store" }));
+    assert_eq!(named.status, 200, "{}", named.body);
+    assert_eq!(kind_of(&store, "pg"), None);
+    let list = vg(dir.path(), &["review"]);
+    assert!(
+        list.contains("1. kind store") && list.contains("pg"),
+        "{list}"
+    );
+    assert!(
+        read_judgments(&store)
+            .iter()
+            .any(|entry| entry == "viewer propose_kind store")
+    );
+
+    let taken_back = review.take_back(1);
+    assert_eq!(taken_back.status, 200, "{}", taken_back.body);
+    assert!(store.list_proposals().unwrap().is_empty());
+
+    let again =
+        review.correct(&json!({ "action": "propose_kind", "term": "pg", "value": "store" }));
+    assert_eq!(again.status, 200, "{}", again.body);
+    review.close();
+    vg(dir.path(), &["review"]);
+    vg(dir.path(), &["review", "approve", "--all"]);
+    assert_eq!(kind_of(&store, "pg").as_deref(), Some("store"));
+}

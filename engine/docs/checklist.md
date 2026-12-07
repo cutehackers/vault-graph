@@ -21,6 +21,8 @@ Headless sessions cannot show what Claude Code draws on screen. These are the th
 | 15 | In that page, change the kind of a term, rename a term, merge two terms, reject a fact and add a fact with a sentence. | Each change is in the page at once and in the files under `.vg/ontology/`. Adding a fact without a sentence is refused. |
 | 16 | Press Enter in the terminal that runs `vg review open`, then reload the page. | The process ends and the page no longer loads. |
 | 17 | With a Vault linked (`vg vault add <folder>`), ask Claude about a term that a decision page of the Vault names. | The answer uses the decision. Nothing in the Vault folder changed (`git status` there is clean). |
+| 18 | Tell Claude "postgres and mysql are databases" (use two of your own terms). | Claude says the kind waits for review and shows the numbered list. `vg frame` does not show the kind yet. After "승인" it does. |
+| 19 | In `vg review open`, open a term, choose "새 종류 제안…" in the kind select and type a name. | The page says 저장했습니다 and the term still has no kind. `vg review` in a terminal lists the kind with that term. |
 
 Row 1 is the only step a teammate must do by hand.
 

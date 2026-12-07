@@ -9,7 +9,7 @@ Status: Confirmed by the user. Built
 - `vg view` writes `.vg/cache/graph.html`: one file with styles, scripts and data. It needs no process and no network. It shows the graph, the terms, the facts with their evidence, the facts held back with the reason, and the frame.
 - `vg review open` starts a process that serves the same page with editing. It listens on 127.0.0.1 on a free port, opens the browser, and ends when the user presses Enter or after 30 minutes without a request.
 
-The page can change the kind of a term, rename a term, merge two terms, reject a term, confirm a fact, reject a fact, change a fact (subject, relation, object, so also its direction), add a fact, and take the latest correction back.
+The page can change the kind of a term, propose a new kind for it ([decision 0046](0046-a-person-can-name-a-kind-as-a-proposal.md)), rename a term, merge two terms, reject a term, confirm a fact, reject a fact, change a fact (subject, relation, object, so also its direction), add a fact, and take the latest correction back.
 
 Every correction is written to the original files at once, followed by the same pass over all facts as after a build. Each one appends a line to the judgments log ([decision 0045](0045-judgments-are-recorded.md)).
 
