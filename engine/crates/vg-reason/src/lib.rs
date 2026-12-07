@@ -89,12 +89,12 @@ mod tests {
     #[test]
     fn subclass_chains_are_expanded_and_input_triples_are_not_repeated() {
         let turtle = "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n\
-            <urn:vg:concept:force-push> rdfs:subClassOf <urn:vg:concept:push> .\n\
-            <urn:vg:concept:push> rdfs:subClassOf <urn:vg:concept:git-command> .\n";
+            <urn:vg:term:force-push> rdfs:subClassOf <urn:vg:term:push> .\n\
+            <urn:vg:term:push> rdfs:subClassOf <urn:vg:term:git-command> .\n";
         let inference = OwlRlReasoner.expand(turtle).unwrap();
         assert_eq!(
             inference.triples_ttl,
-            "<urn:vg:concept:force-push> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <urn:vg:concept:git-command> .\n"
+            "<urn:vg:term:force-push> <http://www.w3.org/2000/01/rdf-schema#subClassOf> <urn:vg:term:git-command> .\n"
         );
         assert_eq!(inference.derived, 1);
         assert!(inference.problems.is_empty());

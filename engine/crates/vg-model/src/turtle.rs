@@ -52,7 +52,7 @@ fn format_value_list(values: &[String]) -> String {
 #[must_use]
 pub fn write_term(term: &Term) -> String {
     let mut out = format!(
-        "<{}> a vg:Concept ;\n    rdfs:label {}",
+        "<{}> a vg:Term ;\n    rdfs:label {}",
         term.id.iri(),
         write_literal(&term.label)
     );
@@ -83,7 +83,7 @@ pub fn write_kind(kind: &Kind) -> String {
 #[must_use]
 pub fn write_relation_definition(definition: &RelationDefinition) -> String {
     format!(
-        "<{}> a vg:RelationDef ;\n    vg:predicate {} ;\n    vg:from <{}> ;\n    vg:to <{}> .\n",
+        "<{}> a vg:RelationDefinition ;\n    vg:predicate {} ;\n    vg:from <{}> ;\n    vg:to <{}> .\n",
         definition.id.iri(),
         write_literal(&definition.predicate),
         definition.from.iri(),

@@ -22,6 +22,6 @@ The check covers only what a program can decide. A program can see a suffix. It 
 ## What stayed, and what waits for the user
 
 - Names a user sees were not changed: commands, their options, MCP tools and their parameters, file names under `.vg/`. Their help texts and descriptions are the same as before.
-- Stored names inside the Turtle files stayed: `vg:Concept`, `urn:vg:concept:` and `vg:RelationDef`. Changing them changes every committed ontology file. The engine is not released, so the change is cheap now and expensive later. This waits for the user.
+- Stored names inside the Turtle files changed after the user's answer: `vg:Concept` became `vg:Term`, `urn:vg:concept:` became `urn:vg:term:`, and `vg:RelationDef` became `vg:RelationDefinition`. The engine is not released, so no file is converted and the format number stays. An ontology built before this change is built again.
 - Three groups of functions keep a name that is not a verb: Rust's own constructor and conversion names, a method that only hands out a value its owner holds, and names something outside fixes (MCP tools, hook kinds, trait methods). The user's rule says every function is named with a verb, so this reading waits for the user too.
 - The check does not look for names without a verb. A list of verbs would reject good names and accept bad ones.
