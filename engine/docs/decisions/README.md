@@ -56,3 +56,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0048](0048-model-answers-are-saved-and-reused.md) | Model answers are saved and reused for unchanged text | Decided while building |
 | [0049](0049-a-prompt-must-name-a-term-clearly.md) | The longest name is matched first, and one plain word does not make the prompt hook speak | Decided while building, waits for the user |
 | [0050](0050-a-fact-needs-a-sentence-that-names-both-terms.md) | A fact is held when its sentence names one term only, and two names written as code are not merged | Decided while building, waits for the user |
+| [0051](0051-a-second-request-for-missed-relations-is-off-by-default.md) | A second request per chunk for missed relations exists and is off by default | Decided while building, waits for the user |

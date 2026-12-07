@@ -5,6 +5,7 @@ pub struct ChunkOptions {
     pub max_chars: usize,
     pub min_chars: usize,
     pub threshold: f32,
+    pub asks_for_missed: bool,
 }
 
 impl Default for ChunkOptions {
@@ -13,6 +14,7 @@ impl Default for ChunkOptions {
             max_chars: 4000,
             min_chars: 600,
             threshold: 0.45,
+            asks_for_missed: false,
         }
     }
 }

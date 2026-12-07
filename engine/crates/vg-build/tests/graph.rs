@@ -873,3 +873,44 @@ fn a_fact_whose_sentence_names_only_one_of_its_terms_is_held_and_not_published()
     assert!(settled.published.is_empty(), "{settled:?}");
     assert_eq!(store.list_held_facts().unwrap().len(), 1);
 }
+
+#[test]
+fn a_held_fact_is_published_when_a_later_sentence_names_both_terms() {
+    let (_dir, store) = make_store();
+    let text =
+        "It needs an interactive session of Claude Code.\nvg opens Claude Code in the project.\n";
+    let chat = ScriptedChat {
+        extraction: Extraction {
+            terms: vec![
+                make_term("vg", "vg opens Claude Code in the project."),
+                make_term("Claude Code", "vg opens Claude Code in the project."),
+            ],
+            relations: vec![
+                make_relation(
+                    "vg",
+                    "opens",
+                    "Claude Code",
+                    "It needs an interactive session of Claude Code.",
+                ),
+                make_relation(
+                    "vg",
+                    "opens",
+                    "Claude Code",
+                    "vg opens Claude Code in the project.",
+                ),
+            ],
+            rules: vec![],
+        },
+        answers: BTreeMap::new(),
+    };
+    let report = build(&store, &chat, "docs/notes.md", text);
+
+    assert_eq!(report.published_facts, ["vg opens Claude Code"]);
+    assert!(report.held_facts.is_empty(), "{:?}", report.held_facts);
+    assert!(store.list_held_facts().unwrap().is_empty());
+    let ontology = store.load().unwrap();
+    assert_eq!(
+        ontology.facts[0].evidence.quote,
+        "vg opens Claude Code in the project."
+    );
+}

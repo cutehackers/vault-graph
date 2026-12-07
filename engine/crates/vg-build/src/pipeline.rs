@@ -179,7 +179,7 @@ impl Builder<'_> {
         let mut rules: Vec<RuleDraft> = Vec::new();
         for (index, piece) in chunks.iter().enumerate() {
             (self.progress)(index + 1, chunks.len());
-            let extraction = match extract(self.chat, piece) {
+            let extraction = match extract(self.chat, piece, self.options.asks_for_missed) {
                 Ok(extraction) => extraction,
                 Err(BuildError::BadModelOutput(message)) => {
                     report.rejected.push(Rejected {
@@ -382,14 +382,25 @@ impl Builder<'_> {
                 continue;
             }
             if ontology.facts.iter().any(|known| known.id == fact.id)
-                || held.contains(&fact.id.to_string())
                 || report.published_facts.contains(&fact.statement)
             {
                 continue;
             }
+            let is_held = held.contains(&fact.id.to_string())
+                || report
+                    .held_facts
+                    .iter()
+                    .any(|other| other.what == fact.statement);
             fact.supersedes = find_replaced_fact(&ontology, &triple, path, text);
             match find_problem(&ontology, &fact) {
+                Some(_) if is_held => {}
                 None => {
+                    if is_held {
+                        self.store.release_held(&fact.id)?;
+                        report
+                            .held_facts
+                            .retain(|other| other.what != fact.statement);
+                    }
                     self.store.publish_fact(&Published::wrap_verified(
                         fact.clone(),
                         CodeVerified::make_by_filter(),
