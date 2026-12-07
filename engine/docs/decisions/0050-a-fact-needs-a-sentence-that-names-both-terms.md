@@ -1,0 +1,20 @@
+# A fact needs a sentence that names both of its terms
+
+Status: Decided while building. It waits for the user's confirmation.
+
+## Decision
+
+- A fact from a document is published only when its sentence contains a name of the subject and a name of the object. Otherwise it is held with the reason "the sentence of the document does not name X". Held facts are listed by `vg facts held` and in the viewer, where a person can confirm or reject them. A later change of the frame does not publish them.
+- The merger does not join two names for a close embedding when both are written as code: a name with `/`, `.`, `_`, `-`, `*`, `:`, `\` or a digit. It joins them only when one is the path that ends with the other. A name in words is still joined with a name written as code, so "결제 서비스" can join "billing-api".
+
+## Why
+
+The fourth goal recorded the wrong fact ".vg/ontology/.gitattributes stops older engine". The model had answered correctly with the term `.vg/ontology/format`. The merger joined the two paths, because their embeddings were closer than 0.86. Two different files, two services such as `billing-api` and `ledger-api`, and two versions have close embeddings and are different things.
+
+The sentence check was measured on the facts of two built projects. Of 29 facts, 3 had a sentence that names one term only, and all 3 were wrong or empty of meaning: "vg opens Claude Code" from "It needs an interactive session of Claude Code.", "main 브랜치 allows pull request" from "대신 pull request를 연다.", and "vg writes vg setup files". None of the 26 others was lost.
+
+A fact is held and not refused, because a pronoun can stand for a term ("It stores sessions in Redis"), and a person can see that.
+
+## Limits
+
+The check compares letters without regard to case. A name inside a longer word counts as named. A fact about a term the sentence names only with a pronoun is held until a person confirms it. Two commands in words, such as "vg rules edit" and "vg rules retire", carry none of the marks and can still be merged for a close embedding. It did not happen in the measured builds.

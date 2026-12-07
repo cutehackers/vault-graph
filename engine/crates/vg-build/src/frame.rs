@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::json;
 use vg_model::{
     Approver, CodeVerified, EXAMPLES_SHOWN, Fact, HeldFact, Kind, KindId, Proposal, ProposalId,
-    ProposalItem, Published, RelationDefinition, Slug, TermId, Triple, normalize_predicate,
+    ProposalItem, Published, RelationDefinition, Slug, Source, TermId, Triple, normalize_predicate,
 };
 use vg_store::{FrameVerdict, Ontology, Store, read_clock};
 
@@ -632,6 +632,31 @@ pub fn find_frame_problem(ontology: &Ontology, triple: &Triple) -> Option<(Strin
     }
 }
 
+#[must_use]
+pub fn find_evidence_problem(ontology: &Ontology, fact: &Fact) -> Option<String> {
+    let triple = fact.triple.as_ref()?;
+    if !matches!(fact.evidence.source, Source::Document { .. }) {
+        return None;
+    }
+    let sentence = fact.evidence.quote.to_lowercase();
+    [&triple.subject, &triple.object]
+        .into_iter()
+        .filter_map(|id| ontology.find_term(id))
+        .find(|term| {
+            !term
+                .list_names()
+                .any(|name| sentence.contains(&name.to_lowercase()))
+        })
+        .map(|term| format!("the sentence of the document does not name {}", term.label))
+}
+
+#[must_use]
+pub fn find_problem(ontology: &Ontology, fact: &Fact) -> Option<(String, bool)> {
+    let triple = fact.triple.as_ref()?;
+    find_frame_problem(ontology, triple)
+        .or_else(|| find_evidence_problem(ontology, fact).map(|reason| (reason, false)))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settled {
     pub published: Vec<String>,
@@ -661,10 +686,10 @@ pub fn settle_facts(store: &Store) -> Result<Settled, BuildError> {
         }
     }
     for held in store.list_held_facts()? {
-        let Some(triple) = &held.fact.triple else {
+        if held.fact.triple.is_none() {
             continue;
-        };
-        match find_frame_problem(&ontology, triple) {
+        }
+        match find_problem(&ontology, &held.fact) {
             None => {
                 store.publish_fact(&Published::wrap_verified(
                     held.fact.clone(),

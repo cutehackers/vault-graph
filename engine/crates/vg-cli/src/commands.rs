@@ -74,7 +74,7 @@ fn print_report(report: &BuildReport) {
     }
     if !report.held_facts.is_empty() {
         println!(
-            "  facts held back because they do not fit the frame: {}",
+            "  facts held back, each with its reason: {}",
             report.held_facts.len()
         );
         for held in &report.held_facts {

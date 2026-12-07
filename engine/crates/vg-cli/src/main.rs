@@ -206,7 +206,9 @@ enum ReviewAction {
 enum FactsAction {
     #[command(about = "List the published facts with their quotes")]
     List,
-    #[command(about = "List the facts that do not fit the frame, with the reason")]
+    #[command(
+        about = "List the facts held back, with the reason: the frame or the sentence does not support them"
+    )]
     Held,
     #[command(about = "Remove a fact. A later build does not bring it back")]
     Retire {
