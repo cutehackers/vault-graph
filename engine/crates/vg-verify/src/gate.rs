@@ -135,6 +135,52 @@ impl<C: RuleChecker> Gate<C> {
     }
 }
 
+/// Walks through `rules_ttl` and hands every block between the engine's
+/// markers to `on_block`. Stops at the first line outside the markers that is
+/// not a comment, a prefix or empty, and returns that line: a person wrote it.
+/// A block without its end marker counts as written by hand too.
+fn scan_blocks<'a>(rules_ttl: &'a str, mut on_block: impl FnMut(&'a str)) -> Result<(), &'a str> {
+    let mut block: Option<(usize, &str)> = None;
+    let mut offset = 0;
+    for line in rules_ttl.split_inclusive('\n') {
+        let trimmed = line.trim();
+        match block {
+            Some((start, _)) => {
+                if trimmed.starts_with("# vg:end <") {
+                    on_block(&rules_ttl[start..offset]);
+                    block = None;
+                }
+            }
+            None => {
+                if trimmed.starts_with("# vg:begin <") {
+                    block = Some((offset + line.len(), trimmed));
+                } else if !(trimmed.is_empty()
+                    || trimmed.starts_with('#')
+                    || trimmed.starts_with("@prefix"))
+                {
+                    return Err(trimmed);
+                }
+            }
+        }
+        offset += line.len();
+    }
+    match block {
+        Some((_, begin)) => Err(begin),
+        None => Ok(()),
+    }
+}
+
+/// The first line of `rules_ttl` that the engine did not write between its
+/// markers, if there is one.
+///
+/// While such a line is there, every check validates against all shapes
+/// together with the concepts and the reasoner output, because a shape
+/// written by hand may refer to any of them. `vg doctor` reports it.
+#[must_use]
+pub fn written_by_hand(rules_ttl: &str) -> Option<&str> {
+    scan_blocks(rules_ttl, |_| {}).err()
+}
+
 /// The blocks of `rules_ttl` that mention a matched action, as Turtle without
 /// prefixes. Returns `None` when the text holds anything the engine did not
 /// write between its markers, so the caller validates against everything.
@@ -144,35 +190,13 @@ fn engine_blocks(rules_ttl: &str, matched: &[ActionId]) -> Option<String> {
         .map(|action| format!("<{}>", action.iri()))
         .collect();
     let mut out = String::new();
-    let mut block: Option<usize> = None;
-    let mut offset = 0;
-    for line in rules_ttl.split_inclusive('\n') {
-        let trimmed = line.trim();
-        match block {
-            Some(start) => {
-                if trimmed.starts_with("# vg:end <") {
-                    let text = &rules_ttl[start..offset];
-                    if targets.iter().any(|target| text.contains(target.as_str())) {
-                        out.push_str(text);
-                    }
-                    block = None;
-                }
-            }
-            None => {
-                if trimmed.starts_with("# vg:begin <") {
-                    block = Some(offset + line.len());
-                } else if !(trimmed.is_empty()
-                    || trimmed.starts_with('#')
-                    || trimmed.starts_with("@prefix"))
-                {
-                    return None;
-                }
-            }
+    scan_blocks(rules_ttl, |text| {
+        if targets.iter().any(|target| text.contains(target.as_str())) {
+            out.push_str(text);
         }
-        offset += line.len();
-    }
-    // A block without its end marker is not something the engine wrote.
-    block.is_none().then_some(out)
+    })
+    .ok()?;
+    Some(out)
 }
 
 /// Tries a rule on one input text, without touching any project.
@@ -368,5 +392,13 @@ mod tests {
         // A shape outside the markers was written by hand.
         let by_hand = format!("{text}<urn:x:shape> a sh:NodeShape .\n");
         assert!(engine_blocks(&by_hand, &[action]).is_none());
+        assert_eq!(written_by_hand(&text), None);
+        assert_eq!(
+            written_by_hand(&by_hand),
+            Some("<urn:x:shape> a sh:NodeShape .")
+        );
+        // A block that never ends is not the engine's either.
+        let open = "# vg:begin <urn:vg:rule:c>\n<urn:vg:rule:c> a sh:NodeShape .\n";
+        assert_eq!(written_by_hand(open), Some("# vg:begin <urn:vg:rule:c>"));
     }
 }

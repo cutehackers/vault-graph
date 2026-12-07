@@ -27,4 +27,4 @@ The review also showed that a verdict was thrown away when the log could not be 
 - One `RegexSet` for all actions: rejected. With 1,000 actions it passes the size limit of the regex crate, and it still has to be built on every run.
 - The disk cache of [decision 0019](0019-query-copy-in-memory.md) as the fix: not needed for the check any more. It would still help the prompt hook, which reads everything and takes 73 ms with 5,000 rules.
 - Finding the required text with `regex-syntax`: rejected for now. Parsing every expression costs more than the plain scan saves. The scan gives up on a pattern with `|` or one that starts with a group, and such a pattern is compiled on every call of its tool.
-- Open: a hand-written shape puts the project back on the slow path. `vg doctor` does not say so yet.
+- A hand-written shape puts the project back on the slow path: 27 ms instead of 5 ms with 200 rules. `vg doctor` warns about it and shows the first such line.

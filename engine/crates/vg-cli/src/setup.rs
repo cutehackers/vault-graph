@@ -436,6 +436,15 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         ontology.rules.len(),
         ontology.facts.len()
     ));
+    if let Some(line) = vg_verify::written_by_hand(&ontology.rules_ttl) {
+        let shown: String = line.chars().take(80).collect();
+        report.warn(
+            &format!(
+                "rules.ttl holds a rule that vg did not write, starting at `{shown}`. It still blocks, but because of it every check reads all rules and concepts instead of only the rules of the command, which is slower with many rules"
+            ),
+            "tell Claude the rule in one sentence so that vg writes it, then delete the hand-written lines. Keep them if vg cannot express the rule",
+        );
+    }
     let mut tested = 0;
     for (id, info) in &ontology.rules {
         let Some(rule) = &info.rule else { continue };
