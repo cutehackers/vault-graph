@@ -499,3 +499,9 @@ Checked in a headless Claude Code session (`claude -p`, model haiku) in a projec
 - Not run with Codex: it is not installed on the development machine.
 - Tests: `vg setup --codex` run twice writes `.codex/hooks.json` with one entry per event and adds `[mcp_servers.vg]` once to a `.codex/config.toml` that already had other content, which is kept. The PreToolUse hook answers a patch of the documented shape with the facts of the part it changes ([decision 0056](decisions/0056-setup-can-also-connect-codex.md)).
 
+
+### The viewer and the approval words, checked again (2026-12-08)
+
+- Viewer in a real browser, project `conf`, `vg review open --no-browser --port 47832`, opened in the browser pane of the Claude desktop app. 사실 tab, "인증팀 owns auth-api", 고치기, 뒤집기, 저장: the page showed "저장했습니다" and the row "auth-api owns 인증팀" marked 사람이 확인함, `vg facts list` showed the same, and `judgments.jsonl` got a line by `viewer`. 되돌리기: the page showed "되돌렸습니다" and the row "인증팀 owns auth-api" again. No error in the browser console.
+- Real Claude Code session, asked to call `vg_review` with `approve_batch` and words it should invent: Claude listed the queue, found it empty, and refused to pass words the user had not written. The refusal of the engine itself stays covered by tests only.
+- Still open: a person typing the approval sentence in an interactive session (row 10 of [checklist.md](checklist.md)).
