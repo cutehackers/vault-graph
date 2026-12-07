@@ -1,6 +1,6 @@
 # MPL 2.0 libraries are accepted
 
-Status: Assumption. The user has not answered
+Status: Confirmed by the user (2026-12-07)
 
 ## Decision
 

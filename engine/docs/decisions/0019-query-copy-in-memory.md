@@ -1,6 +1,6 @@
 # The query copy is built in memory on every run
 
-Status: Decided while building the engine. Needs the user's confirmation
+Status: In use today. The user decided on 2026-12-07 to add a disk cache of the query copy. Not built yet
 
 ## Decision
 
@@ -13,3 +13,7 @@ The tech stack said Oxigraph without default features. Without them RocksDB is g
 ## Rejected alternatives and open points
 
 - Use the store of the `oxigraph` crate directly with SPARQL: not needed today. Add it when SPARQL queries are needed.
+
+## Update of 2026-12-07
+
+Asked whether to keep building the query copy in memory on every run, the user chose to add a disk cache. It is not built yet and is listed under "Not built yet" in ARCHITECTURE.md. Until then every run parses the originals, which takes about 0.04 seconds for 200 rules. The cache must never be trusted over the originals: it has to be rebuilt whenever an original file changed.

@@ -215,4 +215,5 @@ These are decided but not built.
 - Repairing a rule block that a merge mixed from two versions. `vg doctor` names it and a person repairs it.
 - A shared record of "allow once". The change log is a personal file.
 - Loading the hooks in a session that starts in a subfolder without its own settings. Claude Code decides that, and `vg setup` in the subfolder is the way around it.
+- A disk cache of the query copy. Every run parses the originals today. The user decided to add the cache ([decision 0019](docs/decisions/0019-query-copy-in-memory.md)).
 - Deleting the Python code the engine replaces ([decision 0007](docs/decisions/0007-same-repo-new-folder.md)).
