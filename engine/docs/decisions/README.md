@@ -26,7 +26,7 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0018](0018-patched-reasonable.md) | reasonable is used as a vendored copy with a one-line patch | Confirmed by the user |
 | [0019](0019-query-copy-in-memory.md) | The query copy is built in memory on every run | In use today. The user decided to add a disk cache. Not built yet |
 | [0020](0020-rule-shape.md) | A rule is an action definition plus one of three constraints, rendered as SHACL | Decided while building the engine |
-| [0021](0021-approval-in-conversation.md) | Approval in the conversation needs an approval word in the user's latest prompt | Decided while building the engine. Needs the user's confirmation |
+| [0021](0021-approval-in-conversation.md) | The user confirms approvals in Claude Code's permission prompt | Confirmed by the user |
 | [0022](0022-proposals-are-json.md) | A pending proposal is one JSON file | Decided while building the engine |
 | [0023](0023-engine-takes-the-name-vg.md) | The engine takes the name `vg` and the Python tool becomes `vg-py` | Confirmed by the user |
 | [0024](0024-rules-test-themselves.md) | A rule carries examples and must pass its own test | Decided while building the engine |
@@ -36,6 +36,6 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0028](0028-shared-settings-run-vg-from-path.md) | Shared settings run `vg` from PATH and do nothing without it | Confirmed by the user |
 | [0029](0029-personal-files-and-union-merge.md) | Logs and waiting proposals are personal, and rule files merge by union | Decided while building the engine. Needs the user's confirmation |
 | [0030](0030-quiet-by-default.md) | The engine is silent unless a rule is involved, and asks once per session | Decided while building the engine |
-| [0031](0031-fix-and-allow-once-need-the-users-words.md) | Fixing a rule and allowing a call once need the user's words | Decided while building the engine. Needs the user's confirmation |
+| [0031](0031-fix-and-allow-once-need-the-users-words.md) | A wrong block is repaired in the conversation: fix and allow once | Decided while building the engine |
 | [0032](0032-format-number.md) | The ontology folder carries a format number | Decided while building the engine |
 | [0033](0033-release-tags-and-install-script.md) | Engine releases use `engine-v` tags, one asset and an install script | Confirmed by the user. The version number is open |

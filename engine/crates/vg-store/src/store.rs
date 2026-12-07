@@ -32,6 +32,9 @@ const IGNORED: [&str; 5] = [
 const ATTRIBUTES: &str = "*.ttl merge=union\n";
 
 /// Seconds a one-time allowance stays valid.
+/// Tool name under which consent records share the allowance file. No real
+/// tool has this name.
+const CONSENT: &str = "vg:consent";
 const ALLOWANCE_SECS: u64 = 600;
 
 /// A problem in an original file that a person has to repair.
@@ -229,6 +232,24 @@ impl Store {
             let json = serde_json::to_string(&all).map_err(StoreError::json(&path))?;
             write_atomic(&path, &json)
         })
+    }
+
+    /// Records that the user is being asked, in a Claude Code permission
+    /// prompt, to confirm one request to the engine. `key` names the request.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn open_consent(&self, key: &str) -> Result<(), StoreError> {
+        self.allow_once(CONSENT, key)
+    }
+
+    /// Uses up the record of [`Store::open_consent`]. Returns true when the
+    /// prompt for exactly this request was opened in the last ten minutes.
+    ///
+    /// # Errors
+    /// Fails when the file cannot be written.
+    pub fn take_consent(&self, key: &str) -> Result<bool, StoreError> {
+        self.take_allowance(CONSENT, key)
     }
 
     /// Uses up a one-time allowance for this call. Returns true when there was one.

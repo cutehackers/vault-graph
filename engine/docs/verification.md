@@ -158,3 +158,12 @@ Measured again with `cargo xtask measure`, 200 rules: deny median 36.6 ms and wo
 
 - `cargo xtask dist` built `vg-aarch64-apple-darwin.tar.gz` and its checksum file, and `install.sh` installed from them into an empty home folder. `engine-release.yml` runs the same two steps.
 - Not verified: the workflows on GitHub. They run only after this branch is pushed, which waits for the user. The account that is active in `gh` on this Mac has read permission only on `cutehackers/vault-graph`.
+
+### Confirmation by permission prompt (decision 0021, changed on 2026-12-07)
+
+After the scenes above were run, the user chose to replace the check for a word in the prompt with Claude Code's permission prompt. Approving a rule, narrowing a rule and "allow once" now reach the user as a prompt that the PreToolUse hook opens with `ask`.
+
+- The real sessions of scene 4 and of the approval in scene 6 were run with the earlier word check. They show the flow and the timing (22 seconds for the repair), not the prompt.
+- Real headless session with the new check: after "이번 한 번만 허용할게. 실행해." Claude called `vg_rule allow_once`. No prompt can be shown in `claude -p`, so Claude Code refused the call with the text of the prompt, the push stayed blocked, and Claude told the user to confirm in the Claude Code window.
+- Tests in `flow.rs`: without the prompt each of the three requests is refused whatever the user's last message says. The hook answers `ask` in the default mode and `deny` in `bypassPermissions` and `dontAsk`. A confirmed prompt covers exactly one request and is used up by it. Listing and trying need no prompt.
+- Not verified, because a headless run cannot press the prompt and Claude must not answer a permission prompt for the user: how the prompt looks, that allowing it lets the request run, and what happens when the `vg` tools are in `permissions.allow` or prompts are skipped. These are rows 4 to 6 of [checklist.md](checklist.md).
