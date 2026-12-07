@@ -20,6 +20,9 @@ pub struct Violation {
     pub statement: String,
     /// Where the rule comes from.
     pub evidence: Option<Evidence>,
+    /// What to do instead, when the rule says.
+    #[serde(default)]
+    pub alternative: Option<String>,
 }
 
 /// The decision about one tool call.
@@ -48,8 +51,9 @@ impl Verdict {
         let Self::Deny { violations } = self else {
             return None;
         };
-        let mut text =
-            String::from("vg blocked this tool call because it violates a project rule.");
+        let mut text = String::from(
+            "vg blocked this tool call because it violates a project rule. Do not run it again in another form.",
+        );
         for violation in violations {
             text.push_str("\n- Rule: ");
             text.push_str(&violation.statement);
@@ -60,7 +64,15 @@ impl Verdict {
                     evidence.source.label()
                 ));
             }
+            if let Some(alternative) = &violation.alternative {
+                text.push_str("\n  Instead: ");
+                text.push_str(alternative);
+            }
         }
+        text.push_str(
+            "\nGo on with the task another way and tell the user in one line what was blocked and why. \
+If the user says the rule blocked this by mistake, fix the rule with the vg_rule tool.",
+        );
         Some(text)
     }
 }

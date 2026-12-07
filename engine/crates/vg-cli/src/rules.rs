@@ -29,7 +29,7 @@ fn constraint_text(constraint: &Constraint) -> String {
 }
 
 /// Tries the rule on a text and says the outcome in one word.
-fn outcome(action: &ActionDef, rule: &Rule, text: &str) -> String {
+pub(crate) fn outcome(action: &ActionDef, rule: &Rule, text: &str) -> String {
     match GateTester.blocks(action, rule, text) {
         Ok(true) => "blocked".into(),
         Ok(false) => "allowed".into(),
@@ -39,9 +39,14 @@ fn outcome(action: &ActionDef, rule: &Rule, text: &str) -> String {
 
 /// The lines that show what a rule does: its quote, what it matches, and its
 /// examples, each tried right now.
-fn rule_lines(action: &ActionDef, rule: &Rule) -> String {
+pub(crate) fn rule_lines(action: &ActionDef, rule: &Rule) -> String {
+    let place = if action.tool == "Bash" && action.field == "command" && !action.anywhere {
+        " where a command starts"
+    } else {
+        ""
+    };
     let mut out = format!(
-        "    quote: \"{}\" ({})\n    matches: {} calls whose `{}` matches /{}/\n    constraint: {}",
+        "    quote: \"{}\" ({})\n    matches: {} calls whose `{}` matches /{}/{place}\n    constraint: {}",
         rule.evidence.quote,
         rule.evidence.source.label(),
         action.tool,
@@ -61,6 +66,15 @@ fn rule_lines(action: &ActionDef, rule: &Rule) -> String {
                 outcome(action, rule, example)
             ));
         }
+    }
+    for example in &rule.also_allowed {
+        out.push_str(&format!(
+            "\n    must allow: `{example}` -> {} now",
+            outcome(action, rule, example)
+        ));
+    }
+    if !rule.alternative.is_empty() {
+        out.push_str(&format!("\n    instead: {}", rule.alternative));
     }
     out
 }
@@ -123,7 +137,7 @@ pub(crate) fn pending_id(store: &Store, text: &str) -> anyhow::Result<ProposalId
     pick(text, &ids, "pending proposal", "vg review")
 }
 
-fn rule_id(ontology: &Ontology, text: &str) -> anyhow::Result<RuleId> {
+pub(crate) fn rule_id(ontology: &Ontology, text: &str) -> anyhow::Result<RuleId> {
     let ids: Vec<RuleId> = ontology.rules.keys().cloned().collect();
     pick(text, &ids, "published rule", "vg rules")
 }
@@ -134,10 +148,13 @@ fn edit_of(args: EditArgs) -> anyhow::Result<RuleEdit> {
         values: args.values,
         blocked_example: args.blocked_example,
         allowed_example: args.allowed_example,
+        also_allow: args.also_allow,
+        alternative: args.alternative,
+        anywhere: args.anywhere,
     };
     anyhow::ensure!(
         edit != RuleEdit::default(),
-        "nothing to change. Give --pattern, --values, --blocked-example or --allowed-example."
+        "nothing to change. Give --pattern, --values, --blocked-example, --allowed-example, --also-allow, --alternative or --anywhere."
     );
     Ok(edit)
 }
@@ -193,7 +210,7 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
 }
 
 /// The rule and action of a published rule the engine wrote.
-fn published(ontology: &Ontology, id: &RuleId) -> anyhow::Result<(ActionDef, Rule)> {
+pub(crate) fn published(ontology: &Ontology, id: &RuleId) -> anyhow::Result<(ActionDef, Rule)> {
     let info = ontology
         .rules
         .get(id)

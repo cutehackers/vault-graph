@@ -64,11 +64,13 @@ pub fn self_test(
             rule.blocked_example
         )));
     }
-    if !rule.allowed_example.trim().is_empty() && run(&rule.allowed_example)? {
-        return Err(BuildError::Invalid(format!(
-            "the rule blocks `{}`, which it says must stay allowed",
-            rule.allowed_example
-        )));
+    let allowed = std::iter::once(&rule.allowed_example).chain(&rule.also_allowed);
+    for example in allowed.filter(|example| !example.trim().is_empty()) {
+        if run(example)? {
+            return Err(BuildError::Invalid(format!(
+                "the rule blocks `{example}`, which must stay allowed"
+            )));
+        }
     }
     Ok(())
 }

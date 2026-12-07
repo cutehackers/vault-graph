@@ -7,20 +7,31 @@ use anyhow::Context as _;
 use serde_json::{Map, Value, json};
 use vg_build::RuleTester as _;
 use vg_model::Published;
-use vg_store::Store;
+use vg_store::{OriginalProblem, Store};
 
 use crate::project;
 use crate::tester::GateTester;
 
-/// The three hooks: Claude Code event, the `vg hook` argument, and whether
-/// the event needs a tool matcher.
-const HOOKS: [(&str, &str, bool); 3] = [
+/// The one line that installs the engine.
+pub(crate) const INSTALL_LINE: &str = "curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh";
+
+/// Where `vg doctor` looks for newer releases. `VG_RELEASES_URL` overrides it.
+const RELEASES_URL: &str =
+    "https://api.github.com/repos/cutehackers/vault-graph/releases?per_page=30";
+/// Release tags of the engine start with this. The repository also holds
+/// releases of the Python tool.
+const TAG_PREFIX: &str = "engine-v";
+
+/// The hooks: Claude Code event, the `vg hook` argument, and whether the
+/// event needs a tool matcher.
+const HOOKS: [(&str, &str, bool); 4] = [
+    ("SessionStart", "session-start", false),
     ("UserPromptSubmit", "prompt", false),
     ("PreToolUse", "pre-tool", true),
     ("Stop", "stop", false),
 ];
 
-fn project_dir(explicit: Option<&Path>) -> anyhow::Result<PathBuf> {
+pub(crate) fn project_dir(explicit: Option<&Path>) -> anyhow::Result<PathBuf> {
     match explicit {
         Some(dir) => Ok(dir.to_owned()),
         None => {
@@ -34,23 +45,43 @@ fn this_binary() -> anyhow::Result<PathBuf> {
     std::env::current_exe().context("cannot find the path of the running vg")
 }
 
-/// The shell text that starts this binary. Quoted when the path has a space.
-fn shell_path(binary: &Path) -> String {
-    let text = binary.display().to_string();
-    if text.contains(' ') {
-        format!("\"{text}\"")
+/// The shell text of one hook.
+///
+/// The shared form runs `vg` from PATH, so the same settings file works for
+/// every teammate. On a machine without the engine it does nothing: Claude
+/// Code is not blocked, and the session start says once how to install it.
+/// The absolute form names this binary and works on this machine only.
+fn hook_command(kind: &str, absolute: Option<&Path>) -> String {
+    if let Some(binary) = absolute {
+        let text = binary.display().to_string();
+        let program = if text.contains(' ') {
+            format!("\"{text}\"")
+        } else {
+            text
+        };
+        return format!("{program} hook {kind}");
+    }
+    let present = "command -v vg >/dev/null 2>&1";
+    if kind == "session-start" {
+        let notice = json!({
+            "systemMessage": format!(
+                "[vg] This project checks the commands of Claude against team rules with vg. vg is not installed on this machine, so nothing is checked. Install it with: {INSTALL_LINE}"
+            )
+        });
+        format!("{present} && vg hook {kind} || echo '{notice}'")
     } else {
-        text
+        format!("{present} && vg hook {kind} || true")
     }
 }
 
 /// True when a hook command line runs `vg hook <kind>`, whatever the path of `vg` is.
 fn is_vg_hook(command: &str, kind: &str) -> bool {
-    let Some(program) = command.strip_suffix(&format!(" hook {kind}")) else {
-        return false;
-    };
-    let program = program.trim().trim_matches('"');
-    program == "vg" || program.ends_with("/vg")
+    let wanted = format!("vg hook {kind}");
+    command.match_indices(&wanted).any(|(at, _)| {
+        let before = command[..at].chars().next_back();
+        let after = command[at + wanted.len()..].chars().next();
+        before.is_none_or(|ch| ch == ' ' || ch == '/') && after.is_none_or(|ch| ch == ' ')
+    })
 }
 
 fn read_json(path: &Path) -> anyhow::Result<Map<String, Value>> {
@@ -104,12 +135,12 @@ fn object<'a>(
 /// there is pointed at this binary. Every other hook is kept.
 fn merge_hooks(
     settings: &mut Map<String, Value>,
-    binary: &Path,
+    absolute: Option<&Path>,
     file: &Path,
 ) -> anyhow::Result<()> {
     let hooks = object(settings, "hooks", file)?;
     for (event, kind, needs_matcher) in HOOKS {
-        let command = format!("{} hook {kind}", shell_path(binary));
+        let command = hook_command(kind, absolute);
         let groups = hooks
             .entry(event.to_owned())
             .or_insert_with(|| json!([]))
@@ -143,17 +174,22 @@ fn merge_hooks(
     Ok(())
 }
 
-fn merge_mcp(config: &mut Map<String, Value>, binary: &Path, file: &Path) -> anyhow::Result<()> {
+fn merge_mcp(
+    config: &mut Map<String, Value>,
+    absolute: Option<&Path>,
+    file: &Path,
+) -> anyhow::Result<()> {
+    let command = absolute.map_or_else(|| "vg".to_owned(), |binary| binary.display().to_string());
     object(config, "mcpServers", file)?.insert(
         "vg".to_owned(),
-        json!({ "command": binary.display().to_string(), "args": ["mcp"] }),
+        json!({ "command": command, "args": ["mcp"] }),
     );
     Ok(())
 }
 
-pub(crate) fn setup(explicit: Option<&Path>) -> anyhow::Result<()> {
+pub(crate) fn setup(explicit: Option<&Path>, absolute: bool) -> anyhow::Result<()> {
     let dir = project_dir(explicit)?;
-    let binary = this_binary()?;
+    let binary = if absolute { Some(this_binary()?) } else { None };
     let settings_path = dir.join(".claude").join("settings.json");
     let mcp_path = dir.join(".mcp.json");
 
@@ -161,8 +197,8 @@ pub(crate) fn setup(explicit: Option<&Path>) -> anyhow::Result<()> {
     // whole setup instead of leaving it half done.
     let mut settings = read_json(&settings_path)?;
     let mut mcp = read_json(&mcp_path)?;
-    merge_hooks(&mut settings, &binary, &settings_path)?;
-    merge_mcp(&mut mcp, &binary, &mcp_path)?;
+    merge_hooks(&mut settings, binary.as_deref(), &settings_path)?;
+    merge_mcp(&mut mcp, binary.as_deref(), &mcp_path)?;
 
     let store = Store::open(&dir);
     store.init()?;
@@ -171,9 +207,17 @@ pub(crate) fn setup(explicit: Option<&Path>) -> anyhow::Result<()> {
     println!("hooks: {}", settings_path.display());
     write_json(&mcp_path, mcp)?;
     println!("MCP server: {}", mcp_path.display());
+    if absolute {
+        println!("\nThese settings name the vg of this machine. Do not commit them for a team.");
+    } else {
+        println!(
+            "\nTo share with your team, commit `.vg/`, `.claude/settings.json` and `.mcp.json`. \
+Teammates then only install vg."
+        );
+    }
     println!(
         "\nNext:\n  1. Restart Claude Code in this folder and allow the `vg` MCP server when it asks.\n  \
-2. Tell Claude a rule, or build rules from a document with `vg build <file>`.\n  \
+2. Tell Claude a rule in your own words.\n  \
 3. Run `vg doctor` when something does not work."
     );
     Ok(())
@@ -181,9 +225,9 @@ pub(crate) fn setup(explicit: Option<&Path>) -> anyhow::Result<()> {
 
 /// Collects the lines of `vg doctor` and remembers whether anything failed.
 #[derive(Default)]
-struct Report {
-    failed: usize,
-    warned: usize,
+pub(crate) struct Report {
+    pub(crate) failed: usize,
+    pub(crate) warned: usize,
 }
 
 impl Report {
@@ -254,16 +298,73 @@ fn check_binary(report: &mut Report) {
                 found.display(),
                 binary.display()
             ),
-            "run `cargo xtask install` in the engine folder. It renames the old Python `vg` to `vg-py`.",
+            &format!("install again: {INSTALL_LINE}. It renames the old Python `vg` to `vg-py`."),
         ),
         None => report.warn(
             "`vg` is not on PATH",
-            "run `cargo xtask install` in the engine folder, and put ~/.local/bin on PATH",
+            &format!("install it: {INSTALL_LINE}. Then put ~/.local/bin on PATH. Until then the shared hooks do nothing."),
         ),
     }
 }
 
-fn check_ontology(report: &mut Report, store: &Store) {
+/// Text with whitespace squeezed and letter case removed, for finding a quote.
+fn squash(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// What a merge can leave in the original files.
+fn check_merge_leftovers(report: &mut Report, store: &Store) {
+    let problems = match store.original_problems() {
+        Ok(problems) => problems,
+        Err(err) => {
+            report.fail(
+                &format!("the original files cannot be read: {err}"),
+                "check the file permissions",
+            );
+            return;
+        }
+    };
+    for problem in problems {
+        match problem {
+            OriginalProblem::Conflict { file, items } => {
+                let names = if items.is_empty() {
+                    String::new()
+                } else {
+                    format!(" It involves: {}.", items.join(", "))
+                };
+                report.fail(
+                    &format!("a merge left conflict markers in .vg/ontology/{file}.{names}"),
+                    &format!(
+                        "open .vg/ontology/{file}. To keep the rules of both sides, delete only the three marker lines \
+(<<<<<<<, =======, >>>>>>>). Then run `vg verify`. Commit `.vg/ontology/.gitattributes` so git joins both sides by itself next time."
+                    ),
+                );
+            }
+            OriginalProblem::Duplicate { file, item } => report.fail(
+                &format!(
+                    "{item} is in .vg/ontology/{file} twice, because two branches changed the same item"
+                ),
+                &format!(
+                                        "open .vg/ontology/{file} and delete one of the two blocks from `# vg:begin <{item}>` to `# vg:end <{item}>`. Then run `vg verify`."
+                ),
+            ),
+            OriginalProblem::Mixed { file, item } => report.fail(
+                &format!(
+                    "the block of {item} in .vg/ontology/{file} holds two versions, because two branches changed the same item"
+                ),
+                &format!(
+                    "open .vg/ontology/{file}. Between `# vg:begin <{item}>` and `# vg:end <{item}>` some lines appear twice, once per branch. Delete the lines of the version you do not want, so that one `vg:definition` line is left. Then run `vg verify`."
+                ),
+            ),
+        }
+    }
+}
+
+/// The ontology part of `vg doctor`, which is also all of `vg verify`.
+pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
     if !store.exists() {
         report.fail(
             &format!("no ontology folder at {}", store.root().display()),
@@ -271,8 +372,19 @@ fn check_ontology(report: &mut Report, store: &Store) {
         );
         return;
     }
+    let failed_before = report.failed;
+    check_merge_leftovers(report, store);
     let ontology = match store.load() {
         Ok(ontology) => ontology,
+        Err(err @ vg_store::StoreError::NewerFormat { .. }) => {
+            report.fail(
+                &format!("{err}, so no rule blocks anything here"),
+                &format!("install the newest vg: {INSTALL_LINE}"),
+            );
+            return;
+        }
+        // The merge check above already said what is wrong and how to repair it.
+        Err(_) if report.failed > failed_before => return,
         Err(err) => {
             report.fail(
                 &format!("the ontology cannot be read, so no rule blocks anything: {err}"),
@@ -287,6 +399,7 @@ fn check_ontology(report: &mut Report, store: &Store) {
         ontology.rules.len(),
         ontology.facts.len()
     ));
+    let mut tested = 0;
     for (id, info) in &ontology.rules {
         let Some(rule) = &info.rule else { continue };
         let Some(action) = ontology
@@ -301,34 +414,111 @@ fn check_ontology(report: &mut Report, store: &Store) {
             );
             continue;
         };
-        if rule.blocked_example.trim().is_empty() {
-            continue;
-        }
-        match GateTester.blocks(action, rule, &rule.blocked_example) {
-            Ok(true) => {}
-            Ok(false) => report.fail(
-                &format!(
-                    "rule {id} does not block its own example `{}`",
-                    rule.blocked_example
+        let fix = format!("run `vg rules edit {id} --pattern '<regex>'`");
+        let failed_here = report.failed;
+        if !rule.blocked_example.trim().is_empty() {
+            match GateTester.blocks(action, rule, &rule.blocked_example) {
+                Ok(true) => {}
+                Ok(false) => report.fail(
+                    &format!(
+                        "rule {id} does not block its own example `{}`",
+                        rule.blocked_example
+                    ),
+                    &fix,
                 ),
-                &format!("run `vg rules edit {id} --pattern '<regex>'`"),
-            ),
-            Err(err) => report.fail(
-                &format!("rule {id} cannot be tried: {err}"),
-                &format!("run `vg rules edit {id} --pattern '<regex>'` or `vg rules retire {id}`"),
-            ),
+                Err(err) => report.fail(&format!("rule {id} cannot be tried: {err}"), &fix),
+            }
         }
+        let allowed = std::iter::once(&rule.allowed_example).chain(&rule.also_allowed);
+        for example in allowed.filter(|example| !example.trim().is_empty()) {
+            if GateTester.blocks(action, rule, example) == Ok(true) {
+                report.fail(
+                    &format!("rule {id} blocks `{example}`, which must stay allowed"),
+                    &fix,
+                );
+            }
+        }
+        if report.failed == failed_here {
+            tested += 1;
+        }
+        // The rule keeps applying when its source sentence is gone. A person decides what to do.
+        if let vg_model::Source::Document { path } = &rule.evidence.source {
+            let gone = match std::fs::read_to_string(dir.join(path)) {
+                Ok(text) => (!squash(&text).contains(&squash(&rule.evidence.quote)))
+                    .then(|| format!("the sentence rule {id} quotes is no longer in {path}")),
+                Err(_) => Some(format!("{path}, the source of rule {id}, is gone")),
+            };
+            if let Some(what) = gone {
+                report.warn(
+                    &format!("{what}. The rule still applies"),
+                    &format!(
+                        "if the rule still holds, leave it. If the document changed its mind, run `vg rules edit {id} ...` or `vg rules retire {id}`"
+                    ),
+                );
+            }
+        }
+    }
+    if tested > 0 {
+        report.ok(&format!("{tested} rule(s) pass their own test"));
+    }
+}
+
+fn check_queue(report: &mut Report, store: &Store) {
+    if !store.exists() {
+        return;
     }
     match store.proposals() {
         Ok(pending) if pending.is_empty() => report.ok("nothing waits for review"),
         Ok(pending) => report.warn(
             &format!("{} proposal(s) wait for review", pending.len()),
-            "run `vg review`",
+            "run `vg review`, or decide in Claude Code when it asks",
         ),
         Err(err) => report.fail(
             &format!("the review queue cannot be read: {err}"),
             "delete the broken file in .vg/ontology/proposed",
         ),
+    }
+}
+
+/// Numbers of a version text such as `0.2.1`, for comparing.
+fn version_numbers(text: &str) -> Vec<u64> {
+    text.split('.')
+        .map(|part| part.trim().parse().unwrap_or(0))
+        .collect()
+}
+
+/// Says when a newer release exists. Says nothing when the network or the
+/// answer is not usable: a doctor that fails offline would be noise.
+fn check_update(report: &mut Report) {
+    if std::env::var_os("VG_NO_UPDATE_CHECK").is_some() {
+        return;
+    }
+    let url = std::env::var("VG_RELEASES_URL").unwrap_or_else(|_| RELEASES_URL.to_owned());
+    let agent = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(3))
+        .user_agent("vg")
+        .build();
+    let Ok(response) = agent.get(&url).call() else {
+        return;
+    };
+    let Ok(releases) = response.into_json::<Value>() else {
+        return;
+    };
+    let current = env!("CARGO_PKG_VERSION");
+    let newest = releases
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|release| release["draft"] != json!(true) && release["prerelease"] != json!(true))
+        .filter_map(|release| release["tag_name"].as_str()?.strip_prefix(TAG_PREFIX))
+        .max_by_key(|version| version_numbers(version));
+    match newest {
+        Some(newest) if version_numbers(newest) > version_numbers(current) => report.warn(
+            &format!("vg {newest} is out, and this is {current}"),
+            &format!("update with: {INSTALL_LINE}"),
+        ),
+        Some(_) => report.ok(&format!("vg {current} is the newest release")),
+        None => {}
     }
 }
 
@@ -358,13 +548,17 @@ fn check_hooks(report: &mut Report, dir: &Path) {
                 &format!("the {event} hook is not in {}", path.display()),
                 "run `vg setup` in the project folder",
             ),
-            Some(command) if !runnable(program_of(command)) => report.fail(
-                &format!(
-                    "the {event} hook runs `{}`, which does not exist",
-                    program_of(command)
-                ),
-                "run `vg setup` in the project folder",
-            ),
+            Some(command)
+                if !command.contains("command -v vg") && !runnable(program_of(command)) =>
+            {
+                report.fail(
+                    &format!(
+                        "the {event} hook runs `{}`, which does not exist",
+                        program_of(command)
+                    ),
+                    "run `vg setup` in the project folder",
+                );
+            }
             Some(_) => report.ok(&format!("{event} hook is set")),
         }
     }
@@ -451,7 +645,9 @@ pub(crate) fn doctor(explicit: Option<&Path>) -> anyhow::Result<()> {
     let mut report = Report::default();
     println!("project: {}", dir.display());
     check_binary(&mut report);
-    check_ontology(&mut report, &store);
+    check_update(&mut report);
+    check_ontology(&mut report, &store, &dir);
+    check_queue(&mut report, &store);
     check_hooks(&mut report, &dir);
     check_mcp(&mut report, &dir);
     check_models(&mut report, &store);

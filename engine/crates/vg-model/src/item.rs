@@ -116,6 +116,11 @@ pub struct ActionDef {
     pub field: String,
     /// Regular expression with named groups.
     pub pattern: String,
+    /// For the `command` of `Bash` the pattern counts only where a command
+    /// starts, so text that merely mentions the command does not match. Set
+    /// this to match anywhere in the text instead. Other tools always match anywhere.
+    #[serde(default)]
+    pub anywhere: bool,
 }
 
 /// What a rule demands of its target action.
@@ -161,4 +166,10 @@ pub struct Rule {
     /// Text of the action's input field that the rule must let pass. Empty when unknown.
     #[serde(default)]
     pub allowed_example: String,
+    /// More texts the rule must let pass: calls it once blocked by mistake.
+    #[serde(default)]
+    pub also_allowed: Vec<String>,
+    /// What to do instead, as one sentence for Claude. Empty when unknown.
+    #[serde(default)]
+    pub alternative: String,
 }

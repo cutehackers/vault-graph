@@ -37,6 +37,18 @@ pub enum StoreError {
         /// The parser message.
         message: String,
     },
+    /// The ontology was written by a newer engine.
+    #[error(
+        "the ontology in {path} has format {found}, and this vg reads up to format {supported}. Install the newer vg"
+    )]
+    NewerFormat {
+        /// The ontology folder.
+        path: PathBuf,
+        /// Format number in the folder.
+        found: u32,
+        /// Highest format this engine reads.
+        supported: u32,
+    },
     /// No proposal has this identifier.
     #[error("no pending proposal with id {0}")]
     UnknownProposal(String),

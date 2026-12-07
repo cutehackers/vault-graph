@@ -1,16 +1,22 @@
 use std::io::Read as _;
 use std::path::Path;
 
-use anyhow::Context as _;
 use serde::Deserialize;
 use serde_json::json;
-use vg_model::ToolCall;
-use vg_store::{PromptRecord, now};
+use vg_model::{ToolCall, Verdict};
+use vg_store::{ChangeRecord, PromptRecord, Store, now};
 use vg_verify::lookup;
 
 use crate::commands::check_and_log;
 use crate::rules::describe;
 use crate::{HookKind, project};
+
+/// Most rules and facts the prompt hook tells Claude about.
+const MAX_ITEMS: usize = 5;
+/// Longest text, in characters, the prompt hook adds to Claude's context.
+const MAX_CHARS: usize = 1200;
+/// Most proposals the Stop hook spells out.
+const MAX_PROPOSALS: usize = 5;
 
 /// The fields of the hook input the engine reads. Claude Code sends more.
 #[derive(Debug, Deserialize)]
@@ -29,97 +35,156 @@ struct HookInput {
     stop_hook_active: bool,
 }
 
-pub(crate) fn run(kind: HookKind, explicit: Option<&Path>) -> anyhow::Result<()> {
+/// Runs one hook. Never fails: a hook must not stop Claude Code.
+///
+/// When the engine itself cannot work, for example because an original file
+/// is broken, the user is told once per session and nothing is blocked.
+pub(crate) fn run(kind: HookKind, explicit: Option<&Path>) {
     let mut text = String::new();
-    std::io::stdin()
-        .read_to_string(&mut text)
-        .context("cannot read the hook input")?;
+    if let Err(err) = std::io::stdin().read_to_string(&mut text) {
+        eprintln!("vg hook: cannot read the hook input: {err}");
+        return;
+    }
     // Input the engine cannot read is nothing the user can repair, so it is
     // only noted on standard error.
-    let input: HookInput = match serde_json::from_str(&text) {
+    let mut input: HookInput = match serde_json::from_str(&text) {
         Ok(input) => input,
         Err(err) => {
             eprintln!("vg hook: the hook input is not valid JSON: {err}");
-            return Ok(());
+            return;
         }
     };
-    let store = project::open(explicit, input.cwd.as_deref().map(Path::new))?;
-    if !store.exists() {
-        return Ok(());
+    if input.session_id.is_empty() {
+        input.session_id = "unknown".into();
     }
-    let output = match kind {
-        HookKind::Prompt => prompt(&store, &input)?,
-        HookKind::PreTool => pre_tool(&store, input)?,
-        HookKind::Stop => stop(&store, &input)?,
+    let Ok(store) = project::open(explicit, input.cwd.as_deref().map(Path::new)) else {
+        return;
     };
-    if let Some(output) = output {
-        println!("{output}");
+    if !store.exists() {
+        return;
     }
-    Ok(())
+    let session = input.session_id.clone();
+    let result = match kind {
+        HookKind::SessionStart => session_start(&store),
+        HookKind::Prompt => prompt(&store, &input),
+        HookKind::PreTool => pre_tool(&store, input),
+        HookKind::Stop => stop(&store, &input),
+    };
+    match result {
+        Ok(Some(output)) => println!("{output}"),
+        Ok(None) => {}
+        Err(err) => {
+            eprintln!("vg hook: {err:#}");
+            // Say it once per session. When even the marker cannot be
+            // written, say it anyway: silence would hide that nothing is checked.
+            if store.mark_once(&session, "problem").unwrap_or(true) {
+                println!("{}", problem_output(kind, &format!("{err:#}")));
+            }
+        }
+    }
 }
 
-/// What a hook prints when the engine itself failed, for example because an
-/// original file is not valid Turtle. The hook still exits with 0, so Claude
-/// is never blocked by a broken engine. The user sees the message, and on a
-/// prompt Claude is told that nothing is being checked.
-pub(crate) fn problem_output(kind: HookKind, error: &str) -> String {
+/// What a hook prints when the engine itself failed. The user sees the
+/// message, and Claude is told that nothing is being checked.
+fn problem_output(kind: HookKind, error: &str) -> String {
     let message = format!(
         "[vg] The check did not run, so nothing is being blocked: {error}. Run `vg doctor` in the project folder."
     );
-    match kind {
-        HookKind::Prompt => json!({
+    let event = match kind {
+        HookKind::SessionStart => Some("SessionStart"),
+        HookKind::Prompt => Some("UserPromptSubmit"),
+        HookKind::PreTool | HookKind::Stop => None,
+    };
+    match event {
+        Some(event) => json!({
             "systemMessage": message,
             "hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit",
+                "hookEventName": event,
                 "additionalContext": format!("{message} Tell the user about this."),
             }
         }),
-        HookKind::PreTool | HookKind::Stop => json!({ "systemMessage": message }),
+        None => json!({ "systemMessage": message }),
     }
     .to_string()
 }
 
-/// Records the prompt, then tells Claude what the ontology knows about it.
-fn prompt(store: &vg_store::Store, input: &HookInput) -> anyhow::Result<Option<String>> {
+/// Reads the ontology once when a session starts, so a broken or too new
+/// ontology is reported before the first tool call. Silent when all is well.
+fn session_start(store: &Store) -> anyhow::Result<Option<String>> {
+    store.load()?;
+    Ok(None)
+}
+
+/// Records the prompt. Tells Claude about rules and facts that relate to it,
+/// and stays silent when there are none.
+fn prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     store.record_prompt(&PromptRecord {
         at: now(),
         session_id: input.session_id.clone(),
         prompt: input.prompt.clone(),
     })?;
     let found = lookup(&store.load()?, &input.prompt);
-    let pending = store.proposals()?.len();
-    if found.is_empty() && pending == 0 {
+    if found.rules.is_empty() && found.facts.is_empty() {
         return Ok(None);
     }
-    let mut out = String::from("[vg] Project ontology for this prompt:");
-    for concept in &found.concepts {
-        out.push_str(&format!("\n- concept: {}", concept.label));
-        if !concept.aliases.is_empty() {
-            out.push_str(&format!(" (also: {})", concept.aliases.join(", ")));
+    let mut out = String::from("[vg] Project rules that relate to this prompt:");
+    for rule in found.rules.iter().take(MAX_ITEMS) {
+        out.push_str(&format!("\n- rule: {}", rule.statement));
+        if let Some(alternative) = &rule.alternative {
+            out.push_str(&format!(" Instead: {alternative}"));
         }
     }
-    for rule in &found.rules {
-        out.push_str(&format!("\n- rule: {}", rule.statement));
-    }
-    for fact in &found.facts {
+    for fact in found.facts.iter().take(MAX_ITEMS) {
         out.push_str(&format!("\n- fact: {}", fact.statement));
     }
-    if pending > 0 {
+    let left =
+        found.rules.len().saturating_sub(MAX_ITEMS) + found.facts.len().saturating_sub(MAX_ITEMS);
+    if left > 0 {
         out.push_str(&format!(
-            "\n- {pending} proposal(s) wait for the user's approval. Use the vg_review tool to list them."
+            "\n- and {left} more. Use the vg_lookup tool to see them."
         ));
+    }
+    if out.chars().count() > MAX_CHARS {
+        out = out.chars().take(MAX_CHARS).collect();
+        out.push('…');
     }
     Ok(Some(out))
 }
 
 /// Asks the verify layer for a verdict. Emits JSON only when the call is denied.
-fn pre_tool(store: &vg_store::Store, input: HookInput) -> anyhow::Result<Option<String>> {
+fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
     let call = ToolCall {
         tool: input.tool_name,
         input: input.tool_input,
     };
-    let verdict = check_and_log(store, Some(input.session_id), call)?;
-    Ok(verdict.reason().map(|reason| {
+    let verdict = check_and_log(store, Some(input.session_id), call.clone())?;
+    let Some(reason) = verdict.reason() else {
+        return Ok(None);
+    };
+    // The user may have allowed exactly this call once.
+    if let Some(fields) = call.input.as_object() {
+        for text in fields.values().filter_map(serde_json::Value::as_str) {
+            if store.take_allowance(&call.tool, text)? {
+                let rules = match &verdict {
+                    Verdict::Deny { violations } => violations
+                        .iter()
+                        .filter_map(|v| v.rule.as_ref().map(ToString::to_string))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                    Verdict::Allow => String::new(),
+                };
+                store.log_change(&ChangeRecord {
+                    at: now(),
+                    event: "allowed_once".into(),
+                    kind: "call".into(),
+                    id: rules,
+                    reason: text.to_owned(),
+                })?;
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(
         json!({
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
@@ -127,26 +192,34 @@ fn pre_tool(store: &vg_store::Store, input: HookInput) -> anyhow::Result<Option<
                 "permissionDecisionReason": reason,
             }
         })
-        .to_string()
-    }))
+        .to_string(),
+    ))
 }
 
-/// Sends Claude back once when there are proposals the user has not heard about.
-fn stop(store: &vg_store::Store, input: &HookInput) -> anyhow::Result<Option<String>> {
+/// Sends Claude back to ask about the review queue, at most once per session.
+fn stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     if input.stop_hook_active {
         return Ok(None);
     }
-    let fresh = vg_build::announce_pending(store)?;
-    if fresh.is_empty() {
+    let pending = vg_build::pending_to_ask(store, &input.session_id)?;
+    if pending.is_empty() {
         return Ok(None);
     }
-    let mut reason = String::from(
-        "[vg] These proposals wait for the user's approval. Show them to the user and ask for one answer. \
-After the user answers, call vg_review with action approve or reject.",
+    let mut reason = format!(
+        "[vg] {} proposed rule(s) wait for the user's decision. Show them in a few lines and ask once: approve, reject, or later. \
+The vg_review tool tests, edits, approves and rejects them. If the user says later or does not answer, drop the subject. \
+You will not be asked again in this session.",
+        pending.len()
     );
-    for proposal in &fresh {
+    for proposal in pending.iter().take(MAX_PROPOSALS) {
         reason.push('\n');
         reason.push_str(&describe(proposal));
+    }
+    if pending.len() > MAX_PROPOSALS {
+        reason.push_str(&format!(
+            "\nand {} more. List them with vg_review.",
+            pending.len() - MAX_PROPOSALS
+        ));
     }
     Ok(Some(
         json!({ "decision": "block", "reason": reason }).to_string(),

@@ -15,6 +15,12 @@ pub struct RuleEdit {
     pub blocked_example: Option<String>,
     /// New text the rule must let pass.
     pub allowed_example: Option<String>,
+    /// One more text the rule must let pass: a call it blocked by mistake.
+    pub also_allow: Option<String>,
+    /// New sentence that says what to do instead.
+    pub alternative: Option<String>,
+    /// Whether the pattern matches anywhere in the text or only where a command starts.
+    pub anywhere: Option<bool>,
 }
 
 fn apply(edit: RuleEdit, action: &mut ActionDef, rule: &mut Rule) -> Result<(), BuildError> {
@@ -38,6 +44,17 @@ fn apply(edit: RuleEdit, action: &mut ActionDef, rule: &mut Rule) -> Result<(), 
     }
     if let Some(example) = edit.allowed_example {
         rule.allowed_example = example;
+    }
+    if let Some(example) = edit.also_allow
+        && !rule.also_allowed.contains(&example)
+    {
+        rule.also_allowed.push(example);
+    }
+    if let Some(alternative) = edit.alternative {
+        rule.alternative = alternative;
+    }
+    if let Some(anywhere) = edit.anywhere {
+        action.anywhere = anywhere;
     }
     Ok(())
 }

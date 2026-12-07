@@ -69,6 +69,13 @@ pub struct RuleDraft {
     pub blocked_example: String,
     /// One realistic content of `field` that is similar but must stay allowed. Empty when there is none.
     pub allowed_example: String,
+    /// What to do instead of the forbidden action, as one sentence taken from the text. Empty when the text names none.
+    pub alternative: String,
+    /// Match the pattern anywhere in the text, not only where a command starts.
+    /// Not part of what a model writes.
+    #[serde(default)]
+    #[schemars(skip)]
+    pub anywhere: bool,
 }
 
 impl RuleDraft {
@@ -113,6 +120,7 @@ impl RuleDraft {
             tool: self.tool,
             field: self.field,
             pattern: self.pattern,
+            anywhere: self.anywhere,
         };
         let rule = Rule {
             id: RuleId::new(&self.statement)?,
@@ -123,6 +131,8 @@ impl RuleDraft {
             basis,
             blocked_example: self.blocked_example,
             allowed_example: self.allowed_example,
+            also_allowed: Vec::new(),
+            alternative: self.alternative,
         };
         Ok((action, rule))
     }
@@ -164,6 +174,8 @@ mod tests {
             values: vec!["main".into()],
             blocked_example: "git push --force origin main".into(),
             allowed_example: "git push --force origin dev".into(),
+            alternative: String::new(),
+            anywhere: false,
         }
     }
 

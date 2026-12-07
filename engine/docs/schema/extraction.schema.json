@@ -90,6 +90,10 @@
           "description": "One realistic content of `field` that is similar but must stay allowed. Empty when there is none.",
           "type": "string"
         },
+        "alternative": {
+          "description": "What to do instead of the forbidden action, as one sentence taken from the text. Empty when the text names none.",
+          "type": "string"
+        },
         "blocked_example": {
           "description": "One realistic content of `field` that the rule must block.",
           "type": "string"
@@ -141,7 +145,8 @@
         "param",
         "values",
         "blocked_example",
-        "allowed_example"
+        "allowed_example",
+        "alternative"
       ],
       "type": "object"
     }

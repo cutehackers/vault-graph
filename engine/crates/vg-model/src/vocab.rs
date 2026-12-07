@@ -44,6 +44,10 @@ pub const SOURCE: &str = "urn:vg:ns:source";
 pub const BLOCKED_EXAMPLE: &str = "urn:vg:ns:blockedExample";
 /// Input text a rule must let pass.
 pub const ALLOWED_EXAMPLE: &str = "urn:vg:ns:allowedExample";
+/// What to do instead of the action a rule forbids.
+pub const ALTERNATIVE: &str = "urn:vg:ns:alternative";
+/// Marks an action whose pattern matches anywhere in the text.
+pub const ANYWHERE: &str = "urn:vg:ns:anywhere";
 /// The rule as JSON, so the engine can read it back for editing.
 pub const DEFINITION: &str = "urn:vg:ns:definition";
 /// How the item came to exist.

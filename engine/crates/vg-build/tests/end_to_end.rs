@@ -7,7 +7,7 @@
 use serde_json::json;
 use vg_build::{
     BuildError, Builder, ChatModel, ChunkOptions, Embedder, EmbeddingMerger, RuleEdit, RuleTester,
-    StateOutcome, Stated, announce_pending, approve, edit_proposal, edit_rule, reject, retire_rule,
+    StateOutcome, Stated, approve, edit_proposal, edit_rule, pending_to_ask, reject, retire_rule,
     state,
 };
 use vg_model::{
@@ -70,6 +70,8 @@ fn force_push_rule(quote: &str) -> RuleDraft {
         values: vec!["main".into()],
         blocked_example: "git push --force origin main".into(),
         allowed_example: "git push --force origin feature/x".into(),
+        alternative: String::new(),
+        anywhere: false,
     }
 }
 
@@ -333,7 +335,9 @@ fn a_rule_the_user_stated_blocks_at_once() {
         .unwrap();
     let outcome = state(
         &store,
-        Stated::Rule(force_push_rule("main에는 절대 force push 하지 마")),
+        Stated::Rule(Box::new(force_push_rule(
+            "main에는 절대 force push 하지 마",
+        ))),
         &Tester,
     )
     .unwrap();
@@ -342,11 +346,13 @@ fn a_rule_the_user_stated_blocks_at_once() {
 }
 
 #[test]
-fn pending_proposals_are_announced_once() {
+fn a_session_is_asked_about_the_review_queue_once() {
     let (_dir, store) = store();
     build(&store);
-    assert_eq!(announce_pending(&store).unwrap().len(), 1);
-    assert!(announce_pending(&store).unwrap().is_empty());
+    assert_eq!(pending_to_ask(&store, "s1").unwrap().len(), 1);
+    assert!(pending_to_ask(&store, "s1").unwrap().is_empty());
+    // Another session is asked once too.
+    assert_eq!(pending_to_ask(&store, "s2").unwrap().len(), 1);
     assert_eq!(store.proposals().unwrap().len(), 1);
     let _ = ProposalId::new("x").unwrap();
 }
