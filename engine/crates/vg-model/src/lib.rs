@@ -10,16 +10,16 @@ pub mod vocab;
 pub use call::{ToolCall, Verdict, Violation};
 pub use error::ModelError;
 pub use extraction::{
-    ConstraintKind, ExtractedConcept, ExtractedRelation, Extraction, RuleDraft, extraction_schema,
+    ConstraintKind, ExtractedRelation, ExtractedTerm, Extraction, RuleDraft, make_extraction_schema,
 };
 pub use ids::{
-    ActionId, ConceptId, FactId, KindId, ProposalId, RelationId, RuleId, Slug, short_hash,
+    ActionId, FactId, KindId, ProposalId, RelationId, RuleId, Slug, TermId, shorten_hash,
 };
 pub use item::{
-    ActionDef, Basis, Concept, Constraint, Evidence, Fact, Kind, RelationDef, Rule, Source, Triple,
-    predicate_key,
+    ActionDefinition, Basis, Constraint, Evidence, Fact, Kind, RelationDefinition, Rule, Source,
+    Term, Triple, normalize_predicate,
 };
 pub use state::{
     Approval, Approver, CodeVerified, EXAMPLES_SHOWN, HeldFact, Judgment, Proposal, ProposalItem,
-    Published, VaultCache, VaultNode, VerifiedQuote,
+    Published, VaultCache, VaultPage, VerifiedQuote,
 };

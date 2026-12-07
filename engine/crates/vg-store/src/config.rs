@@ -114,7 +114,7 @@ impl LocalConfig {
                 message: err.to_string(),
             }),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(err) => Err(StoreError::io(path)(err)),
+            Err(err) => Err(StoreError::from_io(path)(err)),
         }
     }
 
@@ -134,7 +134,7 @@ impl Config {
                 message: err.to_string(),
             }),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(err) => Err(StoreError::io(path)(err)),
+            Err(err) => Err(StoreError::from_io(path)(err)),
         }
     }
 

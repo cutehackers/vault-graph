@@ -20,8 +20,36 @@
         }
       ]
     },
-    "ExtractedConcept": {
-      "description": "A concept as the generative model returns it.",
+    "ExtractedRelation": {
+      "description": "A relation as the generative model returns it.",
+      "properties": {
+        "object": {
+          "description": "Name of the term the relation points to.",
+          "type": "string"
+        },
+        "predicate": {
+          "description": "Short name of the relation, for example `uses`.",
+          "type": "string"
+        },
+        "quote": {
+          "description": "Exact words copied from the text that show the relation.",
+          "type": "string"
+        },
+        "subject": {
+          "description": "Name of the term the relation starts from.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "predicate",
+        "object",
+        "quote"
+      ],
+      "type": "object"
+    },
+    "ExtractedTerm": {
+      "description": "A term as the generative model returns it.",
       "properties": {
         "aliases": {
           "description": "Other names in the text with the same meaning, for example the English or Korean form.",
@@ -35,11 +63,11 @@
           "type": "string"
         },
         "parent": {
-          "description": "Name of the broader concept, or an empty string.",
+          "description": "Name of the broader term, or an empty string.",
           "type": "string"
         },
         "quote": {
-          "description": "Exact words copied from the text that show the concept.",
+          "description": "Exact words copied from the text that show the term.",
           "type": "string"
         }
       },
@@ -47,34 +75,6 @@
         "name",
         "aliases",
         "parent",
-        "quote"
-      ],
-      "type": "object"
-    },
-    "ExtractedRelation": {
-      "description": "A relation as the generative model returns it.",
-      "properties": {
-        "object": {
-          "description": "Name of the concept the relation points to.",
-          "type": "string"
-        },
-        "predicate": {
-          "description": "Short name of the relation, for example `uses`.",
-          "type": "string"
-        },
-        "quote": {
-          "description": "Exact words copied from the text that show the relation.",
-          "type": "string"
-        },
-        "subject": {
-          "description": "Name of the concept the relation starts from.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "subject",
-        "predicate",
-        "object",
         "quote"
       ],
       "type": "object"
@@ -154,15 +154,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Everything the generative model returns for one chunk.",
   "properties": {
-    "concepts": {
-      "description": "Concepts found in the chunk.",
-      "items": {
-        "$ref": "#/$defs/ExtractedConcept"
-      },
-      "type": "array"
-    },
     "relations": {
-      "description": "Relations between those concepts.",
+      "description": "Relations between those terms.",
       "items": {
         "$ref": "#/$defs/ExtractedRelation"
       },
@@ -174,10 +167,17 @@
         "$ref": "#/$defs/RuleDraft"
       },
       "type": "array"
+    },
+    "terms": {
+      "description": "Terms found in the chunk.",
+      "items": {
+        "$ref": "#/$defs/ExtractedTerm"
+      },
+      "type": "array"
     }
   },
   "required": [
-    "concepts",
+    "terms",
     "relations",
     "rules"
   ],

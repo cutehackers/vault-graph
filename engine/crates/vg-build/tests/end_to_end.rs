@@ -3,12 +3,12 @@
 use serde_json::json;
 use vg_build::{
     BuildError, Builder, ChatModel, ChunkOptions, Embedder, EmbeddingMerger, RuleEdit, RuleTester,
-    StateOutcome, Stated, approve, edit_proposal, edit_rule, pending_to_ask, reject, retire_rule,
-    state,
+    StateOutcome, Stated, approve, edit_proposal, edit_rule, list_pending_to_ask, reject,
+    retire_rule, state,
 };
 use vg_model::{
-    Approval, Approver, ConstraintKind, ExtractedConcept, ExtractedRelation, Extraction,
-    ProposalId, ProposalItem, RuleDraft, ToolCall, Verdict,
+    Approval, Approver, ConstraintKind, ExtractedRelation, ExtractedTerm, Extraction, ProposalId,
+    ProposalItem, RuleDraft, ToolCall, Verdict,
 };
 use vg_reason::OwlRlReasoner;
 use vg_store::{PromptRecord, Store, VerdictRecord, now};
@@ -42,7 +42,7 @@ struct Tester;
 impl RuleTester for Tester {
     fn blocks(
         &self,
-        action: &vg_model::ActionDef,
+        action: &vg_model::ActionDefinition,
         rule: &vg_model::Rule,
         text: &str,
     ) -> Result<bool, String> {
@@ -70,20 +70,20 @@ fn force_push_rule(quote: &str) -> RuleDraft {
 
 fn extraction() -> Extraction {
     Extraction {
-        concepts: vec![
-            ExtractedConcept {
+        terms: vec![
+            ExtractedTerm {
                 name: "force push".into(),
                 aliases: vec!["강제 푸시".into()],
                 parent: "git push".into(),
                 quote: "force push(강제 푸시)는 git push의 한 종류다".into(),
             },
-            ExtractedConcept {
+            ExtractedTerm {
                 name: "git push".into(),
                 aliases: vec![],
                 parent: String::new(),
                 quote: "git push의 한 종류다".into(),
             },
-            ExtractedConcept {
+            ExtractedTerm {
                 name: "rebase".into(),
                 aliases: vec![],
                 parent: String::new(),
@@ -166,7 +166,7 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
     let report = build(&store);
     assert_eq!(report.chunks, 1);
     assert_eq!(
-        report.published_concepts,
+        report.published_terms,
         vec!["force push".to_owned(), "git push".to_owned()]
     );
     assert_eq!(report.published_facts.len(), 1);
@@ -181,12 +181,12 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
             .contains("does not block its own example")
     );
     let ontology = store.load().unwrap();
-    assert_eq!(ontology.concepts.len(), 2);
+    assert_eq!(ontology.terms.len(), 2);
     assert!(ontology.rules.is_empty());
 
     assert!(check(&store, &force_push_to_main()).is_allow());
 
-    let pending = store.proposals().unwrap();
+    let pending = store.list_proposals().unwrap();
     assert_eq!(pending.len(), 1);
     approve(
         &store,
@@ -197,7 +197,7 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
         },
     )
     .unwrap();
-    assert!(store.proposals().unwrap().is_empty());
+    assert!(store.list_proposals().unwrap().is_empty());
     assert_eq!(store.load().unwrap().rules.len(), 1);
 
     let verdict = check(&store, &force_push_to_main());
@@ -210,13 +210,13 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
     };
     assert!(check(&store, &other).is_allow());
 
-    let verdicts = store.verdicts().unwrap();
+    let verdicts = store.read_verdicts().unwrap();
     assert_eq!(verdicts.len(), 3);
     assert!(verdicts[0].verdict.is_allow());
     assert!(!verdicts[1].verdict.is_allow());
     assert_eq!(verdicts[1].call, force_push_to_main());
     let events: Vec<String> = store
-        .changes()
+        .read_changes()
         .unwrap()
         .into_iter()
         .map(|c| format!("{} {}", c.event, c.kind))
@@ -224,8 +224,8 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
     assert_eq!(
         events,
         [
-            "published concept",
-            "published concept",
+            "published term",
+            "published term",
             "published fact",
             "proposed rule",
             "approved rule"
@@ -238,18 +238,18 @@ fn building_the_same_document_twice_adds_nothing() {
     let (_dir, store) = store();
     build(&store);
     let again = build(&store);
-    assert!(again.published_concepts.is_empty());
+    assert!(again.published_terms.is_empty());
     assert!(again.proposed_rules.is_empty());
-    assert_eq!(store.proposals().unwrap().len(), 1);
+    assert_eq!(store.list_proposals().unwrap().len(), 1);
 }
 
 #[test]
 fn a_rejected_rule_never_blocks() {
     let (_dir, store) = store();
     build(&store);
-    let id = store.proposals().unwrap()[0].id.clone();
+    let id = store.list_proposals().unwrap()[0].id.clone();
     reject(&store, &id, Approver::Terminal).unwrap();
-    assert!(store.proposals().unwrap().is_empty());
+    assert!(store.list_proposals().unwrap().is_empty());
     assert!(check(&store, &force_push_to_main()).is_allow());
     assert!(
         approve(
@@ -288,8 +288,8 @@ fn a_fact_the_user_stated_is_published_at_once() {
         store.load().unwrap().facts[0].statement,
         "배포는 금요일에 하지 않는다"
     );
-    assert!(store.proposals().unwrap().is_empty());
-    assert_eq!(store.changes().unwrap()[0].reason, "user_stated");
+    assert!(store.list_proposals().unwrap().is_empty());
+    assert_eq!(store.read_changes().unwrap()[0].reason, "user_stated");
 }
 
 #[test]
@@ -306,7 +306,7 @@ fn a_statement_the_user_did_not_write_waits_for_review() {
     .unwrap();
     assert!(matches!(outcome, StateOutcome::Proposed { .. }));
     assert!(store.load().unwrap().facts.is_empty());
-    assert_eq!(store.proposals().unwrap().len(), 1);
+    assert_eq!(store.list_proposals().unwrap().len(), 1);
 }
 
 #[test]
@@ -335,10 +335,10 @@ fn a_rule_the_user_stated_blocks_at_once() {
 fn a_session_is_asked_about_the_review_queue_once() {
     let (_dir, store) = store();
     build(&store);
-    assert_eq!(pending_to_ask(&store, "s1").unwrap().len(), 1);
-    assert!(pending_to_ask(&store, "s1").unwrap().is_empty());
-    assert_eq!(pending_to_ask(&store, "s2").unwrap().len(), 1);
-    assert_eq!(store.proposals().unwrap().len(), 1);
+    assert_eq!(list_pending_to_ask(&store, "s1").unwrap().len(), 1);
+    assert!(list_pending_to_ask(&store, "s1").unwrap().is_empty());
+    assert_eq!(list_pending_to_ask(&store, "s2").unwrap().len(), 1);
+    assert_eq!(store.list_proposals().unwrap().len(), 1);
     let _ = ProposalId::new("x").unwrap();
 }
 
@@ -346,7 +346,7 @@ fn a_session_is_asked_about_the_review_queue_once() {
 fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
     let (_dir, store) = store();
     build(&store);
-    let id = store.proposals().unwrap()[0].id.clone();
+    let id = store.list_proposals().unwrap()[0].id.clone();
 
     let bad = RuleEdit {
         pattern: Some(r"git\s+pull\s+(?P<branch>\S+)".into()),
@@ -354,7 +354,7 @@ fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
     };
     let err = edit_proposal(&store, &id, bad, &Tester).unwrap_err();
     assert!(err.to_string().contains("does not block its own example"));
-    let ProposalItem::Rule { action, .. } = store.proposal(&id).unwrap().item else {
+    let ProposalItem::Rule { action, .. } = store.read_proposal(&id).unwrap().item else {
         panic!()
     };
     assert!(action.pattern.contains("push"));
@@ -384,7 +384,7 @@ fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
 fn a_published_rule_can_be_edited_and_retired() {
     let (_dir, store) = store();
     build(&store);
-    let id = store.proposals().unwrap()[0].id.clone();
+    let id = store.list_proposals().unwrap()[0].id.clone();
     approve(
         &store,
         &id,
@@ -414,7 +414,7 @@ fn a_published_rule_can_be_edited_and_retired() {
     assert!(check(&store, &force_push_to_main()).is_allow());
     assert!(retire_rule(&store, &rule_id).is_err());
     let events: Vec<String> = store
-        .changes()
+        .read_changes()
         .unwrap()
         .into_iter()
         .map(|c| c.event)

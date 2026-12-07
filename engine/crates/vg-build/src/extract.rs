@@ -1,4 +1,4 @@
-use vg_model::{Extraction, extraction_schema};
+use vg_model::{Extraction, make_extraction_schema};
 
 use crate::BuildError;
 
@@ -13,14 +13,14 @@ pub trait ChatModel {
 
 const SYSTEM: &str = r#"You extract an ontology from a project document. Answer with JSON only. Use only what the text says.
 
-concepts: the terms of the project.
+terms: the terms of the project.
 - name: the term as written in the text.
-- aliases: other forms of the same term in the text, for example the Korean and the English form. Put both forms into ONE concept.
-- parent: the name of the broader concept, or "".
+- aliases: other forms of the same term in the text, for example the Korean and the English form. Put both forms into ONE term.
+- parent: the name of the broader term, or "".
 - quote: words copied exactly from the text.
 
-relations: how two concepts relate.
-- subject, object: concept names. predicate: a short verb such as "uses" or "is part of".
+relations: how two terms relate.
+- subject, object: term names. predicate: a short verb such as "uses" or "is part of".
 - quote: words copied exactly from the text.
 
 rules: only statements that forbid or restrict something an AI coding agent could do with a tool. Permissions and descriptions are not rules.
@@ -43,6 +43,6 @@ Example rule: {"statement":"production 데이터베이스에는 DROP TABLE을 �
 Return empty lists when the text has nothing of a kind."#;
 
 pub fn extract(model: &dyn ChatModel, chunk: &str) -> Result<Extraction, BuildError> {
-    let answer = model.complete_json(SYSTEM, chunk, &extraction_schema())?;
+    let answer = model.complete_json(SYSTEM, chunk, &make_extraction_schema())?;
     serde_json::from_str(&answer).map_err(|err| BuildError::BadModelOutput(err.to_string()))
 }

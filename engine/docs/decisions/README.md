@@ -41,3 +41,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0033](0033-release-tags-and-install-script.md) | Engine releases use `engine-v` tags, one asset and an install script | Confirmed by the user. The version number is open |
 | [0034](0034-a-check-reads-only-what-the-call-needs.md) | A check reads only what the call needs | Decided while building the engine, after the performance and safety review |
 | [0035](0035-code-carries-no-comments.md) | Code carries no comments | Confirmed by the user |
+| [0036](0036-names.md) | One thing has one name, and names follow fixed rules | Confirmed by the user. Two points wait for the user's answer |

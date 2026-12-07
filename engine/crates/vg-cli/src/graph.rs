@@ -7,7 +7,7 @@ use vg_build::{
     BatchDecision, BatchOutcome, ChatModel, Embedder, FrameOptions, HttpChatModel, HttpEmbedder,
     vault,
 };
-use vg_model::{Approval, Approver, FactId, KindId, Proposal, ProposalItem, Source, VaultNode};
+use vg_model::{Approval, Approver, FactId, KindId, Proposal, ProposalItem, Source, VaultPage};
 use vg_store::{Config, FrameConfig, Ontology, Store, VaultRef, now};
 use vg_verify::Lookup;
 
@@ -16,7 +16,7 @@ use crate::{FactsAction, FrameAction, VaultAction, project};
 
 pub(crate) const SHOWN_IN_A_LIST: usize = 5;
 
-pub(crate) fn frame_options(config: &FrameConfig) -> FrameOptions {
+pub(crate) fn read_frame_options(config: &FrameConfig) -> FrameOptions {
     FrameOptions {
         cluster_threshold: config.cluster_threshold,
         min_terms: config.min_terms,
@@ -27,7 +27,7 @@ pub(crate) fn frame_options(config: &FrameConfig) -> FrameOptions {
     }
 }
 
-pub(crate) fn models(config: &Config) -> (HttpEmbedder, HttpChatModel) {
+pub(crate) fn connect_models(config: &Config) -> (HttpEmbedder, HttpChatModel) {
     let timeout = Duration::from_secs(config.model.timeout_secs);
     (
         HttpEmbedder::new(&config.model.base_url, &config.model.embed_model, timeout),
@@ -35,7 +35,7 @@ pub(crate) fn models(config: &Config) -> (HttpEmbedder, HttpChatModel) {
     )
 }
 
-pub(crate) fn batch_text(entries: &[Proposal]) -> String {
+pub(crate) fn format_batch(entries: &[Proposal]) -> String {
     let mut out = String::new();
     let (frame, choices): (Vec<_>, Vec<_>) = entries
         .iter()
@@ -44,7 +44,7 @@ pub(crate) fn batch_text(entries: &[Proposal]) -> String {
     if !frame.is_empty() {
         out.push_str("Proposed kinds and relation definitions:\n");
         for (index, proposal) in frame {
-            out.push_str(&format!("  {}. {}\n", index + 1, proposal.summary()));
+            out.push_str(&format!("  {}. {}\n", index + 1, proposal.summarize()));
         }
     }
     if !choices.is_empty() {
@@ -52,7 +52,7 @@ pub(crate) fn batch_text(entries: &[Proposal]) -> String {
             "The two models judged these differently. Approving takes the answer of the large model:\n",
         );
         for (index, proposal) in choices {
-            out.push_str(&format!("  {}. {}\n", index + 1, proposal.summary()));
+            out.push_str(&format!("  {}. {}\n", index + 1, proposal.summarize()));
         }
     }
     out
@@ -80,7 +80,7 @@ pub(crate) fn parse_choices(texts: &[String]) -> anyhow::Result<Vec<(usize, Opti
         .collect()
 }
 
-pub(crate) fn outcome_text(outcome: &BatchOutcome) -> String {
+pub(crate) fn format_outcome(outcome: &BatchOutcome) -> String {
     let mut out = format!(
         "Approved {}, rejected {}.",
         outcome.approved.len(),
@@ -115,7 +115,7 @@ pub(crate) fn approve_all(
     )?)
 }
 
-pub(crate) fn after_build(
+pub(crate) fn propose_after_build(
     store: &Store,
     embedder: &dyn Embedder,
     chat: &dyn ChatModel,
@@ -128,7 +128,7 @@ pub(crate) fn after_build(
     for statement in &report.settled.published {
         println!("  published now that it fits the frame: {statement}");
     }
-    let waiting = vg_build::batch(store)?;
+    let waiting = vg_build::list_batch(store)?;
     if !waiting.is_empty() {
         println!(
             "{} proposal(s) for kinds and relation definitions wait. Run `vg review`, then `vg review approve --all`.",
@@ -145,7 +145,7 @@ pub(crate) fn after_build(
     Ok(())
 }
 
-fn page_label(page: &VaultNode) -> &str {
+fn label_page(page: &VaultPage) -> &str {
     if page.kind.is_empty() {
         "page"
     } else {
@@ -155,7 +155,7 @@ fn page_label(page: &VaultNode) -> &str {
 
 const RETIRED_STATUSES: [&str; 5] = ["retired", "superseded", "archived", "rejected", "draft"];
 
-pub(crate) fn current_pages(found: &Lookup) -> Vec<&VaultNode> {
+pub(crate) fn load_current_pages(found: &Lookup) -> Vec<&VaultPage> {
     found
         .pages
         .iter()
@@ -168,7 +168,7 @@ pub(crate) fn current_pages(found: &Lookup) -> Vec<&VaultNode> {
         .collect()
 }
 
-pub(crate) fn page_line(page: &VaultNode) -> String {
+pub(crate) fn format_page_line(page: &VaultPage) -> String {
     let date = page
         .date
         .as_deref()
@@ -178,18 +178,18 @@ pub(crate) fn page_line(page: &VaultNode) -> String {
     } else {
         format!(": {}", page.summary)
     };
-    format!("{}: {}{date}{summary}", page_label(page), page.title)
+    format!("{}: {}{date}{summary}", label_page(page), page.title)
 }
 
-pub(crate) fn lookup_text(found: &Lookup) -> String {
+pub(crate) fn format_lookup(found: &Lookup) -> String {
     let mut out = String::new();
-    for concept in &found.concepts {
-        out.push_str(&format!("term: {}", concept.label));
-        if let Some(kind) = &concept.kind {
+    for term in &found.terms {
+        out.push_str(&format!("term: {}", term.label));
+        if let Some(kind) = &term.kind {
             out.push_str(&format!(" (a {kind})"));
         }
-        if !concept.aliases.is_empty() {
-            out.push_str(&format!(" (also: {})", concept.aliases.join(", ")));
+        if !term.aliases.is_empty() {
+            out.push_str(&format!(" (also: {})", term.aliases.join(", ")));
         }
         out.push('\n');
     }
@@ -220,10 +220,10 @@ pub(crate) fn lookup_text(found: &Lookup) -> String {
             ));
         }
     }
-    for page in current_pages(found) {
+    for page in load_current_pages(found) {
         out.push_str(&format!(
             "{}\n  page: {}/{}\n",
-            page_line(page),
+            format_page_line(page),
             page.vault,
             page.path
         ));
@@ -238,7 +238,7 @@ pub(crate) fn squash(text: &str) -> String {
         .to_lowercase()
 }
 
-pub(crate) fn lost_quotes(
+pub(crate) fn find_lost_quotes(
     ontology: &Ontology,
     dir: &Path,
 ) -> BTreeMap<String, Vec<(String, String)>> {
@@ -269,7 +269,7 @@ pub(crate) fn lost_quotes(
 }
 
 pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontology, dir: &Path) {
-    for (path, facts) in lost_quotes(ontology, dir) {
+    for (path, facts) in find_lost_quotes(ontology, dir) {
         let shown: Vec<String> = facts
             .iter()
             .take(SHOWN_IN_A_LIST)
@@ -290,7 +290,7 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
             "if a fact still holds, leave it. If the document changed its mind, correct it in `vg review open`, or run `vg facts retire <id>`",
         );
     }
-    match store.held_facts() {
+    match store.list_held_facts() {
         Ok(held) if held.is_empty() => {}
         Ok(held) => report.ok(&format!(
             "{} fact(s) are held back because they do not fit the frame. See them with `vg facts held`",
@@ -304,16 +304,17 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
 }
 
 pub(crate) fn check_untyped(report: &mut Report, store: &Store) {
-    let (Ok(ontology), Ok(config)) = (store.load(), store.config()) else {
+    let (Ok(ontology), Ok(config)) = (store.load(), store.read_config()) else {
         return;
     };
-    let untyped = vg_build::untyped_terms(&ontology);
+    let untyped = vg_build::list_untyped_terms(&ontology);
     if untyped.len() < config.frame.untyped_notice.max(1) {
         return;
     }
-    let (embedder, chat) = models(&config);
-    let proposed = vg_build::propose_kinds(store, &embedder, &chat, frame_options(&config.frame));
-    let waiting = vg_build::batch(store).unwrap_or_default();
+    let (embedder, chat) = connect_models(&config);
+    let proposed =
+        vg_build::propose_kinds(store, &embedder, &chat, read_frame_options(&config.frame));
+    let waiting = vg_build::list_batch(store).unwrap_or_default();
     let shown: Vec<&str> = untyped
         .iter()
         .take(SHOWN_IN_A_LIST)
@@ -328,7 +329,7 @@ pub(crate) fn check_untyped(report: &mut Report, store: &Store) {
         Ok(_) if !waiting.is_empty() => report.warn(
             &format!(
                 "{what}. vg grouped them:\n{}",
-                batch_text(&waiting).trim_end()
+                format_batch(&waiting).trim_end()
             ),
             "run `vg review`, then `vg review approve --all`, or answer in Claude Code when it asks",
         ),
@@ -343,12 +344,12 @@ pub(crate) fn check_untyped(report: &mut Report, store: &Store) {
     }
 }
 
-pub(crate) fn facts(explicit: Option<&Path>, action: FactsAction) -> anyhow::Result<()> {
+pub(crate) fn run_facts(explicit: Option<&Path>, action: FactsAction) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
     match action {
         FactsAction::List => {
             let ontology = store.load()?;
-            let superseded = ontology.superseded();
+            let superseded = ontology.list_superseded();
             if ontology.facts.is_empty() {
                 println!("No fact is published.");
             }
@@ -375,13 +376,13 @@ pub(crate) fn facts(explicit: Option<&Path>, action: FactsAction) -> anyhow::Res
                     }
                 );
             }
-            let held = store.held_facts()?.len();
+            let held = store.list_held_facts()?.len();
             if held > 0 {
                 println!("{held} more fact(s) are held back. See them with `vg facts held`.");
             }
         }
         FactsAction::Held => {
-            let held = store.held_facts()?;
+            let held = store.list_held_facts()?;
             if held.is_empty() {
                 println!("No fact is held back.");
             }
@@ -403,14 +404,14 @@ pub(crate) fn facts(explicit: Option<&Path>, action: FactsAction) -> anyhow::Res
                 published || held,
                 "no fact has the id {id}. Run `vg facts` or `vg facts held` to see the ids."
             );
-            vg_build::judged(&store, Approver::Terminal, "reject_fact", id.as_str(), &[])?;
+            vg_build::write_judgment(&store, Approver::Terminal, "reject_fact", id.as_str(), &[])?;
             println!("Retired {id}. A later build does not bring it back.");
         }
     }
     Ok(())
 }
 
-pub(crate) fn frame(explicit: Option<&Path>, action: FrameAction) -> anyhow::Result<()> {
+pub(crate) fn run_frame(explicit: Option<&Path>, action: FrameAction) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
     match action {
         FrameAction::Show => {
@@ -420,10 +421,10 @@ pub(crate) fn frame(explicit: Option<&Path>, action: FrameAction) -> anyhow::Res
             }
             for kind in &ontology.kinds {
                 let terms: Vec<&str> = ontology
-                    .concepts
+                    .terms
                     .iter()
-                    .filter(|concept| concept.kind.as_ref() == Some(&kind.id))
-                    .map(|concept| concept.label.as_str())
+                    .filter(|term| term.kind.as_ref() == Some(&kind.id))
+                    .map(|term| term.label.as_str())
                     .collect();
                 println!(
                     "kind {}: {} ({} terms{}{})",
@@ -439,36 +440,36 @@ pub(crate) fn frame(explicit: Option<&Path>, action: FrameAction) -> anyhow::Res
                         .join(", ")
                 );
             }
-            for definition in &ontology.relation_defs {
+            for definition in &ontology.relation_definitions {
                 println!(
                     "relation {}: {} -> {}",
                     definition.predicate, definition.from, definition.to
                 );
             }
-            let untyped = vg_build::untyped_terms(&ontology);
+            let untyped = vg_build::list_untyped_terms(&ontology);
             if !untyped.is_empty() {
                 println!("{} term(s) have no kind.", untyped.len());
             }
         }
         FrameAction::Propose => {
-            let config = store.config()?;
-            let (embedder, chat) = models(&config);
-            after_build(&store, &embedder, &chat, frame_options(&config.frame))?;
+            let config = store.read_config()?;
+            let (embedder, chat) = connect_models(&config);
+            propose_after_build(&store, &embedder, &chat, read_frame_options(&config.frame))?;
         }
     }
     Ok(())
 }
 
-fn absolute(path: &Path) -> anyhow::Result<PathBuf> {
+fn make_absolute(path: &Path) -> anyhow::Result<PathBuf> {
     std::fs::canonicalize(path).with_context(|| format!("{} does not exist", path.display()))
 }
 
-pub(crate) fn vault(explicit: Option<&Path>, action: VaultAction) -> anyhow::Result<()> {
+pub(crate) fn run_vault(explicit: Option<&Path>, action: VaultAction) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
-    let mut config = store.local_config()?;
+    let mut config = store.read_local_config()?;
     match action {
         VaultAction::Add { path } => {
-            let full = absolute(&path)?;
+            let full = make_absolute(&path)?;
             anyhow::ensure!(full.is_dir(), "{} is not a folder", full.display());
             let text = full.display().to_string();
             if !config.vault.iter().any(|vault| vault.path == text) {
@@ -479,7 +480,7 @@ pub(crate) fn vault(explicit: Option<&Path>, action: VaultAction) -> anyhow::Res
             sync_and_say(&store)?;
         }
         VaultAction::Remove { path } => {
-            let text = absolute(&path).map_or_else(
+            let text = make_absolute(&path).map_or_else(
                 |_| path.display().to_string(),
                 |full| full.display().to_string(),
             );

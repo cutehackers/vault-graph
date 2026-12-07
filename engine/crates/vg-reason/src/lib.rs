@@ -29,7 +29,7 @@ fn is_vg(iri: &str) -> bool {
     iri.starts_with("urn:vg:")
 }
 
-fn line(triple: &Triple) -> Option<String> {
+fn format_line(triple: &Triple) -> Option<String> {
     let predicate = triple.predicate.as_str();
     if predicate != vocab::RDFS_SUBCLASS_OF && predicate != vocab::RDF_TYPE {
         return None;
@@ -56,7 +56,7 @@ impl Reasoner for OwlRlReasoner {
         for triple in TurtleParser::new().for_reader(turtle.as_bytes()) {
             input.push(triple.map_err(|err| ReasonError::Turtle(err.to_string()))?);
         }
-        let known: BTreeSet<String> = input.iter().filter_map(line).collect();
+        let known: BTreeSet<String> = input.iter().filter_map(format_line).collect();
 
         let mut reasoner = reasonable::reasoner::Reasoner::new();
         reasoner.load_triples(input);
@@ -65,7 +65,7 @@ impl Reasoner for OwlRlReasoner {
         let derived: BTreeSet<String> = reasoner
             .get_triples()
             .iter()
-            .filter_map(line)
+            .filter_map(format_line)
             .filter(|l| !known.contains(l))
             .collect();
         let problems = reasoner.errors().iter().map(ToString::to_string).collect();

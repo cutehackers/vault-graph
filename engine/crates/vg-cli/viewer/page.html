@@ -11,16 +11,16 @@ __STYLE__
 <body>
 <div class="app">
   <header>
-    <div class="brand"><b id="title"></b><span>Ontology</span></div>
+    <div class="brand"><b id="title"></b><span>Graph</span></div>
     <div class="stats" id="stats"></div>
     <div class="spacer"></div>
     <div class="search">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="q" placeholder="엔티티, 관계, 근거 문장 찾기" autocomplete="off" spellcheck="false"><kbd>/</kbd>
+      <input id="q" placeholder="용어, 사실, 근거 문장 찾기" autocomplete="off" spellcheck="false"><kbd>/</kbd>
       <div class="results" id="results"></div>
     </div>
     <div class="tabs" id="tabs">
-      <button data-v="graph" class="on">그래프</button><button data-v="entities">엔티티</button><button data-v="relations">관계</button><button data-v="frame">틀</button>
+      <button data-v="graph" class="on">그래프</button><button data-v="terms">용어</button><button data-v="facts">사실</button><button data-v="frame">틀</button>
     </div>
     <button class="icon word" id="space"></button>
     <button class="icon" id="png" title="그래프를 PNG로 저장">
@@ -34,11 +34,10 @@ __STYLE__
     <h3>점검할 것 <em id="issueTotal"></em></h3>
     <div id="issues"></div>
     <div id="fixWrap" hidden><h3>보정 기록 <em id="fixTotal"></em></h3><div id="fixes"></div></div>
-    <h3>판정</h3>
-    <div class="seg" id="fDecision"></div>
-    <div id="factWrap"><h3>사실성</h3><div class="seg" id="fFact"></div></div>
+    <h3>사실 상태</h3>
+    <div class="seg" id="fState"></div>
     <div id="docWrap"><h3>문서</h3><select class="doc" id="fDoc"></select></div>
-    <h3>엔티티 종류 <em><button class="pill" id="kindAll" style="padding:1px 8px">모두</button></em></h3>
+    <h3>용어 종류 <em><button class="pill" id="kindAll" style="padding:1px 8px">모두</button></em></h3>
     <div id="kinds"></div>
     <h3>관계 이름 <em id="predCount"></em></h3>
     <div id="preds"></div>
@@ -52,15 +51,15 @@ __STYLE__
       <div class="legend" id="legend"></div>
       <div class="zoom"><button id="zin" title="확대">+</button><button id="zout" title="축소">−</button><button id="zfit" title="전체 보기">⤢</button></div>
     </div>
-    <div class="table" id="tEntities"></div>
-    <div class="table" id="tRelations"></div>
+    <div class="table" id="tTerms"></div>
+    <div class="table" id="tFacts"></div>
     <div class="table" id="tFrame"></div>
     <div class="toast" id="toast"></div>
-    <datalist id="entityNames"></datalist>
+    <datalist id="termNames"></datalist>
     <section class="detail" id="detail"><button class="close" id="dClose" title="닫기 (Esc)">×</button><div class="head" id="dHead"></div><div class="body" id="dBody"></div></section>
   </main>
 </div>
-<script type="application/json" id="data">__DATA__</script>
+<script type="application/json" id="graph-input">__DATA__</script>
 <script>
 "use strict";
 __SCRIPT__

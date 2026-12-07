@@ -6,8 +6,8 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use vg_model::{
-    ActionDef, ActionId, Basis, Constraint, Evidence, Proposal, ProposalId, ProposalItem, Rule,
-    RuleId, Source,
+    ActionDefinition, ActionId, Basis, Constraint, Evidence, Proposal, ProposalId, ProposalItem,
+    Rule, RuleId, Source,
 };
 use vg_store::Store;
 
@@ -49,7 +49,7 @@ fn project() -> tempfile::TempDir {
 }
 
 fn propose(project: &Path, name: &str) {
-    let action = ActionDef {
+    let action = ActionDefinition {
         id: ActionId::new(&format!("push {name}")).unwrap(),
         label: format!("push {name}"),
         tool: "Bash".into(),
@@ -402,10 +402,10 @@ fn processes_that_write_at_the_same_time_lose_nothing() {
         .expect("the originals must still be valid Turtle");
     assert_eq!(ontology.rules.len(), WRITERS);
     assert_eq!(ontology.actions.len(), WRITERS);
-    assert!(store.proposals().unwrap().is_empty());
-    assert_eq!(store.prompts().unwrap().len(), WRITERS);
-    assert_eq!(store.verdicts().unwrap().len(), WRITERS);
-    assert_eq!(store.changes().unwrap().len(), WRITERS);
+    assert!(store.list_proposals().unwrap().is_empty());
+    assert_eq!(store.read_prompts().unwrap().len(), WRITERS);
+    assert_eq!(store.read_verdicts().unwrap().len(), WRITERS);
+    assert_eq!(store.read_changes().unwrap().len(), WRITERS);
     for i in 0..WRITERS {
         let run = pre_tool(dir.path(), &format!("git push -f origin branch{i}"));
         assert!(run.out.contains("\"deny\""), "rule {i} must block");
@@ -428,8 +428,8 @@ fn build_says_how_to_start_the_model_server_when_it_is_down() {
     assert!(!run.ok);
     assert!(run.err.contains("vg models start"), "{}", run.err);
     let store = Store::open(dir.path());
-    assert!(store.proposals().unwrap().is_empty());
-    assert!(store.built_hashes().unwrap().is_empty());
+    assert!(store.list_proposals().unwrap().is_empty());
+    assert!(store.read_built_hashes().unwrap().is_empty());
     assert!(pre_tool(dir.path(), "ls").ok);
 
     let doctor = vg(dir.path(), &["doctor"], "");

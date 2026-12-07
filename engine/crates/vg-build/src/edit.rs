@@ -1,8 +1,8 @@
-use vg_model::{ActionDef, Constraint, ProposalId, ProposalItem, Published, Rule, RuleId};
+use vg_model::{ActionDefinition, Constraint, ProposalId, ProposalItem, Published, Rule, RuleId};
 use vg_store::Store;
 
 use crate::review::log;
-use crate::{BuildError, RuleTester, self_test, validate_rule};
+use crate::{BuildError, RuleTester, test_rule_on_examples, validate_rule};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RuleEdit {
@@ -15,7 +15,7 @@ pub struct RuleEdit {
     pub anywhere: Option<bool>,
 }
 
-fn apply(edit: RuleEdit, action: &mut ActionDef, rule: &mut Rule) -> Result<(), BuildError> {
+fn apply(edit: RuleEdit, action: &mut ActionDefinition, rule: &mut Rule) -> Result<(), BuildError> {
     if let Some(pattern) = edit.pattern {
         action.pattern = pattern;
     }
@@ -57,7 +57,7 @@ pub fn edit_proposal(
     edit: RuleEdit,
     tester: &dyn RuleTester,
 ) -> Result<(), BuildError> {
-    let mut proposal = store.proposal(id)?;
+    let mut proposal = store.read_proposal(id)?;
     let ProposalItem::Rule { action, rule } = &mut proposal.item else {
         return Err(BuildError::Invalid(
             "only rule proposals can be edited".into(),
@@ -65,7 +65,7 @@ pub fn edit_proposal(
     };
     apply(edit, action, rule)?;
     validate_rule(action, rule)?;
-    self_test(tester, action, rule)?;
+    test_rule_on_examples(tester, action, rule)?;
     store.save_proposal(&proposal)?;
     Ok(())
 }
@@ -92,7 +92,7 @@ pub fn edit_rule(
         .ok_or_else(unknown)?;
     apply(edit, &mut action, &mut rule)?;
     validate_rule(&action, &rule)?;
-    self_test(tester, &action, &rule)?;
+    test_rule_on_examples(tester, &action, &rule)?;
     store.publish_rule(
         &Published::from_original(rule),
         &Published::from_original(action),

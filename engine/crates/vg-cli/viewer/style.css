@@ -492,10 +492,6 @@ canvas.point {
   border-top: 2px solid var(--bad);
 }
 
-.legend i.nf {
-  border-top: 2px dotted var(--info);
-}
-
 .legend i.ring {
   width: 11px;
   height: 11px;
@@ -653,11 +649,6 @@ canvas.point {
 .chip.bad {
   color: var(--bad);
   border-color: color-mix(in srgb, var(--bad) 45%, transparent);
-}
-
-.chip.info {
-  color: var(--info);
-  border-color: color-mix(in srgb, var(--info) 45%, transparent);
 }
 
 .title {
@@ -1121,10 +1112,6 @@ select.kind, .field input, .field select {
 
 .fix:hover {
   background: var(--panel-2);
-}
-
-.fix.off {
-  opacity: .45;
 }
 
 .fix b {

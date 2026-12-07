@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 use vg_store::Store;
 
-pub(crate) fn find(start: &Path) -> PathBuf {
+pub(crate) fn find_project(start: &Path) -> PathBuf {
     start
         .ancestors()
         .find(|dir| dir.join(".vg").join("ontology").is_dir())
@@ -11,7 +11,7 @@ pub(crate) fn find(start: &Path) -> PathBuf {
         .to_owned()
 }
 
-fn personal_dir() -> Option<PathBuf> {
+fn find_personal_dir() -> Option<PathBuf> {
     let dir = match std::env::var_os("VG_PERSONAL_DIR") {
         Some(dir) => PathBuf::from(dir),
         None => PathBuf::from(std::env::var_os("HOME")?)
@@ -24,16 +24,18 @@ fn personal_dir() -> Option<PathBuf> {
 pub(crate) fn open(explicit: Option<&Path>, start: Option<&Path>) -> anyhow::Result<Store> {
     let project = match (explicit, start) {
         (Some(dir), _) => dir.to_owned(),
-        (None, Some(dir)) => find(dir),
-        (None, None) => find(&std::env::current_dir().context("cannot read the current folder")?),
+        (None, Some(dir)) => find_project(dir),
+        (None, None) => {
+            find_project(&std::env::current_dir().context("cannot read the current folder")?)
+        }
     };
-    Ok(Store::open(&project).with_personal(personal_dir()))
+    Ok(Store::open(&project).with_personal(find_personal_dir()))
 }
 
 pub(crate) fn open_existing(explicit: Option<&Path>) -> anyhow::Result<Store> {
     let store = open(explicit, None)?;
     anyhow::ensure!(
-        store.exists(),
+        store.has_ontology(),
         "no ontology at {}. Run `vg init` in the project folder first.",
         store.root().display()
     );

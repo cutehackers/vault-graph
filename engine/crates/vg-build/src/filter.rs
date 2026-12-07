@@ -1,5 +1,5 @@
 use regex::Regex;
-use vg_model::{ActionDef, Constraint, Rule};
+use vg_model::{ActionDefinition, Constraint, Rule};
 
 use crate::BuildError;
 
@@ -16,18 +16,18 @@ fn squash(text: &str) -> String {
         .to_lowercase()
 }
 
-pub(crate) fn grounded(quote: &str, text: &str) -> bool {
+pub(crate) fn is_grounded(quote: &str, text: &str) -> bool {
     let quote = squash(quote);
     !quote.is_empty() && squash(text).contains(&quote)
 }
 
 pub trait RuleTester {
-    fn blocks(&self, action: &ActionDef, rule: &Rule, text: &str) -> Result<bool, String>;
+    fn blocks(&self, action: &ActionDefinition, rule: &Rule, text: &str) -> Result<bool, String>;
 }
 
-pub fn self_test(
+pub fn test_rule_on_examples(
     tester: &dyn RuleTester,
-    action: &ActionDef,
+    action: &ActionDefinition,
     rule: &Rule,
 ) -> Result<(), BuildError> {
     let run = |text: &str| {
@@ -57,7 +57,7 @@ pub fn self_test(
     Ok(())
 }
 
-pub fn validate_rule(action: &ActionDef, rule: &Rule) -> Result<(), BuildError> {
+pub fn validate_rule(action: &ActionDefinition, rule: &Rule) -> Result<(), BuildError> {
     if action.tool.trim().is_empty() || action.field.trim().is_empty() {
         return Err(BuildError::Invalid(
             "the action names no tool or no input field".into(),

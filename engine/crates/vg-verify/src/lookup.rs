@@ -1,27 +1,27 @@
 use std::collections::BTreeSet;
 
-use vg_model::{ConceptId, Fact, VaultNode};
-use vg_store::{ConceptInfo, Ontology, RuleInfo};
+use vg_model::{Fact, TermId, VaultPage};
+use vg_store::{Ontology, StoredRule, StoredTerm};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Lookup {
-    pub concepts: Vec<ConceptInfo>,
-    pub rules: Vec<RuleInfo>,
+    pub terms: Vec<StoredTerm>,
+    pub rules: Vec<StoredRule>,
     pub facts: Vec<Fact>,
-    pub pages: Vec<VaultNode>,
+    pub pages: Vec<VaultPage>,
 }
 
 impl Lookup {
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.concepts.is_empty()
+        self.terms.is_empty()
             && self.rules.is_empty()
             && self.facts.is_empty()
             && self.pages.is_empty()
     }
 
     #[must_use]
-    pub fn says_nothing(&self) -> bool {
+    pub fn is_silent(&self) -> bool {
         self.rules.is_empty() && self.facts.is_empty() && self.pages.is_empty()
     }
 }
@@ -33,7 +33,7 @@ fn is_ascii_word(c: char) -> bool {
 }
 
 #[must_use]
-pub fn mentions(haystack: &str, name: &str) -> bool {
+pub fn has_mention(haystack: &str, name: &str) -> bool {
     if name.chars().count() < MIN_NAME_CHARS {
         return false;
     }
@@ -56,17 +56,17 @@ pub fn mentions(haystack: &str, name: &str) -> bool {
 }
 
 #[must_use]
-pub fn lookup(ontology: &Ontology, pages: &[VaultNode], text: &str) -> Lookup {
+pub fn lookup(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
     let haystack = text.to_lowercase();
-    let mut terms: Vec<String> = Vec::new();
-    let mut concepts = Vec::new();
-    let mut named: BTreeSet<&ConceptId> = BTreeSet::new();
-    for concept in &ontology.concepts {
-        let names: Vec<String> = concept.names().map(|name| name.to_lowercase()).collect();
-        if names.iter().any(|name| mentions(&haystack, name)) {
-            terms.extend(names);
-            named.insert(&concept.id);
-            concepts.push(concept.clone());
+    let mut found_names: Vec<String> = Vec::new();
+    let mut terms = Vec::new();
+    let mut named: BTreeSet<&TermId> = BTreeSet::new();
+    for term in &ontology.terms {
+        let names: Vec<String> = term.names().map(|name| name.to_lowercase()).collect();
+        if names.iter().any(|name| has_mention(&haystack, name)) {
+            found_names.extend(names);
+            named.insert(&term.id);
+            terms.push(term.clone());
         }
     }
     if named.is_empty() {
@@ -74,17 +74,17 @@ pub fn lookup(ontology: &Ontology, pages: &[VaultNode], text: &str) -> Lookup {
     }
     let about_a_term = |statement: &str| {
         let statement = statement.to_lowercase();
-        terms.iter().any(|term| mentions(&statement, term))
+        found_names.iter().any(|name| has_mention(&statement, name))
     };
 
-    let superseded = ontology.superseded();
+    let superseded = ontology.list_superseded();
     let current: Vec<&Fact> = ontology
         .facts
         .iter()
         .filter(|fact| !superseded.contains(&fact.id))
         .collect();
     let mut facts: Vec<Fact> = Vec::new();
-    let mut near: BTreeSet<&ConceptId> = BTreeSet::new();
+    let mut near: BTreeSet<&TermId> = BTreeSet::new();
     for fact in &current {
         match &fact.triple {
             Some(triple) => {
@@ -116,10 +116,10 @@ pub fn lookup(ontology: &Ontology, pages: &[VaultNode], text: &str) -> Lookup {
         }
     }
 
-    let score = |page: &VaultNode, among: &BTreeSet<&ConceptId>| {
+    let score = |page: &VaultPage, among: &BTreeSet<&TermId>| {
         page.mentions.iter().filter(|id| among.contains(id)).count()
     };
-    let mut found: Vec<(usize, &VaultNode)> = pages
+    let mut found: Vec<(usize, &VaultPage)> = pages
         .iter()
         .map(|page| (score(page, &named), page))
         .filter(|(hits, _)| *hits > 0)
@@ -135,20 +135,20 @@ pub fn lookup(ontology: &Ontology, pages: &[VaultNode], text: &str) -> Lookup {
             .collect(),
         facts,
         pages: found.into_iter().map(|(_, page)| page.clone()).collect(),
-        concepts,
+        terms,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::mentions;
+    use super::has_mention;
 
     #[test]
     fn an_english_name_matches_whole_words_and_a_korean_name_matches_with_a_particle() {
-        assert!(mentions("restart the api now", "api"));
-        assert!(!mentions("a rapid change", "api"));
-        assert!(mentions("billing-api를 고친다", "billing-api"));
-        assert!(mentions("결제팀이 담당한다", "결제팀"));
-        assert!(!mentions("x", "x"));
+        assert!(has_mention("restart the api now", "api"));
+        assert!(!has_mention("a rapid change", "api"));
+        assert!(has_mention("billing-api를 고친다", "billing-api"));
+        assert!(has_mention("결제팀이 담당한다", "결제팀"));
+        assert!(!has_mention("x", "x"));
     }
 }

@@ -3,8 +3,8 @@ function showView(view) {
   for (const tab of document.querySelectorAll("#tabs button")) {
     tab.classList.toggle("on", tab.dataset.v === view);
   }
-  $("tEntities").classList.toggle("open", view === "entities");
-  $("tRelations").classList.toggle("open", view === "relations");
+  $("tTerms").classList.toggle("open", view === "terms");
+  $("tFacts").classList.toggle("open", view === "facts");
   $("tFrame").classList.toggle("open", view === "frame");
   canvas.style.visibility = view === "graph" ? "visible" : "hidden";
   $("hud").hidden = $("space").hidden = view !== "graph";
@@ -18,33 +18,32 @@ for (const tab of document.querySelectorAll("#tabs button")) {
 }
 
 function renderHeader() {
-  const title = DATA.title || "ontology";
-  const accepted = EDGES.filter((edge) => edge.decision === "accepted").length;
-  const share = EDGES.length ? `${Math.round((accepted / EDGES.length) * 100)}%` : "–";
-  const stat = (label, value) => h("span", {}, `${label} `, h("b", {}, value));
+  const title = GRAPH_INPUT.title || "project";
+  const published = EDGES.filter((edge) => !isHeld(edge)).length;
+  const share = EDGES.length ? `${Math.round((published / EDGES.length) * 100)}%` : "–";
+  const buildStat = (label, value) => h("span", {}, `${label} `, h("b", {}, value));
   document.title = title;
   $("title").textContent = title;
   $("stats").replaceChildren(
-    stat("엔티티", NODES.length),
-    stat("관계", EDGES.length),
-    stat("게시", share),
-    ...(DOCUMENTS.length ? [stat("문서", DOCUMENTS.length)] : []),
-    ...(canEdit() ? [stat("보정", (DATA.corrections || []).length)] : []),
+    buildStat("용어", NODES.length),
+    buildStat("사실", EDGES.length),
+    buildStat("게시", share),
+    ...(DOCUMENTS.length ? [buildStat("문서", DOCUMENTS.length)] : []),
+    ...(isEditable() ? [buildStat("보정", (GRAPH_INPUT.corrections || []).length)] : []),
   );
 }
 
 function renderLegend() {
-  const line = (css, text) => h("div", {}, h("i", { class: css }), text);
+  const buildLine = (css, text) => h("div", {}, h("i", { class: css }), text);
   $("legend").replaceChildren(
-    line("", "게시된 사실"),
-    line("rv", "틀에 어긋나 보관된 사실"),
-    line("ng", "부정되었거나 충돌하는 관계"),
-    line("nf", "조건, 계획, 전언"),
-    line("ring", "관계가 없는 엔티티"),
+    buildLine("", "게시된 사실"),
+    buildLine("rv", "근거 문장이 문서에서 사라진 사실"),
+    buildLine("ng", "보관되었거나 충돌하는 사실"),
+    buildLine("ring", "사실이 없는 용어"),
   );
 }
 
-function remembered(key) {
+function recall(key) {
   try {
     return localStorage.getItem(key);
   } catch (error) {
@@ -60,10 +59,10 @@ function remember(key, value) {
   }
 }
 
-const THEME_KEY = "onto-theme";
+const THEME_KEY = "vg-theme";
 
-const initialTheme = () =>
-  remembered(THEME_KEY) || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+const pickInitialTheme = () =>
+  recall(THEME_KEY) || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -80,9 +79,9 @@ $("theme").onclick = () => {
   setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
 };
 
-const SPACE_KEY = "onto-space";
+const SPACE_KEY = "vg-space";
 
-const initialSpace = () => remembered(SPACE_KEY) === "3d";
+const isSpaceRemembered = () => recall(SPACE_KEY) === "3d";
 
 function showSpace() {
   const button = $("space");
@@ -107,25 +106,25 @@ $("png").onclick = () => {
   const copy = document.createElement("canvas");
   copy.width = canvas.width;
   copy.height = canvas.height;
-  const copyCtx = copy.getContext("2d");
-  copyCtx.fillStyle = colors.bg;
-  copyCtx.fillRect(0, 0, copy.width, copy.height);
-  copyCtx.drawImage(canvas, 0, 0);
-  const link = h("a", { download: `${DATA.title || "ontology"}.png`, href: copy.toDataURL("image/png") });
+  const copyBrush = copy.getContext("2d");
+  copyBrush.fillStyle = colors.bg;
+  copyBrush.fillRect(0, 0, copy.width, copy.height);
+  copyBrush.drawImage(canvas, 0, 0);
+  const link = h("a", { download: `${GRAPH_INPUT.title || "project"}.png`, href: copy.toDataURL("image/png") });
   link.click();
 };
 
 window.addEventListener("keydown", (event) => {
-  const typing = event.target instanceof Element && event.target.closest("input, select, textarea");
-  if (typing) return;
+  const isTyping = event.target instanceof Element && event.target.closest("input, select, textarea");
+  if (isTyping) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
-  const edge = canEdit() && isEdge(state.selected) ? state.selected : null;
+  const edge = isEditable() && isEdge(state.selected) ? state.selected : null;
   switch (event.key) {
     case "y":
-      if (edge) confirmRelation(edge);
+      if (edge) confirmFact(edge);
       break;
     case "n":
-      if (edge) rejectRelation(edge);
+      if (edge) rejectFact(edge);
       break;
     case "/":
       event.preventDefault();
@@ -166,9 +165,9 @@ function refreshAll() {
   requestDraw();
 }
 
-document.documentElement.dataset.theme = initialTheme();
+document.documentElement.dataset.theme = pickInitialTheme();
 applyFilters();
-space.on = initialSpace();
+space.on = isSpaceRemembered();
 space.amount = space.on ? 1 : 0;
 showSpace();
 startGraph();

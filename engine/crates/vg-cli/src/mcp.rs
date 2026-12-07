@@ -14,7 +14,9 @@ use vg_store::{Store, now};
 use vg_verify::lookup;
 
 use crate::project;
-use crate::rules::{describe, outcome, pending_id, published, rule_id, rule_lines};
+use crate::rules::{
+    describe, describe_outcome, find_pending_id, find_rule_id, format_published, format_rule_lines,
+};
 use crate::tester::GateTester;
 
 const RECENT_VERDICTS: usize = 50;
@@ -181,7 +183,7 @@ struct VgServer {
     explicit: Option<PathBuf>,
 }
 
-fn in_a_terminal(action: &str) -> &'static str {
+fn terminal_command_for(action: &str) -> &'static str {
     match action {
         "approve" => "run `vg review approve <id>` in a terminal",
         "fix" => "run `vg rules edit <id> --pattern '...'` in a terminal",
@@ -189,7 +191,7 @@ fn in_a_terminal(action: &str) -> &'static str {
     }
 }
 
-async fn refusal(
+async fn ask_and_refuse(
     context: &RequestContext<RoleServer>,
     action: &str,
     message: String,
@@ -197,7 +199,7 @@ async fn refusal(
     let cannot_ask = |why: &str| {
         Some(format!(
             "Refused. vg asks the user to confirm this in a dialog, and {why}. Ask the user to {}.",
-            in_a_terminal(action)
+            terminal_command_for(action)
         ))
     };
     if !context
@@ -221,7 +223,7 @@ async fn refusal(
         Ok(answer) if answer.action == ElicitationAction::Accept => None,
         Ok(_) => Some(format!(
             "Not done. The user did not confirm it in the dialog. Do not ask again unless the user brings it up. If no dialog appeared, the user can {}.",
-            in_a_terminal(action)
+            terminal_command_for(action)
         )),
         Err(err) => cannot_ask(&format!("the dialog could not be shown: {err}")),
     }
@@ -232,15 +234,15 @@ impl VgServer {
         project::open_existing(self.explicit.as_deref())
     }
 
-    fn lookup_text(&self, text: &str) -> anyhow::Result<String> {
+    fn format_lookup(&self, text: &str) -> anyhow::Result<String> {
         let store = self.store()?;
         let ontology = store.load()?;
-        let pages = store.vault_nodes().unwrap_or_default();
+        let pages = store.read_vault_pages().unwrap_or_default();
         let found = lookup(&ontology, &pages, text);
         if found.is_empty() {
             return Ok("The project ontology has nothing about this text.".into());
         }
-        Ok(crate::graph::lookup_text(&found))
+        Ok(crate::graph::format_lookup(&found))
     }
 
     fn state(&self, params: StateParams) -> anyhow::Result<String> {
@@ -290,28 +292,28 @@ It waits for review as {id}. Ask the user to approve it."
     ) -> anyhow::Result<String> {
         let store = self.store()?;
         let id = || {
-            pending_id(
+            find_pending_id(
                 &store,
                 params.id.as_deref().context("this action needs an id")?,
             )
         };
         match params.action {
             ReviewAction::List => {
-                let pending = store.proposals()?;
+                let pending = store.list_proposals()?;
                 if pending.is_empty() {
                     return Ok("Nothing is waiting for review.".into());
                 }
                 let batch = vg_build::show_batch(&store)?;
                 let mut out = String::new();
                 if !batch.is_empty() {
-                    out.push_str(&crate::graph::batch_text(&batch));
+                    out.push_str(&crate::graph::format_batch(&batch));
                     out.push_str(
                         "Show this numbered list to the user as it is. Approving all of it is the default: ask the user to name only the numbers that are wrong. When the user answered, call approve_batch with `words` set to the user's own words and `except` set to those numbers. Nothing in this list can block a tool call.\n",
                     );
                 }
                 for proposal in pending
                     .iter()
-                    .filter(|proposal| !proposal.item.in_a_batch())
+                    .filter(|proposal| !proposal.item.is_in_a_batch())
                 {
                     out.push_str(&describe(proposal));
                     out.push('\n');
@@ -320,7 +322,7 @@ It waits for review as {id}. Ask the user to approve it."
             }
             ReviewAction::ApproveBatch => {
                 let words = params.words.as_deref().unwrap_or_default();
-                let shown_at = vg_build::batch_shown_at(&store)?;
+                let shown_at = vg_build::read_batch_shown_at(&store)?;
                 let Some(shown_at) = shown_at else {
                     return Ok(
                         "Refused. No list was shown yet. Call vg_review with action list, show the list to the user and wait for the answer."
@@ -328,9 +330,9 @@ It waits for review as {id}. Ask the user to approve it."
                     );
                 };
                 let said_after = store
-                    .latest_prompt()?
+                    .read_latest_prompt()?
                     .is_some_and(|prompt| prompt.at > shown_at);
-                if !said_after || !store.said_in_the_latest_prompt(words)? {
+                if !said_after || !store.has_latest_prompt_saying(words)? {
                     return Ok(
                         "Refused. The list is approved only with the user's own words, written after the list was shown. Show the list, wait for the user's answer, then pass that answer in `words` exactly as the user wrote it. In a terminal the user can run `vg review approve --all`."
                             .into(),
@@ -344,16 +346,16 @@ It waits for review as {id}. Ask the user to approve it."
                 )?;
                 Ok(format!(
                     "{}\nTell the user in one line what was approved and that it reaches teammates through a pull request with the `.vg/ontology` change.",
-                    crate::graph::outcome_text(&outcome)
+                    crate::graph::format_outcome(&outcome)
                 ))
             }
             ReviewAction::Test => {
-                let proposal = store.proposal(&id()?)?;
+                let proposal = store.read_proposal(&id()?)?;
                 let ProposalItem::Rule { action, rule } = &proposal.item else {
                     anyhow::bail!("this proposal is not a rule. Only rules can be tried.");
                 };
                 let text = params.text.as_deref().context("test needs `text`")?;
-                Ok(outcome(action, rule, text))
+                Ok(describe_outcome(action, rule, text))
             }
             ReviewAction::Edit => {
                 let id = id()?;
@@ -372,13 +374,13 @@ It waits for review as {id}. Ask the user to approve it."
                 vg_build::edit_proposal(&store, &id, edit, &GateTester)?;
                 Ok(format!(
                     "Saved. The rule passes its self-test. It still waits for the user's approval.\n{}",
-                    describe(&store.proposal(&id)?)
+                    describe(&store.read_proposal(&id)?)
                 ))
             }
             ReviewAction::Approve => {
                 let id = id()?;
-                let waiting = store.proposal(&id)?;
-                let message = if waiting.item.can_block() {
+                let waiting = store.read_proposal(&id)?;
+                let message = if waiting.item.is_blocking() {
                     format!(
                         "vg: approve this proposed rule? It blocks from now on.\n{}",
                         describe(&waiting)
@@ -386,7 +388,7 @@ It waits for review as {id}. Ask the user to approve it."
                 } else {
                     format!("vg: approve this proposal?\n{}", describe(&waiting))
                 };
-                if let Some(refused) = refusal(context, "approve", message).await {
+                if let Some(refused) = ask_and_refuse(context, "approve", message).await {
                     return Ok(refused);
                 }
                 let approval = Approval {
@@ -397,12 +399,12 @@ It waits for review as {id}. Ask the user to approve it."
                 Ok(format!(
                     "Approved and in effect now on this machine: {}\n\
 Tell the user in one line that it reaches teammates through a pull request with the `.vg/ontology` change.",
-                    proposal.summary()
+                    proposal.summarize()
                 ))
             }
             ReviewAction::Reject => {
                 let proposal = vg_build::reject(&store, &id()?, Approver::Conversation)?;
-                Ok(format!("Rejected: {}", proposal.summary()))
+                Ok(format!("Rejected: {}", proposal.summarize()))
             }
         }
     }
@@ -415,12 +417,12 @@ Tell the user in one line that it reaches teammates through a pull request with 
         let store = self.store()?;
         let ontology = store.load()?;
         let id = || {
-            rule_id(
+            find_rule_id(
                 &ontology,
                 params.id.as_deref().context("this action needs an id")?,
             )
         };
-        let text = || params.text.as_deref().context("this action needs `text`");
+        let read_text = || params.text.as_deref().context("this action needs `text`");
         match params.action {
             RuleAction::List => {
                 if ontology.rules.is_empty() {
@@ -432,8 +434,8 @@ Tell the user in one line that it reaches teammates through a pull request with 
                 let mut out = String::new();
                 for (id, info) in &ontology.rules {
                     out.push_str(&format!("[{id}] {}\n", info.statement));
-                    match published(&ontology, id) {
-                        Ok((action, rule)) => out.push_str(&rule_lines(&action, &rule)),
+                    match format_published(&ontology, id) {
+                        Ok((action, rule)) => out.push_str(&format_rule_lines(&action, &rule)),
                         Err(_) => out.push_str("    hand-written shape in rules.ttl"),
                     }
                     out.push('\n');
@@ -441,14 +443,14 @@ Tell the user in one line that it reaches teammates through a pull request with 
                 Ok(out)
             }
             RuleAction::Test => {
-                let (action, rule) = published(&ontology, &id()?)?;
-                Ok(outcome(&action, &rule, text()?))
+                let (action, rule) = format_published(&ontology, &id()?)?;
+                Ok(describe_outcome(&action, &rule, read_text()?))
             }
             RuleAction::Fix => {
                 let id = id()?;
-                let wrongly_blocked = text()?;
-                let (action, rule) = published(&ontology, &id)?;
-                if outcome(&action, &rule, wrongly_blocked) != "blocked" {
+                let wrongly_blocked = read_text()?;
+                let (action, rule) = format_published(&ontology, &id)?;
+                if describe_outcome(&action, &rule, wrongly_blocked) != "blocked" {
                     return Ok(format!(
                         "Rule {id} does not block that text, so there is nothing to fix in it. Use action test to find the rule that does."
                     ));
@@ -469,7 +471,7 @@ Tell the user in one line that it reaches teammates through a pull request with 
                 message.push_str(
                     "\nThe change is saved only if the rule still blocks its own example.",
                 );
-                if let Some(refused) = refusal(context, "fix", message).await {
+                if let Some(refused) = ask_and_refuse(context, "fix", message).await {
                     return Ok(refused);
                 }
                 let edit = RuleEdit {
@@ -480,16 +482,16 @@ Tell the user in one line that it reaches teammates through a pull request with 
                     ..RuleEdit::default()
                 };
                 vg_build::edit_rule(&store, &id, edit, &GateTester)?;
-                let (action, rule) = published(&store.load()?, &id)?;
+                let (action, rule) = format_published(&store.load()?, &id)?;
                 Ok(format!(
                     "Fixed. The rule still blocks its example and now allows the text it blocked by mistake.\n{}\n\
 Run the blocked call again. Tell the user in one line that the fix reaches teammates through a pull request.",
-                    rule_lines(&action, &rule)
+                    format_rule_lines(&action, &rule)
                 ))
             }
             RuleAction::AllowOnce => {
-                let wanted = text()?;
-                let verdicts = store.recent_verdicts(RECENT_VERDICTS)?;
+                let wanted = read_text()?;
+                let verdicts = store.read_recent_verdicts(RECENT_VERDICTS)?;
                 let blocked = verdicts.iter().rev().find(|record| {
                     matches!(record.verdict, Verdict::Deny { .. })
                         && record.call.input.as_object().is_some_and(|fields| {
@@ -505,7 +507,7 @@ Run the blocked call again. Tell the user in one line that the fix reaches teamm
                 let message = format!(
                     "vg: let this blocked call run one time? The rule stays as it is.\n{wanted}"
                 );
-                if let Some(refused) = refusal(context, "allow_once", message).await {
+                if let Some(refused) = ask_and_refuse(context, "allow_once", message).await {
                     return Ok(refused);
                 }
                 store.allow_once(&blocked.call.tool, wanted)?;
@@ -518,7 +520,7 @@ Run the blocked call again. Tell the user in one line that the fix reaches teamm
     }
 }
 
-fn text(result: anyhow::Result<String>) -> String {
+fn format_result(result: anyhow::Result<String>) -> String {
     result.unwrap_or_else(|err| format!("vg error: {err:#}"))
 }
 
@@ -529,7 +531,7 @@ impl VgServer {
         description = "Find the terms of the project in a text, for example the name of a service before changing its code. Returns the terms with their kinds, the rules about them, the facts one or two relations away with their quotes, and the Vault pages such as past decisions that mention them."
     )]
     async fn vg_lookup(&self, Parameters(params): Parameters<LookupParams>) -> String {
-        text(self.lookup_text(&params.text))
+        format_result(self.format_lookup(&params.text))
     }
 
     #[tool(
@@ -537,7 +539,7 @@ impl VgServer {
         description = "Record a project rule or fact the user stated in this conversation, so that vg enforces it from now on. This is the tool for \"make this a project rule\". It is published at once when the quote is found in the user's own messages. Otherwise it waits for review."
     )]
     async fn vg_state(&self, Parameters(params): Parameters<StateParams>) -> String {
-        text(self.state(params))
+        format_result(self.state(params))
     }
 
     #[tool(
@@ -549,7 +551,7 @@ impl VgServer {
         Parameters(params): Parameters<ReviewParams>,
         context: RequestContext<RoleServer>,
     ) -> String {
-        text(self.review(params, &context).await)
+        format_result(self.review(params, &context).await)
     }
 
     #[tool(
@@ -561,7 +563,7 @@ impl VgServer {
         Parameters(params): Parameters<RuleParams>,
         context: RequestContext<RoleServer>,
     ) -> String {
-        text(self.rule(params, &context).await)
+        format_result(self.rule(params, &context).await)
     }
 }
 

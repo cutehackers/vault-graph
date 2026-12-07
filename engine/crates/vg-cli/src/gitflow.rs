@@ -4,12 +4,12 @@ use std::process::Command;
 use vg_model::vocab;
 use vg_store::{Ontology, Store, Texts};
 
-use crate::rules::{published, rule_lines};
+use crate::rules::{format_published, format_rule_lines};
 use crate::setup::{self, Report};
 
 const FILES: [&str; 4] = ["terms.ttl", "actions.ttl", "rules.ttl", "facts.ttl"];
 
-fn git(dir: &Path, args: &[&str]) -> Option<String> {
+fn run_git(dir: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -22,20 +22,20 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-fn default_base(dir: &Path) -> String {
+fn find_default_base(dir: &Path) -> String {
     for main in ["origin/main", "origin/master", "main", "master"] {
-        if let Some(base) = git(dir, &["merge-base", "HEAD", main]) {
+        if let Some(base) = run_git(dir, &["merge-base", "HEAD", main]) {
             return base.trim().to_owned();
         }
     }
     "HEAD".to_owned()
 }
 
-fn ontology_at(dir: &Path, revision: &str) -> anyhow::Result<Ontology> {
-    let prefix = git(dir, &["rev-parse", "--show-prefix"]).unwrap_or_default();
+fn load_ontology_at(dir: &Path, revision: &str) -> anyhow::Result<Ontology> {
+    let prefix = run_git(dir, &["rev-parse", "--show-prefix"]).unwrap_or_default();
     let prefix = prefix.trim();
     let mut texts = FILES.map(|file| {
-        git(
+        run_git(
             dir,
             &["show", &format!("{revision}:{prefix}.vg/ontology/{file}")],
         )
@@ -51,7 +51,7 @@ fn ontology_at(dir: &Path, revision: &str) -> anyhow::Result<Ontology> {
     })?)
 }
 
-fn section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_model::RuleId]) {
+fn write_section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_model::RuleId]) {
     if ids.is_empty() {
         return;
     }
@@ -61,10 +61,10 @@ fn section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_model:
             continue;
         };
         out.push_str(&format!("\n- **{}** (`{id}`)\n", info.statement));
-        match published(ontology, id) {
+        match format_published(ontology, id) {
             Ok((action, rule)) => {
                 out.push_str("\n```text\n");
-                out.push_str(&rule_lines(&action, &rule));
+                out.push_str(&format_rule_lines(&action, &rule));
                 out.push_str("\n```\n");
             }
             Err(_) => out.push_str("  A shape written by hand in rules.ttl. Read it there.\n"),
@@ -72,12 +72,12 @@ fn section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_model:
     }
 }
 
-pub(crate) fn summary(dir: &Path, base: Option<&str>) -> anyhow::Result<Option<String>> {
-    if git(dir, &["rev-parse", "--git-dir"]).is_none() {
+pub(crate) fn summarize(dir: &Path, base: Option<&str>) -> anyhow::Result<Option<String>> {
+    if run_git(dir, &["rev-parse", "--git-dir"]).is_none() {
         return Ok(None);
     }
-    let base = base.map_or_else(|| default_base(dir), str::to_owned);
-    let old = ontology_at(dir, &base)?;
+    let base = base.map_or_else(|| find_default_base(dir), str::to_owned);
+    let old = load_ontology_at(dir, &base)?;
     let new = Store::open(dir).load()?;
 
     let action_of = |ontology: &Ontology, id: &vg_model::RuleId| {
@@ -120,14 +120,14 @@ pub(crate) fn summary(dir: &Path, base: Option<&str>) -> anyhow::Result<Option<S
     if added.is_empty() && retired.is_empty() && changed.is_empty() {
         out.push_str("\nNo rule was added, changed or retired.\n");
     }
-    section(&mut out, "Added rules", &new, &added);
-    section(&mut out, "Changed rules", &new, &changed);
-    section(&mut out, "Retired rules", &old, &retired);
+    write_section(&mut out, "Added rules", &new, &added);
+    write_section(&mut out, "Changed rules", &new, &changed);
+    write_section(&mut out, "Retired rules", &old, &retired);
     let count = |now: usize, before: usize, what: &str| {
         (now != before).then(|| format!("{what}: {before} -> {now}"))
     };
     let other: Vec<String> = [
-        count(new.concepts.len(), old.concepts.len(), "concepts"),
+        count(new.terms.len(), old.terms.len(), "terms"),
         count(new.facts.len(), old.facts.len(), "facts"),
     ]
     .into_iter()
@@ -140,8 +140,8 @@ pub(crate) fn summary(dir: &Path, base: Option<&str>) -> anyhow::Result<Option<S
 }
 
 pub(crate) fn diff(explicit: Option<&Path>, base: Option<&str>) -> anyhow::Result<()> {
-    let dir = setup::project_dir(explicit)?;
-    match summary(&dir, base)? {
+    let dir = setup::find_project_dir(explicit)?;
+    match summarize(&dir, base)? {
         Some(text) => println!("{text}"),
         None => anyhow::bail!("{} is not in a git repository", dir.display()),
     }
@@ -149,13 +149,13 @@ pub(crate) fn diff(explicit: Option<&Path>, base: Option<&str>) -> anyhow::Resul
 }
 
 pub(crate) fn verify(explicit: Option<&Path>, base: Option<&str>) -> anyhow::Result<()> {
-    let dir = setup::project_dir(explicit)?;
+    let dir = setup::find_project_dir(explicit)?;
     let store = Store::open(&dir);
     let mut report = Report::default();
     setup::check_ontology(&mut report, &store, &dir);
     println!("\n{} failed, {} warning(s)", report.failed, report.warned);
     if report.failed == 0
-        && let Some(text) = summary(&dir, base)?
+        && let Some(text) = summarize(&dir, base)?
     {
         println!("\n{text}");
     }

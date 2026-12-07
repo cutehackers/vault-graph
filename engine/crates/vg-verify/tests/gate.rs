@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use serde_json::json;
 use vg_model::{
-    ActionDef, ActionId, Basis, CodeVerified, Concept, ConceptId, Constraint, Evidence, Published,
-    Rule, RuleId, Source, ToolCall, Verdict,
+    ActionDefinition, ActionId, Basis, CodeVerified, Constraint, Evidence, Published, Rule, RuleId,
+    Source, Term, TermId, ToolCall, Verdict,
 };
 use vg_store::Store;
 use vg_verify::{Gate, ShaclChecker, lookup};
@@ -19,8 +19,8 @@ fn evidence(quote: &str) -> Evidence {
     }
 }
 
-fn action(name: &str, pattern: &str) -> ActionDef {
-    ActionDef {
+fn action(name: &str, pattern: &str) -> ActionDefinition {
+    ActionDefinition {
         id: ActionId::new(name).unwrap(),
         label: name.into(),
         tool: "Bash".into(),
@@ -30,7 +30,7 @@ fn action(name: &str, pattern: &str) -> ActionDef {
     }
 }
 
-fn rule(name: &str, action: &ActionDef, constraint: Constraint) -> Rule {
+fn rule(name: &str, action: &ActionDefinition, constraint: Constraint) -> Rule {
     Rule {
         id: RuleId::new(name).unwrap(),
         statement: name.into(),
@@ -45,7 +45,7 @@ fn rule(name: &str, action: &ActionDef, constraint: Constraint) -> Rule {
     }
 }
 
-fn publish(store: &Store, rule: Rule, action: ActionDef) {
+fn publish(store: &Store, rule: Rule, action: ActionDefinition) {
     store
         .publish_rule(
             &Published::from_original(rule),
@@ -252,8 +252,8 @@ fn the_same_input_always_gets_the_same_verdict_and_originals_do_not_change() {
 #[test]
 fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
     let (_dir, store) = store();
-    let concept = Concept {
-        id: ConceptId::new("force push").unwrap(),
+    let term = Term {
+        id: TermId::new("force push").unwrap(),
         label: "force push".into(),
         aliases: vec!["강제 푸시".into()],
         parent: None,
@@ -261,7 +261,7 @@ fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
         evidence: evidence("force push"),
     };
     store
-        .publish_concept(&Published::verified(concept, CodeVerified::by_filter()))
+        .publish_term(&Published::verified(term, CodeVerified::by_filter()))
         .unwrap();
     let push = action("git force push", FORCE_PUSH);
     publish(
@@ -277,7 +277,7 @@ fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
         push,
     );
     let found = lookup(&store.load().unwrap(), &[], "main에 강제 푸시 해도 돼?");
-    assert_eq!(found.concepts.len(), 1);
+    assert_eq!(found.terms.len(), 1);
     assert_eq!(found.rules.len(), 1);
     assert!(lookup(&store.load().unwrap(), &[], "오늘 날씨").is_empty());
 }

@@ -1,4 +1,4 @@
-use vg_model::ExtractedConcept;
+use vg_model::ExtractedTerm;
 
 use crate::BuildError;
 
@@ -7,11 +7,11 @@ pub trait Embedder {
 }
 
 pub trait TermMerger {
-    fn merge(&self, concepts: Vec<ExtractedConcept>) -> Result<Vec<ExtractedConcept>, BuildError>;
+    fn merge(&self, terms: Vec<ExtractedTerm>) -> Result<Vec<ExtractedTerm>, BuildError>;
 }
 
 #[must_use]
-pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
+pub fn measure_cosine(a: &[f32], b: &[f32]) -> f32 {
     let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
     let norm = |v: &[f32]| v.iter().map(|x| x * x).sum::<f32>().sqrt();
     let denominator = norm(a) * norm(b);
@@ -45,7 +45,7 @@ impl<'a> EmbeddingMerger<'a> {
     }
 }
 
-fn fold(into: &mut ExtractedConcept, other: ExtractedConcept) {
+fn fold(into: &mut ExtractedTerm, other: ExtractedTerm) {
     for name in std::iter::once(other.name).chain(other.aliases) {
         if name != into.name && !into.aliases.contains(&name) {
             into.aliases.push(name);
@@ -57,11 +57,11 @@ fn fold(into: &mut ExtractedConcept, other: ExtractedConcept) {
 }
 
 impl TermMerger for EmbeddingMerger<'_> {
-    fn merge(&self, concepts: Vec<ExtractedConcept>) -> Result<Vec<ExtractedConcept>, BuildError> {
-        if concepts.len() < 2 {
-            return Ok(concepts);
+    fn merge(&self, terms: Vec<ExtractedTerm>) -> Result<Vec<ExtractedTerm>, BuildError> {
+        if terms.len() < 2 {
+            return Ok(terms);
         }
-        let names: Vec<String> = concepts.iter().map(|c| c.name.clone()).collect();
+        let names: Vec<String> = terms.iter().map(|c| c.name.clone()).collect();
         let vectors = self.embedder.embed(&names)?;
         if vectors.len() != names.len() {
             return Err(BuildError::BadModelOutput(format!(
@@ -70,21 +70,21 @@ impl TermMerger for EmbeddingMerger<'_> {
                 vectors.len()
             )));
         }
-        let mut kept: Vec<(ExtractedConcept, Vec<f32>)> = Vec::new();
-        for (concept, vector) in concepts.into_iter().zip(vectors) {
+        let mut kept: Vec<(ExtractedTerm, Vec<f32>)> = Vec::new();
+        for (term, vector) in terms.into_iter().zip(vectors) {
             let same = kept.iter_mut().find(|(other, other_vector)| {
-                other.name.to_lowercase() == concept.name.to_lowercase()
+                other.name.to_lowercase() == term.name.to_lowercase()
                     || other
                         .aliases
                         .iter()
-                        .any(|alias| alias.to_lowercase() == concept.name.to_lowercase())
-                    || cosine(other_vector, &vector) >= self.threshold
+                        .any(|alias| alias.to_lowercase() == term.name.to_lowercase())
+                    || measure_cosine(other_vector, &vector) >= self.threshold
             });
             match same {
-                Some((other, _)) => fold(other, concept),
-                None => kept.push((concept, vector)),
+                Some((other, _)) => fold(other, term),
+                None => kept.push((term, vector)),
             }
         }
-        Ok(kept.into_iter().map(|(concept, _)| concept).collect())
+        Ok(kept.into_iter().map(|(term, _)| term).collect())
     }
 }

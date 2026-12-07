@@ -12,21 +12,22 @@ mod review;
 pub mod vault;
 
 pub use chunk::{ChunkOptions, chunk};
-pub use correct::{Correction, Edge, Quote, Recorded, correct, undo};
+pub use correct::{Correction, NamedTriple, Quote, Recorded, correct, undo};
 pub use edit::{RuleEdit, edit_proposal, edit_rule, retire_rule};
 pub use error::BuildError;
 pub use extract::{ChatModel, extract};
-pub use filter::{Rejected, RuleTester, self_test, validate_rule};
+pub use filter::{Rejected, RuleTester, test_rule_on_examples, validate_rule};
 pub use frame::{
     FrameOptions, FrameReport, KindJudgment, Rejections, Settled, TermToJudge, cluster,
-    frame_problem, judge_kinds, propose_definitions, propose_frame, propose_kinds, rejections,
-    settle_facts, untyped_terms,
+    find_frame_problem, judge_kinds, list_untyped_terms, propose_definitions, propose_frame,
+    propose_kinds, replay_rejections, settle_facts,
 };
-pub use http::{HttpChatModel, HttpEmbedder, served_models};
-pub use merge::{Embedder, EmbeddingMerger, TermMerger, cosine};
-pub use pipeline::{BuildReport, Builder, content_hash};
+pub use http::{HttpChatModel, HttpEmbedder, list_served_models};
+pub use merge::{Embedder, EmbeddingMerger, TermMerger, measure_cosine};
+pub use pipeline::{BuildReport, Builder, hash_content};
 pub type DefaultReasoner = vg_reason::OwlRlReasoner;
 pub use review::{
-    BatchDecision, BatchOutcome, StateOutcome, Stated, approve, approve_batch, approve_with, batch,
-    batch_shown_at, judged, pending_to_ask, reject, show_batch, state,
+    BatchDecision, BatchOutcome, StateOutcome, Stated, approve, approve_batch, approve_with,
+    list_batch, list_pending_to_ask, read_batch_shown_at, reject, show_batch, state,
+    write_judgment,
 };

@@ -1,8 +1,6 @@
 const toneDot = (tone) => h("span", { class: "pip", style: `background:var(--${tone})` });
 const kindDot = (node) => h("span", { class: "dot", style: `background:${kindColor(kindOf(node))}` });
-const CORRECTED_TEXT = { confirmed: "사람이 확인함", changed: "사람이 고침", added: "사람이 더함" };
-const decisionText = (item) =>
-  CORRECTED_TEXT[item.corrected] || (item.decision === "accepted" ? "게시" : "보관");
+const describeState = (edge) => (edge.confirmed ? "사람이 확인함" : isHeld(edge) ? "보관" : "게시");
 
 let toastTimer = 0;
 
@@ -22,13 +20,13 @@ function renderEmpty() {
 }
 
 function select(item, reveal = true) {
-  if (item !== state.selected) ripple(item);
+  if (item !== state.selected) startRipple(item);
   state.selected = item;
   renderDetail();
   markSelectedRow();
   requestDraw();
   if (!item || !reveal) return;
-  const around = isEdge(item) ? [item.source, item.target] : [item, ...neighboursOf(item)];
+  const around = isEdge(item) ? [item.source, item.target] : [item, ...listNeighboursOf(item)];
   if (!around.every((node) => visibleNodeSet.has(node))) {
 
     clearFilters();
@@ -39,7 +37,7 @@ function select(item, reveal = true) {
 
 function toggleNeighbourhood(node) {
   const open = state.neighbourhood && state.neighbourhood.centre === node;
-  state.neighbourhood = open ? null : neighbourhoodOf(node);
+  state.neighbourhood = open ? null : openNeighbourhoodOf(node);
   filtersChanged();
   renderDetail();
   fitView();
@@ -48,7 +46,7 @@ function toggleNeighbourhood(node) {
 graphEvents.onSelect = (item) => select(item, false);
 graphEvents.onOpenNeighbourhood = toggleNeighbourhood;
 
-function withMarks(text, terms) {
+function markTerms(text, terms) {
   const lower = text.toLowerCase();
   const ranges = [];
   for (const term of terms) {
@@ -70,91 +68,69 @@ function withMarks(text, terms) {
   return parts;
 }
 
-function quoteBlocks(item, terms) {
-  return (item.evidence || []).slice(0, 12).map((ev) =>
+function buildQuoteBlocks(item, terms) {
+  return (item.evidence || []).slice(0, 12).map((cited) =>
     h(
       "blockquote",
-      { class: ev.verified ? "" : "unv" },
-      withMarks(ev.quote || "(인용 없음)", terms),
-      h("small", {}, `${ev.document}${ev.verified ? "" : " · 지금 문서에 이 문장이 없음"}`),
+      { class: cited.verified ? "" : "unv" },
+      markTerms(cited.quote || "(인용 없음)", terms),
+      h("small", {}, `${cited.document}${cited.verified ? "" : " · 지금 문서에 이 문장이 없음"}`),
     ),
   );
 }
 
-function checkRows(item) {
+function buildCheckRows(item) {
   return Object.entries(item.checks || {}).map(([name, passed]) =>
-    h("div", { class: `check ${passed ? "pass" : "fail"}` }, h("i", {}, passed ? "✓" : "✕"), checkText(name, passed)),
+    h("div", { class: `check ${passed ? "pass" : "fail"}` }, h("i", {}, passed ? "✓" : "✕"), describeCheck(name, passed)),
   );
 }
 
-const section = (title, count) => h("h4", {}, title, count == null ? null : h("em", {}, count));
-const namesOf = (node) => [node.name, ...(node.aliases || [])];
-const decisionChip = (item, tone) =>
-  h("span", { class: `chip ${item.corrected ? "ok" : tone}` }, decisionText(item));
+const buildSection = (title, count) => h("h4", {}, title, count == null ? null : h("em", {}, count));
+const listNamesOf = (node) => [node.name, ...(node.aliases || [])];
+const buildStateChip = (edge) =>
+  h("span", { class: `chip ${edge.confirmed ? "ok" : edge.tone}` }, describeState(edge));
 
-function relationRow(edge, self) {
+function buildFactRow(edge, self) {
   const predicate = (text) => h("span", { class: "p" }, text);
   const name = (node) => h("span", { class: "o" }, node.name);
   let parts;
   if (self === edge.source) parts = [predicate(`${edge.predicate} →`), name(edge.target)];
   else if (self === edge.target) parts = [name(edge.source), predicate(`→ ${edge.predicate}`)];
   else parts = [name(edge.source), predicate(`${edge.predicate} →`), name(edge.target)];
-  const hedge = edge.factuality && edge.factuality !== "asserted" ? FACTUALITY[edge.factuality] : "";
-  return h(
-    "button",
-    { class: "rel", on: { click: () => select(edge) } },
-    toneDot(edge.tone),
-    parts,
-    h("span", { class: "f" }, hedge),
-  );
+  return h("button", { class: "rel", on: { click: () => select(edge) } }, toneDot(edge.tone), parts);
 }
 
 function renderNodeDetail(node, head, body) {
   add(
     head,
-    h(
-      "div",
-      { class: "eyebrow" },
-      h("span", { class: "chip" }, kindDot(node), kindOf(node)),
-      decisionChip(node, node.decision === "accepted" ? "ok" : "warn"),
-      node.inferred && h("span", { class: "chip info" }, "관계에서 추정"),
-    ),
+    h("div", { class: "eyebrow" }, h("span", { class: "chip" }, kindDot(node), kindOf(node))),
     h("div", { class: "title" }, node.name),
     node.aliases?.length > 0 && h("div", { class: "aliases" }, node.aliases.map((alias) => h("span", { class: "chip" }, alias))),
-    h("div", { class: "sub" }, `관계 ${node.degree}줄 · 나가는 ${node.outgoing.length} · 들어오는 ${node.incoming.length}`),
-    nodeActions(node),
+    h("div", { class: "sub" }, `사실 ${node.degree}줄 · 나가는 ${node.outgoing.length} · 들어오는 ${node.incoming.length}`),
+    buildNodeActions(node),
   );
 
   if (node.flags.has("isolated")) {
-    add(body, h("div", { class: "note" }, "어떤 관계에도 들어 있지 않습니다. 아래 근거 문장에서 이 엔티티가 다른 엔티티와 이어져야 하는지 확인하세요."));
+    add(body, h("div", { class: "note" }, "어떤 사실에도 들어 있지 않습니다. 아래 근거 문장에서 이 용어가 다른 용어와 이어져야 하는지 확인하세요."));
   }
   if (node.flags.has("island")) {
-    add(body, h("div", { class: "note" }, `가장 큰 묶음과 떨어진 ${groupSize.get(node.group)}개짜리 묶음에 있습니다. 같은 것을 가리키는 다른 이름의 엔티티가 본체에 있는지 확인하세요.`));
+    add(body, h("div", { class: "note" }, `가장 큰 묶음과 떨어진 ${groupSize.get(node.group)}개짜리 묶음에 있습니다. 같은 것을 가리키는 다른 이름의 용어가 본체에 있는지 확인하세요.`));
   }
-  if (node.description) {
-    add(body, section("설명"), h("div", {}, node.description), h("div", { class: "sub" }, "모델이 쓴 문장이고 검증되지 않았습니다."));
-  }
-  if (node.properties?.length) {
-    const chips = node.properties.map((p) => h("span", { class: "chip" }, `${p.name}: ${p.datatype}`));
-    add(body, section("속성"), h("div", { class: "aliases" }, chips));
-  }
-  const checks = checkRows(node);
-  if (checks.length) add(body, section("확인"), checks);
   if (node.outgoing.length) {
-    add(body, section("나가는 관계", node.outgoing.length), node.outgoing.map((edge) => relationRow(edge, node)));
+    add(body, buildSection("나가는 사실", node.outgoing.length), node.outgoing.map((edge) => buildFactRow(edge, node)));
   }
   if (node.incoming.length) {
-    add(body, section("들어오는 관계", node.incoming.length), node.incoming.map((edge) => relationRow(edge, node)));
+    add(body, buildSection("들어오는 사실", node.incoming.length), node.incoming.map((edge) => buildFactRow(edge, node)));
   }
-  add(body, section("근거 문장", (node.evidence || []).length), quoteBlocks(node, namesOf(node)));
+  add(body, buildSection("근거 문장", (node.evidence || []).length), buildQuoteBlocks(node, listNamesOf(node)));
   if (node.degree) {
     const open = state.neighbourhood?.centre === node;
-    const button = h("button", { class: "pill", on: { click: () => toggleNeighbourhood(node) } }, open ? "전체 그래프로 돌아가기" : "이 엔티티 주변만 보기");
+    const button = h("button", { class: "pill", on: { click: () => toggleNeighbourhood(node) } }, open ? "전체 그래프로 돌아가기" : "이 용어 주변만 보기");
     add(body, h("div", { style: "margin-top:14px" }, button));
   }
 }
 
-function edgeLife(edge) {
+function describeLife(edge) {
   const parts = [];
   if (edge.valid_from) parts.push(`${edge.valid_from}부터`);
   if (edge.supersedes) parts.push(`앞선 사실을 대신함: ${edge.supersedes}`);
@@ -163,18 +139,9 @@ function edgeLife(edge) {
 }
 
 function renderEdgeDetail(edge, head, body) {
-  const tone = edge.tone;
-  const factualityTone = edge.factuality === "negated" ? "bad" : edge.factuality === "asserted" ? "" : "info";
-  const supportText = { stated: "원문이 직접 말함", implied: "원문에서 따라 나옴" }[edge.support];
   add(
     head,
-    h(
-      "div",
-      { class: "eyebrow" },
-      decisionChip(edge, tone),
-      edge.factuality && h("span", { class: `chip ${factualityTone}` }, FACTUALITY[edge.factuality] || edge.factuality),
-      !edge.factuality && supportText && h("span", { class: "chip" }, supportText),
-    ),
+    h("div", { class: "eyebrow" }, buildStateChip(edge)),
     h(
       "div",
       { class: "triple" },
@@ -182,30 +149,26 @@ function renderEdgeDetail(edge, head, body) {
       h("div", { class: "pred" }, edge.predicate),
       h("button", { on: { click: () => select(edge.target) } }, edge.target.name),
     ),
-    edgeLife(edge),
-    edgeActions(edge),
+    describeLife(edge),
+    buildEdgeActions(edge),
   );
 
   if (edge.reason) {
     add(body, h("div", { class: "note bad" }, `게시되지 않았습니다. ${edge.reason}`));
   }
-
-  if (edge.factuality === "negated") {
-    add(body, h("div", { class: "note bad" }, "원문은 이 관계가 성립하지 않는다고 말합니다. 긍정문 형태로 적혀 있습니다."));
-  }
   if (edge.flags.has("conflict")) {
-    add(body, h("div", { class: "note bad" }, "같은 두 엔티티 사이에 다른 관계가 함께 있습니다. 근거 문장을 비교해 보세요."));
+    add(body, h("div", { class: "note bad" }, "같은 두 용어 사이에 다른 사실이 함께 있습니다. 근거 문장을 비교해 보세요."));
   }
-  const checks = checkRows(edge);
+  const checks = buildCheckRows(edge);
   if (checks.length) {
     const passed = Object.values(edge.checks).filter(Boolean).length;
-    add(body, section("확인", `${passed}/${checks.length} 통과`), checks);
+    add(body, buildSection("틀 검사", `${passed}/${checks.length} 통과`), checks);
   }
-  const quotes = quoteBlocks(edge, [...namesOf(edge.source), ...namesOf(edge.target)]);
-  add(body, section("근거 문장", quotes.length), quotes.length ? quotes : h("div", { class: "sub" }, "근거 문장이 없습니다."));
+  const quotes = buildQuoteBlocks(edge, [...listNamesOf(edge.source), ...listNamesOf(edge.target)]);
+  add(body, buildSection("근거 문장", quotes.length), quotes.length ? quotes : h("div", { class: "sub" }, "근거 문장이 없습니다."));
   const others = edgesByPair.get(pairKey(edge)).filter((other) => other !== edge);
   if (others.length) {
-    add(body, section("같은 쌍의 다른 관계", others.length), others.map((other) => relationRow(other)));
+    add(body, buildSection("같은 쌍의 다른 사실", others.length), others.map((other) => buildFactRow(other)));
   }
 }
 
@@ -265,7 +228,7 @@ function renderIssues() {
   for (const issue of ISSUES) {
     add(
       box,
-      sideRow(
+      buildSideRow(
         { class: `row${state.issue === issue ? " on" : ""}`, title: issue.why, on: { click: () => toggleIssue(issue) } },
         toneDot(issue.tone), issue.label, issue.items.length,
       ),
@@ -296,7 +259,7 @@ $("bannerPrev").onclick = () => stepIssue(-1);
 $("bannerNext").onclick = () => stepIssue(1);
 $("bannerX").onclick = leaveFocus;
 
-const sideRow = (props, mark, label, count) =>
+const buildSideRow = (props, mark, label, count) =>
   h("button", props, mark, h("span", { class: "t" }, label), h("span", { class: "n" }, count));
 
 function filtersChanged() {
@@ -306,7 +269,7 @@ function filtersChanged() {
   renderTables();
   renderEmpty();
   requestDraw();
-  if (state.view === "graph" && edgeFilterOn()) fitView();
+  if (state.view === "graph" && hasEdgeFilter()) fitView();
 }
 
 function renderChoices(id, key, options) {
@@ -339,7 +302,7 @@ function renderKinds() {
     const count = NODES.filter((node) => kindOf(node) === kind).length;
     add(
       box,
-      sideRow(
+      buildSideRow(
         {
           class: `row${state.hiddenKinds.has(kind) ? " off" : ""}`,
           on: { click: (event) => toggleKind(kind, event.altKey || event.metaKey) },
@@ -363,17 +326,13 @@ function renderPredicates() {
     };
     add(
       box,
-      sideRow({ class: `row${state.predicate === predicate ? " on" : ""}`, on: { click: pick } }, null, predicate, count),
+      buildSideRow({ class: `row${state.predicate === predicate ? " on" : ""}`, on: { click: pick } }, null, predicate, count),
     );
   }
 }
 
 function renderFilters() {
-  renderChoices("fDecision", "decision", [["all", "전체"], ["accepted", "게시"], ["review", "보관"]]);
-
-  const used = Object.keys(FACTUALITY).filter((value) => EDGES.some((edge) => edge.factuality === value));
-  $("factWrap").hidden = !used.length;
-  renderChoices("fFact", "factuality", [["all", "전체"], ...used.map((value) => [value, FACTUALITY[value]])]);
+  renderChoices("fState", "factState", [["all", "전체"], ["published", "게시"], ["held", "보관"]]);
 
   $("docWrap").hidden = DOCUMENTS.length < 2;
   $("fDoc").replaceChildren(
@@ -396,26 +355,26 @@ $("kindAll").onclick = () => {
 
 const TONE_RANK = { bad: 0, warn: 1, info: 2, ok: 3 };
 const TABLE_LIMIT = 1500;
-const issueChips = (item, tone) =>
-  issueLabels(item).map((label) => h("span", { class: `chip ${tone}`, style: "margin:0 4px 2px 0" }, label));
+const buildIssueChips = (item, tone) =>
+  listIssueLabels(item).map((label) => h("span", { class: `chip ${tone}`, style: "margin:0 4px 2px 0" }, label));
 const rowId = (item) => `${isEdge(item) ? "e" : "n"}${item.index}`;
 
-const ENTITY_COLUMNS = [
-  { key: "name", title: "엔티티", value: (node) => node.name, cell: (node) => [kindDot(node), node.name] },
+const TERM_COLUMNS = [
+  { key: "name", title: "용어", value: (node) => node.name, cell: (node) => [kindDot(node), node.name] },
   { key: "kind", title: "종류", value: kindOf },
-  { key: "degree", title: "관계", value: (node) => node.degree, css: "num" },
-  { key: "issue", title: "점검", value: (node) => issueLabels(node).join(", "), cell: (node) => issueChips(node, "warn") },
+  { key: "degree", title: "사실", value: (node) => node.degree, css: "num" },
+  { key: "issue", title: "점검", value: (node) => listIssueLabels(node).join(", "), cell: (node) => buildIssueChips(node, "warn") },
   { key: "alias", title: "다른 표기", value: (node) => (node.aliases || []).join(", "), css: "q" },
-  { key: "doc", title: "문서", value: (node) => documentsOf(node).join(", "), css: "q" },
+  { key: "doc", title: "문서", value: (node) => listDocumentsOf(node).join(", "), css: "q" },
 ];
 
-const RELATION_COLUMNS = [
-  { key: "tone", title: "판정", value: (edge) => TONE_RANK[edge.tone], cell: (edge) => decisionChip(edge, edge.tone) },
+const FACT_COLUMNS = [
+  { key: "tone", title: "상태", value: (edge) => TONE_RANK[edge.tone], cell: (edge) => buildStateChip(edge) },
   { key: "source", title: "주어", value: (edge) => edge.source.name },
   { key: "predicate", title: "관계", value: (edge) => edge.predicate, cell: (edge) => h("span", { style: "color:var(--accent)" }, edge.predicate) },
   { key: "target", title: "목적어", value: (edge) => edge.target.name },
-  { key: "factuality", title: "사실성", value: (edge) => FACTUALITY[edge.factuality] || "" },
-  { key: "issue", title: "점검", value: (edge) => issueLabels(edge).join(", "), cell: (edge) => issueChips(edge, edge.tone === "bad" ? "bad" : "warn") },
+  { key: "since", title: "유효 시작", value: (edge) => edge.valid_from || "" },
+  { key: "issue", title: "점검", value: (edge) => listIssueLabels(edge).join(", "), cell: (edge) => buildIssueChips(edge, edge.tone === "bad" ? "bad" : "warn") },
   { key: "quote", title: "근거 문장", value: (edge) => edge.evidence?.[0]?.quote || "", css: "q" },
 ];
 
@@ -457,12 +416,12 @@ function renderTable(boxId, name, columns, rows) {
 function renderTables() {
   const narrowed = (items, kind) =>
     state.issue && state.issue.kind === kind ? items.filter((item) => item.flags.has(state.issue.id)) : items;
-  if (state.view === "entities") renderTable("tEntities", "entities", ENTITY_COLUMNS, narrowed(visibleNodes, "node"));
-  if (state.view === "relations") renderTable("tRelations", "relations", RELATION_COLUMNS, narrowed(visibleEdges, "edge"));
+  if (state.view === "terms") renderTable("tTerms", "terms", TERM_COLUMNS, narrowed(visibleNodes, "node"));
+  if (state.view === "facts") renderTable("tFacts", "facts", FACT_COLUMNS, narrowed(visibleEdges, "edge"));
   if (state.view === "frame") renderFrame();
 }
 
-function plainTable(title, columns, rows, empty) {
+function buildPlainTable(title, columns, rows, empty) {
   const head = h("tr", {}, columns.map((column) => h("th", {}, column)));
   const body = rows.map((cells) => h("tr", {}, cells.map((cell) => h("td", { class: "q" }, cell))));
   return [
@@ -473,20 +432,20 @@ function plainTable(title, columns, rows, empty) {
 
 function renderFrame() {
   const termsOf = (kind) => NODES.filter((node) => node.kind === kind.name);
-  const kinds = (DATA.kinds || []).map((kind) => [
+  const kinds = (GRAPH_INPUT.kinds || []).map((kind) => [
     [h("span", { class: "dot", style: `background:${kindColor(kind.name)}` }), ` ${kind.name}`],
     kind.description,
     String(termsOf(kind).length),
     termsOf(kind).slice(0, 3).map((node) => node.name).join(", "),
   ]);
-  const used = (def) =>
-    EDGES.filter((edge) => edge.predicate === def.predicate && edge.source.kind === def.from && edge.target.kind === def.to).length;
-  const definitions = (DATA.definitions || []).map((def) => [def.from, def.predicate, def.to, String(used(def))]);
-  const statements = (DATA.statements || []).map((fact) => [fact.statement, fact.quote, fact.document]);
+  const used = (definition) =>
+    EDGES.filter((edge) => edge.predicate === definition.predicate && edge.source.kind === definition.from && edge.target.kind === definition.to).length;
+  const definitions = (GRAPH_INPUT.relation_definitions || []).map((definition) => [definition.from, definition.predicate, definition.to, String(used(definition))]);
+  const statements = (GRAPH_INPUT.statements || []).map((fact) => [fact.statement, fact.quote, fact.document]);
   $("tFrame").replaceChildren(
-    ...plainTable("종류", ["종류", "설명", "용어", "예"], kinds, "아직 종류가 없습니다. 엔진이 제안하면 `vg review`에서 확인합니다."),
-    ...plainTable("관계 정의", ["어느 종류에서", "관계", "어느 종류로", "사실"], definitions, "아직 관계 정의가 없습니다."),
-    ...plainTable("문장으로 적힌 사실", ["사실", "근거 문장", "문서"], statements, "문장으로만 적힌 사실이 없습니다."),
+    ...buildPlainTable("종류", ["종류", "설명", "용어", "예"], kinds, "아직 종류가 없습니다. 엔진이 제안하면 `vg review`에서 확인합니다."),
+    ...buildPlainTable("관계 정의", ["어느 종류에서", "관계", "어느 종류로", "사실"], definitions, "아직 관계 정의가 없습니다."),
+    ...buildPlainTable("문장으로 적힌 사실", ["사실", "근거 문장", "문서"], statements, "문장으로만 적힌 사실이 없습니다."),
   );
 }
 
@@ -505,11 +464,11 @@ let matchCursor = 0;
 function findMatches(query) {
   const ranked = [];
   for (const node of NODES) {
-    if (!namesOf(node).some((name) => name.toLowerCase().includes(query))) continue;
+    if (!listNamesOf(node).some((name) => name.toLowerCase().includes(query))) continue;
     ranked.push([node, node.name.toLowerCase().startsWith(query) ? 0 : 1]);
   }
   for (const edge of EDGES) {
-    const inQuote = (edge.evidence || []).some((ev) => (ev.quote || "").toLowerCase().includes(query));
+    const inQuote = (edge.evidence || []).some((cited) => (cited.quote || "").toLowerCase().includes(query));
     if (edge.predicate.toLowerCase().includes(query) || inQuote) ranked.push([edge, 2]);
   }
   ranked.sort((a, b) => a[1] - b[1] || (b[0].degree || 0) - (a[0].degree || 0));
@@ -525,7 +484,7 @@ function matchRow(item, index) {
     event.preventDefault();
     openMatch(item);
   };
-  return h("button", { class: index === matchCursor ? "on" : "", on: { mousedown: open } }, label, h("small", {}, isEdge(item) ? "관계" : kindOf(item)));
+  return h("button", { class: index === matchCursor ? "on" : "", on: { mousedown: open } }, label, h("small", {}, isEdge(item) ? "사실" : kindOf(item)));
 }
 
 function renderMatches() {

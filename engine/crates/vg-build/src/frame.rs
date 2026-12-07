@@ -3,13 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde_json::json;
 use vg_model::{
-    CodeVerified, ConceptId, EXAMPLES_SHOWN, Fact, HeldFact, Kind, KindId, Proposal, ProposalId,
-    ProposalItem, Published, RelationDef, Slug, Triple, predicate_key,
+    CodeVerified, EXAMPLES_SHOWN, Fact, HeldFact, Kind, KindId, Proposal, ProposalId, ProposalItem,
+    Published, RelationDefinition, Slug, TermId, Triple, normalize_predicate,
 };
 use vg_store::{FrameVerdict, Ontology, Store, now};
 
 use crate::review::log;
-use crate::{BuildError, ChatModel, Embedder, cosine};
+use crate::{BuildError, ChatModel, Embedder, measure_cosine};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FrameOptions {
@@ -36,14 +36,14 @@ impl Default for FrameOptions {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TermToJudge {
-    pub id: ConceptId,
+    pub id: TermId,
     pub label: String,
     pub quote: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KindJudgment {
-    pub concept: ConceptId,
+    pub term: TermId,
     pub label: String,
     pub by_embedding: Option<KindId>,
     pub by_model: Option<KindId>,
@@ -51,7 +51,7 @@ pub struct KindJudgment {
 
 impl KindJudgment {
     #[must_use]
-    pub fn agree(&self) -> bool {
+    pub fn is_agreed(&self) -> bool {
         self.by_embedding == self.by_model
     }
 }
@@ -70,7 +70,7 @@ const NAME_SYSTEM: &str = r#"You name the kind that a group of terms from one so
 - name: a short singular noun for what all these terms are, in the language of the terms, for example "service" or "team". When an existing kind fits, use its name exactly. When the terms have nothing in common, answer "".
 - description: one sentence that says what a thing of this kind is. It must hold for every term of the group."#;
 
-fn choices_schema() -> serde_json::Value {
+fn make_choices_schema() -> serde_json::Value {
     json!({
         "type": "object",
         "properties": {
@@ -89,7 +89,7 @@ fn choices_schema() -> serde_json::Value {
     })
 }
 
-fn name_schema() -> serde_json::Value {
+fn make_name_schema() -> serde_json::Value {
     json!({
         "type": "object",
         "properties": { "name": { "type": "string" }, "description": { "type": "string" } },
@@ -115,14 +115,14 @@ struct KindName {
     description: String,
 }
 
-fn same_name(a: &str, b: &str) -> bool {
+fn is_same_name(a: &str, b: &str) -> bool {
     match (Slug::new(a), Slug::new(b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
     }
 }
 
-fn expect_vectors(asked: usize, vectors: &[Vec<f32>]) -> Result<(), BuildError> {
+fn check_vector_count(asked: usize, vectors: &[Vec<f32>]) -> Result<(), BuildError> {
     if vectors.len() == asked {
         Ok(())
     } else {
@@ -152,9 +152,9 @@ pub fn judge_kinds(
         .map(|term| format!("{}: {}", term.label, term.quote))
         .collect();
     let kind_vectors = embedder.embed(&kind_texts)?;
-    expect_vectors(kinds.len(), &kind_vectors)?;
+    check_vector_count(kinds.len(), &kind_vectors)?;
     let term_vectors = embedder.embed(&term_texts)?;
-    expect_vectors(terms.len(), &term_vectors)?;
+    check_vector_count(terms.len(), &term_vectors)?;
 
     let mut candidates: Vec<Vec<&Kind>> = Vec::new();
     let mut out: Vec<KindJudgment> = Vec::new();
@@ -162,11 +162,11 @@ pub fn judge_kinds(
         let mut scored: Vec<(f32, &Kind)> = kinds
             .iter()
             .zip(&kind_vectors)
-            .map(|(kind, kind_vector)| (cosine(vector, kind_vector), kind))
+            .map(|(kind, kind_vector)| (measure_cosine(vector, kind_vector), kind))
             .collect();
         scored.sort_by(|a, b| b.0.total_cmp(&a.0));
         out.push(KindJudgment {
-            concept: term.id.clone(),
+            term: term.id.clone(),
             label: term.label.clone(),
             by_embedding: scored
                 .first()
@@ -204,7 +204,7 @@ pub fn judge_kinds(
                 names.join(", ")
             ));
         }
-        let answer = match chat.complete_json(JUDGE_SYSTEM, &user, &choices_schema()) {
+        let answer = match chat.complete_json(JUDGE_SYSTEM, &user, &make_choices_schema()) {
             Ok(answer) => answer,
             Err(BuildError::BadModelOutput(_)) => continue,
             Err(other) => return Err(other),
@@ -216,13 +216,13 @@ pub fn judge_kinds(
             let chosen = parsed
                 .choices
                 .iter()
-                .find(|choice| same_name(&choice.term, &terms[index].label));
+                .find(|choice| is_same_name(&choice.term, &terms[index].label));
             out[index].by_model = chosen.and_then(|choice| {
                 candidates[index]
                     .iter()
                     .find(|kind| {
-                        same_name(&kind.label, &choice.kind)
-                            || same_name(kind.id.as_str(), &choice.kind)
+                        is_same_name(&kind.label, &choice.kind)
+                            || is_same_name(kind.id.as_str(), &choice.kind)
                     })
                     .map(|kind| kind.id.clone())
             });
@@ -232,7 +232,7 @@ pub fn judge_kinds(
 }
 
 #[must_use]
-pub fn without_the_shared_part(vectors: &[Vec<f32>]) -> Vec<Vec<f32>> {
+pub fn remove_the_shared_part(vectors: &[Vec<f32>]) -> Vec<Vec<f32>> {
     let Some(width) = vectors.first().map(Vec::len) else {
         return Vec::new();
     };
@@ -253,7 +253,7 @@ pub fn cluster(vectors: &[Vec<f32>], threshold: f32) -> Vec<Vec<usize>> {
     for (index, vector) in vectors.iter().enumerate() {
         let best = groups
             .iter_mut()
-            .map(|group| (cosine(&group.0, vector), group))
+            .map(|group| (measure_cosine(&group.0, vector), group))
             .filter(|(score, _)| *score >= threshold)
             .max_by(|a, b| a.0.total_cmp(&b.0));
         match best {
@@ -273,14 +273,14 @@ pub fn cluster(vectors: &[Vec<f32>], threshold: f32) -> Vec<Vec<usize>> {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Rejections {
-    pub entities: BTreeSet<String>,
+    pub terms: BTreeSet<String>,
     pub facts: BTreeSet<String>,
     pub kinds: BTreeSet<String>,
     pub definitions: BTreeSet<String>,
 }
 
-pub fn rejections(store: &Store) -> Result<Rejections, BuildError> {
-    let judgments = store.judgments()?;
+pub fn replay_rejections(store: &Store) -> Result<Rejections, BuildError> {
+    let judgments = store.read_judgments()?;
     let undone: BTreeSet<(String, String, String)> = judgments
         .iter()
         .filter(|judgment| judgment.action == "undo")
@@ -303,8 +303,8 @@ pub fn rejections(store: &Store) -> Result<Rejections, BuildError> {
             continue;
         }
         match judgment.action.as_str() {
-            "reject_entity" => {
-                out.entities.insert(judgment.target);
+            "reject_term" => {
+                out.terms.insert(judgment.target);
             }
             "reject_fact" => {
                 out.facts.insert(judgment.target);
@@ -324,25 +324,25 @@ pub fn rejections(store: &Store) -> Result<Rejections, BuildError> {
     Ok(out)
 }
 
-fn untyped(ontology: &Ontology, pending: &[Proposal]) -> Vec<TermToJudge> {
-    let mut waiting: BTreeSet<&ConceptId> = BTreeSet::new();
+fn collect_untyped(ontology: &Ontology, pending: &[Proposal]) -> Vec<TermToJudge> {
+    let mut waiting: BTreeSet<&TermId> = BTreeSet::new();
     for proposal in pending {
         match &proposal.item {
             ProposalItem::Kind { members, .. } => waiting.extend(members),
-            ProposalItem::KindChoice { concept, .. } => {
-                waiting.insert(concept);
+            ProposalItem::KindChoice { term, .. } => {
+                waiting.insert(term);
             }
             _ => {}
         }
     }
     ontology
-        .concepts
+        .terms
         .iter()
-        .filter(|concept| concept.kind.is_none() && !waiting.contains(&concept.id))
-        .map(|concept| TermToJudge {
-            id: concept.id.clone(),
-            label: concept.label.clone(),
-            quote: concept
+        .filter(|term| term.kind.is_none() && !waiting.contains(&term.id))
+        .map(|term| TermToJudge {
+            id: term.id.clone(),
+            label: term.label.clone(),
+            quote: term
                 .evidence
                 .as_ref()
                 .map(|evidence| evidence.quote.clone())
@@ -352,12 +352,12 @@ fn untyped(ontology: &Ontology, pending: &[Proposal]) -> Vec<TermToJudge> {
 }
 
 #[must_use]
-pub fn untyped_terms(ontology: &Ontology) -> Vec<String> {
+pub fn list_untyped_terms(ontology: &Ontology) -> Vec<String> {
     ontology
-        .concepts
+        .terms
         .iter()
-        .filter(|concept| concept.kind.is_none())
-        .map(|concept| concept.label.clone())
+        .filter(|term| term.kind.is_none())
+        .map(|term| term.label.clone())
         .collect()
 }
 
@@ -368,16 +368,16 @@ pub fn propose_kinds(
     options: FrameOptions,
 ) -> Result<Vec<Proposal>, BuildError> {
     let ontology = store.load()?;
-    let pending = store.proposals()?;
-    let terms = untyped(&ontology, &pending);
+    let pending = store.list_proposals()?;
+    let terms = collect_untyped(&ontology, &pending);
     if terms.len() < options.min_terms.max(1) {
         return Ok(Vec::new());
     }
-    let rejected = rejections(store)?;
+    let rejected = replay_rejections(store)?;
     let labels: Vec<String> = terms.iter().map(|term| term.label.clone()).collect();
     let vectors = embedder.embed(&labels)?;
-    expect_vectors(terms.len(), &vectors)?;
-    let vectors = without_the_shared_part(&vectors);
+    check_vector_count(terms.len(), &vectors)?;
+    let vectors = remove_the_shared_part(&vectors);
 
     let mut proposed: Vec<Proposal> = Vec::new();
     for group in cluster(&vectors, options.cluster_threshold) {
@@ -398,7 +398,7 @@ pub fn propose_kinds(
                 terms[*index].label, terms[*index].quote
             ));
         }
-        let answer = match chat.complete_json(NAME_SYSTEM, &user, &name_schema()) {
+        let answer = match chat.complete_json(NAME_SYSTEM, &user, &make_name_schema()) {
             Ok(answer) => answer,
             Err(BuildError::BadModelOutput(_)) => continue,
             Err(other) => return Err(other),
@@ -422,7 +422,7 @@ pub fn propose_kinds(
                 label: named.name.trim().to_owned(),
                 description: named.description.trim().to_owned(),
             });
-        let members: Vec<ConceptId> = group.iter().map(|index| terms[*index].id.clone()).collect();
+        let members: Vec<TermId> = group.iter().map(|index| terms[*index].id.clone()).collect();
         let examples: Vec<String> = group
             .iter()
             .map(|index| terms[*index].label.clone())
@@ -483,8 +483,8 @@ pub fn propose_kinds(
 }
 
 #[must_use]
-pub fn frame_problem(ontology: &Ontology, triple: &Triple) -> Option<(String, bool)> {
-    match ontology.frame_verdict(triple) {
+pub fn find_frame_problem(ontology: &Ontology, triple: &Triple) -> Option<(String, bool)> {
+    match ontology.check_against_frame(triple) {
         FrameVerdict::Unchecked | FrameVerdict::Fits => None,
         FrameVerdict::Reversed { definition } => Some((
             format!(
@@ -520,7 +520,7 @@ pub fn settle_facts(store: &Store) -> Result<Settled, BuildError> {
         if fact.confirmed {
             continue;
         }
-        if let Some((reason, reversed)) = frame_problem(&ontology, triple) {
+        if let Some((reason, reversed)) = find_frame_problem(&ontology, triple) {
             store.hold_fact(&HeldFact {
                 fact: fact.clone(),
                 reason: reason.clone(),
@@ -532,11 +532,11 @@ pub fn settle_facts(store: &Store) -> Result<Settled, BuildError> {
             settled.held.push((fact.statement.clone(), reason));
         }
     }
-    for held in store.held_facts()? {
+    for held in store.list_held_facts()? {
         let Some(triple) = &held.fact.triple else {
             continue;
         };
-        match frame_problem(&ontology, triple) {
+        match find_frame_problem(&ontology, triple) {
             None => {
                 store.publish_fact(&Published::verified(
                     held.fact.clone(),
@@ -570,12 +570,12 @@ pub fn propose_definitions(
     options: FrameOptions,
 ) -> Result<Vec<Proposal>, BuildError> {
     let ontology = store.load()?;
-    let rejected = rejections(store)?;
-    let pending = store.proposals()?;
+    let rejected = replay_rejections(store)?;
+    let pending = store.list_proposals()?;
     let defined: BTreeSet<String> = ontology
-        .relation_defs
+        .relation_definitions
         .iter()
-        .map(|definition| predicate_key(&definition.predicate))
+        .map(|definition| normalize_predicate(&definition.predicate))
         .collect();
     let mut seen: BTreeMap<(String, KindId, KindId), (String, Vec<String>)> = BTreeMap::new();
     let mut count = |fact: &Fact| {
@@ -588,21 +588,25 @@ pub fn propose_definitions(
         ) else {
             return;
         };
-        seen.entry((predicate_key(&triple.predicate), from.clone(), to.clone()))
-            .or_insert_with(|| (triple.predicate.clone(), Vec::new()))
-            .1
-            .push(fact.statement.clone());
+        seen.entry((
+            normalize_predicate(&triple.predicate),
+            from.clone(),
+            to.clone(),
+        ))
+        .or_insert_with(|| (triple.predicate.clone(), Vec::new()))
+        .1
+        .push(fact.statement.clone());
     };
     for fact in &ontology.facts {
         if fact
             .triple
             .as_ref()
-            .is_some_and(|triple| !defined.contains(&predicate_key(&triple.predicate)))
+            .is_some_and(|triple| !defined.contains(&normalize_predicate(&triple.predicate)))
         {
             count(fact);
         }
     }
-    let held = store.held_facts()?;
+    let held = store.list_held_facts()?;
     for item in held.iter().filter(|item| !item.reversed) {
         count(&item.fact);
     }
@@ -611,11 +615,11 @@ pub fn propose_definitions(
         if statements.len() < options.definition_min_count.max(1) {
             continue;
         }
-        let definition = RelationDef::new(&predicate, &from, &to)?;
+        let definition = RelationDefinition::new(&predicate, &from, &to)?;
         let id = ProposalId::new(&format!("relation {}", definition.id))?;
         if rejected.definitions.contains(definition.id.as_str())
             || ontology
-                .relation_defs
+                .relation_definitions
                 .iter()
                 .any(|have| have.id == definition.id)
         {
@@ -630,7 +634,7 @@ pub fn propose_definitions(
             id,
             created_at,
             announced: false,
-            item: ProposalItem::RelationDef {
+            item: ProposalItem::RelationDefinition {
                 definition,
                 seen: statements.len(),
                 examples: statements.into_iter().take(EXAMPLES_SHOWN).collect(),

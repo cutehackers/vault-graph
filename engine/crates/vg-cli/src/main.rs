@@ -359,26 +359,26 @@ fn main() -> ExitCode {
         Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),
         Command::Verify { base } => gitflow::verify(cli.project.as_deref(), base.as_deref()),
         Command::Install { bin_dir } => install::install(bin_dir),
-        Command::Doctor => setup::doctor(cli.project.as_deref()),
+        Command::Doctor => setup::run_doctor(cli.project.as_deref()),
         Command::Build { paths, force } => commands::build(cli.project.as_deref(), &paths, force),
         Command::Review { action } => {
             rules::review(cli.project.as_deref(), action.unwrap_or(ReviewAction::List))
         }
         Command::Rules { action } => {
-            rules::rules(cli.project.as_deref(), action.unwrap_or(RulesAction::List))
+            rules::run_rules(cli.project.as_deref(), action.unwrap_or(RulesAction::List))
         }
-        Command::View { out, open } => viewer::view(cli.project.as_deref(), out, open),
+        Command::View { out, open } => viewer::write_page(cli.project.as_deref(), out, open),
         Command::Facts { action } => {
-            graph::facts(cli.project.as_deref(), action.unwrap_or(FactsAction::List))
+            graph::run_facts(cli.project.as_deref(), action.unwrap_or(FactsAction::List))
         }
         Command::Frame { action } => {
-            graph::frame(cli.project.as_deref(), action.unwrap_or(FrameAction::Show))
+            graph::run_frame(cli.project.as_deref(), action.unwrap_or(FrameAction::Show))
         }
-        Command::Vault { action } => graph::vault(cli.project.as_deref(), action),
+        Command::Vault { action } => graph::run_vault(cli.project.as_deref(), action),
         Command::Check { tool, input } => commands::check(cli.project.as_deref(), tool, &input),
         Command::Models {
             action: ModelsAction::Start,
-        } => commands::models_start(cli.project.as_deref()),
+        } => commands::start_models(cli.project.as_deref()),
         Command::Mcp => mcp::serve(cli.project.as_deref()),
     };
     match result {

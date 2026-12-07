@@ -1,58 +1,56 @@
-const canEdit = () => Boolean(DATA.edit);
+const isEditable = () => Boolean(GRAPH_INPUT.edit);
 
-let saving = false;
+let isSaving = false;
 
 async function request(method, path, body) {
   const response = await fetch(path, {
     method,
-    headers: { "Content-Type": "application/json", "X-Token": DATA.edit.token },
+    headers: { "Content-Type": "application/json", "X-Token": GRAPH_INPUT.edit.token },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await response.json();
-  if (!response.ok) throw Object.assign(new Error(data.error || response.statusText), { refused: data.refused });
-  return data;
+  const answer = await response.json();
+  if (!response.ok) throw Object.assign(new Error(answer.error || response.statusText), { refused: answer.refused });
+  return answer;
 }
 
 async function correct(body, nextKey) {
-  if (saving) return;
-  saving = true;
+  if (isSaving) return;
+  isSaving = true;
   try {
-    const data = await request("POST", "/corrections", body);
-    showCorrected(data, nextKey);
-    const made = data.corrections[data.corrections.length - 1];
+    const corrected = await request("POST", "/corrections", body);
+    showCorrected(corrected, nextKey);
+    const made = corrected.corrections[corrected.corrections.length - 1];
     toast("저장했습니다", "되돌리기", () => takeBack(made.id));
   } catch (error) {
     toast(`저장하지 못했습니다: ${error.message}`);
   } finally {
-    saving = false;
+    isSaving = false;
   }
 }
 
 async function takeBack(id) {
   try {
-    const data = await request("DELETE", `/corrections/${id}`);
-    showCorrected(data, state.selected && itemKey(state.selected));
+    const corrected = await request("DELETE", `/corrections/${id}`);
+    showCorrected(corrected, state.selected && itemKey(state.selected));
     toast("되돌렸습니다");
   } catch (error) {
-
     const why = error.refused ? "이 보정에 기대는 뒤의 보정이 있습니다. 그것을 먼저 되돌리세요." : error.message;
     toast(`되돌리지 못했습니다: ${why}`);
   }
 }
 
-function showCorrected(data, nextKey) {
-  const stepping = Boolean(state.issue) && state.issueCursor >= 0;
+function showCorrected(corrected, nextKey) {
+  const isStepping = Boolean(state.issue) && state.issueCursor >= 0;
   const cursor = state.issueCursor;
   ripples.length = 0;
-  buildModel(data);
+  buildModel(corrected);
   rebindState(nextKey);
-  if (stepping) moveOnInIssue(cursor);
+  if (isStepping) moveOnInIssue(cursor);
   placeNodes();
   reheat(0.18);
   refreshAll();
   const item = state.selected;
-
-  if (item) select(item, stepping || !inView(isEdge(item) ? [item.source, item.target] : [item]));
+  if (item) select(item, isStepping || !isInView(isEdge(item) ? [item.source, item.target] : [item]));
 }
 
 function moveOnInIssue(cursor) {
@@ -65,219 +63,202 @@ function moveOnInIssue(cursor) {
   } else state.issueCursor = -1;
 }
 
-const field = (label, control) => h("label", { class: "field" }, h("span", {}, label), control);
-const actionButton = (label, tone, onClick, key) =>
+const buildField = (label, control) => h("label", { class: "field" }, h("span", {}, label), control);
+const buildActionButton = (label, tone, onClick, key) =>
   h("button", { class: `act ${tone}`, on: { click: onClick } }, label, key && h("kbd", {}, key));
-const saveButton = (onClick) => h("button", { class: "act primary", on: { click: onClick } }, "저장");
+const buildSaveButton = (onClick) => h("button", { class: "act primary", on: { click: onClick } }, "저장");
 
-function options(values, selected, text = (value) => value) {
+function buildOptions(values, selected, text = (value) => value) {
   return values.map((value) => h("option", { value, selected: value === selected || null }, text(value)));
 }
 
-function predicateInput(selected) {
-  const fixed = DATA.edit.relations;
-  if (fixed) {
-    const names = Object.keys(fixed);
-    return h("select", {}, options(names.includes(selected) ? names : [selected, ...names], selected));
-  }
+function buildPredicateInput(selected) {
   const used = [...new Set(EDGES.map((edge) => edge.predicate))].sort();
-  return h("span", {}, h("input", { value: selected, list: "predicateNames" }), h("datalist", { id: "predicateNames" }, options(used)));
+  return h("span", {}, h("input", { value: selected, list: "predicateNames" }), h("datalist", { id: "predicateNames" }, buildOptions(used)));
 }
 
-function factualityInput(selected) {
-  const values = DATA.edit.factualities;
-  return values && h("select", {}, options(values, selected || "asserted", (value) => FACTUALITY[value]));
-}
+const buildTermInput = () => h("input", { list: "termNames", placeholder: "용어 이름", autocomplete: "off" });
+const readValue = (control) => (control.querySelector("input") || control).value.trim();
+const findNodeNamed = (name) => NODES.find((node) => listNamesOf(node).includes(name));
 
-const entityInput = () => h("input", { list: "entityNames", placeholder: "엔티티 이름", autocomplete: "off" });
-const valueOf = (control) => (control ? (control.querySelector("input") || control).value.trim() : null);
-const nodeNamed = (name) => NODES.find((node) => namesOf(node).includes(name));
-
-function relationForm(edge) {
-  const to = tripleOf(edge);
+function buildFactForm(edge) {
+  const to = nameTriple(edge);
   const ends = h("div", { class: "ends" });
-  const showEnds = () => ends.replaceChildren(h("b", {}, to.source), " → ", h("b", {}, to.target));
+  const showEnds = () => ends.replaceChildren(h("b", {}, to.subject), " → ", h("b", {}, to.object));
   const flip = () => {
-    [to.source, to.target] = [to.target, to.source];
+    [to.subject, to.object] = [to.object, to.subject];
     showEnds();
   };
-  const predicate = predicateInput(edge.predicate);
-  const factuality = factualityInput(edge.factuality);
+  const predicate = buildPredicateInput(edge.predicate);
   const save = () => {
-    to.predicate = valueOf(predicate);
-    to.factuality = valueOf(factuality);
+    to.predicate = readValue(predicate);
     if (!to.predicate) return toast("관계 이름을 넣어 주세요");
-    if (tripleKey(to) === tripleKey(tripleOf(edge))) return toast("바뀐 것이 없습니다");
-    correct({ action: "change_relation", relation: tripleOf(edge), to }, tripleKey(to));
+    if (tripleKey(to) === tripleKey(nameTriple(edge))) return toast("바뀐 것이 없습니다");
+    correct({ action: "change_fact", fact: nameTriple(edge), to }, tripleKey(to));
   };
   showEnds();
   return [
-    h("div", { class: "field" }, h("span", {}, "방향"), ends, actionButton("뒤집기", "", flip)),
-    field("관계", predicate),
-    factuality && field("사실성", factuality),
-    saveButton(save),
+    h("div", { class: "field" }, h("span", {}, "방향"), ends, buildActionButton("뒤집기", "", flip)),
+    buildField("관계", predicate),
+    buildSaveButton(save),
   ];
 }
 
-function edgeActions(edge) {
-  if (!canEdit()) return null;
+function buildEdgeActions(edge) {
+  if (!isEditable()) return null;
   const editor = h("div", { class: "editor", hidden: true });
   const toggle = () => {
-    if (editor.hidden) editor.replaceChildren(...relationForm(edge).filter(Boolean));
+    if (editor.hidden) editor.replaceChildren(...buildFactForm(edge));
     editor.hidden = !editor.hidden;
   };
   return [
     h(
       "div",
       { class: "actions" },
-      actionButton("맞음", "ok", () => confirmRelation(edge), "Y"),
-      actionButton("틀림", "bad", () => rejectRelation(edge), "N"),
-      actionButton("고치기", "", toggle),
+      buildActionButton("맞음", "ok", () => confirmFact(edge), "Y"),
+      buildActionButton("틀림", "bad", () => rejectFact(edge), "N"),
+      buildActionButton("고치기", "", toggle),
     ),
     editor,
   ];
 }
 
-const confirmRelation = (edge) =>
-  correct({ action: "confirm_relation", relation: tripleOf(edge) }, itemKey(edge));
-const rejectRelation = (edge) => correct({ action: "reject_relation", relation: tripleOf(edge) }, null);
+const confirmFact = (edge) => correct({ action: "confirm_fact", fact: nameTriple(edge) }, itemKey(edge));
+const rejectFact = (edge) => correct({ action: "reject_fact", fact: nameTriple(edge) }, null);
 
-function kindSelect(node) {
-  const kinds = DATA.edit.kinds;
-  if (!kinds) return null;
-  const select = h("select", { class: "kind", title: "종류 바꾸기" }, options([NO_KIND, ...kinds], kindOf(node)));
-  select.onchange = () => correct({ action: "set_kind", entity: node.name, value: select.value === NO_KIND ? "" : select.value }, itemKey(node));
+function buildKindSelect(node) {
+  const select = h("select", { class: "kind", title: "종류 바꾸기" }, buildOptions([NO_KIND, ...GRAPH_INPUT.edit.kinds], kindOf(node)));
+  select.onchange = () =>
+    correct({ action: "set_kind", term: node.name, value: select.value === NO_KIND ? "" : select.value }, itemKey(node));
   return select;
 }
 
-function renameForm(node) {
+function buildRenameForm(node) {
   const name = h("input", { value: node.name });
   const save = () => {
     const value = name.value.trim();
     if (!value || value === node.name) return toast("바뀐 것이 없습니다");
-    correct({ action: "rename", entity: node.name, value }, nodeKey(value));
+    correct({ action: "rename_term", term: node.name, value }, nodeKey(value));
   };
-  return [field("이름", name), h("div", { class: "sub" }, "지금 이름은 다른 표기로 남습니다."), saveButton(save)];
+  return [buildField("이름", name), h("div", { class: "sub" }, "지금 이름은 다른 표기로 남습니다."), buildSaveButton(save)];
 }
 
-function mergeForm(node) {
-  const other = entityInput();
+function buildMergeForm(node) {
+  const other = buildTermInput();
   const save = () => {
-    const into = nodeNamed(other.value.trim());
-    if (!into || into === node) return toast("합칠 엔티티를 목록에서 골라 주세요");
-    correct({ action: "merge", entity: node.name, value: into.name }, nodeKey(into.name));
+    const into = findNodeNamed(other.value.trim());
+    if (!into || into === node) return toast("합칠 용어를 목록에서 골라 주세요");
+    correct({ action: "merge_terms", term: node.name, into: into.name }, nodeKey(into.name));
   };
   return [
-    field("합칠 곳", other),
-    h("div", { class: "sub" }, `'${node.name}'의 표기와 관계가 고른 엔티티로 옮겨 갑니다. 고른 엔티티의 이름이 남습니다.`),
-    saveButton(save),
+    buildField("합칠 곳", other),
+    h("div", { class: "sub" }, `'${node.name}'의 표기와 사실이 고른 용어로 옮겨 갑니다. 고른 용어의 이름이 남습니다.`),
+    buildSaveButton(save),
   ];
 }
 
-function quoteChoices(node, other) {
-  const mentions = (ev, who) => namesOf(who).some((name) => ev.quote.toLowerCase().includes(name.toLowerCase()));
+function listQuoteChoices(node, other) {
+  const hasNameOf = (cited, who) => listNamesOf(who).some((name) => cited.quote.toLowerCase().includes(name.toLowerCase()));
   const seen = new Set();
   const quotes = [...(node.evidence || []), ...(other.evidence || [])].filter(
-    (ev) => ev.quote && !seen.has(ev.quote) && seen.add(ev.quote),
+    (cited) => cited.quote && !seen.has(cited.quote) && seen.add(cited.quote),
   );
-  const both = (ev) => mentions(ev, node) && mentions(ev, other);
-  return quotes.sort((a, b) => both(b) - both(a)).slice(0, 12);
+  const hasBoth = (cited) => hasNameOf(cited, node) && hasNameOf(cited, other);
+  return quotes.sort((a, b) => hasBoth(b) - hasBoth(a)).slice(0, 12);
 }
 
-function addRelationForm(node) {
-  const direction = h("select", {}, h("option", { value: "out" }, "이 엔티티 → 상대"), h("option", { value: "in" }, "상대 → 이 엔티티"));
-  const other = entityInput();
-  const predicate = predicateInput(DATA.edit.relations ? Object.keys(DATA.edit.relations)[0] : "");
-  const factuality = factualityInput("asserted");
+function buildAddFactForm(node) {
+  const direction = h("select", {}, h("option", { value: "out" }, "이 용어 → 상대"), h("option", { value: "in" }, "상대 → 이 용어"));
+  const other = buildTermInput();
+  const predicate = buildPredicateInput("");
   const quote = h("select", {});
   let quotes = [];
   const listQuotes = () => {
-    const target = nodeNamed(other.value.trim());
-    quotes = target && target !== node ? quoteChoices(node, target) : [];
+    const target = findNodeNamed(other.value.trim());
+    quotes = target && target !== node ? listQuoteChoices(node, target) : [];
     quote.replaceChildren(
-      ...quotes.map((ev, i) => h("option", { value: i }, ev.quote.length > 70 ? `${ev.quote.slice(0, 69)}…` : ev.quote)),
+      ...quotes.map((cited, i) => h("option", { value: i }, cited.quote.length > 70 ? `${cited.quote.slice(0, 69)}…` : cited.quote)),
     );
   };
   other.addEventListener("input", listQuotes);
   const save = () => {
-    const target = nodeNamed(other.value.trim());
-    if (!target || target === node) return toast("상대 엔티티를 목록에서 골라 주세요");
-    if (!valueOf(predicate)) return toast("관계 이름을 넣어 주세요");
-    const [source, end] = direction.value === "out" ? [node, target] : [target, node];
-    const relation = { source: source.name, predicate: valueOf(predicate), target: end.name, factuality: valueOf(factuality) };
-    if (!quotes[quote.value]) return toast("근거 문장이 있어야 합니다. 두 용어의 근거 문장 가운데 하나를 골라 주세요");
-    correct({ action: "add_relation", relation, quote: quotes[quote.value] }, tripleKey(relation));
+    const target = findNodeNamed(other.value.trim());
+    if (!target || target === node) return toast("상대 용어를 목록에서 골라 주세요");
+    if (!readValue(predicate)) return toast("관계 이름을 넣어 주세요");
+    const cited = quotes[quote.value];
+    if (!cited) return toast("근거 문장이 있어야 합니다. 두 용어의 근거 문장 가운데 하나를 골라 주세요");
+    const [subject, object] = direction.value === "out" ? [node, target] : [target, node];
+    const fact = { subject: subject.name, predicate: readValue(predicate), object: object.name };
+    correct({ action: "add_fact", fact, quote: { document: cited.document, quote: cited.quote } }, tripleKey(fact));
   };
   listQuotes();
   return [
-    field("방향", direction),
-    field("상대", other),
-    field("관계", predicate),
-    factuality && field("사실성", factuality),
-    field("근거", quote),
-    saveButton(save),
+    buildField("방향", direction),
+    buildField("상대", other),
+    buildField("관계", predicate),
+    buildField("근거 문장", quote),
+    buildSaveButton(save),
   ];
 }
 
-function nodeActions(node) {
-  if (!canEdit()) return null;
+function buildNodeActions(node) {
+  if (!isEditable()) return null;
   const editor = h("div", { class: "editor", hidden: true });
   let shown = null;
-  const toggle = (form) => () => {
-    const closing = shown === form && !editor.hidden;
-    editor.hidden = closing;
-    shown = form;
-    if (closing) return;
-    editor.replaceChildren(...form(node).filter(Boolean));
+  const toggle = (buildForm) => () => {
+    const isClosing = shown === buildForm && !editor.hidden;
+    editor.hidden = isClosing;
+    shown = buildForm;
+    if (isClosing) return;
+    editor.replaceChildren(...buildForm(node));
     editor.querySelector("input, select").focus();
   };
-  const reject = () => correct({ action: "reject_entity", entity: node.name }, null);
+  const reject = () => correct({ action: "reject_term", term: node.name }, null);
   return [
     h(
       "div",
       { class: "actions" },
-      kindSelect(node),
-      actionButton("이름", "", toggle(renameForm)),
-      actionButton("합치기", "", toggle(mergeForm)),
-      actionButton("관계 더하기", "", toggle(addRelationForm)),
-      actionButton("엔티티 아님", "bad", reject),
+      buildKindSelect(node),
+      buildActionButton("이름", "", toggle(buildRenameForm)),
+      buildActionButton("합치기", "", toggle(buildMergeForm)),
+      buildActionButton("사실 더하기", "", toggle(buildAddFactForm)),
+      buildActionButton("용어 아님", "bad", reject),
     ),
     editor,
   ];
 }
 
-const FIXES_SHOWN = 40;
-const tripleText = (t) => `${t.source} ${t.predicate} ${t.target}`;
+const CORRECTIONS_SHOWN = 40;
+const describeTriple = (triple) => `${triple.subject} ${triple.predicate} ${triple.object}`;
 const CORRECTION_TEXT = {
-  set_kind: (c) => ["종류", `${c.entity} → ${c.value}`],
-  rename: (c) => ["이름", `${c.entity} → ${c.value}`],
-  merge: (c) => ["합침", `${c.entity} → ${c.value}`],
-  reject_entity: (c) => ["엔티티 아님", c.entity],
-  confirm_relation: (c) => ["맞음", tripleText(c.relation)],
-  reject_relation: (c) => ["틀림", tripleText(c.relation)],
-  change_relation: (c) => ["고침", `${tripleText(c.relation)} → ${tripleText(c.to)}`],
-  add_relation: (c) => ["더함", tripleText(c.relation)],
+  set_kind: (made) => ["종류", `${made.term} → ${made.value || NO_KIND}`],
+  rename_term: (made) => ["이름", `${made.term} → ${made.value}`],
+  merge_terms: (made) => ["합침", `${made.term} → ${made.into}`],
+  reject_term: (made) => ["용어 아님", made.term],
+  confirm_fact: (made) => ["맞음", describeTriple(made.fact)],
+  reject_fact: (made) => ["틀림", describeTriple(made.fact)],
+  change_fact: (made) => ["고침", `${describeTriple(made.fact)} → ${describeTriple(made.to)}`],
+  add_fact: (made) => ["더함", describeTriple(made.fact)],
 };
 
-function correctionRow(c) {
-  const [what, text] = CORRECTION_TEXT[c.action](c);
-  const unused = c.outcome === "absent";
+function buildCorrectionRow(made) {
+  const [what, text] = CORRECTION_TEXT[made.action](made);
   return h(
     "div",
-    { class: `fix${unused ? " off" : ""}`, title: unused ? "지금 추출 결과에는 해당하는 것이 없습니다" : text },
+    { class: "fix", title: text },
     h("b", {}, what),
     h("span", { class: "t" }, text),
-    h("button", { title: "되돌리기", on: { click: () => takeBack(c.id) } }, "×"),
+    h("button", { title: "되돌리기", on: { click: () => takeBack(made.id) } }, "×"),
   );
 }
 
 function renderCorrections() {
-  $("fixWrap").hidden = !canEdit();
-  if (!canEdit()) return;
-  const made = DATA.corrections || [];
+  $("fixWrap").hidden = !isEditable();
+  if (!isEditable()) return;
+  const made = GRAPH_INPUT.corrections || [];
   $("fixTotal").textContent = made.length ? `${made.length}건` : "";
-  const rows = made.slice(-FIXES_SHOWN).reverse().map(correctionRow);
-  const empty = h("div", { class: "hint" }, "엔티티나 관계를 눌러 맞음, 틀림을 표시하거나 고치면 여기에 쌓입니다.");
+  const rows = made.slice(-CORRECTIONS_SHOWN).reverse().map(buildCorrectionRow);
+  const empty = h("div", { class: "hint" }, "용어나 사실을 눌러 맞음, 틀림을 표시하거나 고치면 여기에 쌓입니다.");
   $("fixes").replaceChildren(...(rows.length ? rows : [empty]));
-  $("entityNames").replaceChildren(...options(NODES.map((node) => node.name)));
+  $("termNames").replaceChildren(...buildOptions(NODES.map((node) => node.name)));
 }

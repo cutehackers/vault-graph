@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use vg_build::{BuildError, BuildReport, Builder, ChunkOptions, EmbeddingMerger, content_hash};
+use vg_build::{BuildError, BuildReport, Builder, ChunkOptions, EmbeddingMerger, hash_content};
 use vg_model::ToolCall;
 use vg_store::{Store, VerdictRecord, now};
 use vg_verify::{Gate, ShaclChecker};
@@ -53,7 +53,7 @@ fn collect(path: &Path, out: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn document_name(project: &Path, document: &Path) -> String {
+fn name_document(project: &Path, document: &Path) -> String {
     let full = std::fs::canonicalize(document).unwrap_or_else(|_| document.to_owned());
     let base = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
     full.strip_prefix(&base)
@@ -64,8 +64,8 @@ fn document_name(project: &Path, document: &Path) -> String {
 
 fn print_report(report: &BuildReport) {
     println!("  chunks (model calls): {}", report.chunks);
-    println!("  published concepts: {}", report.published_concepts.len());
-    for name in &report.published_concepts {
+    println!("  published terms: {}", report.published_terms.len());
+    for name in &report.published_terms {
         println!("    {name}");
     }
     println!("  published facts: {}", report.published_facts.len());
@@ -118,9 +118,9 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
         "no document (.md, .markdown, .txt) was found"
     );
 
-    let config = store.config()?;
-    let (embedder, chat) = crate::graph::models(&config);
-    let frame = crate::graph::frame_options(&config.frame);
+    let config = store.read_config()?;
+    let (embedder, chat) = crate::graph::connect_models(&config);
+    let frame = crate::graph::read_frame_options(&config.frame);
     let merger = EmbeddingMerger::new(&embedder).with_threshold(config.build.merge_threshold);
     let reasoner = vg_build::DefaultReasoner::default();
     let project_dir = store.root().parent().unwrap_or(store.root()).to_owned();
@@ -128,7 +128,7 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
     let (mut proposed, mut failed, mut skipped) = (0, 0, 0);
     let total = documents.len();
     for (index, document) in documents.iter().enumerate() {
-        let name = document_name(&project_dir, document);
+        let name = name_document(&project_dir, document);
         let text = match std::fs::read_to_string(document) {
             Ok(text) => text,
             Err(err) => {
@@ -137,8 +137,8 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
                 continue;
             }
         };
-        let hash = content_hash(&text);
-        if !force && store.built_hashes()?.get(&name) == Some(&hash) {
+        let hash = hash_content(&text);
+        if !force && store.read_built_hashes()?.get(&name) == Some(&hash) {
             println!(
                 "[{}/{total}] {name}: unchanged since the last build, skipped",
                 index + 1
@@ -182,7 +182,7 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
         }
     }
     if skipped + failed < total {
-        match crate::graph::after_build(&store, &embedder, &chat, frame) {
+        match crate::graph::propose_after_build(&store, &embedder, &chat, frame) {
             Ok(()) => {}
             Err(err) => println!("Kinds and relation definitions were not proposed: {err:#}"),
         }
@@ -207,7 +207,7 @@ pub(crate) fn check_and_log(
     if let Err(err) = store.log_verdict(&VerdictRecord {
         at: now(),
         session_id,
-        call: for_the_log(call, &verdict),
+        call: trim_for_the_log(call, &verdict),
         verdict: verdict.clone(),
     }) {
         eprintln!("vg: the verdict was not logged: {err}");
@@ -217,7 +217,7 @@ pub(crate) fn check_and_log(
 
 const LOGGED_CHARS: usize = 400;
 
-fn for_the_log(mut call: ToolCall, verdict: &vg_model::Verdict) -> ToolCall {
+fn trim_for_the_log(mut call: ToolCall, verdict: &vg_model::Verdict) -> ToolCall {
     if !verdict.is_allow() {
         return call;
     }
@@ -255,8 +255,8 @@ pub(crate) fn check(explicit: Option<&Path>, tool: String, input: &str) -> anyho
     Ok(())
 }
 
-pub(crate) fn models_start(explicit: Option<&Path>) -> anyhow::Result<()> {
-    let config = project::open(explicit, None)?.config()?;
+pub(crate) fn start_models(explicit: Option<&Path>) -> anyhow::Result<()> {
+    let config = project::open(explicit, None)?.read_config()?;
     let dir = match config.models.dir.strip_prefix("~/") {
         Some(rest) => Path::new(&std::env::var_os("HOME").context("HOME is not set")?).join(rest),
         None => config.models.dir.clone().into(),

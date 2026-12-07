@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ActionId, ConceptId, FactId, KindId, RelationId, RuleId};
+use crate::{ActionId, FactId, KindId, RelationId, RuleId, TermId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -44,11 +44,11 @@ impl Basis {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Concept {
-    pub id: ConceptId,
+pub struct Term {
+    pub id: TermId,
     pub label: String,
     pub aliases: Vec<String>,
-    pub parent: Option<ConceptId>,
+    pub parent: Option<TermId>,
     #[serde(default)]
     pub kind: Option<KindId>,
     pub evidence: Evidence,
@@ -62,14 +62,14 @@ pub struct Kind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct RelationDef {
+pub struct RelationDefinition {
     pub id: RelationId,
     pub predicate: String,
     pub from: KindId,
     pub to: KindId,
 }
 
-impl RelationDef {
+impl RelationDefinition {
     pub fn new(predicate: &str, from: &KindId, to: &KindId) -> Result<Self, crate::ModelError> {
         Ok(Self {
             id: RelationId::new(&format!("{predicate} from {from} to {to}"))?,
@@ -81,16 +81,16 @@ impl RelationDef {
 }
 
 #[must_use]
-pub fn predicate_key(predicate: &str) -> String {
+pub fn normalize_predicate(predicate: &str) -> String {
     crate::Slug::new(predicate)
         .map_or_else(|_| "related".to_owned(), |slug| slug.as_str().to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Triple {
-    pub subject: ConceptId,
+    pub subject: TermId,
     pub predicate: String,
-    pub object: ConceptId,
+    pub object: TermId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -139,7 +139,7 @@ impl Fact {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ActionDef {
+pub struct ActionDefinition {
     pub id: ActionId,
     pub label: String,
     pub tool: String,

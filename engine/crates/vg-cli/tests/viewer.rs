@@ -7,8 +7,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 
 use serde_json::{Value, json};
 use vg_model::{
-    CodeVerified, Concept, ConceptId, Evidence, Fact, Kind, KindId, Published, RelationDef, Source,
-    Triple,
+    CodeVerified, Evidence, Fact, Kind, KindId, Published, RelationDefinition, Source, Term,
+    TermId, Triple,
 };
 use vg_store::Store;
 
@@ -42,9 +42,9 @@ fn evidence(quote: &str) -> Evidence {
 
 fn term(store: &Store, name: &str, kind: Option<&str>, quote: &str) {
     store
-        .publish_concept(&Published::verified(
-            Concept {
-                id: ConceptId::new(name).unwrap(),
+        .publish_term(&Published::verified(
+            Term {
+                id: TermId::new(name).unwrap(),
                 label: name.into(),
                 aliases: vec![],
                 parent: None,
@@ -60,9 +60,9 @@ fn fact(store: &Store, subject: &str, predicate: &str, object: &str) {
     let statement = format!("{subject} {predicate} {object}");
     let fact = Fact::of_triple(
         Triple {
-            subject: ConceptId::new(subject).unwrap(),
+            subject: TermId::new(subject).unwrap(),
             predicate: predicate.into(),
-            object: ConceptId::new(object).unwrap(),
+            object: TermId::new(object).unwrap(),
         },
         statement.clone(),
         evidence(&format!("{statement}.")),
@@ -87,8 +87,8 @@ fn project() -> (tempfile::TempDir, Store) {
             .unwrap();
     }
     store
-        .publish_relation_def(&Published::from_original(
-            RelationDef::new(
+        .publish_relation_definition(&Published::from_original(
+            RelationDefinition::new(
                 "owns",
                 &KindId::new("team").unwrap(),
                 &KindId::new("service").unwrap(),
@@ -241,7 +241,7 @@ impl Drop for Review {
 }
 
 fn edge(source: &str, predicate: &str, target: &str) -> Value {
-    json!({ "source": source, "predicate": predicate, "target": target, "factuality": null })
+    json!({ "subject": source, "predicate": predicate, "object": target })
 }
 
 fn fact_ids(store: &Store) -> Vec<String> {
@@ -257,13 +257,13 @@ fn fact_ids(store: &Store) -> Vec<String> {
 fn kind_of(store: &Store, name: &str) -> Option<String> {
     let ontology = store.load().unwrap();
     ontology
-        .kind_of(&ConceptId::new(name).unwrap())
+        .kind_of(&TermId::new(name).unwrap())
         .map(ToString::to_string)
 }
 
-fn judgments(store: &Store) -> Vec<String> {
+fn read_judgments(store: &Store) -> Vec<String> {
     store
-        .judgments()
+        .read_judgments()
         .unwrap()
         .iter()
         .map(|judgment| {
@@ -286,7 +286,7 @@ fn the_file_to_read_is_one_page_that_loads_nothing_and_cannot_edit() {
     for needed in [
         "payments team owns billing-api.",
         "\"kinds\":[",
-        "\"definitions\":[",
+        "\"relation_definitions\":[",
         "\"from\":\"team\"",
         "<canvas id=\"c\">",
     ] {
@@ -310,7 +310,7 @@ fn the_review_page_is_served_only_with_its_token_and_only_to_this_computer() {
     assert_eq!(page.status, 200);
     assert!(page.body.contains("\"edit\":{"), "no editing in the page");
 
-    let reject = json!({ "action": "reject_entity", "entity": "pg" }).to_string();
+    let reject = json!({ "action": "reject_term", "term": "pg" }).to_string();
     let without = review.send("POST", "/corrections", &host, None, &reject);
     assert_eq!(without.status, 403);
     let elsewhere = review.send(
@@ -325,10 +325,10 @@ fn the_review_page_is_served_only_with_its_token_and_only_to_this_computer() {
         store
             .load()
             .unwrap()
-            .concept(&ConceptId::new("pg").unwrap())
+            .find_term(&TermId::new("pg").unwrap())
             .is_some()
     );
-    assert!(judgments(&store).is_empty());
+    assert!(read_judgments(&store).is_empty());
     assert!(review.close().contains("0 correction(s) were saved"));
 }
 
@@ -338,44 +338,44 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     let review = Review::open(dir.path());
 
     let kind =
-        review.correct(&json!({ "action": "set_kind", "entity": "postgres", "value": "database" }));
+        review.correct(&json!({ "action": "set_kind", "term": "postgres", "value": "database" }));
     assert_eq!(kind.status, 200, "{}", kind.body);
     assert_eq!(kind_of(&store, "postgres").as_deref(), Some("database"));
     assert_eq!(kind.json()["corrections"][0]["id"], 1);
 
-    let renamed =
-        review.correct(&json!({ "action": "rename", "entity": "postgres", "value": "PostgreSQL" }));
+    let renamed = review
+        .correct(&json!({ "action": "rename_term", "term": "postgres", "value": "PostgreSQL" }));
     assert_eq!(renamed.status, 200, "{}", renamed.body);
     let ontology = store.load().unwrap();
     let postgres = ontology
-        .concept(&ConceptId::new("postgres").unwrap())
+        .find_term(&TermId::new("postgres").unwrap())
         .unwrap();
     assert_eq!(postgres.label, "PostgreSQL");
     assert_eq!(postgres.aliases, vec!["postgres".to_owned()]);
 
     let merged = review.correct(
-        &json!({ "action": "merge", "entity": "invoice service", "value": "billing-api" }),
+        &json!({ "action": "merge_terms", "term": "invoice service", "into": "billing-api" }),
     );
     assert_eq!(merged.status, 200, "{}", merged.body);
     let ontology = store.load().unwrap();
     assert!(
         ontology
-            .concept(&ConceptId::new("invoice service").unwrap())
+            .find_term(&TermId::new("invoice service").unwrap())
             .is_none()
     );
     let kept = ontology
-        .concept(&ConceptId::new("billing-api").unwrap())
+        .find_term(&TermId::new("billing-api").unwrap())
         .unwrap();
     assert_eq!(kept.aliases, vec!["invoice service".to_owned()]);
     assert!(fact_ids(&store).contains(&"billing-api-reads-pg".to_owned()));
 
     let merged_twice =
-        review.correct(&json!({ "action": "merge", "entity": "pg", "value": "PostgreSQL" }));
+        review.correct(&json!({ "action": "merge_terms", "term": "pg", "into": "PostgreSQL" }));
     assert_eq!(merged_twice.status, 200, "{}", merged_twice.body);
     assert!(fact_ids(&store).contains(&"billing-api-reads-postgres".to_owned()));
 
     let confirmed = review.correct(&json!({
-        "action": "confirm_relation", "relation": edge("billing-api", "uses", "PostgreSQL"),
+        "action": "confirm_fact", "fact": edge("billing-api", "uses", "PostgreSQL"),
     }));
     assert_eq!(confirmed.status, 200, "{}", confirmed.body);
     assert!(
@@ -388,8 +388,8 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     );
 
     let changed = review.correct(&json!({
-        "action": "change_relation",
-        "relation": edge("billing-api", "reads", "PostgreSQL"),
+        "action": "change_fact",
+        "fact": edge("billing-api", "reads", "PostgreSQL"),
         "to": edge("billing-api", "writes to", "PostgreSQL"),
     }));
     assert_eq!(changed.status, 200, "{}", changed.body);
@@ -401,7 +401,7 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     assert!(!ids.contains(&"billing-api-reads-postgres".to_owned()));
 
     let no_quote = review.correct(&json!({
-        "action": "add_relation", "relation": edge("payments team", "pages", "PostgreSQL"),
+        "action": "add_fact", "fact": edge("payments team", "pages", "PostgreSQL"),
     }));
     assert_eq!(no_quote.status, 400);
     assert!(
@@ -411,20 +411,20 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
             .contains("evidence")
     );
     let added = review.correct(&json!({
-        "action": "add_relation",
-        "relation": edge("payments team", "pages", "PostgreSQL"),
+        "action": "add_fact",
+        "fact": edge("payments team", "pages", "PostgreSQL"),
         "quote": { "document": "docs/services.md", "quote": "billing-api uses postgres." },
     }));
     assert_eq!(added.status, 200, "{}", added.body);
     assert!(fact_ids(&store).contains(&"payments-team-pages-postgres".to_owned()));
 
     let rejected = review.correct(&json!({
-        "action": "reject_relation", "relation": edge("payments team", "owns", "billing-api"),
+        "action": "reject_fact", "fact": edge("payments team", "owns", "billing-api"),
     }));
     assert_eq!(rejected.status, 200, "{}", rejected.body);
     assert!(!fact_ids(&store).contains(&"payments-team-owns-billing-api".to_owned()));
     assert!(
-        vg_build::rejections(&store)
+        vg_build::replay_rejections(&store)
             .unwrap()
             .facts
             .contains("payments-team-owns-billing-api")
@@ -438,20 +438,20 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     assert_eq!(back.status, 200, "{}", back.body);
     assert!(fact_ids(&store).contains(&"payments-team-owns-billing-api".to_owned()));
     assert!(
-        !vg_build::rejections(&store)
+        !vg_build::replay_rejections(&store)
             .unwrap()
             .facts
             .contains("payments-team-owns-billing-api")
     );
     assert_eq!(back.json()["corrections"].as_array().unwrap().len(), 7);
 
-    let gone = review.correct(&json!({ "action": "reject_entity", "entity": "payments team" }));
+    let gone = review.correct(&json!({ "action": "reject_term", "term": "payments team" }));
     assert_eq!(gone.status, 200, "{}", gone.body);
     assert!(
         store
             .load()
             .unwrap()
-            .concept(&ConceptId::new("payments team").unwrap())
+            .find_term(&TermId::new("payments team").unwrap())
             .is_none()
     );
     assert!(
@@ -460,16 +460,16 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
             .any(|id| id.starts_with("payments-team"))
     );
 
-    let log = judgments(&store);
+    let log = read_judgments(&store);
     for line in [
         "viewer set_kind postgres",
-        "viewer rename postgres",
-        "viewer merge invoice-service",
+        "viewer rename_term postgres",
+        "viewer merge_terms invoice-service",
         "viewer confirm_fact billing-api-uses-postgres",
         "viewer add_fact billing-api-writes-to-postgres",
         "viewer reject_fact payments-team-owns-billing-api",
         "viewer undo payments-team-owns-billing-api",
-        "viewer reject_entity payments-team",
+        "viewer reject_term payments-team",
     ] {
         assert!(
             log.iter().any(|entry| entry == line),
@@ -492,16 +492,16 @@ fn a_held_fact_is_shown_with_its_reason_and_a_person_can_publish_it() {
         None,
         "",
     );
-    assert!(page.body.contains("\"decision\":\"review\""));
+    assert!(page.body.contains("\"state\":\"held\""));
     assert!(page.body.contains("the direction is reversed"));
     assert!(page.body.contains("\"direction\":false"));
 
     let confirmed = review.correct(&json!({
-        "action": "confirm_relation", "relation": edge("billing-api", "owns", "payments team"),
+        "action": "confirm_fact", "fact": edge("billing-api", "owns", "payments team"),
     }));
     assert_eq!(confirmed.status, 200, "{}", confirmed.body);
-    assert!(store.held_facts().unwrap().is_empty());
+    assert!(store.list_held_facts().unwrap().is_empty());
     assert!(fact_ids(&store).contains(&"billing-api-owns-payments-team".to_owned()));
     vg_build::settle_facts(&store).unwrap();
-    assert!(store.held_facts().unwrap().is_empty());
+    assert!(store.list_held_facts().unwrap().is_empty());
 }

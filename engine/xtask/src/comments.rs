@@ -8,20 +8,20 @@ pub(crate) struct Comment {
     pub(crate) text: String,
 }
 
-fn is_ident(c: char) -> bool {
+pub(crate) fn is_ident(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-fn starts_with(chars: &[char], at: usize, text: &str) -> bool {
+fn has_text_at(chars: &[char], at: usize, text: &str) -> bool {
     text.chars()
         .enumerate()
         .all(|(offset, c)| chars.get(at + offset) == Some(&c))
 }
 
-fn raw_string_end(chars: &[char], at: usize) -> Option<usize> {
+pub(crate) fn find_raw_string_end(chars: &[char], at: usize) -> Option<usize> {
     let after_prefix = ["br", "cr", "r"]
         .iter()
-        .find(|prefix| starts_with(chars, at, prefix))
+        .find(|prefix| has_text_at(chars, at, prefix))
         .map(|prefix| at + prefix.len())?;
     let hashes = chars[after_prefix..]
         .iter()
@@ -48,7 +48,7 @@ fn raw_string_end(chars: &[char], at: usize) -> Option<usize> {
     Some(chars.len())
 }
 
-pub(crate) fn find(source: &str) -> Vec<Comment> {
+pub(crate) fn find_comments(source: &str) -> Vec<Comment> {
     let chars: Vec<char> = source.chars().collect();
     let mut found = Vec::new();
     let mut line = 1;
@@ -62,7 +62,7 @@ pub(crate) fn find(source: &str) -> Vec<Comment> {
     };
     while i < chars.len() {
         let c = chars[i];
-        if starts_with(&chars, i, "//") {
+        if has_text_at(&chars, i, "//") {
             let end = chars[i..]
                 .iter()
                 .position(|c| *c == '\n')
@@ -72,14 +72,14 @@ pub(crate) fn find(source: &str) -> Vec<Comment> {
                 text: chars[i..end].iter().collect(),
             });
             i = end;
-        } else if starts_with(&chars, i, "/*") {
+        } else if has_text_at(&chars, i, "/*") {
             let mut depth = 1;
             let mut end = i + 2;
             while end < chars.len() && depth > 0 {
-                if starts_with(&chars, end, "/*") {
+                if has_text_at(&chars, end, "/*") {
                     depth += 1;
                     end += 2;
-                } else if starts_with(&chars, end, "*/") {
+                } else if has_text_at(&chars, end, "*/") {
                     depth -= 1;
                     end += 2;
                 } else {
@@ -99,7 +99,7 @@ pub(crate) fn find(source: &str) -> Vec<Comment> {
             i = advance(i, end + 1, &mut line);
         } else if matches!(c, 'r' | 'b' | 'c')
             && (i == 0 || !is_ident(chars[i - 1]))
-            && let Some(end) = raw_string_end(&chars, i)
+            && let Some(end) = find_raw_string_end(&chars, i)
         {
             i = advance(i, end, &mut line);
         } else if c == '\'' {
@@ -124,23 +124,23 @@ pub(crate) fn find(source: &str) -> Vec<Comment> {
     found
 }
 
-fn line_at(chars: &[char], at: usize) -> usize {
+fn count_line_at(chars: &[char], at: usize) -> usize {
     1 + chars[..at.min(chars.len())]
         .iter()
         .filter(|c| **c == '\n')
         .count()
 }
 
-fn comment_at(chars: &[char], from: usize, to: usize) -> Comment {
+fn make_comment_at(chars: &[char], from: usize, to: usize) -> Comment {
     Comment {
-        line: line_at(chars, from),
+        line: count_line_at(chars, from),
         text: chars[from..to.min(chars.len())].iter().take(60).collect(),
     }
 }
 
 fn end_of(chars: &[char], from: usize, closing: &str) -> usize {
     (from..chars.len())
-        .find(|at| starts_with(chars, *at, closing))
+        .find(|at| has_text_at(chars, *at, closing))
         .map_or(chars.len(), |at| at + closing.chars().count())
 }
 
@@ -149,9 +149,9 @@ fn find_between(source: &str, opening: &str, closing: &str) -> Vec<Comment> {
     let mut found = Vec::new();
     let mut i = 0;
     while i < chars.len() {
-        if starts_with(&chars, i, opening) {
+        if has_text_at(&chars, i, opening) {
             let end = end_of(&chars, i, closing);
-            found.push(comment_at(&chars, i, end));
+            found.push(make_comment_at(&chars, i, end));
             i = end;
         } else {
             i += 1;
@@ -163,7 +163,7 @@ fn find_between(source: &str, opening: &str, closing: &str) -> Vec<Comment> {
 const WORDS_BEFORE_A_PATTERN: [&str; 7] =
     ["return", "typeof", "case", "in", "of", "delete", "void"];
 
-fn can_start_a_pattern(last: Option<char>, word: &str) -> bool {
+fn is_pattern_start(last: Option<char>, word: &str) -> bool {
     match last {
         None => true,
         Some(c) if "(,=:[!&|?{};+-*%<>~^".contains(c) => true,
@@ -171,7 +171,7 @@ fn can_start_a_pattern(last: Option<char>, word: &str) -> bool {
     }
 }
 
-fn quoted_end(chars: &[char], from: usize, quote: char) -> usize {
+pub(crate) fn find_quoted_end(chars: &[char], from: usize, quote: char) -> usize {
     let mut end = from + 1;
     while end < chars.len() && chars[end] != quote {
         end += if chars[end] == '\\' { 2 } else { 1 };
@@ -179,7 +179,7 @@ fn quoted_end(chars: &[char], from: usize, quote: char) -> usize {
     end + 1
 }
 
-fn pattern_end(chars: &[char], from: usize) -> usize {
+fn find_pattern_end(chars: &[char], from: usize) -> usize {
     let mut end = from + 1;
     let mut in_class = false;
     while end < chars.len() {
@@ -195,14 +195,14 @@ fn pattern_end(chars: &[char], from: usize) -> usize {
     end
 }
 
-fn template_piece_end(chars: &[char], from: usize) -> (usize, bool) {
+fn find_template_piece_end(chars: &[char], from: usize) -> (usize, bool) {
     let mut end = from + 1;
     while end < chars.len() {
         if chars[end] == '\\' {
             end += 2;
         } else if chars[end] == '`' {
             return (end + 1, false);
-        } else if starts_with(chars, end, "${") {
+        } else if has_text_at(chars, end, "${") {
             return (end + 2, true);
         } else {
             end += 1;
@@ -220,31 +220,31 @@ pub(crate) fn find_in_script(source: &str) -> Vec<Comment> {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        if starts_with(&chars, i, "//") {
+        if has_text_at(&chars, i, "//") {
             let end = end_of(&chars, i, "\n") - 1;
-            found.push(comment_at(&chars, i, end));
+            found.push(make_comment_at(&chars, i, end));
             i = end.max(i + 2);
-        } else if starts_with(&chars, i, "/*") {
+        } else if has_text_at(&chars, i, "/*") {
             let end = end_of(&chars, i + 2, "*/");
-            found.push(comment_at(&chars, i, end));
+            found.push(make_comment_at(&chars, i, end));
             i = end;
         } else if c == '"' || c == '\'' {
-            i = quoted_end(&chars, i, c);
+            i = find_quoted_end(&chars, i, c);
             last = Some(c);
             word.clear();
         } else if c == '`' || (c == '}' && open_braces.last() == Some(&0)) {
             if c == '}' {
                 open_braces.pop();
             }
-            let (end, opens_code) = template_piece_end(&chars, i);
+            let (end, opens_code) = find_template_piece_end(&chars, i);
             if opens_code {
                 open_braces.push(0);
             }
             i = end;
             last = Some(if opens_code { '(' } else { '`' });
             word.clear();
-        } else if c == '/' && can_start_a_pattern(last, &word) {
-            i = pattern_end(&chars, i);
+        } else if c == '/' && is_pattern_start(last, &word) {
+            i = find_pattern_end(&chars, i);
             last = Some(')');
             word.clear();
         } else {
@@ -275,7 +275,7 @@ pub(crate) fn find_in_script(source: &str) -> Vec<Comment> {
 
 fn find_in_file(path: &Path, source: &str) -> Option<Vec<Comment>> {
     match path.extension()?.to_str()? {
-        "rs" => Some(find(source)),
+        "rs" => Some(find_comments(source)),
         "js" => Some(find_in_script(source)),
         "css" => Some(find_between(source, "/*", "*/")),
         "html" => Some(find_between(source, "<!--", "-->")),
@@ -283,7 +283,7 @@ fn find_in_file(path: &Path, source: &str) -> Option<Vec<Comment>> {
     }
 }
 
-fn code_files(folder: &Path, files: &mut Vec<PathBuf>) -> anyhow::Result<()> {
+pub(crate) fn collect_code_files(folder: &Path, files: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     let entries =
         std::fs::read_dir(folder).with_context(|| format!("cannot read {}", folder.display()))?;
     for entry in entries {
@@ -292,7 +292,7 @@ fn code_files(folder: &Path, files: &mut Vec<PathBuf>) -> anyhow::Result<()> {
             if path.file_name().is_some_and(|name| name == "target") {
                 continue;
             }
-            code_files(&path, files)?;
+            collect_code_files(&path, files)?;
         } else if find_in_file(&path, "").is_some() {
             files.push(path);
         }
@@ -303,7 +303,7 @@ fn code_files(folder: &Path, files: &mut Vec<PathBuf>) -> anyhow::Result<()> {
 pub(crate) fn check(folders: &[PathBuf]) -> anyhow::Result<()> {
     let mut files = Vec::new();
     for folder in folders {
-        code_files(folder, &mut files)?;
+        collect_code_files(folder, &mut files)?;
     }
     files.sort();
     let mut report = Vec::new();
@@ -334,7 +334,10 @@ mod tests {
     use super::*;
 
     fn lines(source: &str) -> Vec<usize> {
-        find(source).iter().map(|comment| comment.line).collect()
+        find_comments(source)
+            .iter()
+            .map(|comment| comment.line)
+            .collect()
     }
 
     #[test]

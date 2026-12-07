@@ -5,5 +5,5 @@ mod lookup;
 
 pub use checker::{RuleChecker, ShaclChecker, ShapeViolation};
 pub use error::VerifyError;
-pub use gate::{Gate, blocks, written_by_hand};
+pub use gate::{Gate, blocks, find_hand_written_rule};
 pub use lookup::{Lookup, lookup};

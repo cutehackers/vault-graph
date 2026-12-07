@@ -37,7 +37,7 @@ pub(crate) fn run(kind: HookKind, explicit: Option<&Path>) {
     if std::panic::catch_unwind(|| run_checked(kind, explicit)).is_err() {
         println!(
             "{}",
-            problem_output(kind, "the engine hit a defect, see the terminal output")
+            format_problem(kind, "the engine hit a defect, see the terminal output")
         );
     }
 }
@@ -61,7 +61,7 @@ fn run_checked(kind: HookKind, explicit: Option<&Path>) {
     let Ok(store) = project::open(explicit, input.cwd.as_deref().map(Path::new)) else {
         return;
     };
-    if !store.exists() {
+    if !store.has_ontology() {
         return;
     }
     let session = input.session_id.clone();
@@ -77,13 +77,13 @@ fn run_checked(kind: HookKind, explicit: Option<&Path>) {
         Err(err) => {
             eprintln!("vg hook: {err:#}");
             if store.mark_once(&session, "problem").unwrap_or(true) {
-                println!("{}", problem_output(kind, &format!("{err:#}")));
+                println!("{}", format_problem(kind, &format!("{err:#}")));
             }
         }
     }
 }
 
-fn problem_output(kind: HookKind, error: &str) -> String {
+fn format_problem(kind: HookKind, error: &str) -> String {
     let message = format!(
         "[vg] The check did not run, so nothing is being blocked: {error}. Run `vg doctor` in the project folder."
     );
@@ -120,9 +120,9 @@ fn prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
         session_id: input.session_id.clone(),
         prompt: input.prompt.clone(),
     })?;
-    let pages = store.vault_nodes().unwrap_or_default();
+    let pages = store.read_vault_pages().unwrap_or_default();
     let found = lookup(&store.load()?, &pages, &input.prompt);
-    let pages = crate::graph::current_pages(&found);
+    let pages = crate::graph::load_current_pages(&found);
     if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
         return Ok(None);
     }
@@ -137,7 +137,7 @@ fn prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
         out.push_str(&format!("\n- fact: {}", fact.statement));
     }
     for page in pages.iter().take(MAX_ITEMS) {
-        out.push_str(&format!("\n- {}", crate::graph::page_line(page)));
+        out.push_str(&format!("\n- {}", crate::graph::format_page_line(page)));
     }
     let left = found.rules.len().saturating_sub(MAX_ITEMS)
         + found.facts.len().saturating_sub(MAX_ITEMS)
@@ -154,7 +154,7 @@ fn prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     Ok(Some(out))
 }
 
-fn decision(kind: &str, reason: &str) -> String {
+fn format_decision(kind: &str, reason: &str) -> String {
     json!({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
@@ -198,20 +198,20 @@ fn pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
             }
         }
     }
-    Ok(Some(decision("deny", &reason)))
+    Ok(Some(format_decision("deny", &reason)))
 }
 
 fn stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     if input.stop_hook_active {
         return Ok(None);
     }
-    let pending = vg_build::pending_to_ask(store, &input.session_id)?;
+    let pending = vg_build::list_pending_to_ask(store, &input.session_id)?;
     if pending.is_empty() {
         return Ok(None);
     }
     let single: Vec<&vg_model::Proposal> = pending
         .iter()
-        .filter(|proposal| !proposal.item.in_a_batch())
+        .filter(|proposal| !proposal.item.is_in_a_batch())
         .collect();
     let batch = vg_build::show_batch(store)?;
     let mut reason = String::from(
@@ -221,7 +221,7 @@ fn stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
         reason.push_str(
             "\nShow this numbered list as it is. Approving all of it is the default, and the user names only the numbers that are wrong, for example \"approve, but not 3\". After the user answered, call vg_review with action approve_batch, `words` set to the user's own words and `except` set to the numbers the user named. Nothing in this list can block a tool call.\n",
         );
-        reason.push_str(crate::graph::batch_text(&batch).trim_end());
+        reason.push_str(crate::graph::format_batch(&batch).trim_end());
     }
     if !single.is_empty() {
         reason.push_str(&format!(
