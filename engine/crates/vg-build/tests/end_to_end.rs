@@ -337,7 +337,7 @@ fn a_fact_the_user_corrects_replaces_the_old_fact() {
         .iter()
         .find(|fact| fact.statement == "billing-api는 MySQL을 쓴다")
         .unwrap();
-    assert_eq!(ontology.list_superseded(), [old.id.clone()]);
+    assert_eq!(ontology.list_superseded(), std::slice::from_ref(&old.id));
 }
 
 #[test]
