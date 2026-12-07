@@ -463,3 +463,9 @@ Fresh projects, built with the saved answers of the local model, so the model ou
 
 - The prompt hook showed "billing-api uses mysql". After the prompt "no, billing-api uses postgres since last month" and a `vg_state` call with `replaces`, `vg_lookup` returned the new fact and not the old one. A second test refuses a `replaces` that names no current fact ([decision 0052](decisions/0052-a-stated-fact-can-replace-an-old-fact.md)).
 - Not run: a real Claude Code session in which Claude decides by itself to pass `replaces`.
+
+### Facts when a file is changed (2026-12-08)
+
+- On the project built from `docs/adopting.md`, the PreToolUse hook for an `Edit` of `.vg/ontology/format` returned the fact ".vg/ontology/format stops older engine" with its sentence as `additionalContext`, without a `permissionDecision`. For `src/main.rs` it printed nothing. Three runs of the release build took under 0.01 s each.
+- Tests: the facts of `billing-api` come with the first change of `services/billing-api/src/main.rs`, not with the second file in the same session, and again in another session. `docs/readme.md` and `src/main.rs` bring nothing ([decision 0053](decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md)).
+- Not run: a real Claude Code session, to see that Claude reads the note.

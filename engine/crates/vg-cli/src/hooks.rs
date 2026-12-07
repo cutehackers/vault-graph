@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::json;
 use vg_model::{ToolCall, Verdict};
 use vg_store::{ChangeRecord, PromptRecord, Store, read_clock};
-use vg_verify::look_up_for_a_prompt;
+use vg_verify::{look_up_for_a_path, look_up_for_a_prompt};
 
 use crate::commands::check_and_log;
 use crate::rules::describe;
@@ -115,29 +115,12 @@ fn handle_session_start(store: &Store) -> anyhow::Result<Option<String>> {
     Ok(None)
 }
 
-fn shorten_sentence(sentence: &str) -> String {
-    let joined = sentence.split_whitespace().collect::<Vec<_>>().join(" ");
-    if joined.chars().count() <= MAX_SENTENCE_CHARS {
-        return joined;
-    }
-    let mut cut: String = joined.chars().take(MAX_SENTENCE_CHARS).collect();
-    cut.push('…');
-    cut
-}
-
-fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
-    store.record_prompt(&PromptRecord {
-        at: read_clock(),
-        session_id: input.session_id.clone(),
-        prompt: input.prompt.clone(),
-    })?;
-    let pages = store.read_vault_pages().unwrap_or_default();
-    let found = look_up_for_a_prompt(&store.load()?, &pages, &input.prompt);
-    let pages = crate::graph::load_current_pages(&found);
-    if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
-        return Ok(None);
-    }
-    let mut out = String::from("[vg] What the project knows that relates to this prompt:");
+fn format_context(
+    heading: &str,
+    found: &vg_verify::Lookup,
+    pages: &[&vg_model::VaultPage],
+) -> String {
+    let mut out = String::from(heading);
     for rule in found.rules.iter().take(MAX_ITEMS) {
         out.push_str(&format!("\n- rule: {}", rule.statement));
         if let Some(alternative) = &rule.alternative {
@@ -169,6 +152,36 @@ fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<Stri
         out = out.chars().take(MAX_CHARS).collect();
         out.push('…');
     }
+    out
+}
+
+fn shorten_sentence(sentence: &str) -> String {
+    let joined = sentence.split_whitespace().collect::<Vec<_>>().join(" ");
+    if joined.chars().count() <= MAX_SENTENCE_CHARS {
+        return joined;
+    }
+    let mut cut: String = joined.chars().take(MAX_SENTENCE_CHARS).collect();
+    cut.push('…');
+    cut
+}
+
+fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
+    store.record_prompt(&PromptRecord {
+        at: read_clock(),
+        session_id: input.session_id.clone(),
+        prompt: input.prompt.clone(),
+    })?;
+    let pages = store.read_vault_pages().unwrap_or_default();
+    let found = look_up_for_a_prompt(&store.load()?, &pages, &input.prompt);
+    let pages = crate::graph::load_current_pages(&found);
+    if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
+        return Ok(None);
+    }
+    let out = format_context(
+        "[vg] What the project knows that relates to this prompt:",
+        &found,
+        &pages,
+    );
     Ok(Some(out))
 }
 
@@ -183,14 +196,55 @@ fn format_decision(kind: &str, reason: &str) -> String {
     .to_string()
 }
 
+const FILE_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+
+fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Option<String> {
+    if !FILE_TOOLS.contains(&call.tool.as_str()) {
+        return None;
+    }
+    let path = ["file_path", "notebook_path"]
+        .iter()
+        .find_map(|field| call.input.get(*field).and_then(serde_json::Value::as_str))?;
+    let ontology = store.load().ok()?;
+    if ontology.terms.is_empty() {
+        return None;
+    }
+    let pages = store.read_vault_pages().unwrap_or_default();
+    let found = look_up_for_a_path(&ontology, &pages, path);
+    let pages = crate::graph::load_current_pages(&found);
+    if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = found.terms.iter().map(|term| term.id.read_text()).collect();
+    let key = format!("file-{}", vg_build::hash_content(&names.join("\n")));
+    if !store.mark_once(session_id, &key).unwrap_or(false) {
+        return None;
+    }
+    let context = format_context(
+        "[vg] What the project knows about the file being changed:",
+        &found,
+        &pages,
+    );
+    Some(
+        json!({
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "additionalContext": context,
+            }
+        })
+        .to_string(),
+    )
+}
+
 fn handle_pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
     let call = ToolCall {
         tool: input.tool_name,
         input: input.tool_input,
     };
+    let session_id = input.session_id.clone();
     let verdict = check_and_log(store, Some(input.session_id), call.clone())?;
     let Some(reason) = verdict.format_reason() else {
-        return Ok(None);
+        return Ok(tell_about_the_file(store, &session_id, &call));
     };
     if let Some(fields) = call.input.as_object() {
         for text in fields.values().filter_map(serde_json::Value::as_str) {

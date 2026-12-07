@@ -201,6 +201,22 @@ pub fn look_up_for_a_prompt(ontology: &Ontology, pages: &[VaultPage], text: &str
     found
 }
 
+#[must_use]
+pub fn look_up_for_a_path(ontology: &Ontology, pages: &[VaultPage], path: &str) -> Lookup {
+    let found = look_up(ontology, pages, path);
+    let haystack = fold_text(path);
+    let has_a_name_of_its_own = found.terms.iter().any(|term| {
+        term.list_names()
+            .filter(|name| has_mention(&haystack, &fold_text(name)))
+            .any(|name| !is_one_plain_word(name))
+    });
+    if has_a_name_of_its_own {
+        found
+    } else {
+        Lookup::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::has_mention;
