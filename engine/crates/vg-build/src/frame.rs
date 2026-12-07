@@ -24,8 +24,8 @@ pub struct FrameOptions {
 impl Default for FrameOptions {
     fn default() -> Self {
         Self {
-            cluster_threshold: 0.62,
-            min_terms: 3,
+            cluster_threshold: 0.2,
+            min_terms: 2,
             candidates: 3,
             attach_threshold: 0.45,
             definition_min_count: 2,
@@ -232,6 +232,22 @@ pub fn judge_kinds(
 }
 
 #[must_use]
+pub fn without_the_shared_part(vectors: &[Vec<f32>]) -> Vec<Vec<f32>> {
+    let Some(width) = vectors.first().map(Vec::len) else {
+        return Vec::new();
+    };
+    #[allow(clippy::cast_precision_loss)]
+    let count = vectors.len() as f32;
+    let mean: Vec<f32> = (0..width)
+        .map(|at| vectors.iter().map(|vector| vector[at]).sum::<f32>() / count)
+        .collect();
+    vectors
+        .iter()
+        .map(|vector| vector.iter().zip(&mean).map(|(a, b)| a - b).collect())
+        .collect()
+}
+
+#[must_use]
 pub fn cluster(vectors: &[Vec<f32>], threshold: f32) -> Vec<Vec<usize>> {
     let mut groups: Vec<(Vec<f32>, Vec<usize>)> = Vec::new();
     for (index, vector) in vectors.iter().enumerate() {
@@ -264,26 +280,42 @@ pub struct Rejections {
 }
 
 pub fn rejections(store: &Store) -> Result<Rejections, BuildError> {
+    let judgments = store.judgments()?;
+    let undone: BTreeSet<(String, String, String)> = judgments
+        .iter()
+        .filter(|judgment| judgment.action == "undo")
+        .filter_map(|judgment| {
+            Some((
+                judgment.details.get("undoes")?.clone(),
+                judgment.target.clone(),
+                judgment.details.get("undoes_at")?.clone(),
+            ))
+        })
+        .collect();
     let mut out = Rejections::default();
-    for judgment in store.judgments()? {
-        let undone = judgment.details.get("undoes").map(String::as_str);
-        match (judgment.action.as_str(), undone) {
-            ("reject_entity", _) => {
+    for judgment in judgments {
+        let key = (
+            judgment.action.clone(),
+            judgment.target.clone(),
+            judgment.at.to_string(),
+        );
+        if undone.contains(&key) {
+            continue;
+        }
+        match judgment.action.as_str() {
+            "reject_entity" => {
                 out.entities.insert(judgment.target);
             }
-            ("reject_fact", _) => {
+            "reject_fact" => {
                 out.facts.insert(judgment.target);
             }
-            ("kind_rejected", _) => {
+            "kind_rejected" => {
                 out.kinds.insert(judgment.target);
             }
-            ("definition_rejected", _) => {
+            "definition_rejected" => {
                 out.definitions.insert(judgment.target);
             }
-            ("undo", Some("reject_entity")) => {
-                out.entities.remove(&judgment.target);
-            }
-            ("undo", Some("reject_fact")) | ("confirm_fact" | "add_fact", _) => {
+            "confirm_fact" | "add_fact" => {
                 out.facts.remove(&judgment.target);
             }
             _ => {}
@@ -342,12 +374,10 @@ pub fn propose_kinds(
         return Ok(Vec::new());
     }
     let rejected = rejections(store)?;
-    let texts: Vec<String> = terms
-        .iter()
-        .map(|term| format!("{}: {}", term.label, term.quote))
-        .collect();
-    let vectors = embedder.embed(&texts)?;
+    let labels: Vec<String> = terms.iter().map(|term| term.label.clone()).collect();
+    let vectors = embedder.embed(&labels)?;
     expect_vectors(terms.len(), &vectors)?;
+    let vectors = without_the_shared_part(&vectors);
 
     let mut proposed: Vec<Proposal> = Vec::new();
     for group in cluster(&vectors, options.cluster_threshold) {

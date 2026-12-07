@@ -231,7 +231,7 @@ pub(crate) fn lookup_text(found: &Lookup) -> String {
     out
 }
 
-fn squash(text: &str) -> String {
+pub(crate) fn squash(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")

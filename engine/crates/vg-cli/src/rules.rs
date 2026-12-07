@@ -205,6 +205,9 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
             let proposal = vg_build::approve(&store, &pending_id(&store, &id)?, approval)?;
             println!("Approved and in effect now: {}", proposal.summary());
         }
+        ReviewAction::Open { port, no_browser } => {
+            return crate::viewer::review(explicit, port, no_browser);
+        }
         ReviewAction::Reject { id } => {
             let proposal = vg_build::reject(&store, &pending_id(&store, &id)?, Approver::Terminal)?;
             println!("Rejected: {}", proposal.summary());
