@@ -74,7 +74,7 @@ A rule the model wrote blocks nothing until a person approves it. When rules wai
 
 ## 5. Pull requests and CI
 
-`vg diff` prints which rules a branch adds, changes or retires, as sentences with the examples each rule blocks and allows. Reviewers read that instead of Turtle.
+`vg diff` prints which rules a branch adds, changes or retires, as sentences with the examples each rule blocks and allows. It also lists the facts the branch adds, changes or removes, each with the sentence of its document. Reviewers read that instead of Turtle.
 
 `vg verify` is the check for CI. It fails when the rule files do not load, when a merge left something broken, or when a rule no longer passes its own examples. It warns when the sentence a rule quotes is gone from its document. Then it prints the same summary as `vg diff`.
 

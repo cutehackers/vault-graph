@@ -72,6 +72,37 @@ fn write_section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_
     }
 }
 
+const FACTS_SHOWN: usize = 20;
+
+fn write_facts(out: &mut String, title: &str, facts: &[&vg_model::Fact]) {
+    if facts.is_empty() {
+        return;
+    }
+    out.push_str(&format!("\n### {title} ({})\n\n", facts.len()));
+    for fact in facts.iter().take(FACTS_SHOWN) {
+        out.push_str(&format!("- {}", fact.statement));
+        if !fact.evidence.quote.is_empty() && fact.evidence.quote != fact.statement {
+            let sentence = fact
+                .evidence
+                .quote
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            out.push_str(&format!(
+                ": \"{sentence}\" ({})",
+                fact.evidence.source.label()
+            ));
+        }
+        out.push('\n');
+    }
+    if facts.len() > FACTS_SHOWN {
+        out.push_str(&format!(
+            "- and {} more. See them with `vg facts list`.\n",
+            facts.len() - FACTS_SHOWN
+        ));
+    }
+}
+
 pub(crate) fn summarize(dir: &Path, base: Option<&str>) -> anyhow::Result<Option<String>> {
     if run_git(dir, &["rev-parse", "--git-dir"]).is_none() {
         return Ok(None);
@@ -123,16 +154,38 @@ pub(crate) fn summarize(dir: &Path, base: Option<&str>) -> anyhow::Result<Option
     write_section(&mut out, "Added rules", &new, &added);
     write_section(&mut out, "Changed rules", &new, &changed);
     write_section(&mut out, "Retired rules", &old, &retired);
+    let find = |ontology: &'_ Ontology, id: &vg_model::FactId| {
+        ontology.facts.iter().any(|fact| &fact.id == id)
+    };
+    let added_facts: Vec<&vg_model::Fact> = new
+        .facts
+        .iter()
+        .filter(|fact| !find(&old, &fact.id))
+        .collect();
+    let removed_facts: Vec<&vg_model::Fact> = old
+        .facts
+        .iter()
+        .filter(|fact| !find(&new, &fact.id))
+        .collect();
+    let changed_facts: Vec<&vg_model::Fact> = new
+        .facts
+        .iter()
+        .filter(|fact| {
+            old.facts
+                .iter()
+                .any(|before| before.id == fact.id && before != *fact)
+        })
+        .collect();
+    write_facts(&mut out, "Added facts", &added_facts);
+    write_facts(&mut out, "Changed facts", &changed_facts);
+    write_facts(&mut out, "Removed facts", &removed_facts);
     let count = |now: usize, before: usize, what: &str| {
         (now != before).then(|| format!("{what}: {before} -> {now}"))
     };
-    let other: Vec<String> = [
-        count(new.terms.len(), old.terms.len(), "terms"),
-        count(new.facts.len(), old.facts.len(), "facts"),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
+    let other: Vec<String> = [count(new.terms.len(), old.terms.len(), "terms")]
+        .into_iter()
+        .flatten()
+        .collect();
     if !other.is_empty() {
         out.push_str(&format!("\nAlso changed: {}.\n", other.join(", ")));
     }
