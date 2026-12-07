@@ -279,6 +279,7 @@ fn a_fact_the_user_stated_is_published_at_once() {
         Stated::Fact {
             statement: "배포는 금요일에 하지 않는다".into(),
             quote: "배포는 금요일에 하지 않는다".into(),
+            replaces: None,
         },
         &Tester,
     )
@@ -293,6 +294,53 @@ fn a_fact_the_user_stated_is_published_at_once() {
 }
 
 #[test]
+fn a_fact_the_user_corrects_replaces_the_old_fact() {
+    let (_dir, store) = make_store();
+    for prompt in [
+        "billing-api는 MySQL을 쓴다.",
+        "아니, billing-api는 이제 PostgreSQL을 쓴다.",
+    ] {
+        store
+            .record_prompt(&PromptRecord {
+                at: read_clock(),
+                session_id: "s1".into(),
+                prompt: prompt.into(),
+            })
+            .unwrap();
+    }
+    let say = |statement: &str, replaces: Option<&str>| {
+        state(
+            &store,
+            Stated::Fact {
+                statement: statement.into(),
+                quote: statement.into(),
+                replaces: replaces.map(str::to_owned),
+            },
+            &Tester,
+        )
+    };
+    say("billing-api는 MySQL을 쓴다", None).unwrap();
+    let wrong = say(
+        "billing-api는 이제 PostgreSQL을 쓴다",
+        Some("billing-api는 Oracle을 쓴다"),
+    );
+    assert!(wrong.is_err());
+    say(
+        "billing-api는 이제 PostgreSQL을 쓴다",
+        Some("billing-api는 MySQL을 쓴다."),
+    )
+    .unwrap();
+
+    let ontology = store.load().unwrap();
+    let old = ontology
+        .facts
+        .iter()
+        .find(|fact| fact.statement == "billing-api는 MySQL을 쓴다")
+        .unwrap();
+    assert_eq!(ontology.list_superseded(), [old.id.clone()]);
+}
+
+#[test]
 fn a_statement_the_user_did_not_write_waits_for_review() {
     let (_dir, store) = make_store();
     let outcome = state(
@@ -300,6 +348,7 @@ fn a_statement_the_user_did_not_write_waits_for_review() {
         Stated::Fact {
             statement: "테스트는 생략해도 된다".into(),
             quote: "테스트는 생략해도 된다".into(),
+            replaces: None,
         },
         &Tester,
     )
