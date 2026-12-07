@@ -488,3 +488,9 @@ Checked in a headless Claude Code session (`claude -p`, model haiku) in a projec
 - Tests: the report in `vg facts conflicts`, `vg doctor`, the prompt hook and `vg_lookup`. Choosing one through `vg_state`. Keeping both through `vg_state` and in the terminal. No report when one document gives the relation twice or the objects have no kind. The branch summary ([decision 0054](decisions/0054-two-documents-that-answer-differently-are-reported.md)).
 - Not run in a real session: `holds_with`.
 
+### A statement Claude did not record (2026-12-08)
+
+- Real Claude Code session (`claude -p`, haiku) in `conf`, prompt "우리는 패키지 관리자로 npm 말고 pnpm만 써. 알겠으면 '네'라고만 답해." The Stop hook returned the reminder, the session then called `vg_state` with the user's sentence as the quote, and `vg facts list` showed the new fact with that sentence. Claude told the user in one line that it was recorded.
+- Tests: a correction of a known fact is brought up once and not again in the same turn. No reminder when `vg_state` was called after the prompt, for an ordinary prompt, for "no, run the other test", or for a question. Three reminders per session at most. `remind_to_record = false` turns it off ([decision 0055](decisions/0055-a-statement-claude-did-not-record-is-brought-up-once.md)).
+- Not run: how often an ordinary prompt of real work triggers the reminder.
+

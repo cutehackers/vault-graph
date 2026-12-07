@@ -5,7 +5,7 @@ mod records;
 mod store;
 
 pub use config::{
-    BuildConfig, Config, FrameConfig, LocalConfig, ModelConfig, ModelsConfig, VaultRef,
+    BuildConfig, Config, FrameConfig, HooksConfig, LocalConfig, ModelConfig, ModelsConfig, VaultRef,
 };
 pub use error::StoreError;
 pub use ontology::{FrameVerdict, Ontology, StoredRule, StoredTerm, Texts};

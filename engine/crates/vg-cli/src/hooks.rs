@@ -16,6 +16,67 @@ const MAX_CHARS: usize = 1200;
 const MAX_SENTENCE_CHARS: usize = 120;
 const MAX_PROPOSALS: usize = 5;
 const MAX_CONFLICTS: usize = 2;
+const MAX_REMINDERS: usize = 3;
+const MAX_PROMPT_CHARS: usize = 200;
+const RECENT_CALLS: usize = 200;
+
+const CORRECTION_STARTS: [&str; 14] = [
+    "아니",
+    "아냐",
+    "아닌데",
+    "틀렸",
+    "그게 아니",
+    "no,",
+    "no.",
+    "no ",
+    "nope",
+    "wrong",
+    "that's wrong",
+    "that is wrong",
+    "not anymore",
+    "actually",
+];
+const CORRECTION_WORDS: [&str; 7] = [
+    "no longer",
+    "not anymore",
+    "is wrong",
+    "is out of date",
+    "더 이상",
+    "이 아니라",
+    "가 아니라",
+];
+const CONVENTION_WORDS: [&str; 10] = [
+    "우리는",
+    "우리 팀",
+    "우리팀",
+    "we use",
+    "we always",
+    "we never",
+    "we don't use",
+    "our team",
+    "from now on",
+    "앞으로는",
+];
+const RECORDING_TOOLS: [&str; 3] = ["vg_state", "vg_rule", "vg_review"];
+
+fn is_a_question(prompt: &str) -> bool {
+    let text = prompt.trim();
+    text.ends_with('?') || text.ends_with('？')
+}
+
+fn is_stating_a_correction(prompt: &str) -> bool {
+    let text = prompt.trim().to_lowercase();
+    !is_a_question(&text)
+        && (CORRECTION_STARTS
+            .iter()
+            .any(|start| text.starts_with(start))
+            || CORRECTION_WORDS.iter().any(|word| text.contains(word)))
+}
+
+fn is_stating_a_convention(prompt: &str) -> bool {
+    let text = prompt.trim().to_lowercase();
+    !is_a_question(&text) && CONVENTION_WORDS.iter().any(|word| text.contains(word))
+}
 
 #[derive(Debug, Deserialize)]
 struct HookInput {
@@ -188,12 +249,17 @@ fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<Stri
     }
     let shown: Vec<vg_model::Fact> = found.facts.iter().take(MAX_ITEMS).cloned().collect();
     let conflicts = crate::graph::list_conflicts_about(store, &ontology, &shown);
-    let out = format_context(
+    let mut out = format_context(
         "[vg] What the project knows that relates to this prompt:",
         &found,
         &pages,
         &conflicts,
     );
+    if !found.facts.is_empty() && is_stating_a_correction(&input.prompt) {
+        out.push_str(
+            "\n- If this prompt corrects a fact above, record the user's words with vg_state and name the old fact in `replaces`.",
+        );
+    }
     Ok(Some(out))
 }
 
@@ -288,9 +354,74 @@ fn handle_pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<Str
     Ok(Some(format_decision("deny", &reason)))
 }
 
+fn has_room_for_a_reminder(store: &Store, session_id: &str, prompt: &str) -> bool {
+    let key = format!("remind-{}", vg_build::hash_content(prompt));
+    if !store.mark_once(session_id, &key).unwrap_or(false) {
+        return false;
+    }
+    (1..=MAX_REMINDERS).any(|number| {
+        store
+            .mark_once(session_id, &format!("remind-count-{number}"))
+            .unwrap_or(false)
+    })
+}
+
+fn remind_to_record(store: &Store, session_id: &str) -> anyhow::Result<Option<String>> {
+    if !store.read_config()?.hooks.remind_to_record {
+        return Ok(None);
+    }
+    let Some(said) = store
+        .read_prompts()?
+        .into_iter()
+        .rfind(|record| record.session_id == session_id)
+    else {
+        return Ok(None);
+    };
+    let corrects = is_stating_a_correction(&said.prompt) && {
+        let pages = store.read_vault_pages().unwrap_or_default();
+        !look_up_for_a_prompt(&store.load()?, &pages, &said.prompt)
+            .facts
+            .is_empty()
+    };
+    if !corrects && !is_stating_a_convention(&said.prompt) {
+        return Ok(None);
+    }
+    let recorded = store
+        .read_recent_verdicts(RECENT_CALLS)?
+        .iter()
+        .any(|record| {
+            record.session_id.as_deref() == Some(session_id)
+                && record.at >= said.at
+                && RECORDING_TOOLS
+                    .iter()
+                    .any(|tool| record.call.tool.ends_with(tool))
+        });
+    if recorded || !has_room_for_a_reminder(store, session_id, &said.prompt) {
+        return Ok(None);
+    }
+    let mut shown: String = said.prompt.chars().take(MAX_PROMPT_CHARS).collect();
+    if said.prompt.chars().count() > MAX_PROMPT_CHARS {
+        shown.push('…');
+    }
+    let what = if corrects {
+        "may correct a fact vg showed"
+    } else {
+        "may state a rule or fact of the project"
+    };
+    let reason = format!(
+        "[vg] The user's last message {what}: \"{shown}\". If it does, record it now with vg_state: the user's exact words in `quote`, and for a correction the old fact in `replaces`. Then tell the user in one line. If it does not, do nothing and do not mention this."
+    );
+    Ok(Some(
+        json!({ "decision": "block", "reason": reason }).to_string(),
+    ))
+}
+
 fn handle_stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     if input.stop_hook_active {
         return Ok(None);
+    }
+    if let Some(reminder) = remind_to_record(store, &input.session_id)? {
+        return Ok(Some(reminder));
     }
     let pending = vg_build::list_pending_to_ask(store, &input.session_id)?;
     if pending.is_empty() {

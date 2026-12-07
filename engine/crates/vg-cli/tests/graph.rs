@@ -1209,6 +1209,119 @@ fn a_relation_one_document_gives_twice_is_not_reported_as_two_answers() {
     assert!(!shown.contains("two answers"), "{shown}");
 }
 
+fn stop(project: &Path, session: &str) -> String {
+    let input = json!({ "session_id": session, "stop_hook_active": false });
+    run_vg(project, &["hook", "stop"], &input.to_string()).out
+}
+
+fn make_one_fact(project: &Path) {
+    let store = Store::open(project);
+    for name in ["billing-api", "mysql", "postgres"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "billing-api", "uses", "mysql");
+}
+
+#[test]
+fn a_correction_claude_did_not_record_is_brought_up_once_when_the_turn_ends() {
+    let dir = make_project();
+    make_one_fact(dir.path());
+
+    let shown = say(
+        dir.path(),
+        "s1",
+        "no, billing-api uses postgres since last month",
+    )
+    .out;
+    assert!(shown.contains("billing-api uses mysql"), "{shown}");
+    assert!(
+        shown.contains("If this prompt corrects a fact above"),
+        "{shown}"
+    );
+
+    let reminder = stop(dir.path(), "s1");
+    assert!(reminder.contains("\"decision\":\"block\""), "{reminder}");
+    assert!(
+        reminder.contains("may correct a fact vg showed"),
+        "{reminder}"
+    );
+    assert!(
+        reminder.contains("no, billing-api uses postgres since last month"),
+        "{reminder}"
+    );
+    assert_eq!(stop(dir.path(), "s1"), "");
+}
+
+#[test]
+fn a_correction_claude_recorded_brings_no_reminder() {
+    let dir = make_project();
+    make_one_fact(dir.path());
+    say(
+        dir.path(),
+        "s1",
+        "no, billing-api uses postgres since last month",
+    );
+    let call = json!({
+        "session_id": "s1",
+        "tool_name": "mcp__vg__vg_state",
+        "tool_input": { "statement": "billing-api uses postgres", "quote": "billing-api uses postgres" },
+    });
+    run_vg(dir.path(), &["hook", "pre-tool"], &call.to_string());
+    assert_eq!(stop(dir.path(), "s1"), "");
+}
+
+#[test]
+fn a_convention_the_user_states_is_brought_up_and_ordinary_prompts_are_not() {
+    let dir = make_project();
+    make_one_fact(dir.path());
+
+    say(dir.path(), "s1", "우리는 npm 말고 pnpm을 써");
+    let reminder = stop(dir.path(), "s1");
+    assert!(
+        reminder.contains("may state a rule or fact of the project"),
+        "{reminder}"
+    );
+
+    say(dir.path(), "s2", "billing-api의 테스트를 돌려 줘");
+    assert_eq!(stop(dir.path(), "s2"), "");
+    say(dir.path(), "s3", "no, run the other test");
+    assert_eq!(stop(dir.path(), "s3"), "");
+    say(dir.path(), "s4", "우리는 어떤 패키지 관리자를 써?");
+    assert_eq!(stop(dir.path(), "s4"), "");
+    let question = say(
+        dir.path(),
+        "s5",
+        "아니, billing-api는 mysql을 쓰는 거 아니야?",
+    )
+    .out;
+    assert!(!question.contains("If this prompt corrects"), "{question}");
+    assert_eq!(stop(dir.path(), "s5"), "");
+}
+
+#[test]
+fn the_reminder_stops_after_three_in_a_session_and_can_be_turned_off() {
+    let dir = make_project();
+    make_one_fact(dir.path());
+    for number in 1..=3 {
+        say(
+            dir.path(),
+            "s1",
+            &format!("우리는 규칙 {number}번을 지킨다"),
+        );
+        assert!(stop(dir.path(), "s1").contains("decision"));
+    }
+    say(dir.path(), "s1", "우리는 규칙 4번을 지킨다");
+    assert_eq!(stop(dir.path(), "s1"), "");
+
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nremind_to_record = false\n",
+    )
+    .unwrap();
+    say(dir.path(), "s2", "우리는 규칙 5번을 지킨다");
+    assert_eq!(stop(dir.path(), "s2"), "");
+}
+
 fn change_file(project: &Path, session: &str, path: &str) -> String {
     let input = json!({
         "session_id": session,

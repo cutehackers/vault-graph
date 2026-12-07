@@ -88,6 +88,20 @@ impl Default for FrameConfig {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HooksConfig {
+    pub remind_to_record: bool,
+}
+
+impl Default for HooksConfig {
+    fn default() -> Self {
+        Self {
+            remind_to_record: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -95,6 +109,7 @@ pub struct Config {
     pub models: ModelsConfig,
     pub build: BuildConfig,
     pub frame: FrameConfig,
+    pub hooks: HooksConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
