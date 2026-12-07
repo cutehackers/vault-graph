@@ -119,7 +119,8 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
     );
 
     let config = store.read_config()?;
-    let (embedder, chat) = crate::graph::connect_models(&config);
+    let (embedder, model) = crate::graph::connect_models(&config);
+    let chat = vg_build::SavedAnswers::make(&model, &store, &config.model.chat_model, force);
     let frame = crate::graph::read_frame_options(&config.frame);
     let merger = EmbeddingMerger::make(&embedder).make_with_threshold(config.build.merge_threshold);
     let reasoner = vg_build::DefaultReasoner::default();
@@ -195,6 +196,12 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
         "Done: {} built, {skipped} unchanged, {failed} failed.",
         total - skipped - failed
     );
+    if chat.count_reused() > 0 {
+        println!(
+            "{} model answer(s) were reused from earlier builds of the same text. `vg build --force` asks again.",
+            chat.count_reused()
+        );
+    }
     if proposed > 0 {
         println!("{proposed} rule(s) wait for approval. Run `vg review`.");
     }

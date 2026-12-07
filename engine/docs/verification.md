@@ -392,3 +392,9 @@ The fourth goal recorded that two large documents gave 82 terms and 0 facts. Thi
 - Tests: a quote with one wrong character, without the markup, and over two sentences is replaced by the text of the document. A heading is refused as evidence. A term only a relation names is kept when the sentence names it. The model is asked twice per chunk with two schemas. `vg doctor` names a file written with `vg:Concept`.
 - Not measured: `ARCHITECTURE.md`, other models, Korean documents with the new instructions, and how long a build of a whole repository takes with 22 requests for 9000 characters.
 
+### Korean document and saved answers (2026-12-07)
+
+- A Korean document of three sections (billing, sign-in, operating rules, 14 lines) gave 10 terms, 8 facts and 1 rule, all correct: "billing-api uses PostgreSQL", "결제팀 owns billing-api", "플랫폼팀 manages 배포 파이프라인". No heading became a term. Two kinds were proposed: `api` with the three services and `팀` with the three teams.
+- In a later build of the same file the model wrote "관리한다한다" for "관리한다", and the fact was refused. Quotes are now also compared letter by letter, and a test covers this sentence. A quote the model garbled further ("main 븛anches에는") is still refused.
+- Saved answers: the first build of `docs/adopting.md` took 65 seconds. After one added line the build took 3 seconds, reused 21 answers and published the new fact "platform team owns release workflow" ([decision 0048](decisions/0048-model-answers-are-saved-and-reused.md)).
+

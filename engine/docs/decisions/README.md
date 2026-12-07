@@ -53,3 +53,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0045](0045-judgments-are-recorded.md) | Every judgment a person makes is recorded | Confirmed by the user |
 | [0046](0046-a-person-can-name-a-kind-as-a-proposal.md) | A person can name a kind, and it enters the review list as a proposal | Confirmed by the user |
 | [0047](0047-two-requests-per-chunk-and-sentences-as-evidence.md) | A chunk is asked twice, chunks are smaller, and evidence is a sentence of the document | Decided while building, waits for the user |
+| [0048](0048-model-answers-are-saved-and-reused.md) | Model answers are saved and reused for unchanged text | Decided while building |

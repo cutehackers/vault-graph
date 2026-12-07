@@ -1,3 +1,4 @@
+mod answers;
 mod chunk;
 mod correct;
 mod edit;
@@ -11,6 +12,7 @@ mod pipeline;
 mod review;
 pub mod vault;
 
+pub use answers::SavedAnswers;
 pub use chunk::{ChunkOptions, chunk};
 pub use correct::{Correction, NamedTriple, Quote, Recorded, correct, undo};
 pub use edit::{RuleEdit, edit_proposal, edit_rule, retire_rule};
