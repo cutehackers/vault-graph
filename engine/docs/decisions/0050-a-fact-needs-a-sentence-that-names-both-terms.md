@@ -5,6 +5,7 @@ Status: Decided while building. It waits for the user's confirmation.
 ## Decision
 
 - A fact from a document is published only when its sentence contains a name of the subject and a name of the object. Otherwise it is held with the reason "the sentence of the document does not name X". Held facts are listed by `vg facts held` and in the viewer, where a person can confirm or reject them. A later change of the frame does not publish them.
+- A fact is also held when the sentence shows its subject only inside the longer name of another term, with the reason "the sentence names X only inside the name of another term". The sentence "The `vg` MCP server gives Claude the tools" names `vg MCP server` and not `vg`. The object is not checked this way, because a sentence often names it with "it": "remove it with `vg rules retire`" is the evidence of "vg rules retire removes rules". Counted on 81 facts of six builds: the check for the subject holds 4 facts, all wrong. The same check for the object would hold 2 more, both right.
 - `vg doctor` names the facts published before this decision whose sentence names one term only. It removes nothing.
 - The merger does not join two names for a close embedding when both are written as code: a name with `/`, `.`, `_`, `-`, `*`, `:`, `\` or a digit. It joins them only when one is the path that ends with the other. A name in words is still joined with a name written as code, so "결제 서비스" can join "billing-api".
 
