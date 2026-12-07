@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use vg_model::{Fact, TermId, VaultPage};
 use vg_store::{Ontology, StoredRule, StoredTerm};
@@ -55,20 +55,45 @@ pub fn has_mention(haystack: &str, name: &str) -> bool {
     false
 }
 
+fn cover_mentions(haystack: &str, name: &str) -> String {
+    haystack.replace(name, &"\u{1}".repeat(name.len()))
+}
+
 #[must_use]
 pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
-    let haystack = text.to_lowercase();
-    let mut found_names: Vec<String> = Vec::new();
-    let mut terms = Vec::new();
+    let mut haystack = text.to_lowercase();
+    let mut every_name: Vec<(String, &StoredTerm)> = ontology
+        .terms
+        .iter()
+        .flat_map(|term| {
+            term.list_names()
+                .map(move |name| (name.to_lowercase(), term))
+        })
+        .collect();
+    every_name.sort_by(|a, b| {
+        (b.0.chars().count(), &a.0, &a.1.id).cmp(&(a.0.chars().count(), &b.0, &b.1.id))
+    });
     let mut named: BTreeSet<&TermId> = BTreeSet::new();
-    for term in &ontology.terms {
-        let names: Vec<String> = term.list_names().map(|name| name.to_lowercase()).collect();
-        if names.iter().any(|name| has_mention(&haystack, name)) {
-            found_names.extend(names);
+    let mut weight: BTreeMap<&TermId, usize> = BTreeMap::new();
+    for (name, term) in &every_name {
+        if has_mention(&haystack, name) {
             named.insert(&term.id);
-            terms.push(term.clone());
+            let length = name.chars().count();
+            let longest = weight.entry(&term.id).or_insert(0);
+            *longest = (*longest).max(length);
+            haystack = cover_mentions(&haystack, name);
         }
     }
+    let terms: Vec<StoredTerm> = ontology
+        .terms
+        .iter()
+        .filter(|term| named.contains(&term.id))
+        .cloned()
+        .collect();
+    let found_names: Vec<String> = terms
+        .iter()
+        .flat_map(|term| term.list_names().map(|name| name.to_lowercase()))
+        .collect();
     if named.is_empty() {
         return Lookup::default();
     }
@@ -106,6 +131,13 @@ pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
             }
         }
     }
+    let weigh = |fact: &Fact| {
+        fact.triple.as_ref().map_or(0, |triple| {
+            weight.get(&triple.subject).copied().unwrap_or(0)
+                + weight.get(&triple.object).copied().unwrap_or(0)
+        })
+    };
+    facts.sort_by_key(|fact| std::cmp::Reverse(weigh(fact)));
     for fact in &current {
         let Some(triple) = &fact.triple else {
             continue;
@@ -137,6 +169,32 @@ pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
         pages: found.into_iter().map(|(_, page)| page.clone()).collect(),
         terms,
     }
+}
+
+fn is_one_plain_word(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase())
+}
+
+fn is_named_clearly(found: &Lookup, text: &str) -> bool {
+    if found.terms.len() >= 2 {
+        return true;
+    }
+    let haystack = text.to_lowercase();
+    found.terms.iter().any(|term| {
+        term.list_names()
+            .filter(|name| has_mention(&haystack, &name.to_lowercase()))
+            .any(|name| !is_one_plain_word(name))
+    })
+}
+
+#[must_use]
+pub fn look_up_for_a_prompt(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
+    let mut found = look_up(ontology, pages, text);
+    if !is_named_clearly(&found, text) {
+        found.facts.clear();
+        found.pages.clear();
+    }
+    found
 }
 
 #[cfg(test)]

@@ -705,3 +705,79 @@ fn doctor_names_a_file_written_before_terms_were_renamed() {
     );
     assert!(out.contains("run `vg build <documents>` again"), "{out}");
 }
+
+#[test]
+fn a_prompt_that_names_only_one_plain_word_gets_no_facts() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    add_term(&store, "rules", None);
+    add_term(&store, "vg rules retire", None);
+    add_term(&store, "gateway", None);
+    add_fact(&store, "vg rules retire", "removes", "rules");
+
+    let unrelated = say(
+        dir.path(),
+        "s1",
+        "why do the rules of the game feel unfair?",
+    )
+    .out;
+    assert_eq!(unrelated, "");
+
+    let named = say(dir.path(), "s2", "what does vg rules retire do?").out;
+    assert!(named.contains("vg rules retire removes rules"), "{named}");
+
+    let two_terms = say(dir.path(), "s3", "do the rules apply to the gateway?").out;
+    assert!(
+        two_terms.contains("vg rules retire removes rules"),
+        "{two_terms}"
+    );
+
+    let asked = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "rules" }));
+    assert!(asked.contains("vg rules retire removes rules"), "{asked}");
+}
+
+#[test]
+fn a_short_term_inside_a_longer_named_term_is_not_looked_up() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["vg", "vg rules retire", "rules", "settings file"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "vg rules retire", "removes", "rules");
+    add_fact(&store, "vg", "reads", "settings file");
+
+    let found = call_mcp(
+        dir.path(),
+        "vg_lookup",
+        &json!({ "text": "what does vg rules retire do?" }),
+    );
+    assert!(found.contains("vg rules retire removes rules"), "{found}");
+    assert!(!found.contains("vg reads settings file"), "{found}");
+
+    let short = call_mcp(
+        dir.path(),
+        "vg_lookup",
+        &json!({ "text": "what does vg read?" }),
+    );
+    assert!(short.contains("vg reads settings file"), "{short}");
+}
+
+#[test]
+fn the_fact_of_the_most_exactly_named_term_comes_first() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["rules", "ontology file", "vg rules retire"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "ontology file", "holds", "rules");
+    add_fact(&store, "vg rules retire", "removes", "rules");
+
+    let found = call_mcp(
+        dir.path(),
+        "vg_lookup",
+        &json!({ "text": "retire one of the rules with vg rules retire" }),
+    );
+    let exact = found.find("vg rules retire removes rules").expect(&found);
+    let loose = found.find("ontology file holds rules").expect(&found);
+    assert!(exact < loose, "{found}");
+}
