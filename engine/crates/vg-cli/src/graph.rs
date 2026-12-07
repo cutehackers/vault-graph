@@ -244,11 +244,12 @@ pub(crate) fn find_lost_quotes(
 ) -> BTreeMap<String, Vec<(String, String)>> {
     let mut documents: BTreeMap<String, Option<String>> = BTreeMap::new();
     let mut lost: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    let replaced = ontology.list_superseded();
     for fact in &ontology.facts {
         let Source::Document { path } = &fact.evidence.source else {
             continue;
         };
-        if path.is_empty() || fact.evidence.quote.is_empty() {
+        if path.is_empty() || fact.evidence.quote.is_empty() || replaced.contains(&fact.id) {
             continue;
         }
         let text = documents.entry(path.clone()).or_insert_with(|| {

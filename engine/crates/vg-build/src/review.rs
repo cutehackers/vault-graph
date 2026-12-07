@@ -6,7 +6,7 @@ use vg_model::{
     Approval, Approver, Basis, Evidence, Fact, Judgment, KindId, Proposal, ProposalId,
     ProposalItem, Published, RuleDraft, Source,
 };
-use vg_store::{ChangeRecord, Store, now};
+use vg_store::{ChangeRecord, Store, format_date, now};
 
 use crate::frame::{propose_definitions, settle_facts};
 use crate::{BuildError, FrameOptions, RuleTester, test_rule_on_examples, validate_rule};
@@ -394,9 +394,11 @@ pub fn state(
     };
 
     let item = match stated {
-        Stated::Fact { statement, .. } => ProposalItem::Fact {
-            fact: Fact::stated(&statement, evidence)?,
-        },
+        Stated::Fact { statement, .. } => {
+            let mut fact = Fact::stated(&statement, evidence)?;
+            fact.valid_from = Some(format_date(now()));
+            ProposalItem::Fact { fact }
+        }
         Stated::Rule(draft) => {
             let (action, rule) = draft.into_items(evidence, Basis::UserStated)?;
             validate_rule(&action, &rule)?;

@@ -49,6 +49,35 @@ pub struct Builder<'a> {
     pub frame: FrameOptions,
 }
 
+fn find_replaced_fact(
+    ontology: &vg_store::Ontology,
+    new: &Triple,
+    path: &str,
+    text: &str,
+) -> Option<vg_model::FactId> {
+    let replaced = ontology.list_superseded();
+    ontology
+        .facts
+        .iter()
+        .filter(|old| !replaced.contains(&old.id))
+        .filter(|old| {
+            old.evidence.source
+                == Source::Document {
+                    path: path.to_owned(),
+                }
+        })
+        .filter(|old| !is_grounded(&old.evidence.quote, text))
+        .find(|old| {
+            old.triple.as_ref().is_some_and(|old| {
+                let shares_one_end = (old.subject == new.subject) != (old.object == new.object);
+                shares_one_end
+                    && vg_model::normalize_predicate(&old.predicate)
+                        == vg_model::normalize_predicate(&new.predicate)
+            })
+        })
+        .map(|old| old.id.clone())
+}
+
 impl Builder<'_> {
     pub fn build_document(&self, path: &str, text: &str) -> Result<BuildReport, BuildError> {
         let mut report = BuildReport::default();
@@ -267,6 +296,7 @@ impl Builder<'_> {
             {
                 continue;
             }
+            fact.supersedes = find_replaced_fact(&ontology, &triple, path, text);
             match find_frame_problem(&ontology, &triple) {
                 None => {
                     self.store.publish_fact(&Published::verified(

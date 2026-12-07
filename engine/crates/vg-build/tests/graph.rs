@@ -554,3 +554,68 @@ fn a_fact_a_person_retired_does_not_come_back_with_the_next_build() {
     assert!(report.published_facts.is_empty());
     assert!(!store.load().unwrap().facts.iter().any(|fact| fact.id == id));
 }
+
+#[test]
+fn a_fact_whose_sentence_was_rewritten_is_replaced_and_no_longer_looked_up() {
+    let (_dir, store) = store();
+    first_build(&store);
+    let old = store
+        .load()
+        .unwrap()
+        .facts
+        .iter()
+        .find(|fact| fact.statement == "payments team owns billing-api")
+        .unwrap()
+        .clone();
+    assert_eq!(old.valid_from.as_ref().map(String::len), Some(10));
+    assert_eq!(old.supersedes, None);
+
+    let rewritten = FIRST.replace(
+        "payments team owns billing-api.",
+        "platform team owns billing-api.",
+    );
+    let chat = ScriptedChat {
+        extraction: Extraction {
+            terms: first_extraction().terms,
+            relations: vec![relation(
+                "platform team",
+                "owns",
+                "billing-api",
+                "platform team owns billing-api.",
+            )],
+            rules: vec![],
+        },
+        answers: BTreeMap::new(),
+    };
+    build(&store, &chat, "docs/services.md", &rewritten);
+
+    let ontology = store.load().unwrap();
+    let new = ontology
+        .facts
+        .iter()
+        .find(|fact| fact.statement == "platform team owns billing-api")
+        .unwrap();
+    assert_eq!(new.supersedes.as_ref(), Some(&old.id));
+    assert_eq!(ontology.list_superseded(), vec![old.id.clone()]);
+    let untouched = ontology
+        .facts
+        .iter()
+        .find(|fact| fact.statement == "identity team owns auth-api")
+        .unwrap();
+    assert_eq!(untouched.supersedes, None);
+
+    let found = vg_verify::lookup(&ontology, &[], "who owns billing-api?");
+    let statements: Vec<&str> = found
+        .facts
+        .iter()
+        .map(|fact| fact.statement.as_str())
+        .collect();
+    assert!(
+        statements.contains(&"platform team owns billing-api"),
+        "{statements:?}"
+    );
+    assert!(
+        !statements.contains(&"payments team owns billing-api"),
+        "{statements:?}"
+    );
+}
