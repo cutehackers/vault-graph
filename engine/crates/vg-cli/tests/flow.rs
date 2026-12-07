@@ -920,6 +920,31 @@ fn a_file_written_by_claude_is_not_copied_into_the_verdict_log() {
     assert!(log.contains("git push --force origin main"));
 }
 
+#[test]
+fn doctor_says_when_a_rule_written_by_hand_slows_every_check() {
+    let dir = project();
+    publish_rule(dir.path(), "main");
+    let quiet = vg(dir.path(), &["doctor"], "");
+    assert!(!quiet.out.contains("did not write"), "{}", quiet.out);
+
+    let rules = dir.path().join(".vg/ontology/rules.ttl");
+    let mut text = std::fs::read_to_string(&rules).unwrap();
+    text.push_str(
+        "\n<urn:example:no-deploy> a sh:NodeShape ;\n    sh:targetClass <urn:vg:action:deploy> ;\n    sh:not [ sh:class <urn:vg:action:deploy> ] .\n",
+    );
+    std::fs::write(&rules, text).unwrap();
+    let doctor = vg(dir.path(), &["doctor"], "");
+    assert!(
+        doctor
+            .out
+            .contains("warn  rules.ttl holds a rule that vg did not write, starting at `<urn:example:no-deploy> a sh:NodeShape ;`"),
+        "{}",
+        doctor.out
+    );
+    // The rule the engine wrote keeps blocking beside it.
+    assert!(blocked(dir.path(), "git push --force origin main"));
+}
+
 // ---- Installing.
 
 #[test]
