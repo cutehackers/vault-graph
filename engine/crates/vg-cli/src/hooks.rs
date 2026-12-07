@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::json;
 use vg_model::{ToolCall, Verdict};
 use vg_store::{ChangeRecord, PromptRecord, Store, read_clock};
-use vg_verify::look_up;
+use vg_verify::look_up_for_a_prompt;
 
 use crate::commands::check_and_log;
 use crate::rules::describe;
@@ -121,7 +121,7 @@ fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<Stri
         prompt: input.prompt.clone(),
     })?;
     let pages = store.read_vault_pages().unwrap_or_default();
-    let found = look_up(&store.load()?, &pages, &input.prompt);
+    let found = look_up_for_a_prompt(&store.load()?, &pages, &input.prompt);
     let pages = crate::graph::load_current_pages(&found);
     if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
         return Ok(None);

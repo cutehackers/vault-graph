@@ -398,3 +398,15 @@ The fourth goal recorded that two large documents gave 82 terms and 0 facts. Thi
 - In a later build of the same file the model wrote "관리한다한다" for "관리한다", and the fact was refused. Quotes are now also compared letter by letter, and a test covers this sentence. A quote the model garbled further ("main 븛anches에는") is still refused.
 - Saved answers: the first build of `docs/adopting.md` took 65 seconds. After one added line the build took 3 seconds, reused 21 answers and published the new fact "platform team owns release workflow" ([decision 0048](decisions/0048-model-answers-are-saved-and-reused.md)).
 
+### Lookup after more terms (2026-12-07)
+
+Run on the project built from `docs/adopting.md` (22 terms, 14 facts), with `vg hook prompt`.
+
+| Prompt | Before | Now |
+| --- | --- | --- |
+| "why do the rules of the game feel unfair" | facts about `rules` | nothing |
+| "what does .mcp.json do" | facts | the same facts |
+| "how do I retire one of the rules with vg rules retire" | ".vg/ontology/*.ttl writes rules" first | "vg rules retire removes rules" first |
+
+- Tests: a prompt that names one plain word gets no facts, a short term inside a longer named term is not looked up, and the fact of the most exactly named term comes first ([decision 0049](decisions/0049-a-prompt-must-name-a-term-clearly.md)).
+- Not covered: a Korean ordinary word still makes the hook speak.
