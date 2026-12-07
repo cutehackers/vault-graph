@@ -9,26 +9,40 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use vg_model::{
-    ActionDef, Concept, Fact, Proposal, ProposalId, Published, Relation, Rule, RuleId,
+    ActionDef, Concept, ConceptId, Fact, FactId, HeldFact, Judgment, Kind, KindId, Proposal,
+    ProposalId, Published, RelationDef, RelationId, Rule, RuleId, VaultCache, VaultNode,
     VerifiedQuote, turtle, vocab,
 };
 
-use crate::{ChangeRecord, Config, Ontology, PromptRecord, StoreError, VerdictRecord};
+use crate::{
+    ChangeRecord, Config, LocalConfig, Ontology, PromptRecord, StoreError, Texts, VerdictRecord,
+};
 
 const TERMS: &str = "terms.ttl";
 const ACTIONS: &str = "actions.ttl";
 const RULES: &str = "rules.ttl";
 const FACTS: &str = "facts.ttl";
+const FRAME: &str = "frame.ttl";
+const JUDGMENTS: &str = "judgments.jsonl";
+const VAULT_FILE: &str = "vault.json";
 
-const IGNORED: [&str; 5] = [
+const IGNORED: [&str; 7] = [
     "sessions/",
     "cache/",
     ".lock",
+    "local.toml",
     "ontology/log/",
     "ontology/proposed/",
+    "ontology/held/",
 ];
 
-const ATTRIBUTES: &str = "*.ttl merge=union\n";
+const ATTRIBUTES: [&str; 2] = ["*.ttl merge=union", "*.jsonl merge=union"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    files: Vec<(String, String)>,
+    held: Vec<HeldFact>,
+}
 
 const ALLOWANCE_SECS: u64 = 600;
 const LOCK_WAIT: Duration = Duration::from_secs(2);
@@ -299,7 +313,7 @@ impl Store {
 
     pub fn original_problems(&self) -> Result<Vec<OriginalProblem>, StoreError> {
         let mut out = Vec::new();
-        for file in [TERMS, ACTIONS, RULES, FACTS] {
+        for file in [TERMS, ACTIONS, RULES, FACTS, FRAME] {
             let text = self.project_text(file)?;
             let mut seen: Vec<String> = Vec::new();
             let mut in_conflict = false;
@@ -402,7 +416,7 @@ impl Store {
         ] {
             fs::create_dir_all(&dir).map_err(StoreError::io(&dir))?;
         }
-        for file in [TERMS, ACTIONS, RULES, FACTS] {
+        for file in [TERMS, ACTIONS, RULES, FACTS, FRAME] {
             let path = self.ontology_dir().join(file);
             if !path.exists() {
                 fs::write(&path, vocab::HEADER).map_err(StoreError::io(&path))?;
@@ -412,32 +426,33 @@ impl Store {
         if !config.exists() {
             fs::write(&config, Config::default().to_toml()?).map_err(StoreError::io(&config))?;
         }
-        let ignore = self.root.join(".gitignore");
-        let mut ignored = match fs::read_to_string(&ignore) {
-            Ok(text) => text,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(err) => return Err(StoreError::io(&ignore)(err)),
-        };
-        let before = ignored.len();
-        for line in IGNORED {
-            if !ignored.lines().any(|have| have.trim() == line) {
-                if !ignored.is_empty() && !ignored.ends_with('\n') {
-                    ignored.push('\n');
-                }
-                ignored.push_str(line);
-                ignored.push('\n');
-            }
-        }
-        if ignored.len() != before {
-            fs::write(&ignore, ignored).map_err(StoreError::io(&ignore))?;
-        }
-        let attributes = self.ontology_dir().join(".gitattributes");
-        if !attributes.exists() {
-            fs::write(&attributes, ATTRIBUTES).map_err(StoreError::io(&attributes))?;
-        }
+        Self::ensure_lines(&self.root.join(".gitignore"), &IGNORED)?;
+        Self::ensure_lines(&self.ontology_dir().join(".gitattributes"), &ATTRIBUTES)?;
         let format = self.format_path();
         if !format.exists() {
             fs::write(&format, format!("{}\n", Self::FORMAT)).map_err(StoreError::io(&format))?;
+        }
+        Ok(())
+    }
+
+    fn ensure_lines(path: &Path, lines: &[&str]) -> Result<(), StoreError> {
+        let mut text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(err) => return Err(StoreError::io(path)(err)),
+        };
+        let before = text.len();
+        for line in lines {
+            if !text.lines().any(|have| have.trim() == *line) {
+                if !text.is_empty() && !text.ends_with('\n') {
+                    text.push('\n');
+                }
+                text.push_str(line);
+                text.push('\n');
+            }
+        }
+        if text.len() != before {
+            fs::write(path, text).map_err(StoreError::io(path))?;
         }
         Ok(())
     }
@@ -466,24 +481,22 @@ impl Store {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(err) => return Err(StoreError::io(self.inferred_path())(err)),
         };
-        Ontology::from_texts(
-            self.read_original(TERMS)?,
-            self.read_original(ACTIONS)?,
-            self.read_original(RULES)?,
-            self.read_original(FACTS)?,
+        Ontology::from_texts(Texts {
+            terms: self.read_original(TERMS)?,
+            actions: self.read_original(ACTIONS)?,
+            rules: self.read_original(RULES)?,
+            facts: self.read_original(FACTS)?,
+            frame: self.read_original(FRAME)?,
             inferred,
-        )
+        })
     }
 
     pub fn load_actions(&self) -> Result<Vec<Published<ActionDef>>, StoreError> {
         self.check_format()?;
-        let only_actions = Ontology::from_texts(
-            String::new(),
-            self.read_original(ACTIONS)?,
-            String::new(),
-            String::new(),
-            String::new(),
-        )?;
+        let only_actions = Ontology::from_texts(Texts {
+            actions: self.read_original(ACTIONS)?,
+            ..Texts::default()
+        })?;
         Ok(only_actions.actions)
     }
 
@@ -533,25 +546,195 @@ impl Store {
         }
     }
 
-    pub fn publish_concept(&self, concept: &Published<Concept>) -> Result<(), StoreError> {
-        let concept = concept.get();
-        self.locked(|| self.append_block(TERMS, &concept.id.iri(), &turtle::concept(concept)))
+    fn put_block(&self, file: &str, iri: &str, block: &str) -> Result<(), StoreError> {
+        self.remove_block(file, iri)?;
+        self.append_block(file, iri, block)
     }
 
-    pub fn publish_relation(&self, relation: &Published<Relation>) -> Result<(), StoreError> {
-        let relation = relation.get();
-        let iri = format!(
-            "{}#{}#{}",
-            relation.subject.iri(),
-            relation.predicate,
-            relation.object.iri()
-        );
-        self.locked(|| self.append_block(TERMS, &iri, &turtle::relation(relation)))
+    pub fn publish_concept(&self, concept: &Published<Concept>) -> Result<(), StoreError> {
+        let concept = concept.get();
+        self.locked(|| self.put_block(TERMS, &concept.id.iri(), &turtle::concept(concept)))
+    }
+
+    pub fn remove_concept(&self, id: &ConceptId) -> Result<bool, StoreError> {
+        self.locked(|| self.remove_block(TERMS, &id.iri()))
     }
 
     pub fn publish_fact(&self, fact: &Published<Fact>) -> Result<(), StoreError> {
         let fact = fact.get();
-        self.locked(|| self.append_block(FACTS, &fact.id.iri(), &turtle::fact(fact)))
+        self.locked(|| self.put_block(FACTS, &fact.id.iri(), &turtle::fact(fact)))
+    }
+
+    pub fn remove_fact(&self, id: &FactId) -> Result<bool, StoreError> {
+        self.locked(|| self.remove_block(FACTS, &id.iri()))
+    }
+
+    pub fn publish_kind(&self, kind: &Published<Kind>) -> Result<(), StoreError> {
+        let kind = kind.get();
+        self.locked(|| self.put_block(FRAME, &kind.id.iri(), &turtle::kind(kind)))
+    }
+
+    pub fn remove_kind(&self, id: &KindId) -> Result<bool, StoreError> {
+        self.locked(|| self.remove_block(FRAME, &id.iri()))
+    }
+
+    pub fn publish_relation_def(
+        &self,
+        definition: &Published<RelationDef>,
+    ) -> Result<(), StoreError> {
+        let definition = definition.get();
+        self.locked(|| {
+            self.put_block(
+                FRAME,
+                &definition.id.iri(),
+                &turtle::relation_def(definition),
+            )
+        })
+    }
+
+    pub fn remove_relation_def(&self, id: &RelationId) -> Result<bool, StoreError> {
+        self.locked(|| self.remove_block(FRAME, &id.iri()))
+    }
+
+    fn held_dir(&self) -> PathBuf {
+        self.ontology_dir().join("held")
+    }
+
+    fn held_path(&self, id: &FactId) -> PathBuf {
+        self.held_dir()
+            .join(format!("{}.json", file_safe(id.as_str())))
+    }
+
+    pub fn hold_fact(&self, held: &HeldFact) -> Result<(), StoreError> {
+        let path = self.held_path(&held.fact.id);
+        let text = serde_json::to_string_pretty(held).map_err(StoreError::json(&path))?;
+        self.locked(|| write_atomic(&path, &text))
+    }
+
+    pub fn release_held(&self, id: &FactId) -> Result<bool, StoreError> {
+        let path = self.held_path(id);
+        self.locked(|| match fs::remove_file(&path) {
+            Ok(()) => Ok(true),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(err) => Err(StoreError::io(&path)(err)),
+        })
+    }
+
+    pub fn held_facts(&self) -> Result<Vec<HeldFact>, StoreError> {
+        let mut out: Vec<HeldFact> = Self::json_files(&self.held_dir())?;
+        out.sort_by(|a, b| (a.held_at, &a.fact.id).cmp(&(b.held_at, &b.fact.id)));
+        Ok(out)
+    }
+
+    fn json_files<T: DeserializeOwned>(dir: &Path) -> Result<Vec<T>, StoreError> {
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(err) => return Err(StoreError::io(dir)(err)),
+        };
+        let mut out = Vec::new();
+        for entry in entries {
+            let path = entry.map_err(StoreError::io(dir))?.path();
+            if path.extension().is_some_and(|ext| ext == "json") {
+                let text = match fs::read_to_string(&path) {
+                    Ok(text) => text,
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(err) => return Err(StoreError::io(&path)(err)),
+                };
+                out.push(serde_json::from_str(&text).map_err(StoreError::json(&path))?);
+            }
+        }
+        Ok(out)
+    }
+
+    fn judgment_log(&self) -> PathBuf {
+        self.ontology_dir().join(JUDGMENTS)
+    }
+
+    pub fn record_judgment(&self, judgment: &Judgment) -> Result<(), StoreError> {
+        self.append_json(&self.judgment_log(), judgment)
+    }
+
+    pub fn judgments(&self) -> Result<Vec<Judgment>, StoreError> {
+        Self::read_json_lines(&self.judgment_log())
+    }
+
+    pub fn snapshot(&self) -> Result<Snapshot, StoreError> {
+        let mut files = Vec::new();
+        for file in [TERMS, FACTS, FRAME] {
+            files.push((file.to_owned(), self.project_text(file)?));
+        }
+        Ok(Snapshot {
+            files,
+            held: self.held_facts()?,
+        })
+    }
+
+    pub fn restore(&self, snapshot: &Snapshot) -> Result<(), StoreError> {
+        for held in self.held_facts()? {
+            self.release_held(&held.fact.id)?;
+        }
+        for held in &snapshot.held {
+            self.hold_fact(held)?;
+        }
+        self.locked(|| {
+            for (file, text) in &snapshot.files {
+                write_atomic(&self.ontology_dir().join(file), text)?;
+            }
+            Ok(())
+        })
+    }
+
+    #[must_use]
+    pub fn cache_path(&self, name: &str) -> PathBuf {
+        self.root.join("cache").join(name)
+    }
+
+    pub fn read_cache(&self, name: &str) -> Result<Option<String>, StoreError> {
+        let path = self.cache_path(name);
+        match fs::read_to_string(&path) {
+            Ok(text) => Ok(Some(text)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(StoreError::io(path)(err)),
+        }
+    }
+
+    pub fn write_cache(&self, name: &str, text: &str) -> Result<(), StoreError> {
+        self.locked(|| write_atomic(&self.cache_path(name), text))
+    }
+
+    pub fn vault_cache(&self) -> Result<VaultCache, StoreError> {
+        match self.read_cache(VAULT_FILE)? {
+            Some(text) => {
+                serde_json::from_str(&text).map_err(StoreError::json(self.cache_path(VAULT_FILE)))
+            }
+            None => Ok(VaultCache::default()),
+        }
+    }
+
+    pub fn vault_nodes(&self) -> Result<Vec<VaultNode>, StoreError> {
+        Ok(self.vault_cache()?.nodes)
+    }
+
+    pub fn write_vault_cache(&self, cache: &VaultCache) -> Result<(), StoreError> {
+        let text =
+            serde_json::to_string(cache).map_err(StoreError::json(self.cache_path(VAULT_FILE)))?;
+        self.write_cache(VAULT_FILE, &text)
+    }
+
+    pub fn local_config(&self) -> Result<LocalConfig, StoreError> {
+        LocalConfig::load(&self.local_config_path())
+    }
+
+    pub fn write_local_config(&self, config: &LocalConfig) -> Result<(), StoreError> {
+        let path = self.local_config_path();
+        let text = config.to_toml()?;
+        self.locked(|| write_atomic(&path, &text))
+    }
+
+    #[must_use]
+    pub fn local_config_path(&self) -> PathBuf {
+        self.root.join("local.toml")
     }
 
     fn put_rule(&self, rule: &Rule, action: &ActionDef) -> Result<(), StoreError> {
@@ -641,26 +824,7 @@ impl Store {
     }
 
     pub fn proposals(&self) -> Result<Vec<Proposal>, StoreError> {
-        let dir = self.proposed_dir();
-        let entries = match fs::read_dir(&dir) {
-            Ok(entries) => entries,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(err) => return Err(StoreError::io(dir)(err)),
-        };
-        let mut out = Vec::new();
-        for entry in entries {
-            let path = entry.map_err(StoreError::io(&dir))?.path();
-            if path.extension().is_some_and(|ext| ext == "json") {
-                let text = match fs::read_to_string(&path) {
-                    Ok(text) => text,
-                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
-                    Err(err) => return Err(StoreError::io(&path)(err)),
-                };
-                let proposal: Proposal =
-                    serde_json::from_str(&text).map_err(StoreError::json(&path))?;
-                out.push(proposal);
-            }
-        }
+        let mut out: Vec<Proposal> = Self::json_files(&self.proposed_dir())?;
         out.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
         Ok(out)
     }
@@ -777,6 +941,16 @@ impl Store {
         Ok(self.prompts()?.pop())
     }
 
+    pub fn said_in_the_latest_prompt(&self, words: &str) -> Result<bool, StoreError> {
+        let needle = normalize(words);
+        if needle.chars().count() < 2 {
+            return Ok(false);
+        }
+        Ok(self
+            .latest_prompt()?
+            .is_some_and(|record| normalize(&record.prompt).contains(&needle)))
+    }
+
     pub fn verify_quote(&self, quote: &str) -> Result<Option<VerifiedQuote>, StoreError> {
         let needle = normalize(quote);
         if needle.chars().count() < Self::MIN_QUOTE_CHARS {
@@ -853,6 +1027,7 @@ mod tests {
             label: "force push".into(),
             aliases: vec!["강제 푸시".into()],
             parent: None,
+            kind: None,
             evidence: evidence(),
         };
         store
@@ -934,6 +1109,10 @@ mod tests {
                             id: vg_model::FactId::new(&format!("w{worker} {i}")).unwrap(),
                             statement: format!("fact {worker} {i}"),
                             evidence: evidence(),
+                            triple: None,
+                            valid_from: None,
+                            supersedes: None,
+                            confirmed: false,
                         };
                         store.publish_fact(&Published::from_original(fact)).unwrap();
                     }

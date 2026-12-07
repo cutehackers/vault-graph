@@ -25,6 +25,19 @@ pub const ALTERNATIVE: &str = "urn:vg:ns:alternative";
 pub const ANYWHERE: &str = "urn:vg:ns:anywhere";
 pub const DEFINITION: &str = "urn:vg:ns:definition";
 pub const BASIS: &str = "urn:vg:ns:basis";
+pub const KIND_CLASS: &str = "urn:vg:ns:Kind";
+pub const RELATION_DEF: &str = "urn:vg:ns:RelationDef";
+pub const KIND: &str = "urn:vg:ns:kind";
+pub const DESCRIPTION: &str = "urn:vg:ns:description";
+pub const PREDICATE: &str = "urn:vg:ns:predicate";
+pub const SUBJECT: &str = "urn:vg:ns:subject";
+pub const OBJECT: &str = "urn:vg:ns:object";
+pub const FROM: &str = "urn:vg:ns:from";
+pub const TO: &str = "urn:vg:ns:to";
+pub const VALID_FROM: &str = "urn:vg:ns:validFrom";
+pub const SUPERSEDES: &str = "urn:vg:ns:supersedes";
+pub const CONFIRMED: &str = "urn:vg:ns:confirmed";
+pub const SOURCE_KIND: &str = "urn:vg:ns:sourceKind";
 
 pub const HEADER: &str = "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n\
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n\

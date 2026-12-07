@@ -13,6 +13,7 @@ workspace = true
 vg-model.workspace = true
 vg-store.workspace = true
 vg-reason.workspace = true
+aho-corasick.workspace = true
 regex.workspace = true
 schemars.workspace = true
 serde.workspace = true

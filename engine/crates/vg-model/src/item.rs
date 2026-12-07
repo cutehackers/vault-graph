@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ActionId, ConceptId, FactId, RuleId};
+use crate::{ActionId, ConceptId, FactId, KindId, RelationId, RuleId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -49,15 +49,48 @@ pub struct Concept {
     pub label: String,
     pub aliases: Vec<String>,
     pub parent: Option<ConceptId>,
+    #[serde(default)]
+    pub kind: Option<KindId>,
     pub evidence: Evidence,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct Relation {
+pub struct Kind {
+    pub id: KindId,
+    pub label: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RelationDef {
+    pub id: RelationId,
+    pub predicate: String,
+    pub from: KindId,
+    pub to: KindId,
+}
+
+impl RelationDef {
+    pub fn new(predicate: &str, from: &KindId, to: &KindId) -> Result<Self, crate::ModelError> {
+        Ok(Self {
+            id: RelationId::new(&format!("{predicate} from {from} to {to}"))?,
+            predicate: predicate.to_owned(),
+            from: from.clone(),
+            to: to.clone(),
+        })
+    }
+}
+
+#[must_use]
+pub fn predicate_key(predicate: &str) -> String {
+    crate::Slug::new(predicate)
+        .map_or_else(|_| "related".to_owned(), |slug| slug.as_str().to_owned())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Triple {
     pub subject: ConceptId,
     pub predicate: String,
     pub object: ConceptId,
-    pub evidence: Evidence,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -65,6 +98,44 @@ pub struct Fact {
     pub id: FactId,
     pub statement: String,
     pub evidence: Evidence,
+    #[serde(default)]
+    pub triple: Option<Triple>,
+    #[serde(default)]
+    pub valid_from: Option<String>,
+    #[serde(default)]
+    pub supersedes: Option<FactId>,
+    #[serde(default)]
+    pub confirmed: bool,
+}
+
+impl Fact {
+    pub fn stated(statement: &str, evidence: Evidence) -> Result<Self, crate::ModelError> {
+        Ok(Self {
+            id: FactId::new(statement)?,
+            statement: statement.to_owned(),
+            evidence,
+            triple: None,
+            valid_from: None,
+            supersedes: None,
+            confirmed: false,
+        })
+    }
+
+    pub fn of_triple(
+        triple: Triple,
+        statement: String,
+        evidence: Evidence,
+    ) -> Result<Self, crate::ModelError> {
+        Ok(Self {
+            id: FactId::for_triple(&triple)?,
+            statement,
+            evidence,
+            triple: Some(triple),
+            valid_from: None,
+            supersedes: None,
+            confirmed: false,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

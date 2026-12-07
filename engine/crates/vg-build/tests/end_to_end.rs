@@ -131,6 +131,7 @@ fn build(store: &Store) -> vg_build::BuildReport {
         reasoner: &OwlRlReasoner,
         progress: &|_, _| {},
         options: ChunkOptions::default(),
+        frame: vg_build::FrameOptions::default(),
     }
     .build_document("docs/git.md", DOC)
     .unwrap()
@@ -168,7 +169,7 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
         report.published_concepts,
         vec!["force push".to_owned(), "git push".to_owned()]
     );
-    assert_eq!(report.published_relations, 1);
+    assert_eq!(report.published_facts.len(), 1);
     assert_eq!(
         report.proposed_rules,
         vec!["main 브랜치에는 force push를 하지 않는다".to_owned()]
@@ -225,6 +226,7 @@ fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded
         [
             "published concept",
             "published concept",
+            "published fact",
             "proposed rule",
             "approved rule"
         ]
@@ -246,7 +248,7 @@ fn a_rejected_rule_never_blocks() {
     let (_dir, store) = store();
     build(&store);
     let id = store.proposals().unwrap()[0].id.clone();
-    reject(&store, &id).unwrap();
+    reject(&store, &id, Approver::Terminal).unwrap();
     assert!(store.proposals().unwrap().is_empty());
     assert!(check(&store, &force_push_to_main()).is_allow());
     assert!(

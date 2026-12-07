@@ -243,16 +243,16 @@ pub(crate) struct Report {
 
 impl Report {
     #[allow(clippy::unused_self)]
-    fn ok(&self, what: &str) {
+    pub(crate) fn ok(&self, what: &str) {
         println!("ok    {what}");
     }
 
-    fn warn(&mut self, what: &str, fix: &str) {
+    pub(crate) fn warn(&mut self, what: &str, fix: &str) {
         self.warned += 1;
         println!("warn  {what}\n      fix: {fix}");
     }
 
-    fn fail(&mut self, what: &str, fix: &str) {
+    pub(crate) fn fail(&mut self, what: &str, fix: &str) {
         self.failed += 1;
         println!("FAIL  {what}\n      fix: {fix}");
     }
@@ -398,11 +398,14 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         }
     };
     report.ok(&format!(
-        "ontology loads: {} concepts, {} rules, {} facts",
+        "ontology loads: {} terms, {} kinds, {} relation definitions, {} facts, {} rules",
         ontology.concepts.len(),
-        ontology.rules.len(),
-        ontology.facts.len()
+        ontology.kinds.len(),
+        ontology.relation_defs.len(),
+        ontology.facts.len(),
+        ontology.rules.len()
     ));
+    crate::graph::check_facts(report, store, &ontology, dir);
     if let Some(line) = vg_verify::written_by_hand(&ontology.rules_ttl) {
         let shown: String = line.chars().take(80).collect();
         report.warn(
@@ -687,6 +690,7 @@ pub(crate) fn doctor(explicit: Option<&Path>) -> anyhow::Result<()> {
     check_binary(&mut report);
     check_update(&mut report);
     check_ontology(&mut report, &store, &dir);
+    crate::graph::check_untyped(&mut report, &store);
     check_queue(&mut report, &store);
     check_hooks(&mut report, &dir);
     check_dialog_hooks(&mut report, &dir);

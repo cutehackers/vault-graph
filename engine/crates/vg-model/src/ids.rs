@@ -123,6 +123,34 @@ id_type!(RuleId, "urn:vg:rule:");
 id_type!(FactId, "urn:vg:fact:");
 id_type!(ActionId, "urn:vg:action:");
 id_type!(ProposalId, "urn:vg:proposal:");
+id_type!(KindId, "urn:vg:kind:");
+id_type!(RelationId, "urn:vg:relation:");
+
+const LONG_ID_CHARS: usize = 72;
+
+#[must_use]
+pub fn short_hash(text: &str) -> String {
+    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    format!("{:08x}", hash & 0xffff_ffff)
+}
+
+impl FactId {
+    pub fn for_triple(triple: &crate::Triple) -> Result<Self, ModelError> {
+        let text = format!(
+            "{} {} {}",
+            triple.subject,
+            crate::predicate_key(&triple.predicate),
+            triple.object
+        );
+        if text.chars().count() <= LONG_ID_CHARS {
+            return Self::new(&text);
+        }
+        let head: String = text.chars().take(LONG_ID_CHARS - 9).collect();
+        Self::new(&format!("{head} {}", short_hash(&text)))
+    }
+}
 
 #[cfg(test)]
 mod tests {

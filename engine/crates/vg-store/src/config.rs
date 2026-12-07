@@ -62,12 +62,68 @@ impl Default for BuildConfig {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FrameConfig {
+    pub cluster_threshold: f32,
+    pub min_terms: usize,
+    pub candidates: usize,
+    pub attach_threshold: f32,
+    pub definition_min_count: usize,
+    pub untyped_notice: usize,
+}
+
+impl Default for FrameConfig {
+    fn default() -> Self {
+        Self {
+            cluster_threshold: 0.62,
+            min_terms: 3,
+            candidates: 3,
+            attach_threshold: 0.45,
+            definition_min_count: 2,
+            untyped_notice: 10,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub model: ModelConfig,
     pub models: ModelsConfig,
     pub build: BuildConfig,
+    pub frame: FrameConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VaultRef {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LocalConfig {
+    pub vault: Vec<VaultRef>,
+}
+
+impl LocalConfig {
+    pub fn load(path: &Path) -> Result<Self, StoreError> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => toml::from_str(&text).map_err(|err| StoreError::Config {
+                path: path.to_owned(),
+                message: err.to_string(),
+            }),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(err) => Err(StoreError::io(path)(err)),
+        }
+    }
+
+    pub fn to_toml(&self) -> Result<String, StoreError> {
+        toml::to_string_pretty(self).map_err(|err| StoreError::Config {
+            path: "local.toml".into(),
+            message: err.to_string(),
+        })
+    }
 }
 
 impl Config {

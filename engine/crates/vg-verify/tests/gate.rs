@@ -257,6 +257,7 @@ fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
         label: "force push".into(),
         aliases: vec!["강제 푸시".into()],
         parent: None,
+        kind: None,
         evidence: evidence("force push"),
     };
     store
@@ -275,10 +276,10 @@ fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
         ),
         push,
     );
-    let found = lookup(&store.load().unwrap(), "main에 강제 푸시 해도 돼?");
+    let found = lookup(&store.load().unwrap(), &[], "main에 강제 푸시 해도 돼?");
     assert_eq!(found.concepts.len(), 1);
     assert_eq!(found.rules.len(), 1);
-    assert!(lookup(&store.load().unwrap(), "오늘 날씨").is_empty());
+    assert!(lookup(&store.load().unwrap(), &[], "오늘 날씨").is_empty());
 }
 
 fn main_rule(store: &Store) {

@@ -1,16 +1,17 @@
 use std::collections::BTreeMap;
 
 use vg_model::{
-    Basis, CodeVerified, Concept, ConceptId, Evidence, ExtractedConcept, ExtractedRelation,
-    Proposal, ProposalId, ProposalItem, Published, Relation, RuleDraft, Source,
+    Basis, CodeVerified, Concept, ConceptId, Evidence, ExtractedConcept, ExtractedRelation, Fact,
+    HeldFact, KindId, Proposal, ProposalId, ProposalItem, Published, RuleDraft, Source, Triple,
 };
 use vg_reason::Reasoner;
-use vg_store::{ChangeRecord, Store, now};
+use vg_store::{ChangeRecord, Store, date, now};
 
 use crate::filter::grounded;
+use crate::frame::{TermToJudge, frame_problem, judge_kinds, rejections};
 use crate::{
-    BuildError, ChatModel, ChunkOptions, Embedder, Rejected, RuleTester, TermMerger, chunk,
-    extract, self_test, validate_rule,
+    BuildError, ChatModel, ChunkOptions, Embedder, FrameOptions, Rejected, RuleTester, TermMerger,
+    chunk, extract, self_test, validate_rule,
 };
 
 #[must_use]
@@ -27,7 +28,9 @@ pub fn content_hash(text: &str) -> String {
 pub struct BuildReport {
     pub chunks: usize,
     pub published_concepts: Vec<String>,
-    pub published_relations: usize,
+    pub published_facts: Vec<String>,
+    pub held_facts: Vec<Rejected>,
+    pub kind_choices: Vec<String>,
     pub proposed_rules: Vec<String>,
     pub rejected: Vec<Rejected>,
     pub derived: usize,
@@ -43,6 +46,7 @@ pub struct Builder<'a> {
     pub reasoner: &'a dyn Reasoner,
     pub progress: &'a dyn Fn(usize, usize),
     pub options: ChunkOptions,
+    pub frame: FrameOptions,
 }
 
 impl Builder<'_> {
@@ -105,9 +109,12 @@ impl Builder<'_> {
 
         let merged = self.merger.merge(concepts)?;
         let existing = self.store.load()?;
+        let rejected = rejections(self.store)?;
         let mut names: BTreeMap<String, ConceptId> = BTreeMap::new();
+        let mut labels: BTreeMap<ConceptId, String> = BTreeMap::new();
         for known in &existing.concepts {
-            for name in std::iter::once(&known.label).chain(&known.aliases) {
+            labels.insert(known.id.clone(), known.label.clone());
+            for name in known.names() {
                 names.insert(name.to_lowercase(), known.id.clone());
             }
         }
@@ -120,21 +127,76 @@ impl Builder<'_> {
                 });
                 continue;
             };
-            let is_new = !names.values().any(|known| known == &id);
+            if rejected.entities.contains(id.as_str()) {
+                report.rejected.push(Rejected {
+                    what: format!("concept {}", concept.name),
+                    reason: "a person rejected this term before".into(),
+                });
+                continue;
+            }
+            let known = names.get(&concept.name.to_lowercase()).cloned();
+            let is_new = known.is_none() && !labels.contains_key(&id);
+            let owner = known.unwrap_or_else(|| id.clone());
             for name in std::iter::once(&concept.name).chain(&concept.aliases) {
                 names
                     .entry(name.to_lowercase())
-                    .or_insert_with(|| id.clone());
+                    .or_insert_with(|| owner.clone());
             }
             if is_new {
+                labels.insert(id.clone(), concept.name.clone());
                 fresh.push((concept, id));
             }
         }
         let resolve = |name: &str| names.get(&name.to_lowercase()).cloned();
 
+        let to_judge: Vec<TermToJudge> = fresh
+            .iter()
+            .map(|(concept, id)| TermToJudge {
+                id: id.clone(),
+                label: concept.name.clone(),
+                quote: concept.quote.clone(),
+            })
+            .collect();
+        let judged = judge_kinds(
+            self.embedder,
+            self.chat,
+            &existing.kinds,
+            &to_judge,
+            self.frame,
+        )?;
+        let mut kinds: BTreeMap<ConceptId, KindId> = BTreeMap::new();
+        for judgment in judged {
+            if judgment.agree() {
+                if let Some(kind) = judgment.by_model {
+                    kinds.insert(judgment.concept, kind);
+                }
+                continue;
+            }
+            let id = ProposalId::new(&format!("kind of {}", judgment.concept))?;
+            report.kind_choices.push(judgment.label.clone());
+            self.store.save_proposal(&Proposal {
+                id: id.clone(),
+                created_at: now(),
+                announced: false,
+                item: ProposalItem::KindChoice {
+                    concept: judgment.concept,
+                    label: judgment.label,
+                    by_embedding: judgment.by_embedding,
+                    by_model: judgment.by_model,
+                },
+            })?;
+            self.log(
+                "proposed",
+                "kind_choice",
+                id.as_str(),
+                "the two models differ",
+            )?;
+        }
+
         for (concept, id) in fresh {
             let item = Concept {
                 parent: resolve(&concept.parent).filter(|parent| parent != &id),
+                kind: kinds.remove(&id),
                 id,
                 label: concept.name,
                 aliases: concept.aliases,
@@ -148,28 +210,79 @@ impl Builder<'_> {
             report.published_concepts.push(item.label);
         }
 
+        let ontology = self.store.load()?;
+        let held: Vec<String> = self
+            .store
+            .held_facts()?
+            .into_iter()
+            .map(|held| held.fact.id.to_string())
+            .collect();
         for relation in relations {
+            let what = format!(
+                "relation {} {} {}",
+                relation.subject, relation.predicate, relation.object
+            );
             let (Some(subject), Some(object)) =
                 (resolve(&relation.subject), resolve(&relation.object))
             else {
                 report.rejected.push(Rejected {
-                    what: format!(
-                        "relation {} {} {}",
-                        relation.subject, relation.predicate, relation.object
-                    ),
+                    what,
                     reason: "the subject or object is not a known concept".into(),
                 });
                 continue;
             };
-            let item = Relation {
+            if subject == object {
+                continue;
+            }
+            let statement = format!(
+                "{} {} {}",
+                ontology.label_of(&subject),
+                relation.predicate.trim(),
+                ontology.label_of(&object)
+            );
+            let triple = Triple {
                 subject,
-                predicate: relation.predicate,
+                predicate: relation.predicate.trim().to_owned(),
                 object,
-                evidence: evidence(&relation.quote),
             };
-            self.store
-                .publish_relation(&Published::verified(item, CodeVerified::by_filter()))?;
-            report.published_relations += 1;
+            let mut fact = Fact::of_triple(triple.clone(), statement, evidence(&relation.quote))?;
+            fact.valid_from = Some(date(now()));
+            if rejected.facts.contains(fact.id.as_str()) {
+                report.rejected.push(Rejected {
+                    what,
+                    reason: "a person rejected this fact before".into(),
+                });
+                continue;
+            }
+            if ontology.facts.iter().any(|known| known.id == fact.id)
+                || held.contains(&fact.id.to_string())
+                || report.published_facts.contains(&fact.statement)
+            {
+                continue;
+            }
+            match frame_problem(&ontology, &triple) {
+                None => {
+                    self.store.publish_fact(&Published::verified(
+                        fact.clone(),
+                        CodeVerified::by_filter(),
+                    ))?;
+                    self.log("published", "fact", fact.id.as_str(), "code_verified")?;
+                    report.published_facts.push(fact.statement);
+                }
+                Some((reason, reversed)) => {
+                    self.log("held", "fact", fact.id.as_str(), &reason)?;
+                    report.held_facts.push(Rejected {
+                        what: fact.statement.clone(),
+                        reason: reason.clone(),
+                    });
+                    self.store.hold_fact(&HeldFact {
+                        fact,
+                        reason,
+                        reversed,
+                        held_at: now(),
+                    })?;
+                }
+            }
         }
 
         let pending = self.store.proposals()?;
@@ -194,7 +307,7 @@ impl Builder<'_> {
                 }
             };
             let id = ProposalId::new(rule.id.as_str())?;
-            if existing.rules.contains_key(&rule.id) || pending.iter().any(|p| p.id == id) {
+            if ontology.rules.contains_key(&rule.id) || pending.iter().any(|p| p.id == id) {
                 continue;
             }
             self.store.save_proposal(&Proposal {

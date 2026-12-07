@@ -1,5 +1,6 @@
 mod commands;
 mod gitflow;
+mod graph;
 mod hooks;
 mod install;
 mod mcp;
@@ -91,6 +92,23 @@ enum Command {
         #[command(subcommand)]
         action: Option<RulesAction>,
     },
+    #[command(about = "Show the published facts, the facts held back, or retire one")]
+    Facts {
+        #[command(subcommand)]
+        action: Option<FactsAction>,
+    },
+    #[command(about = "Show the kinds and relation definitions, or propose new ones")]
+    Frame {
+        #[command(subcommand)]
+        action: Option<FrameAction>,
+    },
+    #[command(
+        about = "Link a Vault to this project and read its pages. vg never writes to a Vault"
+    )]
+    Vault {
+        #[command(subcommand)]
+        action: VaultAction,
+    },
     #[command(about = "Check one tool call and print the verdict")]
     Check {
         #[arg(long)]
@@ -118,10 +136,29 @@ enum Command {
 enum ReviewAction {
     #[command(about = "List pending proposals")]
     List,
-    #[command(about = "Approve a pending proposal")]
+    #[command(
+        about = "Approve a pending proposal, or with --all the whole list of kinds and relation definitions"
+    )]
     Approve {
         #[arg(help = "Proposal id")]
-        id: String,
+        id: Option<String>,
+        #[arg(
+            long,
+            help = "Approve every numbered entry of the list `vg review` showed"
+        )]
+        all: bool,
+        #[arg(
+            long,
+            value_delimiter = ',',
+            help = "With --all: numbers of the entries that are wrong. They are rejected"
+        )]
+        except: Vec<usize>,
+        #[arg(
+            long,
+            value_delimiter = ',',
+            help = "With --all: the kind for an entry the two models judged differently, as <number>=<kind> or <number>=none"
+        )]
+        choose: Vec<String>,
     },
     #[command(about = "Reject a pending proposal")]
     Reject {
@@ -144,6 +181,47 @@ enum ReviewAction {
         #[command(flatten)]
         edit: EditArgs,
     },
+}
+
+#[derive(Subcommand)]
+enum FactsAction {
+    #[command(about = "List the published facts with their quotes")]
+    List,
+    #[command(about = "List the facts that do not fit the frame, with the reason")]
+    Held,
+    #[command(about = "Remove a fact. A later build does not bring it back")]
+    Retire {
+        #[arg(help = "Fact id")]
+        id: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum FrameAction {
+    #[command(about = "List kinds and relation definitions")]
+    Show,
+    #[command(
+        about = "Group the terms without a kind and propose kinds and relation definitions. Calls the model server"
+    )]
+    Propose,
+}
+
+#[derive(Subcommand)]
+enum VaultAction {
+    #[command(about = "Link a Vault folder and read its pages")]
+    Add {
+        #[arg(help = "Vault folder")]
+        path: PathBuf,
+    },
+    #[command(about = "Unlink a Vault folder")]
+    Remove {
+        #[arg(help = "Vault folder")]
+        path: PathBuf,
+    },
+    #[command(about = "List the linked Vault folders")]
+    List,
+    #[command(about = "Read the pages that changed")]
+    Sync,
 }
 
 #[derive(Subcommand)]
@@ -270,6 +348,13 @@ fn main() -> ExitCode {
         Command::Rules { action } => {
             rules::rules(cli.project.as_deref(), action.unwrap_or(RulesAction::List))
         }
+        Command::Facts { action } => {
+            graph::facts(cli.project.as_deref(), action.unwrap_or(FactsAction::List))
+        }
+        Command::Frame { action } => {
+            graph::frame(cli.project.as_deref(), action.unwrap_or(FrameAction::Show))
+        }
+        Command::Vault { action } => graph::vault(cli.project.as_deref(), action),
         Command::Check { tool, input } => commands::check(cli.project.as_deref(), tool, &input),
         Command::Models {
             action: ModelsAction::Start,

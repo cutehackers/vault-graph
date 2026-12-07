@@ -108,6 +108,9 @@ fn problem_output(kind: HookKind, error: &str) -> String {
 fn session_start(store: &Store) -> anyhow::Result<Option<String>> {
     let _ = store.prune_sessions(std::time::Duration::from_secs(SESSION_DAYS * 24 * 60 * 60));
     store.load()?;
+    if let Err(err) = vg_build::vault::sync(store) {
+        eprintln!("vg hook: the Vault pages were not read: {err}");
+    }
     Ok(None)
 }
 
@@ -117,11 +120,13 @@ fn prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
         session_id: input.session_id.clone(),
         prompt: input.prompt.clone(),
     })?;
-    let found = lookup(&store.load()?, &input.prompt);
-    if found.rules.is_empty() && found.facts.is_empty() {
+    let pages = store.vault_nodes().unwrap_or_default();
+    let found = lookup(&store.load()?, &pages, &input.prompt);
+    let pages = crate::graph::current_pages(&found);
+    if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
         return Ok(None);
     }
-    let mut out = String::from("[vg] Project rules that relate to this prompt:");
+    let mut out = String::from("[vg] What the project knows that relates to this prompt:");
     for rule in found.rules.iter().take(MAX_ITEMS) {
         out.push_str(&format!("\n- rule: {}", rule.statement));
         if let Some(alternative) = &rule.alternative {
@@ -131,8 +136,12 @@ fn prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     for fact in found.facts.iter().take(MAX_ITEMS) {
         out.push_str(&format!("\n- fact: {}", fact.statement));
     }
-    let left =
-        found.rules.len().saturating_sub(MAX_ITEMS) + found.facts.len().saturating_sub(MAX_ITEMS);
+    for page in pages.iter().take(MAX_ITEMS) {
+        out.push_str(&format!("\n- {}", crate::graph::page_line(page)));
+    }
+    let left = found.rules.len().saturating_sub(MAX_ITEMS)
+        + found.facts.len().saturating_sub(MAX_ITEMS)
+        + pages.len().saturating_sub(MAX_ITEMS);
     if left > 0 {
         out.push_str(&format!(
             "\n- and {left} more. Use the vg_lookup tool to see them."
@@ -200,20 +209,34 @@ fn stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
     if pending.is_empty() {
         return Ok(None);
     }
-    let mut reason = format!(
-        "[vg] {} proposed rule(s) wait for the user's decision. Show them in a few lines and ask once: approve, reject, or later. \
-The vg_review tool tests, edits, approves and rejects them. If the user says later or does not answer, drop the subject. \
-You will not be asked again in this session.",
-        pending.len()
+    let single: Vec<&vg_model::Proposal> = pending
+        .iter()
+        .filter(|proposal| !proposal.item.in_a_batch())
+        .collect();
+    let batch = vg_build::show_batch(store)?;
+    let mut reason = String::from(
+        "[vg] Proposals wait for the user's decision. Show them in a few lines and ask once. If the user says later or does not answer, drop the subject. You will not be asked again in this session.",
     );
-    for proposal in pending.iter().take(MAX_PROPOSALS) {
+    if !batch.is_empty() {
+        reason.push_str(
+            "\nShow this numbered list as it is. Approving all of it is the default, and the user names only the numbers that are wrong, for example \"approve, but not 3\". After the user answered, call vg_review with action approve_batch, `words` set to the user's own words and `except` set to the numbers the user named. Nothing in this list can block a tool call.\n",
+        );
+        reason.push_str(crate::graph::batch_text(&batch).trim_end());
+    }
+    if !single.is_empty() {
+        reason.push_str(&format!(
+            "\n{} proposed rule(s) or fact(s): approve, reject, or later. The vg_review tool tests, edits, approves and rejects them one by one.",
+            single.len()
+        ));
+    }
+    for proposal in single.iter().take(MAX_PROPOSALS) {
         reason.push('\n');
         reason.push_str(&describe(proposal));
     }
-    if pending.len() > MAX_PROPOSALS {
+    if single.len() > MAX_PROPOSALS {
         reason.push_str(&format!(
             "\nand {} more. List them with vg_review.",
-            pending.len() - MAX_PROPOSALS
+            single.len() - MAX_PROPOSALS
         ));
     }
     Ok(Some(

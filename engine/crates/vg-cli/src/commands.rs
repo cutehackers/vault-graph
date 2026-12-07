@@ -1,11 +1,7 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use anyhow::Context as _;
-use vg_build::{
-    BuildError, BuildReport, Builder, ChunkOptions, EmbeddingMerger, HttpChatModel, HttpEmbedder,
-    content_hash,
-};
+use vg_build::{BuildError, BuildReport, Builder, ChunkOptions, EmbeddingMerger, content_hash};
 use vg_model::ToolCall;
 use vg_store::{Store, VerdictRecord, now};
 use vg_verify::{Gate, ShaclChecker};
@@ -72,7 +68,25 @@ fn print_report(report: &BuildReport) {
     for name in &report.published_concepts {
         println!("    {name}");
     }
-    println!("  published relations: {}", report.published_relations);
+    println!("  published facts: {}", report.published_facts.len());
+    for statement in &report.published_facts {
+        println!("    {statement}");
+    }
+    if !report.held_facts.is_empty() {
+        println!(
+            "  facts held back because they do not fit the frame: {}",
+            report.held_facts.len()
+        );
+        for held in &report.held_facts {
+            println!("    {}: {}", held.what, held.reason);
+        }
+    }
+    if !report.kind_choices.is_empty() {
+        println!(
+            "  terms the two models judged differently, left without a kind: {}",
+            report.kind_choices.join(", ")
+        );
+    }
     println!(
         "  rules waiting for approval: {}",
         report.proposed_rules.len()
@@ -105,9 +119,8 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
     );
 
     let config = store.config()?;
-    let timeout = Duration::from_secs(config.model.timeout_secs);
-    let embedder = HttpEmbedder::new(&config.model.base_url, &config.model.embed_model, timeout);
-    let chat = HttpChatModel::new(&config.model.base_url, &config.model.chat_model, timeout);
+    let (embedder, chat) = crate::graph::models(&config);
+    let frame = crate::graph::frame_options(&config.frame);
     let merger = EmbeddingMerger::new(&embedder).with_threshold(config.build.merge_threshold);
     let reasoner = vg_build::DefaultReasoner::default();
     let project_dir = store.root().parent().unwrap_or(store.root()).to_owned();
@@ -148,6 +161,7 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
                 min_chars: config.build.chunk_min_chars,
                 threshold: config.build.chunk_threshold,
             },
+            frame,
         };
         match builder.build_document(&name, &text) {
             Ok(report) => {
@@ -165,6 +179,12 @@ pub(crate) fn build(explicit: Option<&Path>, paths: &[PathBuf], force: bool) -> 
                 println!("  failed: {err}");
                 failed += 1;
             }
+        }
+    }
+    if skipped + failed < total {
+        match crate::graph::after_build(&store, &embedder, &chat, frame) {
+            Ok(()) => {}
+            Err(err) => println!("Kinds and relation definitions were not proposed: {err:#}"),
         }
     }
     println!(
