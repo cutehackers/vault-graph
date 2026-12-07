@@ -208,3 +208,151 @@ The user chose to replace the permission prompt opened by the hook with a dialog
 - `vg doctor` warns about a hook on the `Elicitation` event: `doctor_says_when_a_hook_could_answer_the_confirmation_for_the_user`.
 - Not verified, because Claude must not answer the dialog for the user and a headless run shows none: how the dialog looks, that accepting it runs the request in a real session, and what `--dangerously-skip-permissions` does. Rows 4 to 6 of [checklist.md](checklist.md).
 
+
+## Fourth goal: the knowledge graph (2026-12-07)
+
+Everything below was run on the development Mac with the real model server (`mlx-omni-server`, Qwen2.5-14B-Instruct-4bit and bge-m3, started with `vg models start`), with Claude Code 2.1.337 in headless mode (`claude -p`, model Haiku, `--continue` for a second turn), and with the real Vault at `$HOME/vaults/vault-graph`. Two throwaway projects were used. `scene` holds three real documents of this engine (`docs/team.md` and decisions 0010, 0013 and 0030) and four short documents about services, data stores and teams written for the run. `big` holds `ARCHITECTURE.md` and `docs/adopting.md`.
+
+The model was not evaluated. What it got wrong is written down where it showed.
+
+### Scene 1. A build extracts terms, relations and facts
+
+`vg build` in `scene` published 4 terms and 3 facts from the services document, each fact with its three parts, the sentence and the document:
+
+```text
+[invoice-service-reads-postgres] invoice service reads postgres
+    quote: "The invoice service reads pg." (docs/services.md)
+    since 2026-12-07
+```
+
+The model merged `pg` into `postgres` as an alias. From decision 0013 it took the section headings as terms ("Status", "Decision", "Why") and published three facts such as "Decision is part of Status". They pass every check of the engine, because the quotes are in the document and the terms have no kind. This is the case the viewer is for.
+
+`big`: 82 terms from the two large documents, 0 facts. Every relation was refused, most because the quote was not in the text.
+
+Three defects showed in this scene and were fixed.
+
+- The model answered with no terms at all. Renaming `concepts` to `terms` had moved the field behind `relations` in the JSON schema, which was sorted by name, and the model fills the fields in schema order. The schema now keeps the order of the type, and a test checks that `terms` comes first.
+- A build of a document with several chunks failed with "Connection reset by peer" at the first embedding request after the chat requests. The embedding connection had been idle for minutes and the server had closed it. The engine no longer keeps idle connections. `ARCHITECTURE.md` (8 chunks) then built.
+- The model sometimes gives a term an empty quote and the relation next to it a good one. The term then takes the quote of a relation that names it. A test covers it.
+
+### Scene 2. The first kinds are proposed without anyone writing a line
+
+Nobody touched `frame.ttl`. After the build of `scene`, `vg review` showed:
+
+```text
+  1. kind service: A service is a component or system that performs a specific function, such as handling billing or generating invoices. e.g. billing-api, invoice service
+  2. kind model: A trained decision model is a type of model that makes decisions based on recorded judgments, ... e.g. Decision, trained decision model
+```
+
+In `big`, 12 kinds were proposed from 82 terms, for example `file` (14 terms), `layer`, `step`, `option`, `tool`, `test`. Some are weak: `option` held "engine" and "--force".
+
+Later builds judged new terms against the approved kinds. `report-api` got `service` without a question because both models agreed. `mysql`, `redis` and three team names went to the review list because the models differed. Two judgments were wrong and silent: both models put `sqlite`, `mariadb` and `infra team` under `service`.
+
+Not working well: with 12 terms without a kind in `scene`, five of them data stores, no group formed for the data stores. Removing the mean vector removes what the largest group shares when the set is small. The thresholds are not tuned.
+
+### Scene 3. Review of the list in one sentence
+
+In a real session in `scene`, the first prompt was an ordinary question. At the end of the answer the Stop hook gave Claude the numbered list, and Claude showed both kinds with their examples and said that approving all is the default. The second turn was the single sentence "승인, 2번은 빼고". Claude called `vg_review` with `approve_batch`, `words: "승인, 2번은 빼고"` and `except: [2]`. The engine answered "Approved 1, rejected 1". `vg frame` showed the kind `service`, the list was empty, and `judgments.jsonl` held `kind_approved service` and `kind_rejected model`, both by `conversation`. The kind `model` was not proposed again in later builds of `scene`.
+
+In the terminal: `vg review approve --all` approved the differing judgments, and it refused with "no list was shown yet" when `vg review` had not been run first.
+
+Refusal in a real session: asked to call `approve_batch` with words of its own, Claude called `list` instead, twice, and nothing was approved. The refusal of the engine itself (no words, words from an earlier prompt, invented words) is covered by the tests through the MCP server, not by a real session.
+
+One thing to know: a list shown by `vg review` in the terminal counts as shown. A prompt after it that contains the words Claude passes is accepted.
+
+### Scene 4. A reversed fact is held with the reason
+
+In `scene` the engine proposed the kind `team` from the team names and, after the build of the team document, the relation definition `is owned by: service -> team (seen 2)`. Both were approved with `vg review approve --all`. Then a note with the sentence "The data team is owned by report-api." was built:
+
+```text
+  facts held back because they do not fit the frame: 1
+    data team is owned by report-api: the direction is reversed: `is owned by` goes from service to team, and this fact goes from team to service
+```
+
+`vg facts list` did not contain it, `vg facts held` showed it with the reason and the quote. The same build also held "invoice service is owned by infra team" with "`is owned by` is not defined from service to service", because `infra team` had wrongly got the kind `service`. Scene 6 corrects that.
+
+### Scene 5. Facts one or two steps away
+
+`vg hook prompt` with "billing-api를 고치려고 해" in `scene`, 0.006 s:
+
+```text
+[vg] What the project knows that relates to this prompt:
+- fact: billing-api calls ledger-api
+- fact: billing-api is owned by payments team
+- fact: billing-api uses postgres
+- fact: invoice service reads postgres
+- fact: ledger-api is owned by platform team
+- and 3 more. Use the vg_lookup tool to see them.
+```
+
+The fourth and fifth line are the second step: they do not name billing-api. In a real session with the same prompt and the instruction to use no tool, Claude named ledger-api, postgres, the invoice service that shares postgres, and both owning teams, and said that three more entries were available through `vg_lookup`. The limits are unchanged: five of each, 1200 characters.
+
+With the prompt "1 더하기 1은?" the hook printed 0 lines, and the real session answered "2" with no vg text in its stream.
+
+### Scene 6. The viewer
+
+`vg view` wrote `.vg/cache/graph.html` for `scene`: one file of 107 kB with no `http://` or `https://` address in it.
+
+`vg review open --no-browser --port 47831` served the page, opened in the browser pane of the Claude desktop app.
+
+- The 사실 tab listed all 17 facts with state, start date, checks and sentence. The two held facts showed "종류가 관계 정의와 맞지 않음" and "방향이 관계 정의와 반대".
+- 용어 tab, `infra team`, kind changed from `service` to `team`. The page showed "저장했습니다", `terms.ttl` had `vg:kind <urn:vg:kind:team>`, `judgments.jsonl` had `set_kind infra-team service -> team` by `viewer`, and the held fact "invoice service is owned by infra team" was published.
+- 사실 tab, "billing-api calls ledger-api", 고치기, 뒤집기, 저장. The page showed "ledger-api calls billing-api" marked 사람이 확인함, and `vg facts list` showed the same.
+- 되돌리기 on that correction. The page and `vg facts list` showed "billing-api calls ledger-api" again, and `judgments.jsonl` had an `undo` line.
+- The 그래프 tab drew the terms coloured by kind, with a dashed line for a fact whose sentence is gone and a red line for the held fact. The 틀 tab listed both kinds and the relation definition.
+- No error in the browser console.
+
+Renaming, merging, rejecting a term, rejecting and adding a fact were not clicked in this run. The tests call the same routes for each of them, and an earlier run in the browser on another project covered the kind select, the flip and the take-back.
+
+One defect showed and was fixed: a replaced fact was listed under "근거 문장이 문서에서 사라진 사실". The list now leaves replaced facts out, as `vg doctor` does.
+
+### Scene 7. Validity, replacement, and a sentence that is gone
+
+Every fact above shows `since 2026-12-07`. In `docs/data.md` of `scene` the sentence "ledger-api uses mysql." was rewritten to "ledger-api uses cockroachdb." and the sentence about sqlite was removed. After `vg build`:
+
+```text
+[ledger-api-uses-cockroachdb] ledger-api uses cockroachdb
+    since 2026-12-07, replaces ledger-api-uses-mysql
+[ledger-api-uses-mysql] ledger-api uses mysql
+    since 2026-12-07, replaced
+```
+
+The prompt hook for "ledger-api는 어떤 저장소를 쓰지?" returned "ledger-api uses cockroachdb" and no longer "ledger-api uses mysql". `vg doctor` and `vg verify` both warned "1 fact(s) quote a sentence that is no longer in docs/data.md: report-api uses sqlite [report-api-uses-sqlite]. The facts stay", and `vg verify` exited with 0.
+
+The first try of this scene failed: the model gave `cockroachdb` an empty quote, so the term and the relation were refused. That is the third defect listed under scene 1.
+
+### Scene 8. A decision page of the Vault reaches the context
+
+`vg vault add $HOME/vaults/vault-graph` in `big` took 0.03 s: "Read 1 Vault(s): 39 page(s), 39 read again, 39 linked to a term. Nothing was written to a Vault." 22 of the pages are decisions. `.vg/cache/vault.json` and `.vg/local.toml` are ignored by git.
+
+In a real session with the prompt "session-start hook 코드를 고치려고 해" and the instruction to use no tool, Claude named the decision "SessionStart recall uses only vault-graph, with no recall.sh fallback" with its date 2026-11-07. The prompt hook alone took 0.006 s.
+
+A second page about the same subject has the status `deprecated` and was offered too at first. `deprecated` now counts as retired, and the page is left out.
+
+The Vault was not changed: a hash over the name, size and modification time of every file in the Vault folder was the same before and after (`c4800428e6e4e1b8`). The Vault folder is not a git repository, so `git status` could not be used.
+
+All 39 pages are linked to a term because the terms of `big` include common words such as "evidence", "model" and "review". With such terms a prompt brings in pages that only share a word.
+
+### Scene 9. Terms without a kind
+
+`vg doctor` in `big`, after the first 12 kinds were approved:
+
+```text
+warn  40 term(s) have no kind, for example .claude/settings.json, .mcp.json, approve, changes.jsonl, ChatModel. vg grouped them:
+Proposed kinds and relation definitions:
+  1. kind file: ... e.g. .claude/settings.json, .mcp.json, changes.jsonl (+1 more)
+  2. kind model: ... e.g. ChatModel, model, model server
+  ...
+      fix: run `vg review`, then `vg review approve --all`, or answer in Claude Code when it asks
+```
+
+In `scene`, with 10 terms without a kind, the same check warned and said "They are too different from each other to form a kind yet". See scene 2.
+
+### Tests and limits
+
+- `cargo xtask ci` passes without a warning: comment check, name check, fmt, clippy, tests, licenses, schema.
+- `cargo xtask measure` with the graph code in place, 200 rules, release build: a blocked call 4.4 ms median and 7.1 ms worst of 30 runs, an allowed call with a matching action 3.9 ms, an allowed call with no action 2.9 ms. The very first run of a freshly built binary took 355 ms, which is the system checking the new file.
+- No comment: `cargo xtask comments` covers Rust and the viewer's HTML, CSS and scripts, and a test adds one comment line to a viewer file and expects a failure.
+- Facts never block: a test builds 300 facts with no rule and checks tool calls, each in under 0.3 s and with 0 lines for an unrelated prompt.
+- Kinds without touching the frame file, ten entries approved in one sentence, refusal without the user's words, a held fact that is not published, a Vault that is not written and not committed: one test each in `crates/vg-build/tests/graph.rs`, `crates/vg-cli/tests/graph.rs` and `crates/vg-cli/tests/viewer.rs`.
+- Not verified here: what the list and the viewer look like in an interactive Claude Code session. Rows 9 to 17 of [checklist.md](checklist.md) are for that.

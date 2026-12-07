@@ -1,6 +1,6 @@
 # Reuse the current viewer and read it as a single file
 
-Status: Confirmed by the user. Not built yet
+Status: Confirmed by the user. Built, see [decision 0042](0042-viewer-is-built.md)
 
 ## Decision
 
@@ -14,4 +14,4 @@ The current viewer is already a single HTML file and reads only two lists, `enti
 
 - Let the page download the approvals as a file: rejected. Every approval would take two steps and the page could not tell whether the originals changed.
 
-Today `vg review` works in the terminal only.
+`vg view` and `vg review open` are built as described here.

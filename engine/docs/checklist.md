@@ -12,6 +12,15 @@ Headless sessions cannot show what Claude Code draws on screen. These are the th
 | 6 | With a rule waiting for review (`vg build <document>`), finish any prompt. | At the end of the answer Claude lists the waiting rules and asks: approve, reject, or later. Answer "later" and keep working: it does not ask again in this session. Then ask Claude to approve one of the rules: a dialog that starts with "vg: approve this proposed rule?" shows the rule and its examples. |
 | 7 | Temporarily take `vg` off your `PATH` and start `claude`. | One line at the start that says vg is not installed and shows the install command. Nothing is blocked, and no hook error appears. |
 | 8 | Start `claude` in a subfolder that has no `.claude/settings.json`. | No check runs there. After `vg setup` in that subfolder and a restart, the block from row 2 appears. |
+| 9 | After `vg build <documents>` proposed kinds, finish any prompt. | At the end of the answer Claude shows one numbered list. Each line is one kind with three examples. Claude asks which numbers are wrong. |
+| 10 | Answer "승인, 2번은 빼고" (or "approve, but not 2"). | Claude reports that the entries were approved and entry 2 rejected. `vg frame` shows the approved kinds. The list does not come back in this session. |
+| 11 | In another session, tell Claude "approve the list" before any list was shown. | Claude cannot approve. The tool answers that no list was shown yet. |
+| 12 | Run `vg view --open`. | A page opens from a file. The graph is drawn, the tabs list terms, facts and the frame, and a click on a fact shows its sentence and document. There is no edit button. |
+| 13 | Run `vg review open`. | The same page with edit buttons, at an address that starts with `http://127.0.0.1:`. Held facts show the reason they were held. |
+| 14 | In that page, open a fact, choose 고치기, flip its direction and save. Then press 되돌리기. | The fact changes direction in the table and in `facts.ttl`, and returns to what it was. `judgments.jsonl` has a line for each step. |
+| 15 | In that page, change the kind of a term, rename a term, merge two terms, reject a fact and add a fact with a sentence. | Each change is in the page at once and in the files under `.vg/ontology/`. Adding a fact without a sentence is refused. |
+| 16 | Press Enter in the terminal that runs `vg review open`, then reload the page. | The process ends and the page no longer loads. |
+| 17 | With a Vault linked (`vg vault add <folder>`), ask Claude about a term that a decision page of the Vault names. | The answer uses the decision. Nothing in the Vault folder changed (`git status` there is clean). |
 
 Row 1 is the only step a teammate must do by hand.
 
