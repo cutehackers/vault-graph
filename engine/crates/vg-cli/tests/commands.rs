@@ -17,12 +17,22 @@ struct Run {
     ok: bool,
 }
 
+fn put_built_vg_first_on_path() -> std::ffi::OsString {
+    let built = Path::new(env!("CARGO_BIN_EXE_vg"))
+        .parent()
+        .unwrap()
+        .to_owned();
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(built).chain(std::env::split_paths(&rest))).unwrap()
+}
+
 fn run_vg(project: &Path, args: &[&str], stdin: &str) -> Run {
     let mut child = Command::new(env!("CARGO_BIN_EXE_vg"))
         .args(args)
         .current_dir(project)
         .env("VG_PERSONAL_DIR", project.join("no-personal"))
         .env("VG_NO_UPDATE_CHECK", "1")
+        .env("PATH", put_built_vg_first_on_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
