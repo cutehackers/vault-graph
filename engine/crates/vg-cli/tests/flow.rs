@@ -515,12 +515,17 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
     let never_blocked =
         json!({ "action": "allow_once", "text": "git push --force origin release" });
     let (refused, asked) = call_mcp_as(dir.path(), "vg_rule", &never_blocked, Dialog::Accept);
-    assert!(refused.starts_with("Refused."), "{refused}");
+    assert!(refused.starts_with("Not needed."), "{refused}");
     assert!(asked.is_empty(), "{asked:?}");
 
     let (allowed, asked) = call_mcp_as(dir.path(), "vg_rule", &allow, Dialog::Accept);
     assert!(allowed.starts_with("Allowed once."), "{allowed}");
-    assert!(asked[0].contains(command), "{asked:?}");
+    assert_eq!(
+        asked,
+        vec![format!(
+            "vg: let this blocked call run one time? The rule stays as it is.\nCall: `{command}`\nRule: Never force push to main"
+        )]
+    );
 
     assert!(!is_blocked(dir.path(), command), "the allowed call passes");
     assert!(is_blocked(dir.path(), command), "and only once");
@@ -528,6 +533,24 @@ fn one_blocked_call_passes_once_only_when_the_user_allows_it() {
         std::fs::read_to_string(dir.path().join(".vg/ontology/log/changes.jsonl")).unwrap();
     assert!(changes.contains("\"allowed_once\""));
     assert!(changes.contains(command));
+}
+
+#[test]
+fn a_call_can_be_allowed_once_before_it_was_ever_tried() {
+    let dir = make_project();
+    publish_rule(dir.path(), "main");
+    let command = "cd repo && git push -f origin main";
+    let allow = json!({ "action": "allow_once", "text": command });
+
+    let (allowed, asked) = call_mcp_as(dir.path(), "vg_rule", &allow, Dialog::Accept);
+    assert!(allowed.starts_with("Allowed once."), "{allowed}");
+    assert!(
+        asked[0].contains("Rule: Never force push to main"),
+        "{asked:?}"
+    );
+    assert!(!is_blocked(dir.path(), command), "the allowed call passes");
+    assert!(is_blocked(dir.path(), command), "and only once");
+    assert!(is_blocked(dir.path(), "git push -f origin main"));
 }
 
 #[test]

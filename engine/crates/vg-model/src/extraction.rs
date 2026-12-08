@@ -67,7 +67,7 @@ pub struct RuleDraft {
     )]
     pub field: String,
     #[schemars(
-        description = r#"Regular expression (Rust regex syntax) that matches the text of that field when the call is this action. Use named groups such as `(?P<branch>\S+)` for parameters."#
+        description = r#"Regular expression (Rust regex syntax) that matches the text of that field when the call is this action. Use named groups such as `(?P<branch>\S+)` for parameters. Write `\s+` between words. Match every usual spelling of an option, such as `(?:--force|-f)`, and do not rely on the order of options when the command takes them in any order. Do not use `.*`, which reaches into the next command of the line: use `[^;&|]*`."#
     )]
     pub pattern: String,
     #[schemars(description = "The kind of constraint.")]

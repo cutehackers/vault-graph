@@ -135,6 +135,63 @@ fn blocks_tries_one_rule_on_one_text() {
     assert!(!vg_verify::is_blocking(&push, &r, "ls").unwrap());
 }
 
+#[test]
+fn every_command_of_a_line_is_judged_on_its_own() {
+    let push = make_action("git force push", FORCE_PUSH);
+    let rule = make_rule(
+        "Never force push to main",
+        &push,
+        Constraint::ParamNotIn {
+            param: "branch".into(),
+            values: vec!["main".into()],
+        },
+    );
+    let blocks = |text: &str| vg_verify::is_blocking(&push, &rule, text).unwrap();
+    assert!(!blocks(
+        "git push --force origin dev && git push --force origin feature"
+    ));
+    assert!(blocks(
+        "git push --force origin dev && git push --force origin main"
+    ));
+    assert!(blocks(
+        "git push --force origin main; git push --force origin dev"
+    ));
+    assert!(blocks(
+        "git push --force origin dev\ngit push --force origin main"
+    ));
+
+    let only = make_rule(
+        "Force push only to dev",
+        &push,
+        Constraint::ParamIn {
+            param: "branch".into(),
+            values: vec!["dev".into()],
+        },
+    );
+    let blocks = |text: &str| vg_verify::is_blocking(&push, &only, text).unwrap();
+    assert!(!blocks(
+        "git push --force origin dev && git push --force origin dev"
+    ));
+    assert!(blocks(
+        "git push --force origin dev && git push --force origin main"
+    ));
+}
+
+#[test]
+fn extra_blanks_and_a_continued_line_do_not_get_a_command_past_a_rule() {
+    let (publish, rule) = make_publish_rule(&[]);
+    let mut strict = publish.clone();
+    strict.pattern = r"npm\spublish".into();
+    for action in [&publish, &strict] {
+        let blocks = |text: &str| vg_verify::is_blocking(action, &rule, text).unwrap();
+        assert!(blocks("npm publish"));
+        assert!(blocks("npm  publish"));
+        assert!(blocks("npm\tpublish"));
+        assert!(blocks("npm \\\n  publish --tag beta"));
+        assert!(!blocks("echo npm publish"));
+    }
+}
+
 fn make_publish_rule(exceptions: &[&str]) -> (ActionDefinition, Rule) {
     let mut publish = make_action("npm publish", r"npm\s+publish");
     publish.exceptions = exceptions.iter().map(ToString::to_string).collect();

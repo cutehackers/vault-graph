@@ -40,7 +40,7 @@ struct RuleShape {
     )]
     field: String,
     #[schemars(
-        description = r#"Regular expression (Rust regex syntax) that recognizes the tool call. For Bash it is matched where a command starts, so begin it with the command name, for example `git\s+push`. Use named groups for parameters."#
+        description = r#"Regular expression (Rust regex syntax) that recognizes the tool call. For Bash it is matched where a command starts, so begin it with the command name, for example `git\s+push`. Use named groups for parameters. Write `\s+` between words. Match every usual spelling of an option, such as `(?:--force|-f)`, and do not rely on the order of options when the command takes them in any order. Do not use `.*`, which reaches into the next command of the line: use `[^;&|]*`."#
     )]
     pattern: String,
     #[schemars(description = "The kind of constraint.")]
@@ -185,7 +185,7 @@ enum RuleAction {
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct RuleParams {
     #[schemars(
-        description = "list: show the published rules. test: try a rule on `text`. fix: make a rule stop blocking `text`, which it blocked by mistake, by adding an `exception`. allow_once: let the blocked call `text` pass one time."
+        description = "list: show the published rules. test: try a rule on `text`. fix: make a rule stop blocking `text`, which it blocked by mistake, by adding an `exception`. allow_once: let the call `text`, which a rule blocks, pass one time. It works before or after the call was tried."
     )]
     action: RuleAction,
     #[serde(default)]
@@ -193,7 +193,7 @@ struct RuleParams {
     id: Option<String>,
     #[serde(default)]
     #[schemars(
-        description = "test: the text to try. fix: the exact text that was blocked by mistake. allow_once: the exact text of the blocked call."
+        description = "test: the text to try. fix: the exact text that was blocked by mistake. allow_once: the exact text of the call, for example the whole shell command."
     )]
     text: Option<String>,
     #[serde(default)]
@@ -217,6 +217,35 @@ struct RuleParams {
 #[derive(Debug, Clone)]
 struct VgServer {
     explicit: Option<PathBuf>,
+}
+
+fn find_block_of_text(
+    store: &Store,
+    ontology: &vg_store::Ontology,
+    text: &str,
+) -> anyhow::Result<Option<(String, Verdict)>> {
+    let mut tried: Vec<(&str, &str)> = Vec::new();
+    for action in ontology.actions.iter().map(vg_model::Published::get) {
+        let place = (action.tool.as_str(), action.field.as_str());
+        if tried.contains(&place) {
+            continue;
+        }
+        tried.push(place);
+        let mut input = serde_json::Map::new();
+        input.insert(
+            action.field.clone(),
+            serde_json::Value::String(text.to_owned()),
+        );
+        let call = vg_model::ToolCall {
+            tool: action.tool.clone(),
+            input: serde_json::Value::Object(input),
+        };
+        let verdict = vg_verify::Gate::make(vg_verify::ShaclChecker).check_project(store, &call)?;
+        if !verdict.is_allow() {
+            return Ok(Some((action.tool.clone(), verdict)));
+        }
+    }
+    Ok(None)
 }
 
 const DIALOG_TEXT_CHARS: usize = 160;
@@ -598,25 +627,33 @@ Run the blocked call again. Tell the user in one line that the fix reaches teamm
             RuleAction::AllowOnce => {
                 let wanted = read_text()?;
                 let verdicts = store.read_recent_verdicts(RECENT_VERDICTS)?;
-                let blocked = verdicts.iter().rev().find(|record| {
+                let recent = verdicts.iter().rev().find(|record| {
                     matches!(record.verdict, Verdict::Deny { .. })
                         && record.call.input.as_object().is_some_and(|fields| {
                             fields.values().any(|value| value.as_str() == Some(wanted))
                         })
                 });
-                let Some(blocked) = blocked else {
+                let blocked = match recent {
+                    Some(record) => Some((record.call.tool.clone(), record.verdict.clone())),
+                    None => find_block_of_text(&store, &ontology, wanted)?,
+                };
+                let Some((tool, Verdict::Deny { violations })) = blocked else {
                     return Ok(
-                        "Refused. No recently blocked call has exactly this text. Give the text of the call exactly as it was blocked."
+                        "Not needed. No rule blocks a call with exactly this text, so run it. If it was blocked, give the text of the call exactly as it was blocked."
                             .into(),
                     );
                 };
-                let message = format!(
-                    "vg: let this blocked call run one time? The rule stays as it is.\n{wanted}"
+                let mut message = format!(
+                    "vg: let this blocked call run one time? The rule stays as it is.\nCall: {}",
+                    shorten_for_dialog(wanted)
                 );
+                for violation in &violations {
+                    message.push_str(&format!("\nRule: {}", violation.statement));
+                }
                 if let Some(refused) = ask_and_refuse(context, "allow_once", message).await {
                     return Ok(refused);
                 }
-                store.allow_once(&blocked.call.tool, wanted)?;
+                store.allow_once(&tool, wanted)?;
                 Ok(
                     "Allowed once. Run exactly the same call again within ten minutes. It is recorded in the change log. The rule itself is unchanged."
                         .into(),
