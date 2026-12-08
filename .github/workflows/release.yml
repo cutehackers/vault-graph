@@ -23,7 +23,7 @@ concurrency:
 jobs:
   release:
     if: github.repository == 'cutehackers/vault-graph'
-    runs-on: macos-14
+    runs-on: macos-latest
     defaults:
       run:
         working-directory: engine
