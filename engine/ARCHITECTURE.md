@@ -1,7 +1,7 @@
 # Vault-Graph engine architecture
 
 The vg engine builds a knowledge graph of a project in advance: terms, the kinds they belong to, facts with their evidence, and rules. While Claude works, the engine gives Claude the facts and past decisions that relate to the prompt, and checks Claude's tool calls against the rules.
-This folder (`engine/`) is the whole engine, written from scratch in Rust. The Python tool this repository held before was removed once the engine replaced it ([decision 0007](docs/decisions/0007-same-repo-new-folder.md)).
+This folder (`engine/`) is the whole engine, written from scratch in Rust. The Python tool this repository held before was removed once the engine replaced it, except the six packages in `packages/`, which the engine does not use ([decision 0007](docs/decisions/0007-same-repo-new-folder.md)).
 
 Each decision, with its reason and the rejected alternatives, is in [docs/decisions/](docs/decisions/). A mismatch between this document and the code is a bug.
 

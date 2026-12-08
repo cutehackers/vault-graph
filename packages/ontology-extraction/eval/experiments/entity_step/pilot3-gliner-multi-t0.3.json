@@ -1,0 +1,481 @@
+{
+ "label": "gliner-multi-t0.3",
+ "prompt": "601c0c8fa5",
+ "seconds": 2.6,
+ "passages": {
+  "P1": [
+   {
+    "surfaces": [
+     "국세청은"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "국민주권정부"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "국내는"
+    ],
+    "kind": "장소"
+   },
+   {
+    "surfaces": [
+     "해외에"
+    ],
+    "kind": "장소"
+   },
+   {
+    "surfaces": [
+     "국세청으로"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "국세청은"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "국민주권정부"
+    ],
+    "kind": "조직"
+   }
+  ],
+  "P2": [
+   {
+    "surfaces": [
+     "공공부문에"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "민간부문도"
+    ],
+    "kind": "조직"
+   }
+  ],
+  "P3": [
+   {
+    "surfaces": [
+     "명령 복종의 원칙"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "Principle of obeying orders"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "Superior orders defence"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "군대"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "경찰"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "공무원 조직"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "위계조직"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "관료제"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "하급자가"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "상급자의"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "법치주의 원칙상"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "공무원 개인도"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "법률을"
+    ],
+    "kind": "규범"
+   },
+   {
+    "surfaces": [
+     "상급자의"
+    ],
+    "kind": "사람"
+   }
+  ],
+  "P4": [
+   {
+    "surfaces": [
+     "Mars"
+    ],
+    "kind": "장소"
+   },
+   {
+    "surfaces": [
+     "마르스"
+    ],
+    "kind": "장소"
+   },
+   {
+    "surfaces": [
+     "제러드 카이퍼라는"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "얀 오르트라는"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "태양계의 끝에"
+    ],
+    "kind": "장소"
+   }
+  ],
+  "P5": [
+   {
+    "surfaces": [
+     "기본"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "stable"
+    ],
+    "kind": "개념"
+   }
+  ],
+  "P6": [
+   {
+    "surfaces": [
+     "내용물을"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "블록 수준 요소"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "Block-level_content"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "내용물은"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "내용물의"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "인라인 요소"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "Inline-level_content"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "내용물의"
+    ],
+    "kind": "개념"
+   }
+  ],
+  "P7": [
+   {
+    "surfaces": [
+     "levels"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "animation"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "game play"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "challenge"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "Control"
+    ],
+    "kind": "개념"
+   }
+  ],
+  "P8": [
+   {
+    "surfaces": [
+     "ThinkProgress"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "She"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "Senior Fellow"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "New Leaders Council"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "Ball"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "Democratic Party"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "she"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "Democratic Party"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "Franklin D. Roosevelt"
+    ],
+    "kind": "사람"
+   }
+  ],
+  "P9": [
+   {
+    "surfaces": [
+     "symbols"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "descriptor"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "symbols"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "system"
+    ],
+    "kind": "개념"
+   }
+  ],
+  "P10": [
+   {
+    "surfaces": [
+     "container logs"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "Logging Architecture"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "logging"
+    ],
+    "kind": "개념"
+   }
+  ],
+  "P11": [
+   {
+    "surfaces": [
+     "Intellectual property"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "inventions"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "literary and artistic works"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "symbols"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "images"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "designs"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "Stanford Encyclopedia"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "Intellectual property"
+    ],
+    "kind": "개념"
+   },
+   {
+    "surfaces": [
+     "non-physical property"
+    ],
+    "kind": "개념"
+   }
+  ],
+  "P12": [
+   {
+    "surfaces": [
+     "The Ombudsman"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "employees"
+    ],
+    "kind": "사람"
+   },
+   {
+    "surfaces": [
+     "the Coast Guard"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "The Coast Guard"
+    ],
+    "kind": "조직"
+   },
+   {
+    "surfaces": [
+     "rule"
+    ],
+    "kind": "규범"
+   },
+   {
+    "surfaces": [
+     "policy"
+    ],
+    "kind": "규범"
+   },
+   {
+    "surfaces": [
+     "the Coast Guard"
+    ],
+    "kind": "조직"
+   }
+  ]
+ }
+}

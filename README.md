@@ -51,9 +51,30 @@ cargo xtask ci
 
 `cargo xtask ci` runs every check that CI runs. `cargo xtask install` builds the release binary and installs it.
 
+## Python packages
+
+`packages/` holds six Python packages that work on their own. The engine does not use them. Each has its own README and tests.
+
+| Package | Does |
+| --- | --- |
+| [ontology-extraction](packages/ontology-extraction/) | The `onto` tool: extracts terms and relations from documents with a local model |
+| [graph-search](packages/graph-search/) | Bounded traversal over a directed graph the caller supplies |
+| [graph-document](packages/graph-document/) | A rebuildable graph of facts extracted from parsed documents, kept in SQLite |
+| [text-embeddings](packages/text-embeddings/) | Text embedding contracts and an optional FastEmbed provider |
+| [vector-search](packages/vector-search/) | A local vector store, written with Chroma and read with SQLite |
+| [vector-index](packages/vector-index/) | Incremental indexing of prepared text items into a vector store |
+
+Five of them share the uv workspace in `packages/pyproject.toml`. `ontology-extraction` has its own lock file.
+
+```sh
+cd packages
+uv sync --all-packages --all-extras
+cd graph-search && uv run --no-sync pytest
+```
+
 ## History
 
-Tags `v0.1.0` to `v0.8.2` are the Python tool this repository held before the engine. Its code was removed and remains in the git history at `v0.8.2`. Engine releases use `engine-vX.Y.Z` tags.
+Tags `v0.1.0` to `v0.8.2` are the Python tool this repository held before the engine. Its code was removed, except the six packages above, and remains in the git history at `v0.8.2`. Engine releases use `engine-vX.Y.Z` tags.
 
 ## License
 

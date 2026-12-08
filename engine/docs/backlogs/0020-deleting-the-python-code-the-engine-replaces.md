@@ -23,4 +23,4 @@ The user names what is replaced, and that code and its tests are removed in comm
 
 ## Notes
 
-- 2026-12-08: the user had everything outside `engine/` that the engine does not use removed: `src/`, `tests/`, `packages/`, `pyproject.toml`, `uv.lock`, `scripts/`, `configs/` and the Python documents under `docs/`. The root `README.md`, `AGENTS.md` and `CHANGELOG.md` were rewritten for the engine. The installed `onto` tool was built from `packages/ontology-extraction`, which is gone with the rest.
+- 2026-12-08: the user had everything outside `engine/` that the engine does not use removed: `src/`, `tests/`, `pyproject.toml`, `uv.lock`, `scripts/`, `configs/` and the Python documents under `docs/`. The root `README.md`, `AGENTS.md` and `CHANGELOG.md` were rewritten for the engine. The six packages in `packages/` stay on the user's word, because they are useful on their own. Five of them get the uv workspace file `packages/pyproject.toml` in place of the removed root `pyproject.toml`.

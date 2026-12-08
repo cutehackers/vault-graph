@@ -1,0 +1,579 @@
+{
+ "label": "qwen3.5-9b",
+ "entities": "own",
+ "prompt": "af17fa6320",
+ "passages": {
+  "P1": [
+   {
+    "a": "E1",
+    "relation": "carriesOut",
+    "b": "E5",
+    "sentence": 2,
+    "factuality": "planned"
+   },
+   {
+    "a": "E1",
+    "relation": "provides",
+    "b": "E5",
+    "sentence": 2,
+    "factuality": "planned"
+   }
+  ],
+  "P2": [],
+  "P3": [
+   {
+    "a": "E1",
+    "relation": "isA",
+    "b": "E2",
+    "sentence": 1,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "contrastsWith",
+    "b": "E3",
+    "sentence": 3,
+    "factuality": "asserted"
+   }
+  ],
+  "P4": [
+   {
+    "a": "E3",
+    "relation": "alsoKnownAs",
+    "b": "E2",
+    "sentence": 4,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E5",
+    "relation": "alsoKnownAs",
+    "b": "E4",
+    "sentence": 7,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E2",
+    "relation": "locatedIn",
+    "b": "E6",
+    "sentence": 3,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E2",
+    "relation": "locatedIn",
+    "b": "E7",
+    "sentence": 8,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E4",
+    "relation": "locatedIn",
+    "b": "E6",
+    "sentence": 6,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E4",
+    "relation": "locatedIn",
+    "b": "E7",
+    "sentence": 6,
+    "factuality": "asserted"
+   }
+  ],
+  "P5": [
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 1,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   }
+  ],
+  "P6": [
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E5",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E6",
+    "relation": "partOf",
+    "b": "E5",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E7",
+    "relation": "partOf",
+    "b": "E5",
+    "sentence": 2,
+    "factuality": "asserted"
+   }
+  ],
+  "P7": [],
+  "P8": [
+   {
+    "a": "E1",
+    "relation": "carriesOut",
+    "b": "E3",
+    "sentence": 1,
+    "factuality": "reported"
+   },
+   {
+    "a": "E2",
+    "relation": "partOf",
+    "b": "E4",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E3",
+    "relation": "describes",
+    "b": "E4",
+    "sentence": 3,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E3",
+    "relation": "basedOn",
+    "b": "E5",
+    "sentence": 3,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E3",
+    "relation": "basedOn",
+    "b": "E6",
+    "sentence": 3,
+    "factuality": "asserted"
+   }
+  ],
+  "P9": [
+   {
+    "a": "E1",
+    "relation": "partOf",
+    "b": "E2",
+    "sentence": 1,
+    "factuality": "asserted"
+   }
+  ],
+  "P10": [
+   {
+    "a": "E2",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 1,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E2",
+    "relation": "affects",
+    "b": "E3",
+    "sentence": 1,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E3",
+    "relation": "regulates",
+    "b": "E2",
+    "sentence": 1,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E3",
+    "relation": "regulates",
+    "b": "E4",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E4",
+    "relation": "partOf",
+    "b": "E1",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E2",
+    "relation": "causes",
+    "b": "E4",
+    "sentence": 2,
+    "factuality": "asserted"
+   }
+  ],
+  "P11": [
+   {
+    "a": "E1",
+    "relation": "isA",
+    "b": "E2",
+    "sentence": 1,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "isA",
+    "b": "E2",
+    "sentence": 2,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E1",
+    "relation": "isA",
+    "b": "E2",
+    "sentence": 3,
+    "factuality": "asserted"
+   }
+  ],
+  "P12": [
+   {
+    "a": "E1",
+    "relation": "carriesOut",
+    "b": "E2",
+    "sentence": 1,
+    "factuality": "asserted"
+   },
+   {
+    "a": "E2",
+    "relation": "carriesOut",
+    "b": "E3",
+    "sentence": 2,
+    "factuality": "asserted"
+   }
+  ]
+ },
+ "truncated": [
+  "P5"
+ ],
+ "seconds": 63.5
+}

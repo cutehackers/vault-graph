@@ -1,0 +1,9 @@
+[tool.uv.workspace]
+members = ["graph-search", "graph-document", "text-embeddings", "vector-search", "vector-index"]
+
+[tool.uv.sources]
+nolemy-graph-search = { workspace = true }
+nolemy-graph-document = { workspace = true }
+nolemy-text-embeddings = { workspace = true }
+nolemy-vector-search = { workspace = true }
+nolemy-vector-index = { workspace = true }

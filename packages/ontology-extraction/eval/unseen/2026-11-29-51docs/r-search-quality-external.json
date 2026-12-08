@@ -1,0 +1,290 @@
+{
+ "document": "docs/specs/2026-11-05-session-memory-indexing/research/search-quality-external.md",
+ "document_chars": 13366,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 36,
+ "entities": [
+  {
+   "name": "Chunk",
+   "terms": [
+    "조각"
+   ],
+   "definition": "긴 문서를 임베딩이나 검색 단위로 분할한 작은 텍스트 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "긴 문서를 나눈 조각"
+  },
+  {
+   "name": "ContextSentence",
+   "terms": [
+    "맥락 문장"
+   ],
+   "definition": "조각의 앞부분에 붙여 검색 정확도를 높이기 위해 추가된 문서의 배경 정보 문장.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "조각 앞에 붙이는 문서 맥락 문장"
+  },
+  {
+   "name": "Document",
+   "terms": [
+    "문서"
+   ],
+   "definition": "검색의 대상이 되는 정보 단위이며, 제목, 본문, 링크 수 등의 속성을 가진다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "검색 대상 단위"
+  },
+  {
+   "name": "DocumentVector",
+   "terms": [
+    "문서 벡터"
+   ],
+   "definition": "문서 전체의 제목과 본문을 임베딩하여 생성한 벡터 표현이다.",
+   "decision": "review",
+   "verdict": "wrong_definition",
+   "note": "문서는 제목+요약 벡터라고 함"
+  },
+  {
+   "name": "EmbeddingModel",
+   "terms": [
+    "임베딩 모델"
+   ],
+   "definition": "텍스트를 벡터 공간으로 변환하는 머신러닝 모델.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "7절 임베딩 모델"
+  },
+  {
+   "name": "InboundLink",
+   "terms": [
+    "입력 링크"
+   ],
+   "definition": "다른 문서에서 특정 문서로 향하는 연결 관계.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "입력 링크 수 논의"
+  },
+  {
+   "name": "Morpheme",
+   "terms": [
+    "형태소"
+   ],
+   "definition": "단어를 구성하는 최소 의미 단위로, 형태소 분석기를 통해 추출된 토큰.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "Kiwi로 뽑는 형태소"
+  },
+  {
+   "name": "Noise",
+   "terms": [
+    "잡음"
+   ],
+   "definition": "검색 결과의 품질을 떨어뜨리는 도구 출력이나 긴 코드 덤프와 같은 불필요한 내용이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "도구 출력·긴 코드 덤프"
+  },
+  {
+   "name": "Query",
+   "terms": [
+    "질의"
+   ],
+   "definition": "사용자가 입력하거나 시스템이 생성하여 검색을 수행하는 문장이나 키워드.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "검색 질의"
+  },
+  {
+   "name": "Round",
+   "terms": [
+    "라운드"
+   ],
+   "definition": "세션 내에서 사용자의 한 번의 요청과 그에 대한 시스템 응답으로 구성된 대화 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "사용자 한 번+응답 한 번"
+  },
+  {
+   "name": "Segment",
+   "terms": [
+    "구간"
+   ],
+   "definition": "대화 세션 내에서 주제가 이어지는 논리적 단위로, 잡음을 제거하여 저장되는 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "주제가 이어지는 구간"
+  },
+  {
+   "name": "Session",
+   "terms": [
+    "세션"
+   ],
+   "definition": "사용자와 시스템 간의 대화 기록을 포함하는 시간적 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "대화 기록"
+  },
+  {
+   "name": "Tokenizer",
+   "terms": [
+    "토크나이저"
+   ],
+   "definition": "텍스트를 검색 가능한 토큰 단위로 분할하고 정규화하는 도구.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "unicode61, trigram 등"
+  },
+  {
+   "name": "Turn",
+   "terms": [
+    "턴"
+   ],
+   "definition": "대화 세션 내에서 사용자의 한 번의 입력과 그에 대한 시스템 응답으로 이루어진 단위.",
+   "decision": "review",
+   "verdict": "wrong_definition",
+   "note": "요청+응답 쌍은 라운드 정의"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "문서나 데이터를 저장하는 독립적인 저장소 또는 공간.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "문서가 든 저장소로 언급"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Document",
+   "predicate": "existsIn",
+   "target": "Vault",
+   "quote": "두 Vault의 같은 페이지 중복은 순위 문제가 아니라 식별 문제다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "두 Vault의 같은 페이지에서 추론"
+  },
+  {
+   "source": "EmbeddingModel",
+   "predicate": "requires",
+   "target": "ContextSentence",
+   "quote": "입력마다 \"query: \"/\"passage: \" 접두어가 필요하고, 빼면 성능이 떨어진다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "필요한 것은 접두어, 맥락 문장 아님"
+  },
+  {
+   "source": "Session",
+   "predicate": "segmentedInto",
+   "target": "Segment",
+   "quote": "주제가 이어지는 구간(segment) 단위로 저장하고 잡음을 압축해 지우면 LOCOMO와 Long-MT-Bench+에서 턴·세션·요약 기준선보다 나았다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "SeCom 구간 분할에서 추론"
+  },
+  {
+   "source": "Document",
+   "predicate": "representedBy",
+   "target": "DocumentVector",
+   "quote": "짧은 위키 페이지는 문서 하나에 벡터 하나(제목+본문)로 충분하다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "문서 하나에 벡터 하나"
+  },
+  {
+   "source": "Document",
+   "predicate": "has",
+   "target": "InboundLink",
+   "quote": "입력 링크가 많은 문서는 알려진 항목 질의의 정답일 가능성이 높다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "입력 링크가 많은 문서"
+  },
+  {
+   "source": "Segment",
+   "predicate": "reduces",
+   "target": "Noise",
+   "quote": "주제가 이어지는 구간(segment) 단위로 저장하고 잡음을 압축해 지우면",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "잡음은 압축으로 지움, 구간이 줄이는 것 아님"
+  },
+  {
+   "source": "Morpheme",
+   "predicate": "improves",
+   "target": "Query",
+   "quote": "Kiwi로 형태소(또는 어간)를 뽑아 별도 FTS 열에 넣고, 질의도 같은 방식으로 정규화하는 것이다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "형태소가 질의를 개선한다는 말 없음"
+  },
+  {
+   "source": "InboundLink",
+   "predicate": "usedAsPriorProbability",
+   "target": "Query",
+   "quote": "사람은 입력 링크가 많은 문서를 정답으로 고르는 경향이 있었고, 입력 링크 사전확률을 넣으면 일부 언어에서 사람 질의와 비슷해졌다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "사전확률은 문서에 대한 것"
+  },
+  {
+   "source": "Document",
+   "predicate": "composedOf",
+   "target": "Chunk",
+   "quote": "긴 문서를 조각으로 나눌 때 문서 점수를 가장 높은 조각 점수로 두는 MaxP가 첫 조각(FirstP)·합(SumP)·평균보다 일관되게 나았다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "긴 문서를 조각으로 나눔"
+  },
+  {
+   "source": "Session",
+   "predicate": "dividedInto",
+   "target": "Round",
+   "quote": "세션을 라운드(사용자 한 번+응답 한 번) 단위로 나누면 GPT-4o 독해 QA가 크게 올랐다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "세션을 라운드 단위로 나눔"
+  },
+  {
+   "source": "Tokenizer",
+   "predicate": "tokenizes",
+   "target": "Document",
+   "quote": "FTS5 unicode61은 문자·숫자 연속을 한 토큰으로 본다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "색인 시 문서 텍스트를 토큰화"
+  },
+  {
+   "source": "Turn",
+   "predicate": "isTooFragmentedFor",
+   "target": "Session",
+   "quote": "턴 단위는 너무 조각나고 세션 단위는 무관한 내용이 많다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "턴과 세션은 대안 단위, 이 관계 아님"
+  }
+ ]
+}

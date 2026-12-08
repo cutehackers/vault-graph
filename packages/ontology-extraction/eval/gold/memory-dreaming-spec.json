@@ -1,0 +1,1078 @@
+{
+ "document": "../docs/memory-dreaming-spec.md",
+ "notes": "Snapshot of docs/specs/2026-11-19-memory-dreaming/spec.md at 99ddf5b. A Korean technical spec. File paths, CLI commands, test files, decision codes (OD1, C1) and metric names are not domain entities. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 3개, 별칭 10개, 관계 6개. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 0개, 별칭 0개, 관계 0개. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 0개, 별칭 0개, 관계 1개. 모델 출력 검토 후 추가(독립 검토자 판정, required: false): 엔티티 0개, 별칭 0개, 관계 0개.",
+ "entities": [
+  {
+   "id": "SessionExchange",
+   "aliases": [
+    "세션 교환",
+    "세션교환",
+    "교환",
+    "Exchange",
+    "session_exchange",
+    "BacklogExchange",
+    "대기 중인 세션 교환",
+    "대기 교환"
+   ],
+   "required": true
+  },
+  {
+   "id": "MemoryProposal",
+   "aliases": [
+    "추론 제안",
+    "기억 제안",
+    "제안",
+    "Proposal",
+    "InferredProposal",
+    "DreamProposal",
+    "MemoryCandidate",
+    "기억 후보",
+    "MemoryUpdateProposal",
+    "PendingProposal",
+    "대기 중인 제안",
+    "대기 제안"
+   ],
+   "required": true
+  },
+  {
+   "id": "ReviewQueue",
+   "aliases": [
+    "검토 대기열",
+    "대기열",
+    "Vault 검토 대기열",
+    "PendingQueue"
+   ],
+   "required": true
+  },
+  {
+   "id": "Vault",
+   "aliases": [
+    "저장 Vault",
+    "StorageVault"
+   ],
+   "required": true
+  },
+  {
+   "id": "MemoryPage",
+   "aliases": [
+    "기억 페이지",
+    "페이지",
+    "Page",
+    "발행된 페이지",
+    "PublishedPage",
+    "Memory",
+    "기억"
+   ],
+   "required": true
+  },
+  {
+   "id": "EvidenceQuote",
+   "aliases": [
+    "인용문",
+    "인용",
+    "근거 인용",
+    "Quote",
+    "Evidence"
+   ],
+   "required": true
+  },
+  {
+   "id": "Dreaming",
+   "aliases": [
+    "드리밍",
+    "작업자",
+    "드리밍 작업자",
+    "Worker",
+    "DreamWorker",
+    "DreamingWorker"
+   ],
+   "required": true
+  },
+  {
+   "id": "Judge",
+   "aliases": [
+    "자식",
+    "자식 세션",
+    "판단",
+    "판단 명령",
+    "DreamJudge",
+    "JudgeAdapter",
+    "ChildSession",
+    "판단 어댑터"
+   ],
+   "required": true
+  },
+  {
+   "id": "DreamRun",
+   "aliases": [
+    "드리밍 실행",
+    "실행",
+    "DreamingRun",
+    "Run",
+    "DreamRunLog",
+    "실행 기록",
+    "PostCollectionExecution",
+    "수집 뒤 제안 전용 실행"
+   ],
+   "required": true
+  },
+  {
+   "id": "JudgmentRecord",
+   "aliases": [
+    "판단 기록",
+    "JudgedRecord",
+    "JudgedCandidate",
+    "judged"
+   ],
+   "required": true
+  },
+  {
+   "id": "Candidate",
+   "aliases": [
+    "후보",
+    "ReviewCandidate"
+   ],
+   "required": true
+  },
+  {
+   "id": "DreamSettings",
+   "aliases": [
+    "설정",
+    "드리밍 설정",
+    "DreamConfig",
+    "DreamingConfig",
+    "DreamingConfiguration",
+    "DreamingSettings"
+   ],
+   "required": false
+  },
+  {
+   "id": "Claim",
+   "aliases": [
+    "주장",
+    "주장 줄",
+    "ClaimLine"
+   ],
+   "required": false
+  },
+  {
+   "id": "EvidenceLine",
+   "aliases": [
+    "근거 줄",
+    "근거",
+    "EvidenceRecord"
+   ],
+   "required": false
+  },
+  {
+   "id": "ProjectBrief",
+   "aliases": [
+    "brief",
+    "프로젝트 brief",
+    "Brief"
+   ],
+   "required": false
+  },
+  {
+   "id": "PinnedPage",
+   "aliases": [
+    "고정 페이지",
+    "고정된 페이지",
+    "Pin",
+    "PinnedMemory"
+   ],
+   "required": false
+  },
+  {
+   "id": "HumanTurn",
+   "aliases": [
+    "사람 턴",
+    "UserTurn"
+   ],
+   "required": false
+  },
+  {
+   "id": "Project",
+   "aliases": [
+    "프로젝트"
+   ],
+   "required": false
+  },
+  {
+   "id": "Session",
+   "aliases": [
+    "세션"
+   ],
+   "required": false
+  },
+  {
+   "id": "Hook",
+   "aliases": [
+    "훅",
+    "수집 훅",
+    "CollectionHook"
+   ],
+   "required": false
+  },
+  {
+   "id": "L1Note",
+   "aliases": [
+    "L1 노트"
+   ],
+   "required": false
+  },
+  {
+   "id": "Reviewer",
+   "aliases": [
+    "사람",
+    "사용자",
+    "User",
+    "Human"
+   ],
+   "required": false
+  },
+  {
+   "id": "ReviewedLog",
+   "aliases": [
+    "reviewed.jsonl",
+    "검토 기록",
+    "ReviewedRecord"
+   ],
+   "required": false
+  },
+  {
+   "id": "VerifyCandidate",
+   "aliases": [
+    "verify 후보",
+    "verify",
+    "Verify"
+   ],
+   "required": false
+  },
+  {
+   "id": "Model",
+   "aliases": [
+    "모델",
+    "LLM"
+   ],
+   "required": false
+  },
+  {
+   "id": "Prompt",
+   "aliases": [
+    "프롬프트",
+    "PromptVersion",
+    "프롬프트 버전"
+   ],
+   "required": false
+  },
+  {
+   "id": "Lock",
+   "aliases": [
+    "잠금",
+    "WorkerLock"
+   ],
+   "required": false
+  },
+  {
+   "id": "GraphHome",
+   "aliases": [
+    "Graph Home"
+   ],
+   "required": false
+  },
+  {
+   "id": "JudgmentBundle",
+   "aliases": [
+    "묶음",
+    "Bundle",
+    "Batch"
+   ],
+   "required": false
+  },
+  {
+   "id": "McpWriteTool",
+   "aliases": [
+    "MCP 쓰기 도구",
+    "WriteTool"
+   ],
+   "required": false
+  },
+  {
+   "id": "SessionTranscript",
+   "aliases": [
+    "SessionOriginal",
+    "세션 원문",
+    "세션 파일"
+   ],
+   "required": false
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Dreaming",
+   "target": "SessionExchange",
+   "predicates": [
+    "reads",
+    "processes"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "기억으로 쓰이지 않은 세션 교환을 읽고"
+  },
+  {
+   "source": "MemoryProposal",
+   "target": "EvidenceQuote",
+   "predicates": [
+    "hasEvidence"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "세션 교환을 근거 인용이 붙은 기억 제안으로 바꾸기"
+  },
+  {
+   "source": "EvidenceQuote",
+   "target": "SessionExchange",
+   "predicates": [
+    "extractedFrom",
+    "foundIn"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "인용문이 실제로 그 세션 교환의 사람 턴 안에 있는지 확인하는"
+  },
+  {
+   "source": "MemoryProposal",
+   "target": "ReviewQueue",
+   "predicates": [
+    "submittedTo"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "Vault 검토 대기열에 추론 제안으로 올린다."
+  },
+  {
+   "source": "MemoryProposal",
+   "target": "MemoryPage",
+   "predicates": [
+    "targets",
+    "updates"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "새 페이지보다 기존 페이지 수정과 주장 교체를 먼저 고르게 한다."
+  },
+  {
+   "source": "Dreaming",
+   "target": "MemoryProposal",
+   "predicates": [
+    "sends",
+    "creates"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "작업자가 D1로 인용을 확인한 뒤 MemoryWriteService를 basis=\"inferred\"로만 부른다."
+  },
+  {
+   "source": "Dreaming",
+   "target": "Judge",
+   "predicates": [
+    "invokes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "판단 명령은 --output-format json으로 실행해"
+  },
+  {
+   "source": "Judge",
+   "target": "Candidate",
+   "predicates": [
+    "judges"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "자식의 답: 후보마다 remember, update_memory, supersede_claim, none 중 하나와 인용문."
+  },
+  {
+   "source": "JudgmentRecord",
+   "target": "Candidate",
+   "predicates": [
+    "records"
+   ],
+   "required": true,
+   "either_direction": true,
+   "evidence": "dream/judged.jsonl: 판단은 했지만 제안하지 않은 후보."
+  },
+  {
+   "source": "Vault",
+   "target": "ReviewQueue",
+   "predicates": [
+    "hasQueue"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "Vault 검토 대기열"
+  },
+  {
+   "source": "MemoryProposal",
+   "target": "Vault",
+   "predicates": [
+    "submittedTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "저장 Vault의 대기 제안이 대기 한도 이상이면 실행하지 않는다."
+  },
+  {
+   "source": "Candidate",
+   "target": "SessionExchange",
+   "predicates": [
+    "basedOn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "입력: session_exchange 후보."
+  },
+  {
+   "source": "Candidate",
+   "target": "MemoryPage",
+   "predicates": [
+    "comparedWith"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "후보마다 교환 원문, 사람 턴 글, 비교 페이지를 붙인다."
+  },
+  {
+   "source": "DreamRun",
+   "target": "MemoryProposal",
+   "predicates": [
+    "records",
+    "produces"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "실행마다 한 줄. 보낸 제안의 review_path가 들어 있어"
+  },
+  {
+   "source": "DreamRun",
+   "target": "Dreaming",
+   "predicates": [
+    "runs"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "한 번에 하나만 실행한다 (logs/dream-worker.lock flock)."
+  },
+  {
+   "source": "DreamRun",
+   "target": "Project",
+   "predicates": [
+    "runsFor"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "프로젝트마다 24시간에 한 번."
+  },
+  {
+   "source": "DreamRun",
+   "target": "Candidate",
+   "predicates": [
+    "judges"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "한 번에 교환 8개를 판단한다."
+  },
+  {
+   "source": "DreamRun",
+   "target": "SessionExchange",
+   "predicates": [
+    "reads"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "기억으로 쓰이지 않은 세션 교환을 읽고"
+  },
+  {
+   "source": "DreamRun",
+   "target": "ReviewQueue",
+   "predicates": [
+    "submitsTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "Vault 검토 대기열에 추론 제안으로 올린다."
+  },
+  {
+   "source": "DreamRun",
+   "target": "Vault",
+   "predicates": [
+    "submitsTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "Vault 검토 대기열에 추론 제안으로 올린다."
+  },
+  {
+   "source": "DreamRun",
+   "target": "JudgmentRecord",
+   "predicates": [
+    "writes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "판단 기록은 묶음마다 적는다."
+  },
+  {
+   "source": "Dreaming",
+   "target": "JudgmentRecord",
+   "predicates": [
+    "writes",
+    "reads"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "이 파일은 드리밍 작업자만 읽는다."
+  },
+  {
+   "source": "Dreaming",
+   "target": "EvidenceQuote",
+   "predicates": [
+    "verifies"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "작업자가 D1로 인용을 확인한 뒤"
+  },
+  {
+   "source": "Dreaming",
+   "target": "EvidenceLine",
+   "predicates": [
+    "writes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "근거 줄: 작업자가 확인된 위치와 인용문으로 직접 만든다."
+  },
+  {
+   "source": "Dreaming",
+   "target": "Candidate",
+   "predicates": [
+    "builds"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "위치는 vg가 만든 후보의 것만 쓴다."
+  },
+  {
+   "source": "Dreaming",
+   "target": "MemoryPage",
+   "predicates": [
+    "verifies",
+    "updates"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "지금 쓰이는 기억 페이지마다"
+  },
+  {
+   "source": "Dreaming",
+   "target": "ReviewQueue",
+   "predicates": [
+    "submitsTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "Vault 검토 대기열에 추론 제안으로 올린다."
+  },
+  {
+   "source": "Dreaming",
+   "target": "Vault",
+   "predicates": [
+    "submitsTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "저장 Vault의 대기 제안"
+  },
+  {
+   "source": "Dreaming",
+   "target": "Lock",
+   "predicates": [
+    "holds"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "logs/dream-worker.lock flock"
+  },
+  {
+   "source": "Dreaming",
+   "target": "DreamSettings",
+   "predicates": [
+    "configuredBy"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "configs/dream.json"
+  },
+  {
+   "source": "DreamSettings",
+   "target": "DreamRun",
+   "predicates": [
+    "controls"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "실행 조건: 드리밍이 켜져 있고"
+  },
+  {
+   "source": "Hook",
+   "target": "Dreaming",
+   "predicates": [
+    "starts"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "vg dream worker: 훅이 띄우는 내부 명령."
+  },
+  {
+   "source": "Judge",
+   "target": "MemoryProposal",
+   "predicates": [
+    "proposes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "자식은 supersede_claim(주장 한 줄 교체)이나 retire_memory(폐기)를 제안하거나"
+  },
+  {
+   "source": "Judge",
+   "target": "EvidenceQuote",
+   "predicates": [
+    "returns"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "후보마다 ... 중 하나와 인용문."
+  },
+  {
+   "source": "Judge",
+   "target": "SessionExchange",
+   "predicates": [
+    "judges"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "한 번에 교환 8개를 판단한다."
+  },
+  {
+   "source": "Judge",
+   "target": "Model",
+   "predicates": [
+    "uses"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "claude -p --model <model>"
+  },
+  {
+   "source": "Judge",
+   "target": "MemoryPage",
+   "predicates": [
+    "reads"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "대상 페이지는 그 항목에 보여 준 페이지만 된다."
+  },
+  {
+   "source": "EvidenceQuote",
+   "target": "HumanTurn",
+   "predicates": [
+    "foundIn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "인용문이 실제로 그 세션 교환의 사람 턴 안에 있는지"
+  },
+  {
+   "source": "SessionExchange",
+   "target": "HumanTurn",
+   "predicates": [
+    "contains"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "그 세션 교환의 사람 턴"
+  },
+  {
+   "source": "SessionExchange",
+   "target": "Session",
+   "predicates": [
+    "partOf"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "세션이 수집된 뒤"
+  },
+  {
+   "source": "SessionExchange",
+   "target": "MemoryPage",
+   "predicates": [
+    "contradicts",
+    "updates",
+    "supersedes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "그 페이지보다 나중에 시작된 같은 주제의 세션 교환을 근거 모드 검색으로 찾는다."
+  },
+  {
+   "source": "SessionExchange",
+   "target": "MemoryProposal",
+   "predicates": [
+    "becomes",
+    "generates"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "세션 교환을 근거 인용이 붙은 기억 제안으로 바꾸기"
+  },
+  {
+   "source": "SessionExchange",
+   "target": "Candidate",
+   "predicates": [
+    "becomes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "세션 내용이 기억 후보로 바뀌는 것이 목표다."
+  },
+  {
+   "source": "MemoryProposal",
+   "target": "Claim",
+   "predicates": [
+    "replaces"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "교체할 주장 줄이 페이지에 실제로 있는지"
+  },
+  {
+   "source": "MemoryPage",
+   "target": "Claim",
+   "predicates": [
+    "contains"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "교체할 주장 줄이 페이지에 실제로 있는지"
+  },
+  {
+   "source": "MemoryPage",
+   "target": "EvidenceLine",
+   "predicates": [
+    "contains"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "기존 근거 줄은 남긴다."
+  },
+  {
+   "source": "MemoryPage",
+   "target": "Vault",
+   "predicates": [
+    "storedIn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "사람 없이 발행 ... 추론한 사실은 승인될 때까지 검토 대기열에 둔다"
+  },
+  {
+   "source": "EvidenceLine",
+   "target": "EvidenceQuote",
+   "predicates": [
+    "contains"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "근거 줄: 작업자가 확인된 위치와 인용문으로 직접 만든다."
+  },
+  {
+   "source": "EvidenceLine",
+   "target": "SessionExchange",
+   "predicates": [
+    "pointsTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "근거가 세션 교환 위치를 가리키면"
+  },
+  {
+   "source": "Reviewer",
+   "target": "MemoryProposal",
+   "predicates": [
+    "approves"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "사람이 review resolve로 승인한 것만 기억이 된다."
+  },
+  {
+   "source": "Reviewer",
+   "target": "ReviewQueue",
+   "predicates": [
+    "reviews"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "사람이 review resolve로 승인한 것만 기억이 된다."
+  },
+  {
+   "source": "MemoryProposal",
+   "target": "ReviewedLog",
+   "predicates": [
+    "recordedIn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "memory/reviewed.jsonl에 결과 dream_proposed로 적어"
+  },
+  {
+   "source": "Candidate",
+   "target": "ReviewedLog",
+   "predicates": [
+    "recordedIn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "none 답은 memory/reviewed.jsonl에 적지 않는다."
+  },
+  {
+   "source": "VerifyCandidate",
+   "target": "MemoryPage",
+   "predicates": [
+    "checks"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "지금 쓰이는 기억 페이지마다"
+  },
+  {
+   "source": "VerifyCandidate",
+   "target": "SessionExchange",
+   "predicates": [
+    "uses"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "그 페이지보다 나중에 시작된 같은 주제의 세션 교환"
+  },
+  {
+   "source": "VerifyCandidate",
+   "target": "Candidate",
+   "predicates": [
+    "isA"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "D3. verify 후보"
+  },
+  {
+   "source": "JudgmentRecord",
+   "target": "Model",
+   "predicates": [
+    "records"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "기록마다 프롬프트 버전과 모델을 적고"
+  },
+  {
+   "source": "JudgmentRecord",
+   "target": "Prompt",
+   "predicates": [
+    "records"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "기록마다 프롬프트 버전과 모델을 적고"
+  },
+  {
+   "source": "JudgmentRecord",
+   "target": "SessionExchange",
+   "predicates": [
+    "records"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "판단은 했지만 제안하지 않은 후보."
+  },
+  {
+   "source": "DreamRun",
+   "target": "GraphHome",
+   "predicates": [
+    "storesIn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "Graph Home에 두는 것"
+  },
+  {
+   "source": "DreamSettings",
+   "target": "GraphHome",
+   "predicates": [
+    "storedIn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "Graph Home에 두는 것"
+  },
+  {
+   "source": "JudgmentRecord",
+   "target": "GraphHome",
+   "predicates": [
+    "storedIn"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "대신 Graph Home dream/judged.jsonl에 적고"
+  },
+  {
+   "source": "MemoryProposal",
+   "target": "PinnedPage",
+   "predicates": [
+    "excludes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "고정된 페이지와 프로젝트 brief는 수정 대상에서 뺀다."
+  },
+  {
+   "source": "MemoryProposal",
+   "target": "ProjectBrief",
+   "predicates": [
+    "excludes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "고정된 페이지와 프로젝트 brief는 수정 대상에서 뺀다."
+  },
+  {
+   "source": "Project",
+   "target": "ProjectBrief",
+   "predicates": [
+    "has"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "프로젝트 brief"
+  },
+  {
+   "source": "Project",
+   "target": "Vault",
+   "predicates": [
+    "linkedTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "그 프로젝트에 연결된 다른 Vault에서 찾는다."
+  },
+  {
+   "source": "Session",
+   "target": "Project",
+   "predicates": [
+    "belongsTo"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "이 프로젝트의 다음 세션에서"
+  },
+  {
+   "source": "Candidate",
+   "target": "L1Note",
+   "predicates": [
+    "excludes"
+   ],
+   "required": false,
+   "either_direction": true,
+   "evidence": "L1 노트는 뺀다."
+  },
+  {
+   "source": "DreamRun",
+   "target": "JudgmentBundle",
+   "predicates": [
+    "judges",
+    "processes"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "`verify`는 실행마다 한 묶음(8개)이고"
+  },
+  {
+   "source": "L1Note",
+   "target": "DreamRun",
+   "predicates": [
+    "excludedFrom"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "| 뒤 실행에서 L1 노트·병합·brief 후보 | 수동 흐름에 남긴다 |"
+  },
+  {
+   "source": "McpWriteTool",
+   "target": "EvidenceQuote",
+   "predicates": [
+    "accepts",
+    "takes"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "MCP 쓰기 도구에 선택 인자 `quote`를 더한다."
+  },
+  {
+   "source": "MemoryPage",
+   "target": "SessionTranscript",
+   "predicates": [
+    "correctedBy",
+    "checkedAgainst"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "세션 원문을 사실 기준으로 삼아 기억을 고친다 (D3)."
+  },
+  {
+   "source": "Vault",
+   "target": "SessionTranscript",
+   "predicates": [
+    "contains",
+    "stores"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "세션 파일은 저장 Vault에서 먼저 찾고, 없으면 그 프로젝트에 연결된 다른 Vault에서 찾는다."
+  },
+  {
+   "source": "JudgmentBundle",
+   "target": "JudgmentRecord",
+   "predicates": [
+    "produces",
+    "recordedAs"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "판단 기록은 묶음마다 적는다."
+  },
+  {
+   "source": "DreamRun",
+   "target": "MemoryPage",
+   "predicates": [
+    "sends one change proposal for"
+   ],
+   "required": false,
+   "either_direction": false,
+   "evidence": "한 실행에서 한 페이지에는 변경 제안을 하나만 보낸다."
+  }
+ ]
+}

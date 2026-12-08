@@ -1,0 +1,330 @@
+{
+ "document": "packages/vector-index/README.md",
+ "document_chars": 3164,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 25,
+ "entities": [
+  {
+   "name": "ComputedChange",
+   "terms": [
+    "computed changes"
+   ],
+   "definition": "The set of differences calculated between the current manifest and a proposed plan.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "changes belong to the plan and are compared on apply; not a manifest-vs-plan diff"
+  },
+  {
+   "name": "EmbeddingProvider",
+   "terms": [
+    "embedding provider"
+   ],
+   "definition": "A service that generates embeddings and provides model specifications for vector-space identity.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "provides model_spec and embed"
+  },
+  {
+   "name": "IndexPlan",
+   "terms": [
+    "plan"
+   ],
+   "definition": "A computed set of changes for indexing that validates against the current manifest before application.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "plan rechecked against current manifest on apply"
+  },
+  {
+   "name": "IndexStore",
+   "terms": [],
+   "definition": "A storage interface that manages vector collections and namespaces IDs internally.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "class name but discussed as the storage component"
+  },
+  {
+   "name": "InputPartition",
+   "terms": [
+    "input/deletion partitions"
+   ],
+   "definition": "A logical grouping used to define which items are included in an input snapshot or deletion operation.",
+   "decision": "accepted",
+   "verdict": "duplicate",
+   "note": "same as LogicalCollection"
+  },
+  {
+   "name": "LogicalCollection",
+   "terms": [
+    "logical collection"
+   ],
+   "definition": "A logical partition for input and deletion operations that is distinct from physical model-space collections.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "input/deletion partition, distinct from physical"
+  },
+  {
+   "name": "Manifest",
+   "terms": [
+    "manifest"
+   ],
+   "definition": "A record of the current state of model spaces used to validate indexing plans and detect changes.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "current manifests from model spaces, rechecked on apply"
+  },
+  {
+   "name": "ModelSpace",
+   "terms": [
+    "model space"
+   ],
+   "definition": "A physical space within a logical collection that contains vectors and is discovered by the index store.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "physical model-space collections discovered by store"
+  },
+  {
+   "name": "ModelSpec",
+   "terms": [
+    "model specification"
+   ],
+   "definition": "A definition of the embedding model that, combined with preprocessing, determines vector-space identity.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "with preprocessing_id sets vector-space identity"
+  },
+  {
+   "name": "PhysicalVectorCollection",
+   "terms": [
+    "physical vector collection"
+   ],
+   "definition": "A storage container for vectors within a model space, distinct from logical input collections.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "distinct from logical input collections"
+  },
+  {
+   "name": "SearchHit",
+   "terms": [
+    "hit"
+   ],
+   "definition": "A result returned by the search operation matching a query vector against the collection.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "only a variable name in the code sample"
+  },
+  {
+   "name": "SourceDocument",
+   "terms": [
+    "source documents"
+   ],
+   "definition": "The original text files or data sources that are prepared and indexed, which the module does not own.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "module does not own source documents"
+  },
+  {
+   "name": "StorageFailure",
+   "terms": [
+    "storage failure"
+   ],
+   "definition": "An event where the underlying storage system fails to persist data, potentially leaving partial writes.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "backend failure may leave partial writes"
+  },
+  {
+   "name": "StoredVectorRecord",
+   "terms": [
+    "stored vector"
+   ],
+   "definition": "The record representing a vector stored within a logical collection, identified by a record_id.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "record_id identifies stored vector"
+  },
+  {
+   "name": "Vector",
+   "terms": [
+    "vector"
+   ],
+   "definition": "A numerical representation of text produced by an embedding provider for storage or search.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "produced by embedding provider"
+  },
+  {
+   "name": "VectorIndex",
+   "terms": [],
+   "definition": "A component that accepts an embedding provider and an index store to validate embeddings and manage indexing plans.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "accepts provider and IndexStore, validates embeddings"
+  },
+  {
+   "name": "VectorStore",
+   "terms": [
+    "vector store"
+   ],
+   "definition": "A backend system that stores vectors and supports search operations with predicates.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "appears as ChromaVectorStore with search and predicate"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "VectorIndex",
+   "predicate": "propagates",
+   "target": "StorageFailure",
+   "quote": "Storage failure propagates",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "sentence does not name VectorIndex, context does"
+  },
+  {
+   "source": "LogicalCollection",
+   "predicate": "isDistinctFrom",
+   "target": "PhysicalVectorCollection",
+   "quote": "Physical vector collections and logical input collections are distinct",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "physical and logical collections are distinct"
+  },
+  {
+   "source": "LogicalCollection",
+   "predicate": "is",
+   "target": "InputPartition",
+   "quote": "Logical `collection_ids` are input/deletion partitions",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "logical collection_ids are input/deletion partitions"
+  },
+  {
+   "source": "VectorStore",
+   "predicate": "returns",
+   "target": "SearchHit",
+   "quote": "hits = store.search(collection, query_vector, 10,\n                    predicate=lambda metadata: metadata[\"collection_id\"] == \"notes",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "only shown in code: hits = store.search(...)"
+  },
+  {
+   "source": "Manifest",
+   "predicate": "usedToValidate",
+   "target": "IndexPlan",
+   "quote": "Apply rechecks the current manifest and rejects a plan whose computed changes differ",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "apply rechecks manifest and rejects differing plan"
+  },
+  {
+   "source": "ModelSpace",
+   "predicate": "has",
+   "target": "Manifest",
+   "quote": "Supply current manifests from all model spaces in those logical collections",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "manifests come from model spaces"
+  },
+  {
+   "source": "ModelSpec",
+   "predicate": "determinesVectorSpaceIdentity",
+   "target": "Vector",
+   "quote": "The provider's model specification plus `preprocessing_id` determines vector-space identity",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "determines identity of the vector space, not a vector"
+  },
+  {
+   "source": "Manifest",
+   "predicate": "suppliedFrom",
+   "target": "ModelSpace",
+   "quote": "Supply current manifests from all model spaces in those logical collections",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "supply manifests from all model spaces"
+  },
+  {
+   "source": "StoredVectorRecord",
+   "predicate": "identifiedBy",
+   "target": "LogicalCollection",
+   "quote": "record_id` identifies its stored vector within a logical collection",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "identified by record_id, within a logical collection"
+  },
+  {
+   "source": "SourceDocument",
+   "predicate": "isNotOwnedBy",
+   "target": "VectorIndex",
+   "quote": "The module does not claim transactions or own source documents",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "said of the module, not the VectorIndex class"
+  },
+  {
+   "source": "ComputedChange",
+   "predicate": "differsFrom",
+   "target": "Manifest",
+   "quote": "Apply rechecks the current manifest and rejects a plan whose computed changes differ",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "plan's changes differ from recomputed changes, not from the manifest"
+  },
+  {
+   "source": "VectorIndex",
+   "predicate": "accepts",
+   "target": "EmbeddingProvider",
+   "quote": "VectorIndex` accepts an embedding provider and an `IndexStore",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "VectorIndex accepts an embedding provider"
+  },
+  {
+   "source": "IndexPlan",
+   "predicate": "has",
+   "target": "ComputedChange",
+   "quote": "Apply rechecks the current manifest and rejects a plan whose computed changes differ",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "a plan whose computed changes"
+  },
+  {
+   "source": "IndexStore",
+   "predicate": "discovers",
+   "target": "ModelSpace",
+   "quote": "ChromaIndexStore` discovers all spaces in a selected logical collection",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "ChromaIndexStore discovers all spaces"
+  }
+ ]
+}

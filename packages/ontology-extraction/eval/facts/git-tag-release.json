@@ -1,0 +1,508 @@
+{
+ "document": "../docs/git-tag-release.md",
+ "notes": "추출 결과 전체를 정답 파일을 보지 않은 검토자(에이전트)가 원문과 대조한 판정. 2026-11-28, Qwen3.5-27B, 프롬프트 버전 3.",
+ "entities": [
+  {
+   "name": "ArchitecturalDecision",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ContinuousIntegrationWorkflow",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ContractTest",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "DistributionChannel",
+   "verdict": "wrong_definition",
+   "note": "문서의 배포 경로는 git 태그와 GitHub Release로 배포하는 길이다. 정의는 설치 경로(InstallationChannel)를 설명한다"
+  },
+  {
+   "name": "Documentation",
+   "verdict": "correct",
+   "note": "여러 문서를 뭉뚱그린 넓은 개념"
+  },
+  {
+   "name": "DraftRelease",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "EnvironmentApproval",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "GitHubEnvironment",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "GitHubRelease",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "GitTag",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "InstallationChannel",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "InstallationCommand",
+   "verdict": "correct",
+   "note": "문서의 \"설치 명령\"은 주로 vault-builder 설치 명령을 가리킨다"
+  },
+  {
+   "name": "ManualTagPush",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ModuleBundle",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "PublishingWorkflow",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "PyPiDistribution",
+   "verdict": "correct",
+   "note": "문서 시점에는 아직 쓰이는 절차이고 이 spec이 없애려는 대상"
+  },
+  {
+   "name": "PyPiUpload",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ReleaseAttachment",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ReleaseCommit",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ReleaseNote",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ReleaseTrigger",
+   "verdict": "not_a_concept",
+   "note": "workflow_dispatch는 release workflow의 트리거 설정값이다"
+  },
+  {
+   "name": "ReleaseWorkflow",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "TrustedPublisher",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ValidationCheck",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "VaultBuilder",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "Version",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "VersionBumpPullRequest",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "VersionBumpScript",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "WheelArtifact",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "WheelBuild",
+   "verdict": "correct",
+   "note": ""
+  }
+ ],
+ "relationships": [
+  {
+   "source": "ArchitecturalDecision",
+   "predicate": "excludes",
+   "target": "ReleaseAttachment",
+   "verdict": "true_stated",
+   "note": "새 DECISIONS 항목의 Decision에 \"첨부 파일은 없다\""
+  },
+  {
+   "source": "ArchitecturalDecision",
+   "predicate": "removes",
+   "target": "PyPiUpload",
+   "verdict": "true_implied",
+   "note": "문서는 PyPI 배포를 없앤다고 쓴다. 업로드 제거는 따라온다"
+  },
+  {
+   "source": "ArchitecturalDecision",
+   "predicate": "replaces",
+   "target": "DraftRelease",
+   "verdict": "false",
+   "note": "DECISIONS 항목이 대체하는 것은 과거 DECISIONS 항목이다. 인용문에 draft가 없다"
+  },
+  {
+   "source": "ContinuousIntegrationWorkflow",
+   "predicate": "executes",
+   "target": "ValidationCheck",
+   "verdict": "true_implied",
+   "note": "ruff, mypy, pytest가 검사이고 \"PR과 main push는 검사만 한다\""
+  },
+  {
+   "source": "ContractTest",
+   "predicate": "validates",
+   "target": "DraftRelease",
+   "verdict": "true_implied",
+   "note": "현재 테스트가 --draft를 검사한다"
+  },
+  {
+   "source": "ContractTest",
+   "predicate": "validates",
+   "target": "EnvironmentApproval",
+   "verdict": "true_implied",
+   "note": "테스트가 검사하는 것은 PUBLISHING.md의 승인 문구다"
+  },
+  {
+   "source": "ContractTest",
+   "predicate": "validates",
+   "target": "PublishingWorkflow",
+   "verdict": "true_implied",
+   "note": "release automation 계약 테스트가 workflow와 배포 문서를 검사한다"
+  },
+  {
+   "source": "DistributionChannel",
+   "predicate": "uses",
+   "target": "GitHubRelease",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "DistributionChannel",
+   "predicate": "uses",
+   "target": "GitTag",
+   "verdict": "true_stated",
+   "note": "근거는 \"배포 경로는 git 태그와 GitHub Release 하나다\". 인용문은 설치 경로 문장이다"
+  },
+  {
+   "source": "Documentation",
+   "predicate": "describes",
+   "target": "PublishingWorkflow",
+   "verdict": "true_implied",
+   "note": "PUBLISHING.md가 배포 절차를 설명한다. 인용문은 절 제목 조각이다"
+  },
+  {
+   "source": "Documentation",
+   "predicate": "describes",
+   "target": "PyPiUpload",
+   "verdict": "true_implied",
+   "note": "문서는 \"PyPI 절차\"라고 쓴다"
+  },
+  {
+   "source": "Documentation",
+   "predicate": "records",
+   "target": "PyPiDistribution",
+   "verdict": "true_implied",
+   "note": "DECISIONS.md 항목들에 PyPI 배포 부분이 있다"
+  },
+  {
+   "source": "Documentation",
+   "predicate": "records",
+   "target": "TrustedPublisher",
+   "verdict": "true_implied",
+   "note": "DECISIONS.md에 Trusted Publishing 항목이 있다"
+  },
+  {
+   "source": "DraftRelease",
+   "predicate": "contains",
+   "target": "ReleaseAttachment",
+   "verdict": "true_stated",
+   "note": "\"dist/*를 첨부한 draft Release\""
+  },
+  {
+   "source": "DraftRelease",
+   "predicate": "precedes",
+   "target": "PyPiUpload",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "EnvironmentApproval",
+   "predicate": "excludes",
+   "target": "PublishingWorkflow",
+   "verdict": "wrong_direction",
+   "note": "배포 절차가 environment 승인을 거치지 않는다"
+  },
+  {
+   "source": "EnvironmentApproval",
+   "predicate": "precedes",
+   "target": "PyPiUpload",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "GitHubEnvironment",
+   "predicate": "scheduledForDeletion",
+   "target": "TrustedPublisher",
+   "verdict": "false",
+   "note": "둘 다 사람이 삭제할 대상이다. 둘 사이 관계는 없다"
+  },
+  {
+   "source": "GitHubRelease",
+   "predicate": "excludes",
+   "target": "ReleaseAttachment",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "GitTag",
+   "predicate": "hasAssociated",
+   "target": "GitHubRelease",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "GitTag",
+   "predicate": "marks",
+   "target": "ReleaseCommit",
+   "verdict": "true_stated",
+   "note": "\"태그가 붙은 커밋\""
+  },
+  {
+   "source": "InstallationChannel",
+   "predicate": "usedBy",
+   "target": "VaultBuilder",
+   "verdict": "true_implied",
+   "note": "vault-builder 설치 명령이 git 주소를 쓴다"
+  },
+  {
+   "source": "InstallationChannel",
+   "predicate": "uses",
+   "target": "GitHubRelease",
+   "verdict": "wrong_entity",
+   "note": "GitHub Release를 쓰는 것은 배포 경로다. 설치 경로는 git이다"
+  },
+  {
+   "source": "InstallationChannel",
+   "predicate": "uses",
+   "target": "GitTag",
+   "verdict": "true_implied",
+   "note": "태그 설치(@vX.Y.Z)가 가능하다. 인용문은 배포 경로 문장이다"
+  },
+  {
+   "source": "InstallationCommand",
+   "predicate": "installsFrom",
+   "target": "GitTag",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ManualTagPush",
+   "predicate": "failsToCreate",
+   "target": "GitHubRelease",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ManualTagPush",
+   "predicate": "prohibitedBy",
+   "target": "Documentation",
+   "verdict": "true_stated",
+   "note": "PUBLISHING.md Non-Goals"
+  },
+  {
+   "source": "ModuleBundle",
+   "predicate": "describedIn",
+   "target": "Documentation",
+   "verdict": "true_implied",
+   "note": "PUBLISHING.md에 모듈 5개 번들 설명이 있다"
+  },
+  {
+   "source": "PublishingWorkflow",
+   "predicate": "centersOn",
+   "target": "PyPiDistribution",
+   "verdict": "true_implied",
+   "note": "문서 표현은 \"PyPI 업로드를 중심으로\""
+  },
+  {
+   "source": "PyPiDistribution",
+   "predicate": "requiresManualDecision",
+   "target": "ArchitecturalDecision",
+   "verdict": "false",
+   "note": "사람이 정하는 대상은 PyPI 프로젝트 처리이고 DECISIONS 항목과 무관하다"
+  },
+  {
+   "source": "PyPiUpload",
+   "predicate": "requires",
+   "target": "EnvironmentApproval",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ReleaseAttachment",
+   "predicate": "excludedFrom",
+   "target": "GitHubRelease",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ReleaseCommit",
+   "predicate": "passes",
+   "target": "ValidationCheck",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ReleaseCommit",
+   "predicate": "produces",
+   "target": "WheelArtifact",
+   "verdict": "true_implied",
+   "note": "그 커밋에서 wheel이 빌드된다는 뜻"
+  },
+  {
+   "source": "ReleaseTrigger",
+   "predicate": "activates",
+   "target": "ReleaseWorkflow",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ReleaseTrigger",
+   "predicate": "excludes",
+   "target": "ManualTagPush",
+   "verdict": "true_implied",
+   "note": "태그 push 트리거는 만들지 않는다"
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "creates",
+   "target": "GitHubRelease",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "creates",
+   "target": "GitTag",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "excludes",
+   "target": "DraftRelease",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "generates",
+   "target": "ReleaseNote",
+   "verdict": "true_implied",
+   "note": "release_notes가 비면 자동 생성 노트를 쓴다"
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "performs",
+   "target": "WheelBuild",
+   "verdict": "true_stated",
+   "note": "uv build"
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "requires",
+   "target": "ValidationCheck",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "takesInput",
+   "target": "Version",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "validates",
+   "target": "WheelArtifact",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "ValidationCheck",
+   "predicate": "blocks",
+   "target": "GitHubRelease",
+   "verdict": "true_stated",
+   "note": "검사가 실패하면 아무것도 만들지 않는다"
+  },
+  {
+   "source": "VaultBuilder",
+   "predicate": "installsVia",
+   "target": "InstallationChannel",
+   "verdict": "true_implied",
+   "note": ""
+  },
+  {
+   "source": "VersionBumpScript",
+   "predicate": "creates",
+   "target": "VersionBumpPullRequest",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "VersionBumpScript",
+   "predicate": "updates",
+   "target": "Documentation",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "WheelBuild",
+   "predicate": "executedIn",
+   "target": "PublishingWorkflow",
+   "verdict": "true_implied",
+   "note": "문서 표현은 \"배포 workflow\""
+  },
+  {
+   "source": "WheelBuild",
+   "predicate": "produces",
+   "target": "WheelArtifact",
+   "verdict": "true_implied",
+   "note": ""
+  }
+ ]
+}

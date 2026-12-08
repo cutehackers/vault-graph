@@ -1,0 +1,118 @@
+{
+ "document": "docs/specs/2026-10-29-local-graph-memory-layer/tasks/3-search-parity-baseline.md",
+ "document_chars": 1410,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 24,
+ "entities": [
+  {
+   "name": "BaselineReport",
+   "terms": [
+    "보고서",
+    "CommitReport",
+    "커밋한 보고서"
+   ],
+   "definition": "시스템별 적중률, 시간, 조건, 커밋 정보 등을 포함하지만 질문 문장은 포함하지 않는 결과 문서.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "committed report holds aggregates, no question text"
+  },
+  {
+   "name": "ManualTask",
+   "terms": [
+    "사람이 직접 하는 일"
+   ],
+   "definition": "A category of work that must be performed manually by a person rather than by automation.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "work a person does by hand"
+  },
+  {
+   "name": "QuestionSet",
+   "terms": [
+    "질문"
+   ],
+   "definition": "검색 성능 비교를 위해 사람이 직접 작성한 질문들의 집합.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "20 hand-written questions for the comparison"
+  },
+  {
+   "name": "SearchSystem",
+   "terms": [
+    "vg search"
+   ],
+   "definition": "The search system being compared against Vault search for hit rate and latency.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "vg search compared with Vault search"
+  },
+  {
+   "name": "SessionVaultCopy",
+   "terms": [
+    "세션 Vault 복사본",
+    "VaultCopy",
+    "Vault 복사본"
+   ],
+   "definition": "A specific type of Vault copy created manually from session dialogues for testing conditions.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "condition B copy with hand-moved sessions"
+  },
+  {
+   "name": "VaultSearchTool",
+   "terms": [
+    "Vault 검색"
+   ],
+   "definition": "The search functionality provided by the Vault system used for comparison.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Vault search used as comparison side"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "ManualTask",
+   "predicate": "includes",
+   "target": "QuestionSet",
+   "quote": "사람이 직접 하는 일: 질문 20개 작성, 조건B용 Vault 복사본 작성, Graph Home 생성과 색인",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "manual work includes writing the questions"
+  },
+  {
+   "source": "SessionVaultCopy",
+   "predicate": "createdBy",
+   "target": "ManualTask",
+   "quote": "사람이 직접 하는 일: 질문 20개 작성, 조건B용 Vault 복사본 작성, Graph Home 생성과 색인",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "copy is made by a person as manual work"
+  },
+  {
+   "source": "SearchSystem",
+   "predicate": "isComparedWith",
+   "target": "VaultSearchTool",
+   "quote": "vg search`와 Vault 검색의 상위 5개 적중률과 대기 시간을 같은 질문으로 비교할 수 있게 된다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "goal sentence compares the two"
+  },
+  {
+   "source": "BaselineReport",
+   "predicate": "excludes",
+   "target": "QuestionSet",
+   "quote": "보고서에 질문 문장이 하나도 없는지 질문 파일의 각 문장으로 `grep`해서 확인",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "report must contain no question sentence"
+  }
+ ]
+}

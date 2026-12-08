@@ -1,0 +1,145 @@
+{
+ "document": "docs/specs/2026-11-02-vault-long-term-memory/tasks/17-memory-write-stated.md",
+ "document_chars": 3068,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 22,
+ "entities": [
+  {
+   "name": "ContractJson",
+   "terms": [
+    "계약 1 JSON"
+   ],
+   "definition": "The specific JSON format defined by Contract 1 that the adapter reads.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "adapter reads only contract-1 JSON"
+  },
+  {
+   "name": "Decision",
+   "terms": [
+    "결정"
+   ],
+   "definition": "A rule or logic set (e.g., Decision 12) used to determine or query the target storage Vault.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "decision 12 settles the storage Vault"
+  },
+  {
+   "name": "McpTool",
+   "terms": [
+    "MCP 도구"
+   ],
+   "definition": "메모리 작동을 수행하는 도구로, 쓰기 도구의 경우 basis 속성이 필수이다.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "doc does not say all 14 MCP tools do memory operations"
+  },
+  {
+   "name": "MemoryFact",
+   "terms": [
+    "사용자가 말한 사실"
+   ],
+   "definition": "에이전트가 추가, 수정, 또는 폐기 대상으로 처리하는 사용자가 말한 사실이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "user-stated fact added, updated, retired"
+  },
+  {
+   "name": "Vault",
+   "terms": [
+    "저장 Vault"
+   ],
+   "definition": "사실을 저장하거나 수정·폐기 대상이 되는 저장소이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "storage Vault and target of update/retire"
+  },
+  {
+   "name": "VaultAdapter",
+   "terms": [
+    "어댑터"
+   ],
+   "definition": "계약1 JSON 형식을 읽거나 처리하는 구성 요소이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "adapter reading contract-1 JSON"
+  },
+  {
+   "name": "VaultCheck",
+   "terms": [
+    "Vault 검사"
+   ],
+   "definition": "The validation process that an agent's memory operation must pass to be confirmed.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "passing it confirms the fact"
+  },
+  {
+   "name": "WriteTool",
+   "terms": [
+    "쓰기 도구"
+   ],
+   "definition": "A specific type of MCP tool designed for writing operations that requires a basis.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "three write tools require basis"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "MemoryFact",
+   "predicate": "passes",
+   "target": "VaultCheck",
+   "quote": "에이전트가 사용자가 말한 사실을 추가·수정·폐기하면 Vault 검사를 통과하는 순간 확정된다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "goal sentence: fact confirmed on passing Vault check"
+  },
+  {
+   "source": "Decision",
+   "predicate": "determines",
+   "target": "Vault",
+   "quote": "저장 Vault는 결정12대로 정해지거나 되물어진다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "storage Vault decided per decision 12"
+  },
+  {
+   "source": "McpTool",
+   "predicate": "includes",
+   "target": "WriteTool",
+   "quote": "MCP 도구가 14개이고, 세 쓰기 도구의 `basis`는 필수이며 기본값이 없다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "three write tools counted among 14 MCP tools"
+  },
+  {
+   "source": "Vault",
+   "predicate": "determinedBy",
+   "target": "Decision",
+   "quote": "저장 Vault는 결정12대로 정해지거나 되물어진다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "same sentence, passive direction"
+  },
+  {
+   "source": "VaultAdapter",
+   "predicate": "reads",
+   "target": "ContractJson",
+   "quote": "어댑터는 계약1 JSON만 읽는다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "adapter reads only contract-1 JSON"
+  }
+ ]
+}

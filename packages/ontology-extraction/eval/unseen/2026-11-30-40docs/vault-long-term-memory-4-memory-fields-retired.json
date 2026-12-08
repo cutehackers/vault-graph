@@ -1,0 +1,153 @@
+{
+ "document": "docs/specs/2026-11-02-vault-long-term-memory/tasks/4-memory-fields-retired.md",
+ "document_chars": 1890,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 13,
+ "entities": [
+  {
+   "name": "DeprecatedLink",
+   "terms": [
+    "deprecated_linked_pages"
+   ],
+   "definition": "A collection of links pointing to retired or deprecated pages that are subject to metrics policies.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "metric name deprecated_linked_pages"
+  },
+  {
+   "name": "FixedMemory",
+   "terms": [
+    "고정 기억"
+   ],
+   "definition": "A type of memory that is fixed and subject to validation by the Vault.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "pinned memory validated by lint"
+  },
+  {
+   "name": "LintRule",
+   "terms": [
+    "lint 규칙"
+   ],
+   "definition": "A validation rule enforced by the linting process to check memory fields and status.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "contract 2 lint rules 1-5"
+  },
+  {
+   "name": "MemoryValidator",
+   "terms": [
+    "lint"
+   ],
+   "definition": "The process or component that validates fixed memory, memory types, and retirement status against defined rules.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "lint validates pinned memory, kind, retirement"
+  },
+  {
+   "name": "MetricsPolicy",
+   "terms": [
+    "metrics 정책"
+   ],
+   "definition": "A policy governing the allowed count of deprecated links or other metrics within the Vault.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "metrics policy with allowance 0"
+  },
+  {
+   "name": "RetiredPage",
+   "terms": [
+    "폐기 페이지"
+   ],
+   "definition": "A wiki page that has been marked with a retired status and is subject to specific metrics policies.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "page with retired status"
+  },
+  {
+   "name": "SupersededMemory",
+   "terms": [
+    "superseded_by"
+   ],
+   "definition": "A reference to a memory that has replaced a deprecated or retired memory.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "frontmatter field name superseded_by"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "A system that validates fixed memories, memory types, and non-replaced retirements via linting and treats the retired status as not current.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Vault validates via lint and treats retired as not current"
+  },
+  {
+   "name": "WikiPage",
+   "terms": [
+    "페이지"
+   ],
+   "definition": "A document unit within the Vault that may contain frontmatter fields and is subject to linting.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "pages with frontmatter fields, linted"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "WikiPage",
+   "predicate": "passes",
+   "target": "LintRule",
+   "quote": "새 필드가 없는 기존 페이지로 만든 Vault의 lint가 그대로 통과한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "lint passes for Vault built from existing pages"
+  },
+  {
+   "source": "MemoryValidator",
+   "predicate": "validates",
+   "target": "WikiPage",
+   "quote": "새 필드가 없는 기존 페이지로 만든 Vault의 lint가 그대로 통과한다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "lint checks page memory fields"
+  },
+  {
+   "source": "Vault",
+   "predicate": "validates",
+   "target": "FixedMemory",
+   "quote": "Vault가 고정 기억, 기억 종류, 대체 없는 폐기를 lint로 검증하고",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "goal sentence: Vault validates pinned memory with lint"
+  },
+  {
+   "source": "DeprecatedLink",
+   "predicate": "enters",
+   "target": "MetricsPolicy",
+   "quote": "폐기 페이지로 가는 링크도 `deprecated_linked_pages`에 들어가 metrics 정책(허용 0)에 걸린다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "links enter the metric and are caught by the policy; they do not enter the policy"
+  },
+  {
+   "source": "RetiredPage",
+   "predicate": "existsWithout",
+   "target": "SupersededMemory",
+   "quote": "retired`는 `superseded_by` 없이 유효하고",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "retired is valid without superseded_by"
+  }
+ ]
+}

@@ -1,0 +1,186 @@
+{
+ "document": "docs/contracts/vg-session-jsonl-v1.md",
+ "document_chars": 8187,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 13,
+ "entities": [
+  {
+   "name": "Exchange",
+   "terms": [
+    "exchange"
+   ],
+   "definition": "세션 내에서 에이전트 범위를 가진 하나의 논리적 작업 단위 또는 대화 흐름이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "agent_scope를 가진 교환 단위"
+  },
+  {
+   "name": "HookExecution",
+   "terms": [
+    "훅 실행기"
+   ],
+   "definition": "세션 정규화 파일이나 이벤트 발생 시 수집 및 처리를 위해 실행되는 자동화 프로세스다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "훅 실행기가 정규화 파일로 수집 실행"
+  },
+  {
+   "name": "ProjectFolder",
+   "terms": [
+    "프로젝트 폴더"
+   ],
+   "definition": "세션 원본 파일이 저장되는 디렉터리 단위로, 세션 식별과 원본 위치를 결정하는 기준이 된다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "세션 원본이 있는 폴더, source_paths 기준"
+  },
+  {
+   "name": "Session",
+   "terms": [
+    "세션"
+   ],
+   "definition": "에이전트와 사용자 간의 상호작용 기록을 포함하는 단일 파일 단위의 논리적 단위이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "파일 한 개에 세션 하나"
+  },
+  {
+   "name": "Tool",
+   "terms": [
+    "도구"
+   ],
+   "definition": "에이전트가 교환 과정에서 호출하여 작업을 수행하는 기능 단위다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "tools·actions의 도구"
+  },
+  {
+   "name": "Turn",
+   "terms": [
+    "turn"
+   ],
+   "definition": "교환 내의 개별 메시지, 도구 호출 또는 알림 단위로, 역할과 종류를 가진다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "role과 turn_kind를 가진 교환 안 단위"
+  },
+  {
+   "name": "V1Part",
+   "terms": [
+    "v1 part"
+   ],
+   "definition": "이전 버전 (v1) 의 세션 데이터 조각으로, 마이그레이션 대상이 되는 기록.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "migrate 대상 v1 part"
+  },
+  {
+   "name": "V2Part",
+   "terms": [
+    "v2 part"
+   ],
+   "definition": "현재 버전 (v2) 의 세션 데이터 조각으로, v1 part 를 덮어쓰는 기준이 되는 기록.",
+   "decision": "review",
+   "verdict": "wrong_definition",
+   "note": "덮어쓰기가 아니라 범위를 포함해 덮는 것"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "세션 데이터가 저장되거나 참조되는 저장소 단위이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "세션 part가 놓이는 Vault"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Session",
+   "predicate": "triggers",
+   "target": "HookExecution",
+   "quote": "실행기에 주는 훅 JSON은 `session_id`, `transcript_path`, 정규화 파일 첫 줄의 `cwd`, `hook_event_name`(끝난 세션은 `SessionEnd`, 가장 최근 세션은 `PreCompact`)이다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "실행기를 돌리는 것은 --recapture이며 세션이 아님"
+  },
+  {
+   "source": "Session",
+   "predicate": "locatedIn",
+   "target": "ProjectFolder",
+   "quote": "source_paths`는 Claude Code 프로젝트 폴더(`<config>/projects/<key>/`) 기준 상대 경로다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "인용은 source_paths 기준, 세션이 프로젝트 폴더에 있다는 것은 다른 문장들에서 추론"
+  },
+  {
+   "source": "Tool",
+   "predicate": "appearsIn",
+   "target": "Turn",
+   "quote": "turn | `turn_id`, `parent_id`, `exchange_id`, `role`, `turn_kind`(`human`, `assistant_text`, `tool_only`, `notification`, `meta`, `compact_summary`), `at`, `agent_id`, `sidechain`, `text`(가림 뒤), `actions`: [{`tool`, `call_id`, `target`, `ok`, `error_head`(오류 첫 줄 200자, 가림 뒤",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "turn의 actions에 tool 필드"
+  },
+  {
+   "source": "Session",
+   "predicate": "contains",
+   "target": "Exchange",
+   "quote": "첫 줄은 `session`이다. 이어서 `exchange` 줄과 그 교환의 `turn` 줄들이 순서대로 온다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "한 파일이 세션 하나이고 그 안에 exchange 줄"
+  },
+  {
+   "source": "Vault",
+   "predicate": "contains",
+   "target": "V1Part",
+   "quote": "대상: `vault-map.json`의 Vault(`--vault`가 있으면 그 이름만) 아래 `raw/sessions/claude-code/*.md`(`.facts.md` 제외",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "Vault 아래 파일이 v1 part임은 뒤 문장과 합쳐 읽어야 함"
+  },
+  {
+   "source": "HookExecution",
+   "predicate": "processes",
+   "target": "Session",
+   "quote": "export한 각 세션의 정규화 파일로 훅 실행기 `capture --direct --normalized <파일> --rerender`를 실행한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "세션의 정규화 파일로 훅 실행기를 실행"
+  },
+  {
+   "source": "Exchange",
+   "predicate": "contains",
+   "target": "Turn",
+   "quote": "이어서 `exchange` 줄과 그 교환의 `turn` 줄들이 순서대로 온다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "그 교환의 turn 줄들"
+  },
+  {
+   "source": "V1Part",
+   "predicate": "isCoveredBy",
+   "target": "V2Part",
+   "quote": "v1 part는 같은 Vault, 같은 `agent`·`session_id`의 v2 part 하나가 그 범위를 포함하면 덮였다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "v2 part가 범위를 포함하면 덮였다"
+  }
+ ]
+}

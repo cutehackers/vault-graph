@@ -1,0 +1,456 @@
+{
+ "document": "docs/design/reports/2026-11-single-query-options.md",
+ "document_chars": 10863,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 51,
+ "entities": [
+  {
+   "name": "Agent",
+   "terms": [
+    "에이전트"
+   ],
+   "definition": "사용자를 대신하여 작업을 수행하는 자동화 프로그램.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "agent acts in doc as described"
+  },
+  {
+   "name": "DocumentChunk",
+   "terms": [
+    "본문 조각"
+   ],
+   "definition": "색인 및 검색을 위해 분할된 문서의 일부.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "chunks of indexed body text"
+  },
+  {
+   "name": "EmbeddingModel",
+   "terms": [
+    "임베딩 모델"
+   ],
+   "definition": "텍스트를 벡터로 변환하는 머신러닝 모델.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "model that makes vectors"
+  },
+  {
+   "name": "EvaluationItem",
+   "terms": [
+    "문항"
+   ],
+   "definition": "검색 품질을 측정하기 위해 사용하는 개별 질문 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "questions used to measure search"
+  },
+  {
+   "name": "EvaluationTool",
+   "terms": [
+    "평가 도구"
+   ],
+   "definition": "검색 결과의 품질을 측정하는 소프트웨어 도구.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "tool run to score search"
+  },
+  {
+   "name": "GraphHome",
+   "terms": [
+    "Graph Home"
+   ],
+   "definition": "지식 그래프의 루트 노드 또는 메인 인덱스.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "place Vaults are indexed into, not a root node"
+  },
+  {
+   "name": "Index",
+   "terms": [
+    "색인"
+   ],
+   "definition": "검색을 위해 벡터와 메타데이터를 저장한 구조.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "indexed vectors/chunks"
+  },
+  {
+   "name": "KeywordSignal",
+   "terms": [
+    "키워드 신호"
+   ],
+   "definition": "검색 시 키워드 매칭을 통해 생성된 신호.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "keyword-side ranking signal"
+  },
+  {
+   "name": "KnowledgeMode",
+   "terms": [
+    "지식 모드"
+   ],
+   "definition": "A search mode that retrieves results based on indexed knowledge vectors and keywords.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "search mode reading vectors and keywords"
+  },
+  {
+   "name": "LanguageComponent",
+   "terms": [
+    "언어 성분"
+   ],
+   "definition": "A component of a vector representation that corresponds to language-specific features, which can be subtracted to reduce bias.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "mean difference representing language"
+  },
+  {
+   "name": "Layer2Dataset",
+   "terms": [
+    "층2"
+   ],
+   "definition": "전체 평가 문항을 포함하는 상위 레벨 데이터셋.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "층2 is a 180-item set, not a superset of all items"
+  },
+  {
+   "name": "LongMemEval",
+   "terms": [],
+   "definition": "장기 기억 평가 벤치마크.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "benchmark of 150 items used as condition"
+  },
+  {
+   "name": "MainConversation",
+   "terms": [
+    "본 대화"
+   ],
+   "definition": "The primary conversation record within a session exchange, distinct from sub-agent exchanges.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "main conversation vs subagent exchanges"
+  },
+  {
+   "name": "MemoryCleanupAction",
+   "terms": [
+    "기억 정리"
+   ],
+   "definition": "불필요하거나 중복된 세션 데이터를 정리하는 과정.",
+   "decision": "review",
+   "verdict": "wrong_definition",
+   "note": "doc: turns waiting exchanges into published/proposed facts, not dedup cleanup"
+  },
+  {
+   "name": "PageAlias",
+   "terms": [
+    "aliases"
+   ],
+   "definition": "Alternative names or terms associated with a page to improve keyword-based search retrieval across languages.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "aliases reduce keyword skew"
+  },
+  {
+   "name": "PageSummary",
+   "terms": [
+    "summary"
+   ],
+   "definition": "A summary of a page's content, written in a specific language to aid in search relevance.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "summary in user's language"
+  },
+  {
+   "name": "QualityGoal",
+   "terms": [
+    "목표"
+   ],
+   "definition": "검색 품질 측정을 위한 구체적인 수치적 목표.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "numbered goals with target values"
+  },
+  {
+   "name": "QueryOption",
+   "terms": [
+    "방안"
+   ],
+   "definition": "A proposed strategy or method to improve search quality, such as removing language components or changing models.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "compared options to improve search"
+  },
+  {
+   "name": "SessionExchange",
+   "terms": [
+    "세션 교환"
+   ],
+   "definition": "세션 내의 대화 단위 또는 턴.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "indexed conversation unit of a session"
+  },
+  {
+   "name": "SpecificationRequirement",
+   "terms": [
+    "S7"
+   ],
+   "definition": "검색 품질 개선을 위한 특정 요구사항이나 기능.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "S7/S8 spec work items for page augmentation"
+  },
+  {
+   "name": "User",
+   "terms": [
+    "사용자"
+   ],
+   "definition": "시스템을 사용하는 사람.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "person approving and using"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "사용자의 지식과 세션 데이터를 저장하는 저장소.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "indexed store holding pages and sessions"
+  },
+  {
+   "name": "Vector",
+   "terms": [
+    "벡터"
+   ],
+   "definition": "임베딩 모델이 생성한 문서 조각이나 질문의 수치적 표현.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "vectors of chunks and questions"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "MainConversation",
+   "predicate": "overlapsWith",
+   "target": "SessionExchange",
+   "quote": "예전 형식(v1) 세션의 본 대화 교환이 새 형식(v2) 서브에이전트 교환과 시간이 겹치면 색인에서 빠졌다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "v1 main exchange overlaps v2 subagent exchange in time"
+  },
+  {
+   "source": "SpecificationRequirement",
+   "predicate": "requires",
+   "target": "PageAlias",
+   "quote": "도구 설명에 \"사용자가 쓰는 언어의 summary와 aliases를 함께 적는다\"를 넣는다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "S7 is write-time summary and aliases"
+  },
+  {
+   "source": "Agent",
+   "predicate": "presentsTo",
+   "target": "User",
+   "quote": "에이전트가 교환을 읽고 처리안을 만들었고, 사용자에게 목록을 보인 뒤 썼다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "agent showed list to user"
+  },
+  {
+   "source": "Vault",
+   "predicate": "indexedIn",
+   "target": "GraphHome",
+   "quote": "같은 Vault 6개를 모델마다 새 Graph Home에 처음부터 색인했다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "Vaults indexed into new Graph Home"
+  },
+  {
+   "source": "KeywordSignal",
+   "predicate": "reliesOn",
+   "target": "DocumentChunk",
+   "quote": "키워드 신호도 쏠린다. 한국어 낱말은 한국어 본문에만 있어서다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "doc says keyword signal skews, not relies on chunks"
+  },
+  {
+   "source": "Vector",
+   "predicate": "hasComponent",
+   "target": "LanguageComponent",
+   "quote": "옵션1: 조각을 본문의 한글 비율로 한국어와 영어로 나눈다. 언어마다 색인 전체 조각의 평균 벡터를 구해 그 언어 조각에서 뺀다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "mean difference is the language component of vectors"
+  },
+  {
+   "source": "QueryOption",
+   "predicate": "excludedFrom",
+   "target": "QualityGoal",
+   "quote": "방안A는 목표 판정에 쓸 수 없다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "option A cannot be used for goal judgment"
+  },
+  {
+   "source": "PageAlias",
+   "predicate": "specifiedIn",
+   "target": "SpecificationRequirement",
+   "quote": "도구 설명에 \"사용자가 쓰는 언어의 summary와 aliases를 함께 적는다\"를 넣는다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "S7 covers aliases"
+  },
+  {
+   "source": "QueryOption",
+   "predicate": "requires",
+   "target": "Agent",
+   "quote": "방안A는 에이전트가 영어 표현을 함께 넣어야 효과가 난다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "option A needs agent to add English phrasing"
+  },
+  {
+   "source": "SpecificationRequirement",
+   "predicate": "requires",
+   "target": "PageSummary",
+   "quote": "도구 설명에 \"사용자가 쓰는 언어의 summary와 aliases를 함께 적는다\"를 넣는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "S7 is write-time summary and aliases"
+  },
+  {
+   "source": "User",
+   "predicate": "requested",
+   "target": "QueryOption",
+   "quote": "사용자가 더 근본적인 방안을 요청했고, 모델 후보 2개 내려받기와 측정을 승인했다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "user requested a more fundamental option"
+  },
+  {
+   "source": "Layer2Dataset",
+   "predicate": "consistsOf",
+   "target": "EvaluationItem",
+   "quote": "층2는 180문항 전체다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "layer 2 is 180 items"
+  },
+  {
+   "source": "User",
+   "predicate": "decidedNotToPerform",
+   "target": "PageAlias",
+   "quote": "사용자는 wiki 전체에 한국어 aliases를 채우는 작업을 지금은 하지 않기로 했다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "user decided not to fill aliases now"
+  },
+  {
+   "source": "KnowledgeMode",
+   "predicate": "ranks",
+   "target": "DocumentChunk",
+   "quote": "지식 모드 벡터 상위 10개 중 한국어 본문 조각 비율(지금 0.53",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "knowledge mode top-10 contains chunks"
+  },
+  {
+   "source": "User",
+   "predicate": "triggers",
+   "target": "MemoryCleanupAction",
+   "quote": "사용자가 있는 세션에서 \"기억 정리\"를 돌려야 내려간다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "doc says run with user present and approval, not user triggers"
+  },
+  {
+   "source": "Agent",
+   "predicate": "reads",
+   "target": "SessionExchange",
+   "quote": "에이전트가 교환을 읽고 처리안을 만들었고, 사용자에게 목록을 보인 뒤 썼다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "agent read the exchanges"
+  },
+  {
+   "source": "EmbeddingModel",
+   "predicate": "generates",
+   "target": "Vector",
+   "quote": "원인은 지금 모델이 내용보다 언어를 크게 반영해 벡터를 만드는 것이다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "model makes vectors"
+  },
+  {
+   "source": "LongMemEval",
+   "predicate": "measuredWith",
+   "target": "EmbeddingModel",
+   "quote": "LongMemEval-S 150문항을 `arctic-m`으로 쟀다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "LongMemEval measured with arctic-m"
+  },
+  {
+   "source": "EvaluationTool",
+   "predicate": "uses",
+   "target": "Vector",
+   "quote": "실험은 색인된 벡터와 질문 벡터를 메모리에서 바꿔 평가 도구를 그대로 돌렸다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "evaluation run over swapped vectors"
+  },
+  {
+   "source": "EmbeddingModel",
+   "predicate": "creates",
+   "target": "Index",
+   "quote": "같은 Vault 6개를 모델마다 새 Graph Home에 처음부터 색인했다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "index built separately per model"
+  }
+ ]
+}

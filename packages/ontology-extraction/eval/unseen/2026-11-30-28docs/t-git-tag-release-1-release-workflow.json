@@ -1,0 +1,133 @@
+{
+ "document": "docs/specs/2026-11-05-git-tag-release/tasks/1-release-workflow.md",
+ "document_chars": 4022,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 30,
+ "entities": [
+  {
+   "name": "MainBranch",
+   "terms": [
+    "main"
+   ],
+   "definition": "The primary branch of the repository where the release workflow is triggered and against which ancestor checks are performed.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "main commit and ancestor check"
+  },
+  {
+   "name": "Release",
+   "terms": [],
+   "definition": "A published versioned artifact created by the workflow that contains no attached files.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "published Release, no attached files"
+  },
+  {
+   "name": "ReleaseWorkflow",
+   "terms": [
+    "release workflow"
+   ],
+   "definition": "A single automated process that runs checks, builds wheels, creates tags, and publishes releases without uploading to PyPI.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "single release workflow"
+  },
+  {
+   "name": "RemoteTagCheck",
+   "terms": [
+    "remote tag check"
+   ],
+   "definition": "A verification step that checks for existing tags on the remote repository.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "git ls-remote tag check"
+  },
+  {
+   "name": "Tag",
+   "terms": [
+    "tag"
+   ],
+   "definition": "A version identifier in the format vX.Y.Z created during the release process.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "tag vX.Y.Z"
+  },
+  {
+   "name": "VersionCheck",
+   "terms": [
+    "version check"
+   ],
+   "definition": "A validation step that verifies the format of the version string.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "version check incl. format"
+  },
+  {
+   "name": "Wheel",
+   "terms": [
+    "wheel"
+   ],
+   "definition": "A built Python package distribution file that is verified during the release workflow.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "built and checked wheel"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "runsOn",
+   "target": "MainBranch",
+   "quote": "running the `release` workflow once on a `main` commit runs every check, builds and checks the wheel, and then creates tag `vX.Y.Z` and a published Release",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "run on a main commit"
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "builds",
+   "target": "Wheel",
+   "quote": "running the `release` workflow once on a `main` commit runs every check, builds and checks the wheel, and then creates tag `vX.Y.Z` and a published Release",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "builds and checks the wheel"
+  },
+  {
+   "source": "VersionCheck",
+   "predicate": "precedes",
+   "target": "RemoteTagCheck",
+   "quote": "Step order in `release.yml`: version check (format included), remote tag check with `git ls-remote`, `origin/main` ancestor check, Lint, Type check, Test, `verify_graph_module_wheels.py`, `uv build`, `verify_release_dist.py dist`, write `release-notes.md`, then `gh release create",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "step order lists version check first"
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "creates",
+   "target": "Tag",
+   "quote": "running the `release` workflow once on a `main` commit runs every check, builds and checks the wheel, and then creates tag `vX.Y.Z` and a published Release",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "creates tag vX.Y.Z"
+  },
+  {
+   "source": "ReleaseWorkflow",
+   "predicate": "creates",
+   "target": "Release",
+   "quote": "running the `release` workflow once on a `main` commit runs every check, builds and checks the wheel, and then creates tag `vX.Y.Z` and a published Release",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "creates published Release"
+  }
+ ]
+}
