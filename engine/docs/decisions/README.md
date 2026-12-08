@@ -38,7 +38,7 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0030](0030-quiet-by-default.md) | The engine is silent unless a rule is involved, and asks once per session | Decided while building the engine |
 | [0031](0031-fix-and-allow-once-need-the-users-words.md) | A wrong block is repaired in the conversation: fix and allow once | Decided while building the engine |
 | [0032](0032-format-number.md) | The ontology folder carries a format number | Decided while building the engine |
-| [0033](0033-release-tags-and-install-script.md) | Engine releases use `engine-v` tags, one asset and an install script | Confirmed by the user. The user approved `0.1.0` for the first release. No tag is pushed until the user says so |
+| [0033](0033-release-tags-and-install-script.md) | Engine releases use `engine-v` tags, one asset and an install script | Confirmed by the user. The user approved `0.1.0` for the first release, and on 2026-12-08 a manual workflow run that creates the tag after the checks. No release is made until the user says so |
 | [0034](0034-a-check-reads-only-what-the-call-needs.md) | A check reads only what the call needs | Decided while building the engine, after the performance and safety review |
 | [0035](0035-code-carries-no-comments.md) | Code carries no comments | Confirmed by the user |
 | [0036](0036-names.md) | One thing has one name, and names follow fixed rules | Confirmed by the user |

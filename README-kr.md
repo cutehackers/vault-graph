@@ -185,7 +185,7 @@ uv tool install --python 3.12 -e .
 - [CHANGELOG.md](CHANGELOG.md): 릴리스별 변경 내용
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): 소스 구조와 조립 방식
 - [docs/DECISIONS.md](docs/DECISIONS.md): 확정된 설계 결정
-- [docs/PUBLISHING.md](docs/PUBLISHING.md): 릴리스 절차
+- [docs/PUBLISH.md](docs/PUBLISH.md): 릴리스 절차
 
 ## 라이선스
 

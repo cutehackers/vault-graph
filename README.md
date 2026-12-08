@@ -198,7 +198,7 @@ For the reusable packages, builds, and graph backends, see
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): source structure and composition
 - [docs/DECISIONS.md](docs/DECISIONS.md): accepted decisions
-- [docs/PUBLISHING.md](docs/PUBLISHING.md): release process
+- [docs/PUBLISH.md](docs/PUBLISH.md): release process
 
 ## License
 

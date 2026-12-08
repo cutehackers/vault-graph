@@ -630,7 +630,7 @@ Status: ongoing operations.
 
 A release is one git tag `vX.Y.Z` and its published GitHub Release. Users
 install a release with `git+https://github.com/cutehackers/vault-graph.git@vX.Y.Z`.
-Vault Graph no longer publishes to PyPI or TestPyPI. See `docs/PUBLISHING.md`.
+Vault Graph no longer publishes to PyPI or TestPyPI. See `docs/PUBLISH.md`.
 
 Required direction:
 

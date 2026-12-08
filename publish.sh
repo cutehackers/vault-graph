@@ -3,17 +3,15 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: ./publish.sh -v 0.1.2
+Usage: ./publish.sh -v 0.1.1
 
-Prepare a release candidate PR:
+Open the pull request that carries a new engine version:
   - create release-v<VERSION> from main, or reuse it when run on that branch
-  - update package version files
-  - refresh uv.lock
-  - commit the version bump
-  - push the branch
-  - open a GitHub PR
+  - set the version in engine/Cargo.toml and engine/Cargo.lock
+  - commit, push the branch and open a pull request
 
-This script creates no git tag and no GitHub Release.
+This script creates no tag and no release. The release workflow does that
+after the pull request is merged. See docs/PUBLISH.md.
 EOF
 }
 
@@ -41,27 +39,32 @@ if [ -z "${VERSION}" ]; then
 fi
 
 if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Version must be SemVer without a v prefix, for example 0.1.2." >&2
+  echo "The version must be X.Y.Z without a prefix, for example 0.1.1." >&2
   exit 2
 fi
 
-if [ -n "$(git status --porcelain)" ]; then
-  echo "Working tree is dirty. Commit, stash, or discard changes before preparing a release PR." >&2
-  exit 1
-fi
-
-if ! command -v uv >/dev/null 2>&1; then
-  echo "uv is required." >&2
-  exit 1
-fi
-
-if ! command -v gh >/dev/null 2>&1; then
-  echo "GitHub CLI is required." >&2
-  exit 1
-fi
+for tool in cargo gh; do
+  if ! command -v "${tool}" >/dev/null 2>&1; then
+    echo "${tool} is required." >&2
+    exit 1
+  fi
+done
 
 ROOT="$(git rev-parse --show-toplevel)"
 cd "${ROOT}"
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "The working tree has changes. Commit or discard them first." >&2
+  exit 1
+fi
+
+MANIFEST="engine/Cargo.toml"
+CURRENT="$(sed -n 's/^version = "\(.*\)"$/\1/p' "${MANIFEST}" | head -n 1)"
+
+if [ "${CURRENT}" = "${VERSION}" ]; then
+  echo "${MANIFEST} already says ${VERSION}. Nothing to prepare: run the release workflow." >&2
+  exit 1
+fi
 
 BRANCH="release-v${VERSION}"
 CURRENT_BRANCH="$(git branch --show-current)"
@@ -73,65 +76,28 @@ elif [ "${CURRENT_BRANCH}" != "${BRANCH}" ]; then
   exit 1
 fi
 
-uv run --python 3.12 python - "${VERSION}" <<'PY'
-from __future__ import annotations
+REWRITTEN="$(mktemp)"
+awk -v version="${VERSION}" '
+  !done && /^version = "/ { print "version = \"" version "\""; done = 1; next }
+  { print }
+' "${MANIFEST}" > "${REWRITTEN}"
+mv "${REWRITTEN}" "${MANIFEST}"
 
-import re
-import sys
-from pathlib import Path
+(cd engine && cargo update --workspace --offline)
 
-version = sys.argv[1]
-
-replacements = {
-    Path("pyproject.toml"): (r'version = "[^"]+"', f'version = "{version}"'),
-    Path("src/vault_graph/__init__.py"): (r'__version__ = "[^"]+"', f'__version__ = "{version}"'),
-    Path("tests/test_package_import.py"): (r'assert __version__ == "[^"]+"', f'assert __version__ == "{version}"'),
-    Path("tests/test_mcp_server.py"): (
-        r'assert registered\.server_version == "[^"]+"',
-        f'assert registered.server_version == "{version}"',
-    ),
-    Path("docs/PUBLISHING.md"): (r"`version`: `[^`]+`", f"`version`: `{version}`"),
-}
-
-for path, (pattern, replacement) in replacements.items():
-    text = path.read_text(encoding="utf-8")
-    next_text, count = re.subn(pattern, replacement, text, count=1)
-    if count != 1:
-        raise SystemExit(f"Failed to update {path}")
-    path.write_text(next_text, encoding="utf-8")
-
-publishing_path = Path("docs/PUBLISHING.md")
-publishing = publishing_path.read_text(encoding="utf-8")
-publishing = re.sub(r"\./publish\.sh -v [0-9]+\.[0-9]+\.[0-9]+", f"./publish.sh -v {version}", publishing, count=1)
-publishing = re.sub(r"v[0-9]+\.[0-9]+\.[0-9]+", f"v{version}", publishing)
-publishing_path.write_text(publishing, encoding="utf-8")
-PY
-
-uv lock
-
-git add \
-  pyproject.toml \
-  src/vault_graph/__init__.py \
-  tests/test_package_import.py \
-  tests/test_mcp_server.py \
-  docs/PUBLISHING.md \
-  uv.lock
-
-git commit -m "chore: prepare release v${VERSION}"
+git add engine/Cargo.toml engine/Cargo.lock
+git commit -m "chore(engine): prepare release ${VERSION}"
 git push -u origin "${BRANCH}"
 
 gh pr create \
   --base main \
   --head "${BRANCH}" \
-  --title "Release v${VERSION}" \
-  --body "Prepare vault-graph v${VERSION} release candidate."
+  --title "Release vg ${VERSION}" \
+  --body "Set the engine version to ${VERSION}."
 
 cat <<EOF
-Release candidate PR is ready for v${VERSION}.
+The pull request for ${VERSION} is open.
 
-After merge:
-1. In GitHub Actions, run the release workflow with version ${VERSION}.
-2. Verify the tagged install:
-   uv tool install --force --python 3.12 git+https://github.com/cutehackers/vault-graph.git@v${VERSION}
-   vg --help
+After it is merged, run the release workflow with version ${VERSION}:
+  gh workflow run release -f version=${VERSION}
 EOF

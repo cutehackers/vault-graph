@@ -156,7 +156,8 @@ Measured again with `cargo xtask measure`, 200 rules: deny median 36.6 ms and wo
 
 ### Release
 
-- `cargo xtask dist` built `vg-aarch64-apple-darwin.tar.gz` and its checksum file, and `install.sh` installed from them into an empty home folder. `engine-release.yml` runs the same two steps.
+- `cargo xtask dist` built `vg-aarch64-apple-darwin.tar.gz` and its checksum file, and `install.sh` installed from them into an empty home folder. `ci.yml` and `release.yml` run the same two steps.
+- A proposal file made before the engine dropped the full stop at the end of an id was not found by `vg_review`, as the user saw in a real session on 2026-12-08. A proposal is now found by the id inside the file when the file name differs (`a_proposal_in_a_file_with_another_name_is_found_by_its_id`).
 - Not verified: the workflows on GitHub. They run only after this branch is pushed, which waits for the user. The account that is active in `gh` on this Mac has read permission only on `cutehackers/vault-graph`.
 
 ### Confirmation by permission prompt (decision 0021, changed on 2026-12-07)
