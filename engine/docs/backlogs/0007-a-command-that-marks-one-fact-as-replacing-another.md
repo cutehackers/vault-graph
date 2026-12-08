@@ -1,9 +1,9 @@
 # 0007. A command that marks one fact as replacing another
 
-- Status: Open
+- Status: Done
 - Area: Facts
 - Added: 2026-12-08
-- Closed by:
+- Closed by: `16ddb80`
 
 ## What is missing
 
@@ -24,3 +24,5 @@ A command and a viewer action record that fact A replaces fact B, the old fact s
 - [decision 0052](../decisions/0052-a-stated-fact-can-replace-an-old-fact.md)
 
 ## Notes
+
+- 2026-12-08: `vg facts replace <old> --with <new>` and 옛 사실 대신하기 in the viewer ([decision 0060](../decisions/0060-a-person-marks-one-fact-as-replacing-another.md)). Tests `a_person_says_in_the_terminal_that_one_fact_replaces_another_and_claude_stops_hearing_the_old_one` and `a_fact_is_marked_as_replacing_another_in_the_viewer_and_that_is_taken_back`. Run in a real project and a real browser ([verification](../verification.md)).
