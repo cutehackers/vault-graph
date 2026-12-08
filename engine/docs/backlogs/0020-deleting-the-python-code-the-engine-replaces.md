@@ -3,7 +3,7 @@
 - Status: Done
 - Area: Cleanup
 - Added: 2026-12-08
-- Closed by:
+- Closed by: [pull request 55](https://github.com/cutehackers/vault-graph/pull/55)
 
 ## What was missing
 
