@@ -35,3 +35,5 @@ A build reads `remove_kind` and `remove_relation` as rejections, so what a perso
 
 - A take-back of an old correction rewrites the originals once per later correction.
 - Only 30 corrections are kept, and they are personal: a teammate cannot take back what another person corrected. Git does that.
+
+When a take-back is refused, the answer names the later correction that builds on it (`blocked_by`), and the page says which one in its own words, on as many lines as the sentence needs.

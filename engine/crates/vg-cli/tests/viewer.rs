@@ -440,6 +440,7 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     assert_eq!(needed_later.status, 409);
     let refusal = needed_later.parse_json();
     assert_eq!(refusal["refused"], true);
+    assert!(refusal["blocked_by"].as_str().is_some(), "{refusal}");
     assert!(
         refusal["error"].as_str().unwrap().contains("merge_terms"),
         "{refusal}"

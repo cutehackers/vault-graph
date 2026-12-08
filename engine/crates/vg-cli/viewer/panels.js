@@ -10,7 +10,7 @@ function showToast(text, actionLabel, action) {
   box.replaceChildren(buildElement("span", {}, text), ...(button ? [button] : []));
   box.classList.add("open");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, 5000);
+  toastTimer = setTimeout(hideToast, Math.max(5000, text.length * 110));
 }
 
 const hideToast = () => findElement("toast").classList.remove("open");

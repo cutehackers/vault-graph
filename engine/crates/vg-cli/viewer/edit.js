@@ -9,7 +9,7 @@ async function request(method, path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const answer = await response.json();
-  if (!response.ok) throw Object.assign(new Error(answer.error || response.statusText), { refused: answer.refused });
+  if (!response.ok) throw Object.assign(new Error(answer.error || response.statusText), { refused: answer.refused, blockedBy: answer.blocked_by });
   return answer;
 }
 
@@ -28,14 +28,20 @@ async function correct(body, nextKey) {
   }
 }
 
+function describeBlocker(error) {
+  const later = (GRAPH_INPUT.corrections || []).find((made) => String(made.id) === String(error.blockedBy));
+  if (!later) return `뒤에 한 보정이 이 보정에 기대고 있습니다. 그것을 먼저 되돌리세요. (${error.message})`;
+  const [what, text] = (CORRECTION_TEXT[later.action] || (() => [later.action, ""]))(later);
+  return `뒤에 한 보정 '${what} ${text}'이 이 보정에 기대고 있습니다. 그것을 먼저 되돌리세요.`;
+}
+
 async function takeBack(id) {
   try {
     const corrected = await request("DELETE", `/corrections/${id}`);
     showCorrected(corrected, state.selected && makeItemKey(state.selected));
     showToast("되돌렸습니다");
   } catch (error) {
-    const why = error.refused ? `뒤에 한 보정이 이 보정에 기대고 있습니다. 그것을 먼저 되돌리세요. (${error.message})` : error.message;
-    showToast(`되돌리지 못했습니다: ${why}`);
+    showToast(`되돌리지 못했습니다: ${error.refused ? describeBlocker(error) : error.message}`);
   }
 }
 

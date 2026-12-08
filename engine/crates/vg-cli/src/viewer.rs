@@ -456,7 +456,7 @@ impl Session<'_> {
         };
         self.store.restore(&taken.before)?;
         let mut befores = Vec::new();
-        let mut broken: Option<String> = None;
+        let mut broken: Option<(String, String)> = None;
         for applied in &later {
             let before = self.store.take_snapshot()?;
             match vg_build::replay(self.store, &applied.correction, Approver::Viewer) {
@@ -466,20 +466,21 @@ impl Session<'_> {
                         .ok()
                         .and_then(|value| value["action"].as_str().map(str::to_owned))
                         .unwrap_or_default();
-                    broken = Some(format!(
-                        "the later correction `{action}` builds on this one: {err}"
+                    broken = Some((
+                        format!("the later correction `{action}` builds on this one: {err}"),
+                        applied.id.to_string(),
                     ));
                     break;
                 }
             }
         }
-        if let Some(error) = broken {
+        if let Some((error, blocked_by)) = broken {
             self.store.restore(&now)?;
             self.applied.push(taken);
             self.applied.append(&mut later);
             return Ok(Response::make_json(
                 409,
-                &json!({ "error": error, "refused": true }),
+                &json!({ "error": error, "refused": true, "blocked_by": blocked_by }),
             ));
         }
         for (applied, before) in later.iter_mut().zip(befores) {
