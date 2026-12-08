@@ -39,6 +39,15 @@ Personal files stay out of git through `.vg/.gitignore`: recorded prompts (`sess
 
 A teammate who has not installed `vg` is not blocked by anything. Their Claude Code works as before, and the start of each session shows one line that says how to install it.
 
+Teammates who use another agent get the same rules and facts with one more flag. Neither was run in the agent itself: the files and the answers of the hooks follow its documentation and are covered by tests.
+
+| Command | What it also writes | To know |
+| --- | --- | --- |
+| `vg setup --codex` | `.codex/hooks.json`, and `[mcp_servers.vg]` in `.codex/config.toml` | Codex CLI reads `.codex/` only in a project it trusts and runs a new hook after you review it with `/hooks`. |
+| `vg setup --cursor` | `.cursor/hooks.json` and `.cursor/mcp.json` | Cursor runs project hooks only in a trusted workspace. The facts for a prompt arrive after the first tool call of that turn, because Cursor's prompt hook cannot add text for the model. |
+
+Commit those files as well.
+
 Claude Code reads `.claude/settings.json` only from the folder a session starts in. If people start Claude Code in a subfolder, for example `packages/api`, run `vg setup` once in that subfolder and commit the two files it writes there. The rules themselves stay in the one `.vg` folder at the top.
 
 ## 3. The first rule

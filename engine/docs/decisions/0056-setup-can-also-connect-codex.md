@@ -23,4 +23,4 @@ A team rarely uses one agent. Rules that hold only in Claude Code are not team r
 - Codex loads `.codex/` only in a trusted project and runs a new or changed hook only after the user reviewed it with `/hooks`. The setup says so.
 - The documentation says a Stop hook must print JSON when it exits with 0. The engine prints nothing when it has nothing to say. Whether Codex accepts that is not checked.
 - `vg doctor` does not check the Codex files.
-- Cursor is not connected. Its documentation could not be read on that day: the pages redirected to another site. The user chose on 2026-12-08 to leave Cursor for later.
+- Cursor is connected by its own flag ([decision 0057](0057-setup-can-also-connect-cursor.md)).

@@ -168,6 +168,90 @@ fn merge_mcp(
     Ok(())
 }
 
+const CURSOR_HOOKS: [(&str, &str); 5] = [
+    ("sessionStart", "session-start"),
+    ("beforeSubmitPrompt", "prompt"),
+    ("preToolUse", "pre-tool"),
+    ("postToolUse", "post-tool"),
+    ("stop", "stop"),
+];
+
+fn format_cursor_hook_command(kind: &str, absolute: Option<&Path>) -> String {
+    if let Some(binary) = absolute {
+        let text = binary.display().to_string();
+        let program = if text.contains(' ') {
+            format!("\"{text}\"")
+        } else {
+            text
+        };
+        return format!("{program} hook {kind} --cursor");
+    }
+    let without_vg = match kind {
+        "session-start" => json!({
+            "additional_context": format!(
+                "[vg] This project checks the commands of the agent against team rules with vg. vg is not installed on this machine or not on PATH, so nothing is checked. Install it with: {INSTALL_LINE}"
+            )
+        }),
+        "pre-tool" => json!({ "permission": "allow" }),
+        "prompt" => json!({ "continue": true }),
+        _ => json!({}),
+    };
+    format!("command -v vg >/dev/null 2>&1 && vg hook {kind} --cursor || echo '{without_vg}'")
+}
+
+fn merge_cursor_hooks(
+    settings: &mut Map<String, Value>,
+    absolute: Option<&Path>,
+    file: &Path,
+) -> anyhow::Result<()> {
+    settings.entry("version".to_owned()).or_insert(json!(1));
+    let hooks = find_object(settings, "hooks", file)?;
+    for (event, kind) in CURSOR_HOOKS {
+        let command = format_cursor_hook_command(kind, absolute);
+        let entries = hooks
+            .entry(event.to_owned())
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .with_context(|| format!("`hooks.{event}` in {} is not a list", file.display()))?;
+        let mut found = false;
+        for entry in entries.iter_mut() {
+            let is_ours = entry
+                .get("command")
+                .and_then(Value::as_str)
+                .is_some_and(|text| is_vg_hook(text, kind));
+            if is_ours {
+                entry["command"] = json!(command);
+                found = true;
+            }
+        }
+        if !found {
+            entries.push(json!({ "command": command }));
+        }
+    }
+    Ok(())
+}
+
+fn set_up_cursor(dir: &Path, binary: Option<&Path>) -> anyhow::Result<()> {
+    let hooks_path = dir.join(".cursor").join("hooks.json");
+    let mcp_path = dir.join(".cursor").join("mcp.json");
+    let mut hooks = read_json(&hooks_path)?;
+    let mut mcp = read_json(&mcp_path)?;
+    merge_cursor_hooks(&mut hooks, binary, &hooks_path)?;
+    let command = binary.map_or_else(|| "vg".to_owned(), |binary| binary.display().to_string());
+    find_object(&mut mcp, "mcpServers", &mcp_path)?.insert(
+        "vg".to_owned(),
+        json!({ "type": "stdio", "command": command, "args": ["mcp"] }),
+    );
+    write_json(&hooks_path, hooks)?;
+    println!("Cursor hooks: {}", hooks_path.display());
+    write_json(&mcp_path, mcp)?;
+    println!("Cursor MCP server: {}", mcp_path.display());
+    println!(
+        "Cursor runs project hooks only in a workspace it trusts. It gives the facts for a prompt after the first tool call of that turn, because its prompt hook cannot add text for the model."
+    );
+    Ok(())
+}
+
 const CODEX_SERVER: &str = "[mcp_servers.vg]";
 
 fn set_up_codex(dir: &Path, binary: Option<&Path>) -> anyhow::Result<()> {
@@ -213,7 +297,12 @@ fn set_up_codex(dir: &Path, binary: Option<&Path>) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(crate) fn set_up(explicit: Option<&Path>, absolute: bool, codex: bool) -> anyhow::Result<()> {
+pub(crate) fn set_up(
+    explicit: Option<&Path>,
+    absolute: bool,
+    codex: bool,
+    cursor: bool,
+) -> anyhow::Result<()> {
     let dir = find_project_dir(explicit)?;
     let binary = if absolute {
         Some(find_this_binary()?)
@@ -238,6 +327,9 @@ pub(crate) fn set_up(explicit: Option<&Path>, absolute: bool, codex: bool) -> an
     set_up_subfolder(explicit, &dir, binary.as_deref())?;
     if codex {
         set_up_codex(&dir, binary.as_deref())?;
+    }
+    if cursor {
+        set_up_cursor(&dir, binary.as_deref())?;
     }
     if absolute {
         println!("\nThese settings name the vg of this machine. Do not commit them for a team.");

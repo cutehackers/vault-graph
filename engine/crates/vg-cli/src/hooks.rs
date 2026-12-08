@@ -96,64 +96,192 @@ struct HookInput {
 
 const SESSION_DAYS: u64 = 30;
 
-pub(crate) fn run(kind: HookKind, explicit: Option<&Path>) {
-    if std::panic::catch_unwind(|| run_checked(kind, explicit)).is_err() {
-        println!(
-            "{}",
-            format_problem(kind, "the engine hit a defect, see the terminal output")
-        );
+#[derive(Debug, Default, Deserialize)]
+struct CursorInput {
+    #[serde(default)]
+    conversation_id: String,
+    #[serde(default)]
+    session_id: String,
+    #[serde(default)]
+    cwd: Option<String>,
+    #[serde(default)]
+    workspace_roots: Vec<String>,
+    #[serde(default)]
+    prompt: String,
+    #[serde(default)]
+    tool_name: String,
+    #[serde(default)]
+    tool_input: serde_json::Value,
+    #[serde(default)]
+    loop_count: u64,
+}
+
+const CURSOR_MARK: &str = "cursor_version";
+const CURSOR_SHELL: &str = "Shell";
+const CLAUDE_SHELL: &str = "Bash";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Answer {
+    Context(String),
+    FileContext(String),
+    Deny(String),
+    FollowUp(String),
+}
+
+impl CursorInput {
+    fn convert(self) -> HookInput {
+        let session_id = if self.conversation_id.is_empty() {
+            self.session_id
+        } else {
+            self.conversation_id
+        };
+        let tool_name = if self.tool_name == CURSOR_SHELL {
+            CLAUDE_SHELL.to_owned()
+        } else {
+            self.tool_name
+        };
+        HookInput {
+            session_id,
+            cwd: self.cwd.or_else(|| self.workspace_roots.into_iter().next()),
+            prompt: self.prompt,
+            tool_name,
+            tool_input: self.tool_input,
+            stop_hook_active: self.loop_count > 0,
+        }
     }
 }
 
-fn run_checked(kind: HookKind, explicit: Option<&Path>) {
+fn format_for_claude(answer: Answer) -> String {
+    match answer {
+        Answer::Context(text) => text,
+        Answer::FileContext(text) => json!({
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "additionalContext": text,
+            }
+        })
+        .to_string(),
+        Answer::Deny(reason) => format_decision("deny", &reason),
+        Answer::FollowUp(reason) => json!({ "decision": "block", "reason": reason }).to_string(),
+    }
+}
+
+fn format_for_cursor(answer: Answer) -> String {
+    match answer {
+        Answer::Context(text) | Answer::FileContext(text) => json!({ "additional_context": text }),
+        Answer::Deny(reason) => json!({
+            "permission": "deny",
+            "user_message": reason,
+            "agent_message": reason,
+        }),
+        Answer::FollowUp(text) => json!({ "followup_message": text }),
+    }
+    .to_string()
+}
+
+fn format_nothing_for_cursor(kind: HookKind) -> String {
+    match kind {
+        HookKind::PreTool => json!({ "permission": "allow" }),
+        HookKind::Prompt => json!({ "continue": true }),
+        HookKind::SessionStart | HookKind::PostTool | HookKind::Stop => json!({}),
+    }
+    .to_string()
+}
+
+pub(crate) fn run(kind: HookKind, cursor: bool, explicit: Option<&Path>) {
+    let output =
+        std::panic::catch_unwind(|| run_checked(kind, cursor, explicit)).unwrap_or_else(|_| {
+            Some(format_problem(
+                kind,
+                cursor,
+                "the engine hit a defect, see the terminal output",
+            ))
+        });
+    match output {
+        Some(output) => println!("{output}"),
+        None if cursor => println!("{}", format_nothing_for_cursor(kind)),
+        None => {}
+    }
+}
+
+fn read_input(text: &str, cursor: bool) -> Option<HookInput> {
+    let value: serde_json::Value = match serde_json::from_str(text) {
+        Ok(value) => value,
+        Err(err) => {
+            eprintln!("vg hook: the hook input is not valid JSON: {err}");
+            return None;
+        }
+    };
+    if cursor {
+        return serde_json::from_value::<CursorInput>(value)
+            .map_err(|err| eprintln!("vg hook: the hook input of Cursor was not read: {err}"))
+            .ok()
+            .map(CursorInput::convert);
+    }
+    if value.get(CURSOR_MARK).is_some() {
+        return None;
+    }
+    serde_json::from_value(value)
+        .map_err(|err| eprintln!("vg hook: the hook input was not read: {err}"))
+        .ok()
+}
+
+fn run_checked(kind: HookKind, cursor: bool, explicit: Option<&Path>) -> Option<String> {
     let mut text = String::new();
     if let Err(err) = std::io::stdin().read_to_string(&mut text) {
         eprintln!("vg hook: cannot read the hook input: {err}");
-        return;
+        return None;
     }
-    let mut input: HookInput = match serde_json::from_str(&text) {
-        Ok(input) => input,
-        Err(err) => {
-            eprintln!("vg hook: the hook input is not valid JSON: {err}");
-            return;
-        }
-    };
+    let mut input = read_input(&text, cursor)?;
     if input.session_id.is_empty() {
         input.session_id = "unknown".into();
     }
-    let Ok(store) = project::open(explicit, input.cwd.as_deref().map(Path::new)) else {
-        return;
-    };
+    let store = project::open(explicit, input.cwd.as_deref().map(Path::new)).ok()?;
     if !store.has_ontology() {
-        return;
+        return None;
     }
     let session = input.session_id.clone();
     let result = match kind {
         HookKind::SessionStart => handle_session_start(&store),
-        HookKind::Prompt => handle_prompt(&store, &input),
-        HookKind::PreTool => handle_pre_tool(&store, input),
+        HookKind::Prompt => handle_prompt(&store, &input, !cursor),
+        HookKind::PreTool => handle_pre_tool(&store, input, !cursor),
+        HookKind::PostTool if cursor => Ok(handle_post_tool(&store, &input)),
+        HookKind::PostTool => Ok(None),
         HookKind::Stop => handle_stop(&store, &input),
     };
     match result {
-        Ok(Some(output)) => println!("{output}"),
-        Ok(None) => {}
+        Ok(Some(answer)) if cursor => Some(format_for_cursor(answer)),
+        Ok(Some(answer)) => Some(format_for_claude(answer)),
+        Ok(None) => None,
         Err(err) => {
             eprintln!("vg hook: {err:#}");
-            if store.mark_once(&session, "problem").unwrap_or(true) {
-                println!("{}", format_problem(kind, &format!("{err:#}")));
-            }
+            store
+                .mark_once(&session, "problem")
+                .unwrap_or(true)
+                .then(|| format_problem(kind, cursor, &format!("{err:#}")))
         }
     }
 }
 
-fn format_problem(kind: HookKind, error: &str) -> String {
+fn format_problem(kind: HookKind, cursor: bool, error: &str) -> String {
     let message = format!(
         "[vg] The check did not run, so nothing is being blocked: {error}. Run `vg doctor` in the project folder."
     );
+    if cursor {
+        return match kind {
+            HookKind::PreTool => json!({ "permission": "allow", "user_message": message }),
+            HookKind::Prompt => json!({ "continue": true, "user_message": message }),
+            HookKind::SessionStart | HookKind::PostTool => json!({
+                "additional_context": format!("{message} Tell the user about this."),
+            }),
+            HookKind::Stop => json!({}),
+        }
+        .to_string();
+    }
     let event = match kind {
         HookKind::SessionStart => Some("SessionStart"),
         HookKind::Prompt => Some("UserPromptSubmit"),
-        HookKind::PreTool | HookKind::Stop => None,
+        HookKind::PreTool | HookKind::PostTool | HookKind::Stop => None,
     };
     match event {
         Some(event) => json!({
@@ -168,7 +296,7 @@ fn format_problem(kind: HookKind, error: &str) -> String {
     .to_string()
 }
 
-fn handle_session_start(store: &Store) -> anyhow::Result<Option<String>> {
+fn handle_session_start(store: &Store) -> anyhow::Result<Option<Answer>> {
     let _ = store.prune_sessions(std::time::Duration::from_secs(SESSION_DAYS * 24 * 60 * 60));
     store.load()?;
     if let Err(err) = vg_build::vault::sync(store) {
@@ -234,15 +362,10 @@ fn shorten_sentence(sentence: &str) -> String {
     cut
 }
 
-fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
-    store.record_prompt(&PromptRecord {
-        at: read_clock(),
-        session_id: input.session_id.clone(),
-        prompt: input.prompt.clone(),
-    })?;
+fn find_context_for_a_prompt(store: &Store, prompt: &str) -> anyhow::Result<Option<String>> {
     let pages = store.read_vault_pages().unwrap_or_default();
     let ontology = store.load()?;
-    let found = look_up_for_a_prompt(&ontology, &pages, &input.prompt);
+    let found = look_up_for_a_prompt(&ontology, &pages, prompt);
     let pages = crate::graph::load_current_pages(&found);
     if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
         return Ok(None);
@@ -255,12 +378,61 @@ fn handle_prompt(store: &Store, input: &HookInput) -> anyhow::Result<Option<Stri
         &pages,
         &conflicts,
     );
-    if !found.facts.is_empty() && is_stating_a_correction(&input.prompt) {
+    if !found.facts.is_empty() && is_stating_a_correction(prompt) {
         out.push_str(
             "\n- If this prompt corrects a fact above, record the user's words with vg_state and name the old fact in `replaces`.",
         );
     }
     Ok(Some(out))
+}
+
+fn handle_prompt(
+    store: &Store,
+    input: &HookInput,
+    answers_now: bool,
+) -> anyhow::Result<Option<Answer>> {
+    store.record_prompt(&PromptRecord {
+        at: read_clock(),
+        session_id: input.session_id.clone(),
+        prompt: input.prompt.clone(),
+    })?;
+    if !answers_now {
+        return Ok(None);
+    }
+    Ok(find_context_for_a_prompt(store, &input.prompt)?.map(Answer::Context))
+}
+
+fn tell_about_the_last_prompt(store: &Store, session_id: &str) -> Option<String> {
+    let said = store
+        .read_prompts()
+        .ok()?
+        .into_iter()
+        .rfind(|record| record.session_id == session_id)?;
+    let key = format!(
+        "prompt-{}",
+        vg_build::hash_content(&format!("{}\n{}", said.at, said.prompt))
+    );
+    if !store.mark_once(session_id, &key).unwrap_or(false) {
+        return None;
+    }
+    find_context_for_a_prompt(store, &said.prompt)
+        .ok()
+        .flatten()
+}
+
+fn handle_post_tool(store: &Store, input: &HookInput) -> Option<Answer> {
+    let call = ToolCall {
+        tool: input.tool_name.clone(),
+        input: input.tool_input.clone(),
+    };
+    let parts: Vec<String> = [
+        tell_about_the_last_prompt(store, &input.session_id),
+        tell_about_the_file(store, &input.session_id, &call),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| Answer::Context(parts.join("\n")))
 }
 
 fn format_decision(kind: &str, reason: &str) -> String {
@@ -301,7 +473,7 @@ fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Opti
     if !FILE_TOOLS.contains(&call.tool.as_str()) {
         return None;
     }
-    let path = ["file_path", "notebook_path"]
+    let path = ["file_path", "notebook_path", "path"]
         .iter()
         .find_map(|field| call.input.get(*field).and_then(serde_json::Value::as_str))
         .or_else(|| find_path_in_a_patch(call))?;
@@ -328,18 +500,14 @@ fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Opti
         &pages,
         &conflicts,
     );
-    Some(
-        json!({
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "additionalContext": context,
-            }
-        })
-        .to_string(),
-    )
+    Some(context)
 }
 
-fn handle_pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<String>> {
+fn handle_pre_tool(
+    store: &Store,
+    input: HookInput,
+    tells_about_files: bool,
+) -> anyhow::Result<Option<Answer>> {
     let call = ToolCall {
         tool: input.tool_name,
         input: input.tool_input,
@@ -347,7 +515,10 @@ fn handle_pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<Str
     let session_id = input.session_id.clone();
     let verdict = check_and_log(store, Some(input.session_id), call.clone())?;
     let Some(reason) = verdict.format_reason() else {
-        return Ok(tell_about_the_file(store, &session_id, &call));
+        if !tells_about_files {
+            return Ok(None);
+        }
+        return Ok(tell_about_the_file(store, &session_id, &call).map(Answer::FileContext));
     };
     if let Some(fields) = call.input.as_object() {
         for text in fields.values().filter_map(serde_json::Value::as_str) {
@@ -373,7 +544,7 @@ fn handle_pre_tool(store: &Store, input: HookInput) -> anyhow::Result<Option<Str
             }
         }
     }
-    Ok(Some(format_decision("deny", &reason)))
+    Ok(Some(Answer::Deny(reason)))
 }
 
 fn has_room_for_a_reminder(store: &Store, session_id: &str, prompt: &str) -> bool {
@@ -388,7 +559,7 @@ fn has_room_for_a_reminder(store: &Store, session_id: &str, prompt: &str) -> boo
     })
 }
 
-fn remind_to_record(store: &Store, session_id: &str) -> anyhow::Result<Option<String>> {
+fn remind_to_record(store: &Store, session_id: &str) -> anyhow::Result<Option<Answer>> {
     if !store.read_config()?.hooks.remind_to_record {
         return Ok(None);
     }
@@ -433,12 +604,10 @@ fn remind_to_record(store: &Store, session_id: &str) -> anyhow::Result<Option<St
     let reason = format!(
         "[vg] The user's last message {what}: \"{shown}\". If it does, record it now with vg_state: the user's exact words in `quote`, and for a correction the old fact in `replaces`. Then tell the user in one line. If it does not, do nothing and do not mention this."
     );
-    Ok(Some(
-        json!({ "decision": "block", "reason": reason }).to_string(),
-    ))
+    Ok(Some(Answer::FollowUp(reason)))
 }
 
-fn handle_stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String>> {
+fn handle_stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<Answer>> {
     if input.stop_hook_active {
         return Ok(None);
     }
@@ -479,7 +648,5 @@ fn handle_stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<String
             single.len() - MAX_PROPOSALS
         ));
     }
-    Ok(Some(
-        json!({ "decision": "block", "reason": reason }).to_string(),
-    ))
+    Ok(Some(Answer::FollowUp(reason)))
 }

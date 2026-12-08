@@ -197,7 +197,7 @@ There is one binary, `vg`. The install script or `cargo xtask install` installs 
 
 | Command | Does |
 | --- | --- |
-| `vg setup [--absolute] [--codex]` | Creates `.vg/ontology`, adds the four hooks to `.claude/settings.json` and the MCP server to `.mcp.json`. Settings that are already there are kept. Safe to run again. In a subfolder of a project it also writes the two settings files there. With `--codex` it also writes the same hooks to `.codex/hooks.json` and the MCP server to `.codex/config.toml` ([decision 0056](docs/decisions/0056-setup-can-also-connect-codex.md)). |
+| `vg setup [--absolute] [--codex] [--cursor]` | Creates `.vg/ontology`, adds the four hooks to `.claude/settings.json` and the MCP server to `.mcp.json`. Settings that are already there are kept. Safe to run again. In a subfolder of a project it also writes the two settings files there. With `--codex` it also writes the same hooks to `.codex/hooks.json` and the MCP server to `.codex/config.toml` ([decision 0056](docs/decisions/0056-setup-can-also-connect-codex.md)). With `--cursor` it also writes five hooks to `.cursor/hooks.json` and the MCP server to `.cursor/mcp.json` ([decision 0057](docs/decisions/0057-setup-can-also-connect-cursor.md)). |
 | `vg doctor` | Checks the installed binary, the ontology, leftovers of a merge, every published rule against its examples, quotes that left their document, published facts whose sentence does not name both of their terms, files still written with the names from before terms were renamed, terms without a kind, the review queue, the hooks, the MCP server, the model server and whether a newer release is out. Each problem comes with its fix. |
 | `vg verify [--base <rev>]` | The ontology part of `vg doctor` for CI, followed by the summary of `vg diff`. Exits with 1 on a failure. |
 | `vg diff [--base <rev>]` | Says in Markdown sentences which rules the branch adds, changes or retires, with their examples, and which facts it adds, changes or removes, each with its sentence and document. At most 20 facts per list. The base defaults to where the branch left the main branch. |
@@ -214,6 +214,7 @@ There is one binary, `vg`. The install script or `cargo xtask install` installs 
 | `vg check --tool <name> --input <JSON>` | Checks one tool call against all rules and prints the verdict. |
 | `vg models start` | Starts the model server with the configured model folder as `HF_HUB_CACHE`. |
 | `vg hook session-start`, `prompt`, `pre-tool`, `stop` | The Claude Code hooks. |
+| `vg hook <kind> --cursor`, also with `post-tool` | The same hooks for Cursor: they read Cursor's input and always answer in its JSON. Facts go out after a tool call, because Cursor's prompt hook cannot add text for the model. |
 | `vg mcp` | MCP server on standard input and output. |
 | `vg install [--bin-dir]` | Hidden. Copies the running binary to `~/.local/bin/vg`, after renaming a `vg` that is not this engine to `vg-py`. |
 
@@ -313,7 +314,7 @@ These are decided but not built.
 - Understanding the shell. Rules match text with regular expressions ([decision 0027](docs/decisions/0027-match-where-a-command-starts.md)).
 - Repairing a rule block that a merge mixed from two versions. `vg doctor` names it and a person repairs it.
 - A shared record of "allow once". The change log is a personal file.
-- A run with Codex CLI. `vg setup --codex` writes its files from the documentation, and no session of Codex was run. Cursor is not connected.
+- A run with Codex CLI or with Cursor. `vg setup --codex` and `vg setup --cursor` write their files from the documentation, and no session of either was run. `vg doctor` checks neither.
 - Loading the hooks in a session that starts in a subfolder without its own settings. Claude Code decides that, and `vg setup` in the subfolder is the way around it.
 - Tuned thresholds for grouping terms into kinds and for judging the kind of a term. The defaults come from one project and one model, and nothing measured them.
 - Editing a kind or a relation definition itself in the viewer: its name, its description, or removing it. They change through proposals and the review list.

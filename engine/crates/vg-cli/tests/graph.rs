@@ -1437,3 +1437,146 @@ fn reading_or_changing_a_file_of_a_named_part_brings_its_facts_once_per_session(
         ""
     );
 }
+
+#[test]
+fn setup_for_cursor_writes_its_hooks_and_server_and_keeps_what_was_there() {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join(".cursor")).unwrap();
+    std::fs::write(
+        dir.path().join(".cursor/hooks.json"),
+        json!({ "version": 1, "hooks": { "stop": [{ "command": "./audit.sh" }] } }).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join(".cursor/mcp.json"),
+        json!({ "mcpServers": { "other": { "command": "other" } } }).to_string(),
+    )
+    .unwrap();
+
+    for _ in 0..2 {
+        let done = run_vg(dir.path(), &["setup", "--cursor"], "");
+        assert!(done.ok, "{}", done.err);
+    }
+    let hooks: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join(".cursor/hooks.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(hooks["version"], 1);
+    for (event, kind) in [
+        ("sessionStart", "session-start"),
+        ("beforeSubmitPrompt", "prompt"),
+        ("preToolUse", "pre-tool"),
+        ("postToolUse", "post-tool"),
+    ] {
+        let entries = hooks["hooks"][event].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "{event}");
+        let command = entries[0]["command"].as_str().unwrap();
+        assert!(
+            command.contains(&format!("vg hook {kind} --cursor")),
+            "{command}"
+        );
+    }
+    let stops = hooks["hooks"]["stop"].as_array().unwrap();
+    assert_eq!(stops.len(), 2, "{stops:?}");
+    assert_eq!(stops[0]["command"], "./audit.sh");
+    assert!(
+        hooks["hooks"]["preToolUse"][0]["command"]
+            .as_str()
+            .unwrap()
+            .ends_with("|| echo '{\"permission\":\"allow\"}'")
+    );
+
+    let mcp: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join(".cursor/mcp.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(mcp["mcpServers"]["other"]["command"], "other");
+    assert_eq!(
+        mcp["mcpServers"]["vg"],
+        json!({ "type": "stdio", "command": "vg", "args": ["mcp"] })
+    );
+}
+
+fn run_cursor_hook(project: &Path, kind: &str, fields: Value) -> Value {
+    let mut input = json!({
+        "conversation_id": "k1",
+        "cursor_version": "3.0.0",
+        "workspace_roots": [project],
+    });
+    for (name, value) in fields.as_object().unwrap() {
+        input[name] = value.clone();
+    }
+    let out = run_vg(project, &["hook", kind, "--cursor"], &input.to_string()).out;
+    serde_json::from_str(&out).unwrap()
+}
+
+#[test]
+fn cursor_gets_the_facts_for_a_prompt_and_a_file_after_a_tool_call_and_only_once() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    for name in ["billing-api", "postgres", "ledger-api", "redis"] {
+        add_term(&store, name, None);
+    }
+    add_fact(&store, "billing-api", "uses", "postgres");
+    add_fact(&store, "ledger-api", "uses", "redis");
+
+    let said = run_cursor_hook(
+        dir.path(),
+        "prompt",
+        json!({ "prompt": "billing-api를 고치려고 해" }),
+    );
+    assert_eq!(said, json!({ "continue": true }));
+
+    let read = json!({
+        "tool_name": "Read",
+        "tool_input": { "file_path": "services/ledger-api/db.py" },
+    });
+    let before = run_cursor_hook(dir.path(), "pre-tool", read.clone());
+    assert_eq!(before, json!({ "permission": "allow" }));
+
+    let after = run_cursor_hook(dir.path(), "post-tool", read.clone());
+    let context = after["additional_context"].as_str().unwrap();
+    assert!(context.contains("relates to this prompt"), "{context}");
+    assert!(context.contains("billing-api uses postgres"), "{context}");
+    assert!(context.contains("knows about this file"), "{context}");
+    assert!(context.contains("ledger-api uses redis"), "{context}");
+
+    assert_eq!(run_cursor_hook(dir.path(), "post-tool", read), json!({}));
+}
+
+#[test]
+fn cursor_gets_a_waiting_list_as_a_follow_up_once_and_not_inside_a_follow_up() {
+    let dir = make_project();
+    make_one_fact(dir.path());
+    let said = run_cursor_hook(
+        dir.path(),
+        "prompt",
+        json!({ "prompt": "no, billing-api uses postgres since last month" }),
+    );
+    assert_eq!(said, json!({ "continue": true }));
+
+    let inside = run_cursor_hook(
+        dir.path(),
+        "stop",
+        json!({ "status": "completed", "loop_count": 1 }),
+    );
+    assert_eq!(inside, json!({}));
+
+    let first = run_cursor_hook(
+        dir.path(),
+        "stop",
+        json!({ "status": "completed", "loop_count": 0 }),
+    );
+    let message = first["followup_message"].as_str().unwrap();
+    assert!(
+        message.contains("may correct a fact vg showed"),
+        "{message}"
+    );
+
+    let second = run_cursor_hook(
+        dir.path(),
+        "stop",
+        json!({ "status": "completed", "loop_count": 0 }),
+    );
+    assert_eq!(second, json!({}));
+}

@@ -1000,3 +1000,79 @@ fn install_puts_the_engine_in_place_and_renames_an_older_vg() {
     assert!(second.ok);
     assert!(!second.out.contains("renamed"));
 }
+
+fn run_cursor_shell(project: &Path, command: &str) -> Value {
+    let input = json!({
+        "conversation_id": "k1",
+        "hook_event_name": "preToolUse",
+        "cursor_version": "3.0.0",
+        "workspace_roots": [project],
+        "tool_name": "Shell",
+        "tool_input": { "command": command, "working_directory": project },
+    });
+    let out = run_vg(
+        project,
+        &["hook", "pre-tool", "--cursor"],
+        &input.to_string(),
+    )
+    .out;
+    serde_json::from_str(&out).unwrap()
+}
+
+#[test]
+fn a_shell_call_of_cursor_is_denied_by_an_approved_rule_and_allowed_otherwise() {
+    let dir = make_project();
+    publish_rule(dir.path(), "main");
+
+    let denied = run_cursor_shell(dir.path(), "git push --force origin main");
+    assert_eq!(denied["permission"], "deny", "{denied}");
+    for field in ["user_message", "agent_message"] {
+        let text = denied[field].as_str().unwrap();
+        assert!(text.contains("Never force push to main"), "{text}");
+        assert!(text.contains("Open a pull request instead."), "{text}");
+    }
+
+    let allowed = run_cursor_shell(dir.path(), "git push origin feature/x");
+    assert_eq!(allowed, json!({ "permission": "allow" }));
+}
+
+#[test]
+fn a_claude_hook_that_cursor_imported_stays_silent_so_nothing_runs_twice() {
+    let dir = make_project();
+    publish_rule(dir.path(), "main");
+    let input = json!({
+        "conversation_id": "k1",
+        "cursor_version": "3.0.0",
+        "tool_name": "Shell",
+        "tool_input": { "command": "git push --force origin main" },
+    });
+    let run = run_vg(dir.path(), &["hook", "pre-tool"], &input.to_string());
+    assert!(run.ok);
+    assert_eq!(run.out, "");
+}
+
+#[test]
+fn a_cursor_hook_outside_a_vg_project_still_answers_in_valid_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = json!({ "conversation_id": "k1", "tool_name": "Shell", "tool_input": {} });
+    let expected = [
+        ("pre-tool", json!({ "permission": "allow" })),
+        ("prompt", json!({ "continue": true })),
+        ("session-start", json!({})),
+        ("post-tool", json!({})),
+        ("stop", json!({})),
+    ];
+    for (kind, answer) in expected {
+        let out = run_vg(dir.path(), &["hook", kind, "--cursor"], &input.to_string()).out;
+        assert_eq!(
+            serde_json::from_str::<Value>(&out).unwrap(),
+            answer,
+            "{kind}"
+        );
+    }
+    let broken = run_vg(dir.path(), &["hook", "pre-tool", "--cursor"], "not json").out;
+    assert_eq!(
+        serde_json::from_str::<Value>(&broken).unwrap(),
+        json!({ "permission": "allow" })
+    );
+}
