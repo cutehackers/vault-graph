@@ -36,7 +36,7 @@ enum Command {
     #[command(about = "Create `.vg/ontology` and the configuration file")]
     Init,
     #[command(
-        about = "Create the ontology folder and connect this project to Claude Code: hooks in `.claude/settings.json` and the MCP server in `.mcp.json`. Settings that are already there are kept"
+        about = "Create the ontology folder and connect this project to Claude Code: hooks in `.claude/settings.json` and the MCP server in `.mcp.json`. With --codex or --cursor that tool is connected as well. Settings that are already there are kept"
     )]
     Setup {
         #[arg(long)]
@@ -55,7 +55,9 @@ enum Command {
         )]
         cursor: bool,
     },
-    #[command(about = "Say in plain sentences which rules a branch adds, changes or retires")]
+    #[command(
+        about = "Say in plain sentences which rules and facts a branch adds, changes or removes"
+    )]
     Diff {
         #[arg(long)]
         #[arg(
@@ -112,7 +114,9 @@ enum Command {
         #[arg(long, help = "Open the file in the browser")]
         open: bool,
     },
-    #[command(about = "Show the published facts, the facts held back, or retire one")]
+    #[command(
+        about = "Show the published facts, the facts held back and the things two documents answer differently, mark a fact as replaced, or retire one"
+    )]
     Facts {
         #[command(subcommand)]
         action: Option<FactsAction>,
@@ -191,7 +195,7 @@ enum ReviewAction {
         id: String,
     },
     #[command(
-        about = "Open the graph in the browser to correct it: kinds, names, merges, facts. Runs until you press Enter"
+        about = "Open the graph in the browser to correct it: the frame, kinds of terms, names, merges, facts, and taking a correction back. Runs until you press Enter"
     )]
     Open {
         #[arg(long, default_value_t = 0, help = "Local port. 0 picks a free one")]

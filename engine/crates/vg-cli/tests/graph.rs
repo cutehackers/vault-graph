@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -583,6 +583,198 @@ fn doctor_says_when_terms_without_a_kind_pile_up() {
             .out
             .contains("have no kind")
     );
+}
+
+fn read_request(stream: &mut std::net::TcpStream) -> (String, String) {
+    let mut bytes = Vec::new();
+    let mut buffer = [0_u8; 4096];
+    loop {
+        let count = stream.read(&mut buffer).unwrap_or(0);
+        if count == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&buffer[..count]);
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let Some((head, body)) = text.split_once("\r\n\r\n") else {
+            continue;
+        };
+        let length = head
+            .lines()
+            .filter_map(|line| line.split_once(':'))
+            .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+            .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        if body.len() >= length {
+            let path = head.split_whitespace().nth(1).unwrap_or("").to_owned();
+            return (path, body.to_owned());
+        }
+    }
+    (String::new(), String::new())
+}
+
+fn answer_as_a_model_server(path: &str, body: &str) -> Value {
+    if path.ends_with("/embeddings") {
+        let request: Value = serde_json::from_str(body).unwrap();
+        let rows: Vec<Value> = request["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|text| {
+                let text = text.as_str().unwrap();
+                let vector = if text.contains("db-") {
+                    [1.0, 0.0, 0.0]
+                } else if text.contains("team-") {
+                    [0.0, 1.0, 0.0]
+                } else {
+                    [0.0, 0.0, 1.0]
+                };
+                json!({ "embedding": vector })
+            })
+            .collect();
+        return json!({ "data": rows });
+    }
+    if path.ends_with("/chat/completions") {
+        let content = if body.contains("- db-") {
+            json!({ "name": "database", "description": "A store of data." })
+        } else {
+            json!({ "name": "team", "description": "A group of people." })
+        };
+        return json!({ "choices": [{ "message": { "content": content.to_string() } }] });
+    }
+    json!({ "data": [] })
+}
+
+fn serve_models() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else {
+                continue;
+            };
+            let (path, body) = read_request(&mut stream);
+            let answer = answer_as_a_model_server(&path, &body).to_string();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+        }
+    });
+    address
+}
+
+#[test]
+fn doctor_groups_the_terms_without_a_kind_and_puts_the_kinds_on_the_review_list() {
+    let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        format!(
+            "[model]\nbase_url = \"{}\"\ntimeout_secs = 5\n",
+            serve_models()
+        ),
+    )
+    .unwrap();
+    let store = Store::open(dir.path());
+    for number in 0..6 {
+        add_term(&store, &format!("db-{number:02}"), None);
+        add_term(&store, &format!("team-{number:02}"), None);
+    }
+    let out = run_vg(dir.path(), &["doctor"], "").out;
+    assert!(out.contains("12 term(s) have no kind"), "{out}");
+    assert!(out.contains("vg grouped them"), "{out}");
+    assert!(out.contains("kind database: A store of data."), "{out}");
+    assert!(out.contains("kind team: A group of people."), "{out}");
+
+    let waiting = run_vg(dir.path(), &["review"], "").out;
+    assert!(
+        waiting.contains("kind database: A store of data."),
+        "{waiting}"
+    );
+    assert!(list_kinds(dir.path()).is_empty());
+
+    let session = json!({ "session_id": "s1", "prompt": "db-00 은 어디에 있나?" });
+    let asked = run_vg(dir.path(), &["hook", "prompt"], &session.to_string()).out;
+    assert!(!asked.contains("database"), "{asked}");
+
+    assert!(run_vg(dir.path(), &["review", "approve", "--all"], "").ok);
+    assert_eq!(list_kinds(dir.path()), ["database", "team"]);
+}
+
+#[test]
+fn a_relation_without_a_definition_is_kept_as_a_fact_and_proposed_when_it_is_seen_again() {
+    let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        format!(
+            "[model]\nbase_url = \"{}\"\ntimeout_secs = 5\n",
+            serve_models()
+        ),
+    )
+    .unwrap();
+    let store = Store::open(dir.path());
+    store
+        .publish_kind(&Published::wrap_original(Kind {
+            id: KindId::make("service").unwrap(),
+            label: "service".into(),
+            description: "Something that runs.".into(),
+        }))
+        .unwrap();
+    for name in ["billing-api", "auth-api", "gateway"] {
+        add_term(&store, name, Some("service"));
+    }
+    add_fact(&store, "billing-api", "calls", "auth-api");
+    assert!(run_vg(dir.path(), &["frame", "propose"], "").ok);
+    let facts = run_vg(dir.path(), &["facts", "list"], "").out;
+    assert!(facts.contains("billing-api calls auth-api"), "{facts}");
+    assert!(
+        run_vg(dir.path(), &["facts", "held"], "")
+            .out
+            .contains("No fact")
+    );
+    let once = run_vg(dir.path(), &["review"], "").out;
+    assert!(once.contains("Nothing is waiting"), "{once}");
+
+    add_fact(&store, "gateway", "calls", "auth-api");
+    assert!(run_vg(dir.path(), &["frame", "propose"], "").ok);
+    let twice = run_vg(dir.path(), &["review"], "").out;
+    assert!(
+        twice.contains("relation calls: service -> service (seen 2)"),
+        "{twice}"
+    );
+}
+
+#[test]
+fn terms_the_two_models_judged_differently_come_below_the_kinds_with_both_answers() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    propose_ten_kinds(&store);
+    let term = add_term(&store, "redis", None);
+    store
+        .save_proposal(&Proposal {
+            id: ProposalId::make("kind of redis").unwrap(),
+            created_at: 99,
+            announced: false,
+            item: ProposalItem::KindChoice {
+                term,
+                label: "redis".into(),
+                by_embedding: Some(KindId::make("kind01").unwrap()),
+                by_model: None,
+            },
+        })
+        .unwrap();
+    let out = run_vg(dir.path(), &["review"], "").out;
+    let kinds = out
+        .find("Proposed kinds and relation definitions:")
+        .unwrap();
+    let apart = out
+        .find("The two models judged these differently.")
+        .unwrap();
+    let choice = out
+        .find("11. kind of redis: the large model says none, the embedding model says kind01")
+        .unwrap_or_else(|| panic!("{out}"));
+    assert!(kinds < apart && apart < choice, "{out}");
+    assert!(out.find("10. kind kind10").unwrap() < apart, "{out}");
 }
 
 #[test]

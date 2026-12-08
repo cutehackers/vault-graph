@@ -18,6 +18,8 @@ What happens:
 
 The engine records nothing by itself. Claude decides whether the words are a fact or a rule, and `vg_state` still publishes only what is found in the user's own messages.
 
+How this fits "ask once per session": that limit is about questions to the user, and the list of pending proposals keeps it. The reminder asks the user nothing. It gives Claude one more short turn, at most three times per session, and the user sees either a recorded fact or nothing.
+
 ## Why
 
 Recording depended on Claude noticing. When the user ended the message with "just say yes", nothing was recorded, and the same correction had to be made again in the next session. Other memory tools send every message to a model to extract memories. That costs a model call per prompt and stores what nobody checked. Here the check costs a few string comparisons, and what is stored still carries the user's sentence.

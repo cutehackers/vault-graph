@@ -77,6 +77,7 @@ fn write_schema(check_only: bool) -> anyhow::Result<()> {
 
 fn measure() -> anyhow::Result<()> {
     const RULES: usize = 200;
+    const FACTS: usize = 300;
     const RUNS: usize = 30;
     const LIMIT: Duration = Duration::from_millis(300);
 
@@ -98,8 +99,21 @@ fn measure() -> anyhow::Result<()> {
     }
     std::fs::write(ontology.join("actions.ttl"), actions)?;
     std::fs::write(ontology.join("rules.ttl"), rules)?;
-    std::fs::write(ontology.join("terms.ttl"), header)?;
-    std::fs::write(ontology.join("facts.ttl"), header)?;
+    let mut terms = String::from(header);
+    let mut facts = String::from(header);
+    for i in 0..=FACTS {
+        terms.push_str(&format!(
+            "<urn:vg:term:part{i}> a vg:Term ; rdfs:label \"part{i}\" .\n"
+        ));
+    }
+    for i in 0..FACTS {
+        let next = i + 1;
+        facts.push_str(&format!(
+            "# vg:begin <urn:vg:fact:f{i}>\n<urn:vg:term:part{i}> <urn:vg:rel:uses> <urn:vg:term:part{next}> .\n<urn:vg:fact:f{i}> a vg:Fact ; vg:statement \"part{i} uses part{next}\" ; vg:subject <urn:vg:term:part{i}> ; vg:predicate \"uses\" ; vg:object <urn:vg:term:part{next}> ; vg:sourceKind \"document\" ; vg:source \"docs/parts.md\" ; vg:quote \"part{i} uses part{next}.\" .\n# vg:end <urn:vg:fact:f{i}>\n"
+        ));
+    }
+    std::fs::write(ontology.join("terms.ttl"), terms)?;
+    std::fs::write(ontology.join("facts.ttl"), facts)?;
 
     for (name, command, expect_deny) in [
         ("deny", "tool137 main", true),
@@ -139,7 +153,7 @@ fn measure() -> anyhow::Result<()> {
         let median = times[RUNS / 2];
         let worst = times[RUNS - 1];
         println!(
-            "{name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, {RULES} rules"
+            "{name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, {RULES} rules, {FACTS} facts"
         );
         if worst >= LIMIT {
             bail!("a check took {worst:?}, the limit is {LIMIT:?}");
