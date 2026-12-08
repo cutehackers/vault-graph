@@ -1,6 +1,6 @@
 # A correction or convention Claude did not record is brought up once
 
-Status: Decided while building. It waits for the user's confirmation.
+Status: Decided while building. Confirmed by the user on 2026-12-08.
 
 ## Decision
 
