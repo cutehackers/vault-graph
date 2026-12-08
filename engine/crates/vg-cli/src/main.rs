@@ -49,6 +49,11 @@ enum Command {
             help = "Also connect this project to Codex CLI: hooks in `.codex/hooks.json` and the MCP server in `.codex/config.toml`"
         )]
         codex: bool,
+        #[arg(long)]
+        #[arg(
+            help = "Also connect this project to Cursor: hooks in `.cursor/hooks.json` and the MCP server in `.cursor/mcp.json`"
+        )]
+        cursor: bool,
     },
     #[command(about = "Say in plain sentences which rules a branch adds, changes or retires")]
     Diff {
@@ -142,6 +147,11 @@ enum Command {
     Hook {
         #[command(subcommand)]
         hook: HookKind,
+        #[arg(long, global = true)]
+        #[arg(
+            help = "Read the input and write the answer in the hook format of Cursor. `vg setup --cursor` writes this flag"
+        )]
+        cursor: bool,
     },
     #[command(about = "Run the MCP server on standard input and output")]
     Mcp,
@@ -329,6 +339,8 @@ enum HookKind {
     Prompt,
     #[command(about = "PreToolUse")]
     PreTool,
+    #[command(about = "After a tool call. Only Cursor is set up to call it")]
+    PostTool,
     #[command(about = "Stop")]
     Stop,
 }
@@ -366,14 +378,16 @@ fn main() -> ExitCode {
         }
     };
     let result = match cli.command {
-        Command::Hook { hook } => {
-            hooks::run(hook, cli.project.as_deref());
+        Command::Hook { hook, cursor } => {
+            hooks::run(hook, cursor, cli.project.as_deref());
             return ExitCode::SUCCESS;
         }
         Command::Init => commands::init(cli.project.as_deref()),
-        Command::Setup { absolute, codex } => {
-            setup::set_up(cli.project.as_deref(), absolute, codex)
-        }
+        Command::Setup {
+            absolute,
+            codex,
+            cursor,
+        } => setup::set_up(cli.project.as_deref(), absolute, codex, cursor),
         Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),
         Command::Verify { base } => gitflow::verify(cli.project.as_deref(), base.as_deref()),
         Command::Install { bin_dir } => install::install(bin_dir),

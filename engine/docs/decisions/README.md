@@ -52,13 +52,14 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0044](0044-vault-pages-are-nodes-in-the-cache.md) | A Vault page is one node, read into the cache and never written | Confirmed by the user |
 | [0045](0045-judgments-are-recorded.md) | Every judgment a person makes is recorded | Confirmed by the user |
 | [0046](0046-a-person-can-name-a-kind-as-a-proposal.md) | A person can name a kind, and it enters the review list as a proposal | Confirmed by the user |
-| [0047](0047-two-requests-per-chunk-and-sentences-as-evidence.md) | A chunk is asked twice, chunks are smaller, and evidence is a sentence of the document | Decided while building, waits for the user |
+| [0047](0047-two-requests-per-chunk-and-sentences-as-evidence.md) | A chunk is asked twice, chunks are smaller, and evidence is a sentence of the document | Decided while building, confirmed by the user |
 | [0048](0048-model-answers-are-saved-and-reused.md) | Model answers are saved and reused for unchanged text | Decided while building |
-| [0049](0049-a-prompt-must-name-a-term-clearly.md) | The longest name is matched first, and one plain word does not make the prompt hook speak | Decided while building, waits for the user |
-| [0050](0050-a-fact-needs-a-sentence-that-names-both-terms.md) | A fact is held when its sentence names one term only, and two names written as code are not merged | Decided while building, waits for the user |
-| [0051](0051-a-second-request-for-missed-relations-is-off-by-default.md) | A second request per chunk for missed relations exists and is off by default | Decided while building, waits for the user |
-| [0052](0052-a-stated-fact-can-replace-an-old-fact.md) | A fact the user states in the conversation can replace an old fact | Decided while building, waits for the user |
-| [0053](0053-facts-about-a-file-arrive-when-it-is-changed.md) | Facts and decisions about a named part arrive when Claude reads or changes one of its files | Decided while building, waits for the user |
-| [0054](0054-two-documents-that-answer-differently-are-reported.md) | Two documents that give different answers for the same thing are reported, and the user chooses or keeps both | Decided while building, waits for the user |
-| [0055](0055-a-statement-claude-did-not-record-is-brought-up-once.md) | A correction or team convention in the user's prompt that Claude did not record is brought up once when the turn ends | Decided while building, waits for the user |
-| [0056](0056-setup-can-also-connect-codex.md) | `vg setup --codex` writes the same hooks and the MCP server for Codex CLI | Decided while building, waits for the user |
+| [0049](0049-a-prompt-must-name-a-term-clearly.md) | The longest name is matched first, and one plain word does not make the prompt hook speak | Decided while building, confirmed by the user |
+| [0050](0050-a-fact-needs-a-sentence-that-names-both-terms.md) | A fact is held when its sentence names one term only, and two names written as code are not merged | Decided while building, confirmed by the user |
+| [0051](0051-a-second-request-for-missed-relations-is-off-by-default.md) | A second request per chunk for missed relations exists and is off by default | Decided while building, confirmed by the user |
+| [0052](0052-a-stated-fact-can-replace-an-old-fact.md) | A fact the user states in the conversation can replace an old fact | Decided while building, confirmed by the user |
+| [0053](0053-facts-about-a-file-arrive-when-it-is-changed.md) | Facts and decisions about a named part arrive when Claude reads or changes one of its files | Decided while building, confirmed by the user |
+| [0054](0054-two-documents-that-answer-differently-are-reported.md) | Two documents that give different answers for the same thing are reported, and the user chooses or keeps both | Decided while building, confirmed by the user |
+| [0055](0055-a-statement-claude-did-not-record-is-brought-up-once.md) | A correction or team convention in the user's prompt that Claude did not record is brought up once when the turn ends | Decided while building, confirmed by the user |
+| [0056](0056-setup-can-also-connect-codex.md) | `vg setup --codex` writes the same hooks and the MCP server for Codex CLI | Confirmed by the user |
+| [0057](0057-setup-can-also-connect-cursor.md) | `vg setup --cursor` writes hooks and the MCP server for Cursor, and the hooks answer in Cursor's format | Asked for by the user. Not run in Cursor |
