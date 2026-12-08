@@ -1,6 +1,6 @@
 # A fact the user states can replace an old fact
 
-Status: Decided while building. It waits for the user's confirmation.
+Status: Decided while building. Confirmed by the user on 2026-12-08.
 
 ## Decision
 

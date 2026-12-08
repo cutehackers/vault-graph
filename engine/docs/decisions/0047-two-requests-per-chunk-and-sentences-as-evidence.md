@@ -1,6 +1,6 @@
 # A chunk is asked twice, and evidence is a sentence of the document
 
-Status: Decided while building, from a measurement. Waits for the user's confirmation, because it changes "one model call per chunk".
+Status: Decided while building, from a measurement. Confirmed by the user on 2026-12-08.
 
 ## Decision
 
