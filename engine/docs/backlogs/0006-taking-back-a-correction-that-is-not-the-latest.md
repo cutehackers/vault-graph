@@ -5,7 +5,7 @@
 - Added: 2026-12-08
 - Closed by: `16ddb80`
 
-## What is missing
+## What was missing
 
 Undo in the viewer takes back the latest correction only.
 
@@ -19,7 +19,6 @@ A person picks any correction from the list and takes it back, and the correctio
 
 ## Where it is written
 
-- [Not built yet](../../ARCHITECTURE.md#not-built-yet)
 
 ## Notes
 

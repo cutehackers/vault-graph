@@ -53,7 +53,7 @@ Every data structure is defined once, in `vg-model`. The JSON schema sent to the
 | `Fact` | A statement and evidence. A fact from a relation also has a `Triple`. Optional: the day it became valid, the fact it replaces, and whether a person confirmed it. |
 | `HeldFact` | A fact that does not fit the frame, or whose sentence names only one of its two terms, with the reason and whether its direction is reversed. |
 | `Judgment` | One decision of a person: time, who, action, target, details. |
-| `VaultPage` | One page of a linked Vault: title, type, date, status, summary and the terms it mentions. |
+| `VaultPage` | One page of a linked Vault: title, type, date, status, summary, the terms it mentions and the terms it describes without naming them. |
 | `ActionDefinition`                                               | States which tool, which input field and which regular expression make a tool call this action. Named groups of the expression become the parameters of the action.                  |
 | `Rule` | A statement, a target action, a constraint, evidence, and two example texts: one the rule must block and one it must let pass. |
 | `Constraint`                                              | `Never` (the action is always forbidden), `ParamNotIn` (forbidden when the parameter has one of these values), `ParamIn` (allowed only when the parameter has one of these values). |
@@ -91,9 +91,10 @@ The originals are text files in the project folder. People can read them and ver
       changes.jsonl  one line appended per publish, approval or rejection
   sessions/
     <session_id>.jsonl  user prompts as recorded by the engine itself
-    <session_id>.asked, .problem   markers for what this session was already told
+    <session_id>.asked, .problem and others   markers for what this session was already told
     allow-once.json     calls the user allowed once; each is used up once
   cache/
+    answers/         the answers of the model per chunk, so an unchanged chunk is not asked again
     inferred.ttl     facts expanded by the reasoner; safe to delete
     built.json       content hash of every built document, so unchanged ones are skipped
     vault.json       the pages read from the linked Vaults
@@ -147,7 +148,7 @@ The frame is the ontology: kinds and relation definitions in `frame.ttl`. Facts 
 
 **Proposing relation definitions.** When the same relation is seen between the same pair of kinds `definition_min_count` times, the engine proposes the definition.
 
-**Checking a fact.** A fact whose two terms both have a kind is checked. If its relation is defined from the subject's kind to the object's kind, it is published. If the relation is defined only the other way round, the fact is held as reversed. If the relation is not defined between these kinds, the fact is held. A fact with a term that has no kind is published without a check. A held fact stays in `ontology/held/` with its reason. After every change of the frame, held facts that fit are published and published facts that no longer fit are held, except those a person confirmed. A fact held for its sentence stays held ([decision 0041](docs/decisions/0041-facts-publish-when-they-fit-the-frame.md)).
+**Checking a fact.** A fact whose two terms both have a kind is checked. If its relation is defined from the subject's kind to the object's kind, it is published. If the relation is defined only the other way round, the fact is held as reversed. If the relation has definitions, and none of them is between these kinds, the fact is held. If no definition has that relation name at all, the fact is published without a check and counts towards a proposal of the definition. A fact with a term that has no kind is published without a check. A held fact stays in `ontology/held/` with its reason. After every change of the frame, held facts that fit are published and published facts that no longer fit are held, except those a person confirmed. A fact held for its sentence stays held ([decision 0041](docs/decisions/0041-facts-publish-when-they-fit-the-frame.md)).
 
 **The review list.** Proposed kinds, relation definitions and differing judgments form one numbered list, one line per entry with three examples. `vg review` prints it, and `vg review approve --all [--except 3] [--choose 2=service]` decides it. In the conversation the Stop hook shows the list once per session, and `vg_review` with `approve_batch` decides it. The engine accepts that call only when the words Claude passes are in the user's latest recorded prompt and the prompt came after the list was shown. Approving is the default, an excepted entry is rejected, and an unanswered list blocks nothing ([decision 0040](docs/decisions/0040-batch-review-by-the-users-words.md)).
 
@@ -211,7 +212,7 @@ There is one binary, `vg`. The install script or `cargo xtask install` installs 
 | `vg review [list]`, `test`, `edit`, `approve`, `reject` | Shows and decides the review queue. `approve --all` decides the list of kinds and relation definitions. |
 | `vg review open [--port] [--no-browser]` | Opens the graph in the browser to correct it. |
 | `vg view [--out] [--open]` | Writes the graph as one HTML file to read. |
-| `vg facts [list]`, `held`, `retire` | Shows the published facts, the facts held back with their reasons, or removes one for good. |
+| `vg facts [list]`, `held`, `retire`, `replace <old> --with <new>` | Shows the published facts, the facts held back with their reasons, removes one for good, or marks one as replaced by another. |
 | `vg facts conflicts`, `keep-both` | Lists the things two documents answer differently, or records that two such facts both hold. |
 | `vg frame [show]`, `propose` | Shows the kinds and relation definitions, or proposes new ones. |
 | `vg vault add`, `remove`, `list`, `sync` | Links a Vault folder and reads its pages. |
@@ -229,8 +230,8 @@ The four hooks read JSON from standard input. They print nothing unless a rule, 
 
 | Hook | Does | Emits |
 | --- | --- | --- |
-| session-start | Nothing when the engine is installed. The shell line of the hook prints the install notice when `vg` is not on `PATH`. | Nothing, or the notice. |
-| prompt | Records the prompt under `sessions/`. Reads the Vault pages that changed. Finds terms in the prompt. | Only when the prompt names a term: the rules, the facts one or two steps from the term and the Vault pages that mention it. Each fact comes with its sentence of the document, cut at 120 characters, and the name of the document. At most five of each, 1200 characters, as context for Claude. |
+| session-start | Removes old prompt records, loads the ontology so that a broken file is reported, and reads the Vault pages that changed. It calls no model. The shell line of the hook prints the install notice when `vg` is not on `PATH`. | Nothing, or the notice. |
+| prompt | Records the prompt under `sessions/`. Finds terms in the prompt. | Only when the prompt names a term: the rules, the facts one or two steps from the term and the Vault pages that mention or describe it. Each fact comes with its sentence of the document, cut at 120 characters, and the name of the document. At most five of each, 1200 characters, as context for Claude. |
 | pre-tool | Asks the verify layer for a verdict and logs it. A denied call that the user allowed once passes and uses the allowance up. | When a rule blocks the call: `permissionDecision: "deny"` with the rule, its source and the alternative. When the call reads or changes a file whose path names a term with a name of its own: the rules, facts and Vault pages about it as `additionalContext`, once per session for the same terms, without a permission decision ([decision 0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md)). |
 | stop | Reads the last prompt of the session and the call log. Looks for pending proposals. | When the last prompt looks like a correction of a known fact or a convention of the team and no vg tool recorded anything since: `decision: "block"` once per prompt, three times per session at most, telling Claude to record it with `vg_state` if it is one ([decision 0055](docs/decisions/0055-a-statement-claude-did-not-record-is-brought-up-once.md)). Otherwise, once per session, `decision: "block"` with the numbered list of kinds and relation definitions and at most five other proposals. Claude then asks the user. |
 
@@ -240,7 +241,7 @@ There are four MCP tools. The server instructions tell Claude which one belongs 
 
 | Tool | Does |
 | --- | --- |
-| `vg_lookup` | Finds terms in a text and returns the terms, the rules about them, the facts one or two steps away and the Vault pages that mention them. |
+| `vg_lookup` | Finds terms in a text and returns the terms, the rules about them, the facts one or two steps away and the Vault pages that mention or describe them. |
 | `vg_state` | Publishes a fact or rule the user stated, with examples and an alternative. If the quote is not in the recorded user prompts, the item goes to the review queue. The answer tells Claude to mention that teammates get the rule through a pull request. |
 | `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Before the approval of a rule the server asks the user to confirm it in a dialog ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides the list of kinds and relation definitions with the user's own words. `propose_kind` puts a kind the user named into that list. |
 | `vg_rule` | Lists and tries published rules, narrows a rule that blocked by mistake (`fix`), or lets one blocked call pass once (`allow_once`). Before either of the two the server asks the user to confirm it in a dialog. |
@@ -274,7 +275,7 @@ One thing has one name. Code, files, the command line, the viewer and these docu
 | held fact | `HeldFact` | `ontology/held/` | A fact that does not fit the frame or whose sentence names only one of its terms, kept with the reason. 보관된 사실 |
 | evidence | `Evidence` | inside each item | The quoted sentence and where it stands. 근거 문장 |
 | rule | `Rule`, `StoredRule`, `ActionDefinition` | `ontology/rules.ttl`, `ontology/actions.ttl` | The only thing that blocks a tool call |
-| proposal | `Proposal`, `ProposalItem` | `ontology/proposed/` | Something that waits for a person: a rule, a kind, a relation definition, a kind choice |
+| proposal | `Proposal`, `ProposalItem` | `ontology/proposed/` | Something that waits for a person: a rule, a fact, a kind, a relation definition, a kind choice |
 | batch | `list_batch`, `approve_batch` | `cache/batch.json` | The numbered list of proposals a person decides in one answer |
 | judgment | `Judgment` | `ontology/judgments.jsonl` | One decision of a person, with who, when and what |
 | correction | `Correction` | recorded as judgments | A change a person makes in the viewer |

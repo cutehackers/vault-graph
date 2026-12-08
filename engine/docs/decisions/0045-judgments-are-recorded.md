@@ -4,7 +4,7 @@ Status: Confirmed by the user
 
 ## Decision
 
-`ontology/judgments.jsonl` gets one line for every judgment of a person: approving or rejecting an entry of the review list, choosing a kind for a disagreement, every correction in the viewer, retiring a fact, and taking a correction back. A line holds the time, who decided, the action, the target and the details.
+`ontology/judgments.jsonl` gets one line for every judgment of a person: approving or rejecting an entry of the review list, choosing a kind for a disagreement, every correction in the viewer, retiring a fact, marking a fact as replaced, and taking a correction back. A line holds the time, who decided, the action, the target and the details.
 
 The file is committed and merges by union like the Turtle files ([decision 0029](0029-personal-files-and-union-merge.md)).
 

@@ -18,5 +18,5 @@ The automatic case is narrow on purpose. With the same relation and one shared t
 ## Rejected alternatives and open points
 
 - Failing `vg verify` on a lost quote: rejected. Rewording a sentence would break CI, and facts only inform.
-- A command to mark one fact as replacing another: not built. The viewer can reject the old fact and add the new one.
+- A command to mark one fact as replacing another: built later as `vg facts replace` and in the viewer ([decision 0060](0060-a-person-marks-one-fact-as-replacing-another.md)).
 - An end date: not stored. A replaced fact ends when its successor starts.

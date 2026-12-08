@@ -5,8 +5,8 @@ Status: Decided while building the engine. Follows the experience principles of 
 ## Decision
 
 - The PreToolUse hook prints nothing when it allows a call.
-- The UserPromptSubmit hook adds a note to Claude's context only when the prompt relates to a published rule or fact. The note lists at most five rules and five facts and is cut at 1200 characters. It never mentions waiting proposals.
-- The Stop hook asks about waiting proposals once per session, with at most five listed. After that it stays silent in that session whatever the answer was. A marker file `.vg/sessions/<session>.asked` records it.
+- The UserPromptSubmit hook adds a note to Claude's context only when the prompt relates to a published rule or fact. The note lists at most five rules and five facts and is cut at 1200 characters. Later it also lists at most five Vault pages ([decision 0044](0044-vault-pages-are-nodes-in-the-cache.md)). It never mentions waiting proposals.
+- The Stop hook asks about waiting proposals once per session, with at most five listed. After that it stays silent about proposals in that session whatever the answer was. Since [decision 0055](0055-a-correction-nobody-recorded-is-named-once.md) it can also remind Claude to record a correction, at most three times per session. A marker file `.vg/sessions/<session>.asked` records it.
 - A problem that stops the check (broken file, newer format) is told once per session, at the first hook that meets it.
 - The MCP server carries instructions that say which tool belongs to which moment, so the user never has to name a tool or a command.
 

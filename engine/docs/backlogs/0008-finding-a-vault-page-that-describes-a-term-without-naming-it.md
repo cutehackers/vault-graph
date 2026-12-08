@@ -5,7 +5,7 @@
 - Added: 2026-12-08
 - Closed by: `16ddb80`
 
-## What is missing
+## What was missing
 
 Vault pages are matched to terms by the names of terms.
 
@@ -19,7 +19,6 @@ A page is linked to a term it describes without naming it, with a test that show
 
 ## Where it is written
 
-- [Not built yet](../../ARCHITECTURE.md#not-built-yet)
 - [decision 0044](../decisions/0044-vault-pages-are-nodes-in-the-cache.md)
 
 ## Notes

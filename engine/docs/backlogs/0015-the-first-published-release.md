@@ -15,7 +15,7 @@ Nobody outside this machine can install the engine.
 
 ## Done when
 
-The user confirms the version, the tag is pushed with the user's word, and the install line works on a clean machine.
+The user approved `0.1.0` ([decision 0033](../decisions/0033-release-tags-and-install-script.md)). The tag is pushed with the user's word, and the install line works on a clean machine.
 
 ## Where it is written
 
