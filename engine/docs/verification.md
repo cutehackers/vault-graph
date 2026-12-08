@@ -513,3 +513,14 @@ Checked in a headless Claude Code session (`claude -p`, model haiku) in a projec
 In the project `viewcheck`, `vg vault add $HOME/vaults/vault-graph` answered "Read 1 Vault(s): 39 page(s), 39 read again, 33 linked to a term. Nothing was written to a Vault." No file of the Vault was newer than the binary after the run. `git check-ignore` named `.vg/.gitignore` for both `.vg/cache/vault.json` and `.vg/local.toml`. `vg doctor` warned "10 term(s) have no kind" and proposed the kind `database`.
 
 `vg review open --no-browser --port 47832` served the same project, opened in the browser pane of the Claude desktop app. In the 사실 tab, "billing-api calls ledger-api" was opened, 고치기, 뒤집기, 저장. The page showed "ledger-api calls billing-api" marked 사람이 확인함 and "저장했습니다", `judgments.jsonl` got `add_fact ledger-api-calls-billing-api` with `changed_from` by `viewer`, and `vg facts list` showed the new fact with the same sentence. 되돌리기 then showed "되돌렸습니다", `judgments.jsonl` got an `undo` line, and `vg facts list` showed "billing-api calls ledger-api" again. The browser console had no message.
+
+A third run in the same browser, on port 47833, clicked the other corrections. Each line was checked in `judgments.jsonl`, all by `viewer`, and the page showed "저장했습니다" after each.
+
+- Kind: `ledger-api` from 미분류 to `service` (`set_kind`, `from: none`, `to: service`).
+- Name: `ledger-api` to `ledger-service` (`rename_term`). The old name stayed as another form.
+- Merge: `mysql` into `mariadb` (`merge_terms`). 19 terms became 18 and the fact of `mysql` moved.
+- Relation added: `ledger-service tests with mariadb`, direction 상대 → 이 용어, sentence chosen from the two the form offered (`add_fact`). `vg facts list` showed it with that sentence.
+- Relation confirmed: 맞음 on that fact (`confirm_fact`).
+- Relation changed: 고치기, relation `is tested with`, 저장 (`add_fact` with `changed_from`). `vg facts list` showed only the new fact.
+
+The browser console had no message.
