@@ -318,7 +318,7 @@ The Turtle files use the same words: a term is `vg:Term` under `urn:vg:term:`, a
 - Lint configuration lives in one place, the workspace `Cargo.toml`. Every crate inherits it.
 - `cargo deny check` checks licenses. A crate that allows only LGPL, GPL or AGPL fails the check.
 - Repeated tasks live in `cargo xtask`. `cargo xtask ci` runs the comment check, the name check, fmt, clippy, test and deny, and checks that the generated schema files are current. `cargo xtask measure` times a check. `cargo xtask schema` rewrites the two JSON schemas the model gets, `graph.schema.json` and `rules.schema.json`, in `docs/schema/`. `cargo xtask install` builds the release binary and installs it as `vg`. `cargo xtask dist` packs the release asset and its checksum into `target/dist`.
-- Two workflows in `.github/workflows` cover the engine: `engine-ci.yml` runs `cargo xtask ci` and the install script on pull requests that touch `engine/`, and `engine-release.yml` builds the asset for a tag `engine-vX.Y.Z`.
+- Two workflows in `.github/workflows` cover the engine. `ci.yml` runs `cargo xtask ci` and the install script on every pull request and on pushes to `main`. `release.yml` is run by a person: it runs the same checks and then creates the tag `engine-vX.Y.Z` and the release. The steps are in [../docs/PUBLISH.md](../docs/PUBLISH.md).
 
 ## Measurements and verification
 

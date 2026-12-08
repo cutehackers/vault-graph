@@ -1,4 +1,6 @@
-# Publishing
+# Publishing the Python tool (archived)
+
+This guide is no longer used. The Python tool is not released any more, and its `publish.sh` and `release` workflow were replaced on 2026-12-08. The current guide is [../PUBLISH.md](../PUBLISH.md).
 
 ## Release Quick Flow
 

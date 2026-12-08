@@ -9,19 +9,33 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: engine
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - name: Lint
-        run: uv run --python 3.12 ruff check src tests packages
-      - name: Type check
-        run: uv run --python 3.12 mypy src tests packages/text-embeddings/src packages/vector-search/src packages/vector-index/src
-      - name: Test
-        run: uv run --python 3.12 --all-packages --all-extras pytest -q tests packages/graph-document/tests packages/graph-search/tests packages/text-embeddings/tests packages/vector-index/tests packages/vector-search/tests
-      # This package is not a workspace member: it has its own lock file and optional extras.
-      - name: Test ontology-extraction
-        working-directory: packages/ontology-extraction
-        run: uv run --python 3.12 --extra dev pytest -q
+      - name: Show the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Check
+        run: cargo xtask ci
+      - name: Build the release asset
+        run: cargo xtask dist
+      - name: Install from the asset into an empty home folder
+        run: |
+          home="$(mktemp -d)"
+          HOME="$home" VG_DIST="$PWD/target/dist/vg-aarch64-apple-darwin.tar.gz" sh install.sh
+          "$home/.local/bin/vg" --version
