@@ -209,7 +209,7 @@ impl Proposal {
                         .map_or_else(|| "none".to_owned(), ToString::to_string)
                 };
                 format!(
-                    "kind of {label}: the large model says {}, bge-m3 says {}",
+                    "kind of {label}: the large model says {}, the embedding model says {}",
                     name(by_model),
                     name(by_embedding)
                 )

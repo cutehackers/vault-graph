@@ -115,7 +115,7 @@ The query copy is not a file. Every run parses the original text into an in-memo
 
 ## Build (layer 4)
 
-`vg build <paths>` takes documents and folders. A folder means every `.md`, `.markdown` and `.txt` file in it. A document whose content hash is in `cache/built.json` is skipped unless `--force` is given. Every answer of the generative model is saved in `cache/answers/`, named by a hash of the model name, the instructions, the text and the schema. A changed document is cut into chunks again, and only a chunk whose text changed is sent to the model. `--force` asks again for every chunk. The folder can be deleted at any time ([decision 0048](docs/decisions/0048-model-answers-are-saved-and-reused.md)). Each document runs four stages in order.
+`vg build <paths>` takes documents and folders. A folder means every `.md`, `.markdown` and `.txt` file in it, without the folders named `target`, `node_modules` and `vendor` and without folders whose name starts with a dot. A document whose content hash is in `cache/built.json` is skipped unless `--force` is given. Every answer of the generative model is saved in `cache/answers/`, named by a hash of the model name, the instructions, the text and the schema. A changed document is cut into chunks again, and only a chunk whose text changed is sent to the model. `--force` asks again for every chunk. The folder can be deleted at any time ([decision 0048](docs/decisions/0048-model-answers-are-saved-and-reused.md)). Each document runs four stages in order.
 
 1. Chunk. Paragraphs are embedded, and the text is cut where the semantic distance between neighbours is large. A table or code block is cut only when it alone is larger than the chunk limit, and then at line ends. Embedding sits behind the `Embedder` trait and is requested in batches of 32 texts.
 2. Extract. The generative model is called twice per chunk. The first request asks for terms and relations with the JSON schema of `GraphExtraction`. The second asks for rules with the schema of `RuleExtraction`. Asked for all three at once, the model returned almost no relations. Each response is parsed into its type again, and the two are joined into one `Extraction`. The graph schema lists terms before relations, because the model fills the fields in that order and a relation can only use a term it already named. An answer that cannot be parsed costs that chunk only: it is listed in the report and the build goes on. The model sits behind the `ChatModel` trait.
@@ -197,9 +197,27 @@ An action whose expression does not compile is skipped, and the other rules keep
 
 Only tool calls that are defined as actions can be checked. An action without a rule passes.
 
+## Configuration
+
+`.vg/config.toml` is committed and holds what the team shares. Every key has a default, so an empty file works. The keys of `[frame]`, `[vault_pages]` and `[hooks]` are named where this document describes what they steer. The others:
+
+| Key | Default | Steers |
+| --- | --- | --- |
+| `model.base_url` | `http://127.0.0.1:10240` | Address of the local model server. |
+| `model.chat_model`, `model.embed_model` | Qwen2.5 14B 4-bit, bge-m3 (MLX) | The generative model and the embedding model. The user chooses them. |
+| `model.timeout_secs` | 600 | How long one request to the model server may take. |
+| `models.dir` | `~/llm/models` | Folder of the model files, given to the server as `HF_HUB_CACHE`. |
+| `models.server_command`, `models.server_args` | `mlx-omni-server`, `--port 10240` | What `vg models start` runs. |
+| `build.chunk_max_chars`, `build.chunk_min_chars` | 1500, 300 | Size of the pieces a document is cut into. |
+| `build.chunk_threshold` | 0.45 | Similarity below which two neighbouring sentences start a new piece. |
+| `build.merge_threshold` | 0.86 | Similarity above which two terms are merged into one. |
+| `build.ask_for_missed` | false | Asks the model a second time for what it missed. |
+
+`VG_NO_UPDATE_CHECK=1` turns off the look for a newer release in `vg doctor`, and `VG_RELEASES_URL` points that look at another address.
+
 ## Surface (layer 6)
 
-There is one binary, `vg`. The install script or `cargo xtask install` installs it ([decisions 0023](docs/decisions/0023-engine-takes-the-name-vg.md) and [0033](docs/decisions/0033-release-tags-and-install-script.md)).
+There is one binary, `vg`. Every command takes `--project <folder>` to work on another project than the one of the current folder. The install script or `cargo xtask install` installs it ([decisions 0023](docs/decisions/0023-engine-takes-the-name-vg.md) and [0033](docs/decisions/0033-release-tags-and-install-script.md)).
 
 | Command | Does |
 | --- | --- |

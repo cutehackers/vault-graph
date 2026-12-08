@@ -422,7 +422,7 @@ fn a_term_the_two_models_judge_differently_stays_without_a_kind_and_waits_apart(
     assert_eq!(waiting.len(), 1);
     assert_eq!(
         waiting[0].summarize(),
-        "kind of redis: the large model says none, bge-m3 says service"
+        "kind of redis: the large model says none, the embedding model says service"
     );
     let decision = BatchDecision {
         except: vec![],

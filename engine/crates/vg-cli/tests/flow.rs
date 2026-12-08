@@ -6,8 +6,8 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use vg_model::{
-    ActionDefinition, ActionId, Basis, Constraint, Evidence, Proposal, ProposalId, ProposalItem,
-    Rule, RuleId, Source,
+    ActionDefinition, ActionId, Basis, Constraint, Evidence, Kind, KindId, Proposal, ProposalId,
+    ProposalItem, Rule, RuleId, Source,
 };
 use vg_store::Store;
 
@@ -310,7 +310,7 @@ fn the_prompt_note_is_short_and_only_about_related_rules() {
     assert_eq!(out.matches("- rule:").count(), 5, "at most five rules");
     assert!(out.contains("and 4 more"));
     assert!(out.contains("Instead: Open a pull request instead."));
-    assert!(out.chars().count() <= 1300);
+    assert!(out.chars().count() <= 1200);
 }
 
 #[test]
@@ -534,6 +534,35 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
     let out = run_pre_tool(dir.path(), "npm publish").out;
     assert!(out.contains("Let the release pipeline publish."));
     assert_eq!(stop("s3"), "");
+}
+
+#[test]
+fn a_rule_keeps_blocking_while_a_list_of_kinds_waits_without_an_answer() {
+    let dir = make_project();
+    publish_rule(dir.path(), "main");
+    Store::open(dir.path())
+        .save_proposal(&Proposal {
+            id: ProposalId::make("kind service").unwrap(),
+            created_at: 2,
+            announced: false,
+            item: ProposalItem::Kind {
+                proposed: Kind {
+                    id: KindId::make("service").unwrap(),
+                    label: "service".into(),
+                    description: "Something that runs.".into(),
+                },
+                members: vec![],
+                examples: vec!["billing-api".into()],
+            },
+        })
+        .unwrap();
+    let input = json!({ "session_id": "s1", "stop_hook_active": false });
+    let asked = run_vg(dir.path(), &["hook", "stop"], &input.to_string()).out;
+    assert!(asked.contains("kind service"), "{asked}");
+    assert!(is_blocked(dir.path(), "git push --force origin main"));
+    assert!(!is_blocked(dir.path(), "git push origin main"));
+    assert!(run_vg(dir.path(), &["verify"], "").ok);
+    assert!(is_blocked(dir.path(), "git push --force origin main"));
 }
 
 fn list_hook_commands(project: &Path) -> Vec<(String, String)> {

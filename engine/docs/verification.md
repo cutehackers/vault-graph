@@ -580,6 +580,19 @@ On the real Vault, in a copy of `viewcheck` (18 terms): "39 page(s), 39 read aga
 - `vg review open` again with the rebuilt binary: 보정 기록 listed the four corrections. × next to "종류 지움 database", the second of them: `database` was back with its three terms and the relation definition, and the replaced fact showed 대체됨. Closing printed "3 correction(s) are saved, 3 of them from before this review."
 - `vg frame` afterwards: `api`, `database`, `entity`, and "relation readsuses: api -> database. The api reads from or writes to the database." `judgments.jsonl` had `rename_relation`, `remove_kind`, `replace_fact` and two `undo` lines by `viewer`.
 
-A take-back that a later correction blocks was not clicked. The test `corrections_of_an_earlier_review_can_be_taken_back_until_the_files_change_elsewhere` and the 409 case of the main viewer test hold it.
+A take-back that a later correction blocks was clicked afterwards, in a copy of `small`. Kind `entity` was renamed to `thing`, then `thing` got a description, then × next to the rename was pressed. Nothing changed, and the page said the take-back was refused. Two defects showed: the sentence was one long line cut off at the left edge, and it ended in the English text of the engine. Now the notice wraps, stays longer for a long sentence, and names the later correction: "되돌리지 못했습니다: 뒤에 한 보정 '종류 설명 thing: A thing the system keeps a record of.'이 이 보정에 기대고 있습니다. 그것을 먼저 되돌리세요." After × on the description and then × on the rename, the kind was `entity` again and 보정 기록 was empty.
 
 Not measured: the thresholds `frame.small_set` and `vault_pages.describe_threshold` ([backlog 0002](backlogs/0002-measured-thresholds-for-grouping-and-kind-judgment.md)).
+
+## After the review of all three goals (2026-12-08)
+
+Three reviewers read the code, the tests and the documents against the text of the three goals. What they found missing was added.
+
+- Tests added: `doctor_groups_the_terms_without_a_kind_and_puts_the_kinds_on_the_review_list` (a model server inside the test answers the two requests, `vg doctor` prints the grouped kinds, nothing is a kind before approval), `terms_the_two_models_judged_differently_come_below_the_kinds_with_both_answers`, `a_rule_keeps_blocking_while_a_list_of_kinds_waits_without_an_answer`, and `a_relation_without_a_definition_is_kept_as_a_fact_and_proposed_when_it_is_seen_again`.
+- The last test fixes what the engine does with a relation that has no definition: the fact is published and kept, and the definition is proposed when the relation is seen a second time between the same kinds ([decision 0041](decisions/0041-facts-publish-when-they-fit-the-frame.md)). A relation seen once is not on the review list.
+- `the_prompt_note_is_short_and_only_about_related_rules` now holds the limit of 1200 characters. It allowed 1300 before.
+- The review line of a differing judgment says "the embedding model says", because the embedding model is a setting.
+- `cargo xtask measure` now measures with 200 rules and 300 facts: deny median 4.3 ms and worst 4.9 ms, allow with a matched action median 4.3 ms and worst 5.5 ms, allow without a match median 3.2 ms and worst 3.4 ms. The first check of a project took 143 ms. The very first run of a newly built binary took 321 ms once, which is the start of a new binary on macOS and not the check.
+- The help texts of `vg setup`, `vg diff`, `vg facts` and `vg review open` name what the commands do today.
+
+Not done by this review: a run of the GitHub workflows, a release, a click on the confirmation dialogs of Claude Code (rows 4 to 6 of [checklist.md](checklist.md)), and a session of Codex CLI or Cursor.
