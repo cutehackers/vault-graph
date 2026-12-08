@@ -19,6 +19,7 @@ pub struct FrameOptions {
     pub attach_threshold: f32,
     pub definition_min_count: usize,
     pub judge_batch: usize,
+    pub small_set: usize,
 }
 
 impl Default for FrameOptions {
@@ -30,6 +31,7 @@ impl Default for FrameOptions {
             attach_threshold: 0.45,
             definition_min_count: 2,
             judge_batch: 20,
+            small_set: 30,
         }
     }
 }
@@ -271,6 +273,63 @@ pub fn cluster(vectors: &[Vec<f32>], threshold: f32) -> Vec<Vec<usize>> {
     groups.into_iter().map(|(_, members)| members).collect()
 }
 
+fn average_between(scores: &[Vec<f32>], a: &[usize], b: &[usize]) -> f32 {
+    let sum: f32 = a
+        .iter()
+        .flat_map(|x| b.iter().map(move |y| scores[*x][*y]))
+        .sum();
+    #[allow(clippy::cast_precision_loss)]
+    let pairs = (a.len() * b.len()) as f32;
+    sum / pairs
+}
+
+#[must_use]
+pub fn cluster_a_small_set(vectors: &[Vec<f32>], threshold: f32) -> Vec<Vec<usize>> {
+    let count = vectors.len();
+    let mut groups: Vec<Vec<usize>> = (0..count).map(|index| vec![index]).collect();
+    let mut scores = vec![vec![0.0_f32; count]; count];
+    let mut pairs: Vec<f32> = Vec::new();
+    for a in 0..count {
+        for b in (a + 1)..count {
+            let score = measure_cosine(&vectors[a], &vectors[b]);
+            scores[a][b] = score;
+            scores[b][a] = score;
+            pairs.push(score);
+        }
+    }
+    if pairs.is_empty() {
+        return groups;
+    }
+    pairs.sort_by(f32::total_cmp);
+    let low = &pairs[..pairs.len().div_ceil(2)];
+    #[allow(clippy::cast_precision_loss)]
+    let background = low.iter().sum::<f32>() / low.len() as f32;
+    let room = (1.0 - background).max(f32::EPSILON);
+    for row in &mut scores {
+        for score in row.iter_mut() {
+            *score = (*score - background) / room;
+        }
+    }
+    loop {
+        let mut best: Option<(f32, usize, usize)> = None;
+        for a in 0..groups.len() {
+            for b in (a + 1)..groups.len() {
+                let score = average_between(&scores, &groups[a], &groups[b]);
+                if score >= threshold && best.is_none_or(|(have, _, _)| score > have) {
+                    best = Some((score, a, b));
+                }
+            }
+        }
+        let Some((_, a, b)) = best else {
+            break;
+        };
+        let joined = groups.remove(b);
+        groups[a].extend(joined);
+        groups[a].sort_unstable();
+    }
+    groups
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Rejections {
     pub terms: BTreeSet<String>,
@@ -316,10 +375,10 @@ pub fn replay_rejections(store: &Store) -> Result<Rejections, BuildError> {
             "reject_fact" => {
                 out.facts.insert(judgment.target);
             }
-            "kind_rejected" => {
+            "kind_rejected" | "remove_kind" => {
                 out.kinds.insert(judgment.target);
             }
-            "definition_rejected" => {
+            "definition_rejected" | "remove_relation" => {
                 out.definitions.insert(judgment.target);
             }
             "confirm_fact" | "add_fact" => {
@@ -384,10 +443,14 @@ pub fn propose_kinds(
     let labels: Vec<String> = terms.iter().map(|term| term.label.clone()).collect();
     let vectors = embedder.embed(&labels)?;
     check_vector_count(terms.len(), &vectors)?;
-    let vectors = remove_the_shared_part(&vectors);
+    let groups = if terms.len() < options.small_set {
+        cluster_a_small_set(&vectors, options.cluster_threshold)
+    } else {
+        cluster(&remove_the_shared_part(&vectors), options.cluster_threshold)
+    };
 
     let mut proposed: Vec<Proposal> = Vec::new();
-    for group in cluster(&vectors, options.cluster_threshold) {
+    for group in groups {
         if group.len() < options.min_terms.max(1) {
             continue;
         }

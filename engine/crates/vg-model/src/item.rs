@@ -67,6 +67,8 @@ pub struct RelationDefinition {
     pub predicate: String,
     pub from: KindId,
     pub to: KindId,
+    #[serde(default)]
+    pub description: String,
 }
 
 impl RelationDefinition {
@@ -76,6 +78,7 @@ impl RelationDefinition {
             predicate: predicate.to_owned(),
             from: from.clone(),
             to: to.clone(),
+            description: String::new(),
         })
     }
 }

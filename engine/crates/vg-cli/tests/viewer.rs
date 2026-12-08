@@ -332,7 +332,7 @@ fn the_review_page_is_served_only_with_its_token_and_only_to_this_computer() {
             .is_some()
     );
     assert!(read_judgments(&store).is_empty());
-    assert!(review.close().contains("0 correction(s) were saved"));
+    assert!(review.close().contains("0 correction(s) are saved"));
 }
 
 #[test]
@@ -436,9 +436,41 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
             .contains("payments-team-owns-billing-api")
     );
 
-    let too_early = review.take_back(1);
-    assert_eq!(too_early.status, 409);
-    assert_eq!(too_early.parse_json()["refused"], true);
+    let needed_later = review.take_back(2);
+    assert_eq!(needed_later.status, 409);
+    let refusal = needed_later.parse_json();
+    assert_eq!(refusal["refused"], true);
+    assert!(
+        refusal["error"].as_str().unwrap().contains("merge_terms"),
+        "{refusal}"
+    );
+    let ontology = store.load().unwrap();
+    assert_eq!(
+        ontology.label_of(&TermId::make("postgres").unwrap()),
+        "PostgreSQL"
+    );
+    assert!(list_fact_ids(&store).contains(&"billing-api-writes-to-postgres".to_owned()));
+    assert!(!list_fact_ids(&store).contains(&"payments-team-owns-billing-api".to_owned()));
+
+    let first = review.take_back(1);
+    assert_eq!(first.status, 200, "{}", first.body);
+    assert_eq!(find_kind_of(&store, "postgres"), None);
+    let ontology = store.load().unwrap();
+    assert_eq!(
+        ontology.label_of(&TermId::make("postgres").unwrap()),
+        "PostgreSQL"
+    );
+    assert!(
+        ontology
+            .find_term(&TermId::make("invoice service").unwrap())
+            .is_none()
+    );
+    assert!(list_fact_ids(&store).contains(&"billing-api-writes-to-postgres".to_owned()));
+    assert!(!list_fact_ids(&store).contains(&"payments-team-owns-billing-api".to_owned()));
+    assert_eq!(
+        first.parse_json()["corrections"].as_array().unwrap().len(),
+        7
+    );
 
     let back = review.take_back(8);
     assert_eq!(back.status, 200, "{}", back.body);
@@ -451,7 +483,7 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     );
     assert_eq!(
         back.parse_json()["corrections"].as_array().unwrap().len(),
-        7
+        6
     );
 
     let gone = review.correct(&json!({ "action": "reject_term", "term": "payments team" }));
@@ -485,7 +517,15 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
             "{line} is not in {log:#?}"
         );
     }
-    assert!(review.close().contains("8 correction(s) were saved"));
+    let judged = store.read_judgments().unwrap();
+    assert_eq!(
+        judged
+            .iter()
+            .filter(|judgment| judgment.action == "rename_term")
+            .count(),
+        1
+    );
+    assert!(review.close().contains("7 correction(s) are saved"));
 }
 
 #[test]
@@ -549,4 +589,265 @@ fn a_kind_a_person_names_waits_in_the_review_list_until_it_is_approved() {
     run_vg(dir.path(), &["review"]);
     run_vg(dir.path(), &["review", "approve", "--all"]);
     assert_eq!(find_kind_of(&store, "pg").as_deref(), Some("store"));
+}
+
+fn find_definitions(store: &Store) -> Vec<String> {
+    store
+        .load()
+        .unwrap()
+        .relation_definitions
+        .iter()
+        .map(|definition| {
+            format!(
+                "{} {} {} [{}]",
+                definition.from, definition.predicate, definition.to, definition.description
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_kind_and_a_relation_definition_are_renamed_described_and_removed_in_the_viewer() {
+    let (dir, store) = make_project();
+    add_fact(&store, "billing-api", "owns", "payments team");
+    vg_build::settle_facts(&store).unwrap();
+    assert_eq!(store.list_held_facts().unwrap().len(), 1);
+    let review = Review::open(dir.path());
+
+    let taken =
+        review.correct(&json!({ "action": "rename_kind", "kind": "service", "value": "team" }));
+    assert_eq!(taken.status, 400, "{}", taken.body);
+
+    let renamed = review
+        .correct(&json!({ "action": "rename_kind", "kind": "service", "value": "Web Service" }));
+    assert_eq!(renamed.status, 200, "{}", renamed.body);
+    assert_eq!(
+        find_kind_of(&store, "billing-api").as_deref(),
+        Some("web-service")
+    );
+    assert_eq!(find_definitions(&store), vec!["team owns web-service []"]);
+    let ontology = store.load().unwrap();
+    assert!(
+        !ontology
+            .kinds
+            .iter()
+            .any(|kind| kind.id.read_text() == "service")
+    );
+    assert!(
+        ontology
+            .kinds
+            .iter()
+            .any(|kind| kind.label == "Web Service")
+    );
+    assert_eq!(store.list_held_facts().unwrap().len(), 1);
+
+    let described = review.correct(&json!({
+        "action": "describe_kind", "kind": "Web Service", "value": "A program that answers requests.",
+    }));
+    assert_eq!(described.status, 200, "{}", described.body);
+    let page = described.parse_json();
+    assert!(
+        page["kinds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|kind| kind["description"] == "A program that answers requests.")
+    );
+
+    let relation = json!({ "predicate": "owns", "from": "team", "to": "Web Service" });
+    let renamed = review.correct(
+        &json!({ "action": "rename_relation", "relation": relation, "value": "maintains" }),
+    );
+    assert_eq!(renamed.status, 200, "{}", renamed.body);
+    assert_eq!(
+        find_definitions(&store),
+        vec!["team maintains web-service []"]
+    );
+    let ids = list_fact_ids(&store);
+    assert!(
+        ids.contains(&"payments-team-maintains-billing-api".to_owned()),
+        "{ids:?}"
+    );
+    assert!(!ids.contains(&"payments-team-owns-billing-api".to_owned()));
+    let held = store.list_held_facts().unwrap();
+    assert_eq!(held.len(), 1);
+    assert_eq!(
+        held[0].fact.statement,
+        "billing-api maintains payments team"
+    );
+    assert!(held[0].reversed);
+
+    let relation = json!({ "predicate": "maintains", "from": "team", "to": "Web Service" });
+    let described = review.correct(&json!({
+        "action": "describe_relation", "relation": relation, "value": "The team answers for the service.",
+    }));
+    assert_eq!(described.status, 200, "{}", described.body);
+    assert_eq!(
+        find_definitions(&store),
+        vec!["team maintains web-service [The team answers for the service.]"]
+    );
+    assert_eq!(
+        described.parse_json()["relation_definitions"][0]["description"],
+        "The team answers for the service."
+    );
+
+    let removed = review.correct(&json!({ "action": "remove_relation", "relation": relation }));
+    assert_eq!(removed.status, 200, "{}", removed.body);
+    assert!(find_definitions(&store).is_empty());
+    assert!(
+        vg_build::replay_rejections(&store)
+            .unwrap()
+            .definitions
+            .contains("maintains-from-team-to-web-service")
+    );
+    assert!(store.list_held_facts().unwrap().is_empty());
+
+    let back = review.take_back(5);
+    assert_eq!(back.status, 200, "{}", back.body);
+    assert_eq!(find_definitions(&store).len(), 1);
+    assert_eq!(store.list_held_facts().unwrap().len(), 1);
+    assert!(
+        vg_build::replay_rejections(&store)
+            .unwrap()
+            .definitions
+            .is_empty()
+    );
+
+    let removed = review.correct(&json!({ "action": "remove_kind", "kind": "team" }));
+    assert_eq!(removed.status, 200, "{}", removed.body);
+    assert_eq!(find_kind_of(&store, "payments team"), None);
+    assert!(find_definitions(&store).is_empty());
+    assert!(
+        vg_build::replay_rejections(&store)
+            .unwrap()
+            .kinds
+            .contains("team")
+    );
+
+    let first = review.take_back(1);
+    assert_eq!(first.status, 409, "{}", first.body);
+    let back = review.take_back(6);
+    assert_eq!(back.status, 200, "{}", back.body);
+    assert_eq!(
+        find_kind_of(&store, "payments team").as_deref(),
+        Some("team")
+    );
+    assert_eq!(find_definitions(&store).len(), 1);
+
+    let log = read_judgments(&store);
+    for line in [
+        "viewer rename_kind service",
+        "viewer describe_kind web-service",
+        "viewer rename_relation owns-from-team-to-web-service",
+        "viewer describe_relation maintains-from-team-to-web-service",
+        "viewer remove_relation maintains-from-team-to-web-service",
+        "viewer remove_kind team",
+        "viewer undo team",
+    ] {
+        assert!(
+            log.iter().any(|entry| entry == line),
+            "{line} is not in {log:#?}"
+        );
+    }
+    let shown = run_vg(dir.path(), &["frame"]);
+    assert!(
+        shown
+            .contains("relation maintains: team -> web-service. The team answers for the service."),
+        "{shown}"
+    );
+}
+
+#[test]
+fn a_fact_is_marked_as_replacing_another_in_the_viewer_and_that_is_taken_back() {
+    let (dir, store) = make_project();
+    add_term(&store, "mysql", None, "billing-api uses mysql.");
+    add_fact(&store, "billing-api", "uses", "mysql");
+    let review = Review::open(dir.path());
+    let new = make_edge("billing-api", "uses", "postgres");
+    let old = make_edge("billing-api", "uses", "mysql");
+
+    let itself = review.correct(&json!({ "action": "replace_fact", "fact": new, "replaces": new }));
+    assert_eq!(itself.status, 400, "{}", itself.body);
+
+    let replaced =
+        review.correct(&json!({ "action": "replace_fact", "fact": new, "replaces": old }));
+    assert_eq!(replaced.status, 200, "{}", replaced.body);
+    let ontology = store.load().unwrap();
+    assert_eq!(
+        ontology
+            .list_superseded()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        vec!["billing-api-uses-mysql"]
+    );
+    let facts = replaced.parse_json()["facts"].clone();
+    let shown_old = facts
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|fact| fact["id"] == "billing-api-uses-mysql")
+        .unwrap();
+    assert_eq!(shown_old["superseded"], true);
+
+    let the_other_way =
+        review.correct(&json!({ "action": "replace_fact", "fact": old, "replaces": new }));
+    assert_eq!(the_other_way.status, 400, "{}", the_other_way.body);
+    assert!(
+        read_judgments(&store)
+            .iter()
+            .any(|entry| entry == "viewer replace_fact billing-api-uses-postgres")
+    );
+
+    let back = review.take_back(1);
+    assert_eq!(back.status, 200, "{}", back.body);
+    assert!(store.load().unwrap().list_superseded().is_empty());
+}
+
+#[test]
+fn corrections_of_an_earlier_review_can_be_taken_back_until_the_files_change_elsewhere() {
+    let (dir, store) = make_project();
+    let review = Review::open(dir.path());
+    let kind =
+        review.correct(&json!({ "action": "set_kind", "term": "postgres", "value": "database" }));
+    assert_eq!(kind.status, 200, "{}", kind.body);
+    let renamed =
+        review.correct(&json!({ "action": "rename_term", "term": "pg", "value": "pgbouncer" }));
+    assert_eq!(renamed.status, 200, "{}", renamed.body);
+    review.close();
+    assert!(dir.path().join(".vg/cache/review.json").is_file());
+
+    let review = Review::open(dir.path());
+    let page = review.send(
+        "GET",
+        &format!("/?t={}", review.token),
+        &review.format_host(),
+        None,
+        "",
+    );
+    assert!(
+        page.body.contains("\"action\":\"set_kind\""),
+        "the earlier corrections are listed"
+    );
+    let back = review.take_back(1);
+    assert_eq!(back.status, 200, "{}", back.body);
+    assert_eq!(find_kind_of(&store, "postgres"), None);
+    assert_eq!(
+        store.load().unwrap().label_of(&TermId::make("pg").unwrap()),
+        "pgbouncer"
+    );
+    let closed = review.close();
+    assert!(
+        closed.contains("1 correction(s) are saved, 1 of them from before"),
+        "{closed}"
+    );
+
+    run_vg(dir.path(), &["facts", "retire", "invoice-service-reads-pg"]);
+    let review = Review::open(dir.path());
+    let gone = review.take_back(2);
+    assert_eq!(gone.status, 404, "{}", gone.body);
+    assert_eq!(
+        store.load().unwrap().label_of(&TermId::make("pg").unwrap()),
+        "pgbouncer"
+    );
 }

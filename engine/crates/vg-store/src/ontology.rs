@@ -239,6 +239,7 @@ impl Ontology {
                     predicate,
                     from,
                     to,
+                    description: take_first(&props, vocab::DESCRIPTION).unwrap_or_default(),
                 });
             }
         }

@@ -23,6 +23,7 @@ pub(crate) fn read_frame_options(config: &FrameConfig) -> FrameOptions {
         candidates: config.candidates,
         attach_threshold: config.attach_threshold,
         definition_min_count: config.definition_min_count,
+        small_set: config.small_set,
         ..FrameOptions::default()
     }
 }
@@ -138,12 +139,22 @@ pub(crate) fn propose_after_build(
             waiting.len()
         );
     }
-    let synced = vault::sync(store)?;
+    let threshold = store.read_config()?.vault_pages.describe_threshold;
+    let synced = vault::sync(
+        store,
+        Some(vault::Describing {
+            embedder,
+            threshold,
+        }),
+    )?;
     if synced.vaults > 0 {
         println!(
-            "Vault: {} page(s), {} linked to a term.",
-            synced.pages, synced.linked
+            "Vault: {} page(s), {} linked to a term, {} of them by what the page describes.",
+            synced.pages, synced.linked, synced.described
         );
+    }
+    for problem in &synced.problems {
+        println!("  Vault: {problem}");
     }
     Ok(())
 }
@@ -527,6 +538,13 @@ pub(crate) fn run_facts(explicit: Option<&Path>, action: FactsAction) -> anyhow:
                 format_conflict(&conflict)
             );
         }
+        FactsAction::Replace { old, new } => {
+            let (new, old) = vg_build::replace_fact(&store, &new, &old, Approver::Terminal)?;
+            println!(
+                "Recorded that \"{}\" replaces \"{}\". The old fact stays in facts.ttl and no longer reaches Claude.",
+                new.statement, old.statement
+            );
+        }
         FactsAction::Retire { id } => {
             let id = FactId::make(&id)?;
             let published = store.remove_fact(&id)?;
@@ -579,8 +597,15 @@ pub(crate) fn run_frame(explicit: Option<&Path>, action: FrameAction) -> anyhow:
             }
             for definition in &ontology.relation_definitions {
                 println!(
-                    "relation {}: {} -> {}",
-                    definition.predicate, definition.from, definition.to
+                    "relation {}: {} -> {}{}",
+                    definition.predicate,
+                    definition.from,
+                    definition.to,
+                    if definition.description.is_empty() {
+                        String::new()
+                    } else {
+                        format!(". {}", definition.description)
+                    }
                 );
             }
             let untyped = vg_build::list_untyped_terms(&ontology);
@@ -644,10 +669,18 @@ pub(crate) fn run_vault(explicit: Option<&Path>, action: VaultAction) -> anyhow:
 }
 
 fn sync_and_say(store: &Store) -> anyhow::Result<()> {
-    let report = vault::sync(store)?;
+    let config = store.read_config()?;
+    let (embedder, _) = connect_models(&config);
+    let report = vault::sync(
+        store,
+        Some(vault::Describing {
+            embedder: &embedder,
+            threshold: config.vault_pages.describe_threshold,
+        }),
+    )?;
     println!(
-        "Read {} Vault(s): {} page(s), {} read again, {} linked to a term. Nothing was written to a Vault.",
-        report.vaults, report.pages, report.read_again, report.linked
+        "Read {} Vault(s): {} page(s), {} read again, {} linked to a term, {} of them by what the page describes. Nothing was written to a Vault.",
+        report.vaults, report.pages, report.read_again, report.linked, report.described
     );
     for problem in &report.problems {
         println!("  problem: {problem}");

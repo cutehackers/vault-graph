@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use vg_model::{
-    Approver, Evidence, Fact, FactId, HeldFact, ProposalId, Published, Source, Term, TermId,
-    Triple, normalize_predicate,
+    Approver, Evidence, Fact, FactId, HeldFact, Kind, KindId, ProposalId, ProposalItem, Published,
+    RelationDefinition, Source, Term, TermId, Triple, normalize_predicate,
 };
 use vg_store::{Ontology, Store, StoredTerm, format_date, read_clock};
 
@@ -21,6 +21,20 @@ impl NamedTriple {
     #[must_use]
     pub fn format_text(&self) -> String {
         format!("{} {} {}", self.subject, self.predicate, self.object)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NamedDefinition {
+    pub predicate: String,
+    pub from: String,
+    pub to: String,
+}
+
+impl NamedDefinition {
+    #[must_use]
+    pub fn format_text(&self) -> String {
+        format!("{} from {} to {}", self.predicate, self.from, self.to)
     }
 }
 
@@ -69,6 +83,32 @@ pub enum Correction {
         #[serde(default)]
         quote: Option<Quote>,
     },
+    ReplaceFact {
+        fact: NamedTriple,
+        replaces: NamedTriple,
+    },
+    RenameKind {
+        kind: String,
+        value: String,
+    },
+    DescribeKind {
+        kind: String,
+        value: String,
+    },
+    RemoveKind {
+        kind: String,
+    },
+    RenameRelation {
+        relation: NamedDefinition,
+        value: String,
+    },
+    DescribeRelation {
+        relation: NamedDefinition,
+        value: String,
+    },
+    RemoveRelation {
+        relation: NamedDefinition,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +124,7 @@ struct Work<'a> {
     held: Vec<HeldFact>,
     by: Approver,
     recorded: Vec<Recorded>,
+    quiet: bool,
 }
 
 fn refuse(text: String) -> BuildError {
@@ -103,14 +144,16 @@ impl Work<'_> {
         target: &str,
         details: &[(&str, String)],
     ) -> Result<(), BuildError> {
-        write_judgment(self.store, self.by, action, target, details)?;
-        log(
-            self.store,
-            action,
-            "correction",
-            target,
-            self.by.read_text(),
-        )?;
+        if !self.quiet {
+            write_judgment(self.store, self.by, action, target, details)?;
+            log(
+                self.store,
+                action,
+                "correction",
+                target,
+                self.by.read_text(),
+            )?;
+        }
         self.recorded.push(Recorded {
             at: read_clock(),
             action: action.to_owned(),
@@ -209,16 +252,7 @@ impl Work<'_> {
         let kind = if wanted.is_empty() {
             None
         } else {
-            Some(
-                self.ontology
-                    .kinds
-                    .iter()
-                    .find(|kind| {
-                        kind.label.to_lowercase() == wanted || kind.id.read_text() == wanted
-                    })
-                    .map(|kind| kind.id.clone())
-                    .ok_or_else(|| refuse(format!("there is no kind named `{value}`")))?,
-            )
+            Some(self.find_kind(value)?.id.clone())
         };
         let name_kind = |kind: &Option<vg_model::KindId>| {
             kind.as_ref()
@@ -230,6 +264,412 @@ impl Work<'_> {
         self.put_term(term)?;
         self.drop_waiting_choice(&id);
         self.record("set_kind", id.read_text(), &details)
+    }
+
+    fn find_kind(&self, name: &str) -> Result<&Kind, BuildError> {
+        let wanted = name.trim().to_lowercase();
+        self.ontology
+            .kinds
+            .iter()
+            .find(|kind| kind.label.to_lowercase() == wanted || kind.id.read_text() == wanted)
+            .ok_or_else(|| refuse(format!("there is no kind named `{name}`")))
+    }
+
+    fn find_definition(&self, named: &NamedDefinition) -> Result<&RelationDefinition, BuildError> {
+        let from = self.find_kind(&named.from)?.id.clone();
+        let to = self.find_kind(&named.to)?.id.clone();
+        let key = normalize_predicate(&named.predicate);
+        self.ontology
+            .relation_definitions
+            .iter()
+            .find(|definition| {
+                definition.from == from
+                    && definition.to == to
+                    && normalize_predicate(&definition.predicate) == key
+            })
+            .ok_or_else(|| {
+                refuse(format!(
+                    "there is no relation definition `{}`",
+                    named.format_text()
+                ))
+            })
+    }
+
+    fn put_definition(&self, definition: RelationDefinition) -> Result<(), BuildError> {
+        self.store
+            .publish_relation_definition(&Published::wrap_original(definition))?;
+        Ok(())
+    }
+
+    fn move_kind_in_proposals(&self, old: &KindId, new: Option<&Kind>) -> Result<(), BuildError> {
+        for mut waiting in self.store.list_proposals()? {
+            let listed = waiting.id.clone();
+            let stays = match &mut waiting.item {
+                ProposalItem::Kind { proposed, .. } if &proposed.id == old => match new {
+                    Some(new) => {
+                        proposed.id = new.id.clone();
+                        proposed.label = new.label.clone();
+                        waiting.id = ProposalId::make(&format!("kind {}", new.id))?;
+                        true
+                    }
+                    None => false,
+                },
+                ProposalItem::RelationDefinition { definition, .. }
+                    if &definition.from == old || &definition.to == old =>
+                {
+                    match new {
+                        Some(new) => {
+                            *definition = swap_kind(definition, old, &new.id)?;
+                            waiting.id = ProposalId::make(&format!("relation {}", definition.id))?;
+                            true
+                        }
+                        None => false,
+                    }
+                }
+                ProposalItem::KindChoice {
+                    by_embedding,
+                    by_model,
+                    ..
+                } if by_embedding.as_ref() == Some(old) || by_model.as_ref() == Some(old) => {
+                    for side in [&mut *by_embedding, &mut *by_model] {
+                        if side.as_ref() == Some(old) {
+                            *side = new.map(|new| new.id.clone());
+                        }
+                    }
+                    by_embedding != by_model
+                }
+                _ => continue,
+            };
+            self.store.take_proposal(&listed)?;
+            if stays {
+                self.store.save_proposal(&waiting)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn move_kind(&self, old: &KindId, new: Option<&Kind>) -> Result<usize, BuildError> {
+        let mut moved = 0;
+        for term in &self.ontology.terms {
+            if term.kind.as_ref() == Some(old) {
+                let mut changed = term.make_term();
+                changed.kind = new.map(|new| new.id.clone());
+                self.put_term(changed)?;
+                moved += 1;
+            }
+        }
+        for definition in &self.ontology.relation_definitions {
+            if &definition.from != old && &definition.to != old {
+                continue;
+            }
+            self.store.remove_relation_definition(&definition.id)?;
+            if let Some(new) = new {
+                self.put_definition(swap_kind(definition, old, &new.id)?)?;
+            }
+        }
+        self.move_kind_in_proposals(old, new)?;
+        Ok(moved)
+    }
+
+    fn rename_kind(&mut self, name: &str, value: &str) -> Result<(), BuildError> {
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(refuse("the new name is empty".into()));
+        }
+        let old = self.find_kind(name)?.clone();
+        if old.label == value {
+            return Err(refuse("the kind has this name already".into()));
+        }
+        let new = Kind {
+            id: KindId::make(value)?,
+            label: value.to_owned(),
+            description: old.description.clone(),
+        };
+        let wanted = value.to_lowercase();
+        let taken = self.ontology.kinds.iter().find(|other| {
+            other.id != old.id && (other.id == new.id || other.label.to_lowercase() == wanted)
+        });
+        if let Some(other) = taken {
+            return Err(refuse(format!(
+                "`{value}` already names the kind `{}`. Give the terms that kind instead",
+                other.label
+            )));
+        }
+        self.store
+            .publish_kind(&Published::wrap_original(new.clone()))?;
+        if new.id != old.id {
+            self.move_kind(&old.id, Some(&new))?;
+            self.store.remove_kind(&old.id)?;
+        }
+        self.record(
+            "rename_kind",
+            old.id.read_text(),
+            &[
+                ("from", old.label),
+                ("to", new.label),
+                ("id", new.id.to_string()),
+            ],
+        )
+    }
+
+    fn describe_kind(&mut self, name: &str, value: &str) -> Result<(), BuildError> {
+        let mut kind = self.find_kind(name)?.clone();
+        let value = value.trim();
+        if kind.description == value {
+            return Err(refuse("the kind has this description already".into()));
+        }
+        let old = std::mem::replace(&mut kind.description, value.to_owned());
+        let id = kind.id.clone();
+        self.store.publish_kind(&Published::wrap_original(kind))?;
+        self.record(
+            "describe_kind",
+            id.read_text(),
+            &[("from", old), ("to", value.to_owned())],
+        )
+    }
+
+    fn remove_kind(&mut self, name: &str) -> Result<(), BuildError> {
+        let old = self.find_kind(name)?.clone();
+        let terms = self.move_kind(&old.id, None)?;
+        self.store.remove_kind(&old.id)?;
+        self.record(
+            "remove_kind",
+            old.id.read_text(),
+            &[("label", old.label), ("terms", terms.to_string())],
+        )
+    }
+
+    fn rename_predicate_in_facts(
+        &self,
+        old: &RelationDefinition,
+        value: &str,
+    ) -> Result<usize, BuildError> {
+        let key = normalize_predicate(&old.predicate);
+        let rename = |fact: &Fact| -> Result<Option<Fact>, BuildError> {
+            let Some(triple) = fact.triple.as_ref() else {
+                return Ok(None);
+            };
+            let ends = (
+                self.ontology.find_kind_of(&triple.subject),
+                self.ontology.find_kind_of(&triple.object),
+            );
+            let fits = ends == (Some(&old.from), Some(&old.to))
+                || ends == (Some(&old.to), Some(&old.from));
+            if !fits || normalize_predicate(&triple.predicate) != key {
+                return Ok(None);
+            }
+            let new = Triple {
+                predicate: value.to_owned(),
+                ..triple.clone()
+            };
+            Ok(Some(Fact {
+                id: FactId::make_for_triple(&new)?,
+                statement: self.format_statement(&new),
+                triple: Some(new),
+                ..fact.clone()
+            }))
+        };
+        let mut kept: Vec<FactId> = Vec::new();
+        let mut renamed: Vec<(Fact, Option<HeldFact>, Fact)> = Vec::new();
+        for fact in &self.ontology.facts {
+            match rename(fact)? {
+                Some(new) => renamed.push((fact.clone(), None, new)),
+                None => kept.push(fact.id.clone()),
+            }
+        }
+        for held in &self.held {
+            match rename(&held.fact)? {
+                Some(new) => renamed.push((held.fact.clone(), Some(held.clone()), new)),
+                None => kept.push(held.fact.id.clone()),
+            }
+        }
+        for (old_fact, held, new) in &renamed {
+            self.drop_fact(&old_fact.id)?;
+            if kept.contains(&new.id) {
+                continue;
+            }
+            kept.push(new.id.clone());
+            match held {
+                Some(held) => self.store.hold_fact(&HeldFact {
+                    fact: new.clone(),
+                    ..held.clone()
+                })?,
+                None => self.put_fact(new.clone())?,
+            }
+        }
+        for fact in self.store.load()?.facts {
+            let moved = renamed
+                .iter()
+                .find(|(old_fact, _, new)| {
+                    fact.supersedes.as_ref() == Some(&old_fact.id) && new.id != old_fact.id
+                })
+                .map(|(_, _, new)| new.id.clone());
+            if let Some(new_id) = moved {
+                self.put_fact(Fact {
+                    supersedes: Some(new_id),
+                    ..fact
+                })?;
+            }
+        }
+        Ok(renamed.len())
+    }
+
+    fn rename_relation(&mut self, named: &NamedDefinition, value: &str) -> Result<(), BuildError> {
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(refuse("the new name is empty".into()));
+        }
+        let old = self.find_definition(named)?.clone();
+        if old.predicate == value {
+            return Err(refuse("the relation has this name already".into()));
+        }
+        let new = RelationDefinition {
+            description: old.description.clone(),
+            ..RelationDefinition::make(value, &old.from, &old.to)?
+        };
+        let taken = self
+            .ontology
+            .relation_definitions
+            .iter()
+            .any(|other| other.id != old.id && other.id == new.id);
+        if taken {
+            return Err(refuse(format!(
+                "`{value}` is already defined from {} to {}",
+                old.from, old.to
+            )));
+        }
+        self.store.remove_relation_definition(&old.id)?;
+        self.put_definition(new.clone())?;
+        let facts = self.rename_predicate_in_facts(&old, value)?;
+        self.record(
+            "rename_relation",
+            old.id.read_text(),
+            &[
+                ("from", old.predicate),
+                ("to", new.predicate),
+                ("id", new.id.to_string()),
+                ("facts", facts.to_string()),
+            ],
+        )
+    }
+
+    fn describe_relation(
+        &mut self,
+        named: &NamedDefinition,
+        value: &str,
+    ) -> Result<(), BuildError> {
+        let mut definition = self.find_definition(named)?.clone();
+        let value = value.trim();
+        if definition.description == value {
+            return Err(refuse("the relation has this description already".into()));
+        }
+        let old = std::mem::replace(&mut definition.description, value.to_owned());
+        let id = definition.id.clone();
+        self.put_definition(definition)?;
+        self.record(
+            "describe_relation",
+            id.read_text(),
+            &[("from", old), ("to", value.to_owned())],
+        )
+    }
+
+    fn remove_relation(&mut self, named: &NamedDefinition) -> Result<(), BuildError> {
+        let old = self.find_definition(named)?.clone();
+        self.store.remove_relation_definition(&old.id)?;
+        if let Ok(waiting) = ProposalId::make(&format!("relation {}", old.id)) {
+            let _ = self.store.take_proposal(&waiting);
+        }
+        self.record(
+            "remove_relation",
+            old.id.read_text(),
+            &[("predicate", old.predicate)],
+        )
+    }
+
+    fn find_published(&self, text: &str) -> Result<Fact, BuildError> {
+        let wanted = text.trim().trim_end_matches('.').to_lowercase();
+        self.ontology
+            .facts
+            .iter()
+            .find(|fact| {
+                fact.id.read_text() == wanted
+                    || fact.statement.trim_end_matches('.').to_lowercase() == wanted
+            })
+            .cloned()
+            .ok_or_else(|| {
+                refuse(format!(
+                    "no published fact is `{}`. Run `vg facts` and give its id or its sentence",
+                    text.trim()
+                ))
+            })
+    }
+
+    fn mark_replaced(&mut self, mut new: Fact, old: &Fact) -> Result<(), BuildError> {
+        if new.id == old.id {
+            return Err(refuse("a fact cannot replace itself".into()));
+        }
+        if new.supersedes.as_ref() == Some(&old.id) {
+            return Err(refuse(format!(
+                "`{}` is already recorded as replacing `{}`",
+                new.statement, old.statement
+            )));
+        }
+        if let Some(other) = &new.supersedes {
+            return Err(refuse(format!(
+                "`{}` already replaces {other}, and a fact replaces one fact. Retire the other one with `vg facts retire {}`",
+                new.statement, old.id
+            )));
+        }
+        let mut earlier = old.supersedes.clone();
+        for _ in 0..self.ontology.facts.len() {
+            let Some(id) = earlier else {
+                break;
+            };
+            if id == new.id {
+                return Err(refuse(format!(
+                    "`{}` is recorded as replacing `{}`. Take that back first",
+                    old.statement, new.statement
+                )));
+            }
+            earlier = self
+                .ontology
+                .facts
+                .iter()
+                .find(|fact| fact.id == id)
+                .and_then(|fact| fact.supersedes.clone());
+        }
+        new.supersedes = Some(old.id.clone());
+        if new.valid_from.is_none() {
+            new.valid_from = Some(format_date(read_clock()));
+        }
+        let id = new.id.clone();
+        let statement = new.statement.clone();
+        self.put_fact(new)?;
+        self.record(
+            "replace_fact",
+            id.read_text(),
+            &[
+                ("statement", statement),
+                ("replaces", old.id.to_string()),
+                ("replaced_statement", old.statement.clone()),
+            ],
+        )
+    }
+
+    fn replace_fact(
+        &mut self,
+        named: &NamedTriple,
+        replaces: &NamedTriple,
+    ) -> Result<(), BuildError> {
+        let (new, new_is_held) = self.find_fact(named)?;
+        let (old, old_is_held) = self.find_fact(replaces)?;
+        if new_is_held || old_is_held {
+            return Err(refuse(
+                "a fact that is held back replaces nothing and is not replaced. Confirm it first"
+                    .into(),
+            ));
+        }
+        self.mark_replaced(new, &old)
     }
 
     fn propose_kind(
@@ -488,18 +928,65 @@ impl Work<'_> {
     }
 }
 
-pub fn correct(
-    store: &Store,
-    correction: &Correction,
-    by: Approver,
-) -> Result<Vec<Recorded>, BuildError> {
-    let mut work = Work {
+fn swap_kind(
+    definition: &RelationDefinition,
+    old: &KindId,
+    new: &KindId,
+) -> Result<RelationDefinition, BuildError> {
+    let swap = |id: &KindId| if id == old { new.clone() } else { id.clone() };
+    Ok(RelationDefinition {
+        description: definition.description.clone(),
+        ..RelationDefinition::make(
+            &definition.predicate,
+            &swap(&definition.from),
+            &swap(&definition.to),
+        )?
+    })
+}
+
+fn open_work(store: &Store, by: Approver, quiet: bool) -> Result<Work<'_>, BuildError> {
+    Ok(Work {
         store,
         ontology: store.load()?,
         held: store.list_held_facts()?,
         by,
         recorded: Vec::new(),
-    };
+        quiet,
+    })
+}
+
+pub fn replace_fact(
+    store: &Store,
+    new: &str,
+    old: &str,
+    by: Approver,
+) -> Result<(Fact, Fact), BuildError> {
+    let mut work = open_work(store, by, false)?;
+    let new = work.find_published(new)?;
+    let old = work.find_published(old)?;
+    work.mark_replaced(new.clone(), &old)?;
+    Ok((new, old))
+}
+
+pub fn correct(
+    store: &Store,
+    correction: &Correction,
+    by: Approver,
+) -> Result<Vec<Recorded>, BuildError> {
+    apply(store, correction, by, false)
+}
+
+pub fn replay(store: &Store, correction: &Correction, by: Approver) -> Result<(), BuildError> {
+    apply(store, correction, by, true).map(|_| ())
+}
+
+fn apply(
+    store: &Store,
+    correction: &Correction,
+    by: Approver,
+    quiet: bool,
+) -> Result<Vec<Recorded>, BuildError> {
+    let mut work = open_work(store, by, quiet)?;
     match correction {
         Correction::SetKind { term, value } => work.set_kind(term, value)?,
         Correction::ProposeKind {
@@ -514,6 +1001,15 @@ pub fn correct(
         Correction::RejectFact { fact } => work.reject_fact(fact)?,
         Correction::ChangeFact { fact, to } => work.change_fact(fact, to)?,
         Correction::AddFact { fact, quote } => work.add_fact(fact, quote.as_ref())?,
+        Correction::ReplaceFact { fact, replaces } => work.replace_fact(fact, replaces)?,
+        Correction::RenameKind { kind, value } => work.rename_kind(kind, value)?,
+        Correction::DescribeKind { kind, value } => work.describe_kind(kind, value)?,
+        Correction::RemoveKind { kind } => work.remove_kind(kind)?,
+        Correction::RenameRelation { relation, value } => work.rename_relation(relation, value)?,
+        Correction::DescribeRelation { relation, value } => {
+            work.describe_relation(relation, value)?;
+        }
+        Correction::RemoveRelation { relation } => work.remove_relation(relation)?,
     }
     settle_facts(store)?;
     Ok(work.recorded)

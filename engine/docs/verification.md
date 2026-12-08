@@ -543,3 +543,43 @@ What the model got wrong in this run: with the shorter sentence "ledger-api uses
 - The documentation was read at `docs.grok.com/build/agents-window/` (`hooks.md`, `mcp.md`, `reference/third-party-hooks`), where every page under `cursor.com/docs` redirects.
 - Tests: `vg setup --cursor` run twice writes `.cursor/hooks.json` with one vg entry per event next to a hook that was there, and adds the server to a `.cursor/mcp.json` that had another one. A `Shell` call that an approved rule forbids gets `permission: deny` with the rule and the alternative in `user_message` and `agent_message`, and another call gets `{"permission":"allow"}`. The prompt hook answers `{"continue":true}`, and the facts for the prompt and for a file arrive in `additional_context` of the next `postToolUse`, once. The reminder to record a correction arrives as `followup_message`, once, and not when `loop_count` is above 0. Outside a vg project and with input that is not JSON every hook still answers in valid JSON. A hook without `--cursor` prints nothing for input with `cursor_version`.
 - Not checked: whether Cursor passes `cursor_version` to an imported Claude Code hook, the field names of `tool_input` for `Read` and `Write`, and whether `beforeSubmitPrompt` fires in every mode of Cursor.
+
+### Small sets, the frame in the viewer, replaced facts and described pages (2026-12-08)
+
+The model server was `mlx-omni-server` with the models of the earlier runs. The binary was a release build of the working tree.
+
+**A small set of terms.** A new project `small` got one document with 22 terms. `vg build docs` published them, and `vg review` proposed three kinds: `api` with six terms (auth-api, billing-api, ledger-api and three more), `database` and `entity`. The largest group was proposed. Before this change the same grouping left the largest group out (fourth goal, scene 2). Test: `ten_terms_get_their_largest_group_proposed_as_a_kind`.
+
+**Described Vault pages.** A test Vault `smallvault` held six decision pages. Four are about terms of `small` and name them only in part, one of them in Korean, and two are unrelated (lunch, browser tabs). `vg vault add` answered "Read 1 Vault(s): 6 page(s), 6 read again, 4 linked to a term, 4 of them by what the page describes. Nothing was written to a Vault."
+
+| Page | Named | Linked by description |
+| --- | --- | --- |
+| charging.md | customers | billing-api |
+| report.md | report-api | the-monthly-report |
+| retry-ko.md (Korean) | none | customers |
+| tokens.md | none | login-tokens, auth-api |
+| lunch.md | none | none |
+| tabs.md | none | none |
+
+The prompt hook, for "auth-api 의 토큰 만료 코드를 고치자", printed three facts and "decision: Tokens expire after one hour (2026-11-22)", a page that does not contain `auth-api`. For "점심 메뉴 정하자" it printed 0 lines.
+
+The first version compared raw cosines with a threshold of 0.6 and would have linked the two unrelated pages (0.63 and 0.69). It was replaced before this run ([decision 0061](decisions/0061-a-vault-page-is-linked-to-a-term-it-describes.md)).
+
+On the real Vault, in a copy of `viewcheck` (18 terms): "39 page(s), 39 read again, 38 linked to a term, 22 of them by what the page describes" in 1.5 s, and a second `vg vault sync` read 0 pages again in under 0.01 s. A checksum over every file of the Vault outside `.git` was the same before and after. That project has the terms `decision` and `status`, which most pages name, and 16 of the 22 described links go to `decision`. This is a limit of general terms, not checked further.
+
+**One fact replaces another.** In a copy of `small`, `vg facts replace billing-api-uses-orders-db --with auth-api-uses-users-db` answered "Recorded that \"auth-api uses users-db\" replaces \"billing-api uses orders-db\". The old fact stays in facts.ttl and no longer reaches Claude." `vg facts list` showed "replaced" and "replaces billing-api-uses-orders-db", `judgments.jsonl` got `replace_fact` by `terminal`, and the prompt hook for a prompt that names `billing-api` printed two facts without the replaced one. Replacing a fact by itself was refused with exit code 1 and "a fact cannot replace itself". The two facts were picked to try the command and do not replace each other in meaning.
+
+**The viewer in a real browser.** `vg review open --no-browser --port 47811` served a copy of `small` with three kinds and the relation definition `uses: api -> database`, opened in the browser pane of the Claude desktop app.
+
+- 틀 tab, kind `entity`, 이름, `thing`, Enter: the row and the filter on the left showed `thing`, and the page showed "저장했습니다".
+- Relation definition `uses`, 설명, a sentence, Enter: the 설명 column showed it. 이름, `readsuses`: the definition and both facts in the 관계 이름 list showed `readsuses`. The name was meant to be `reads`: the input did not select its text, so the typed word was added to the old one. The input now selects its text when it opens.
+- × next to "종류 이름 entity → thing", the oldest of three corrections: the kind was `entity` again, and the description and the name `readsuses` stayed.
+- Kind `database`, 지우기, 정말 지우기: two kinds were left, no relation definition, and eight terms without a kind.
+- 사실 tab, "payments team owns billing-api", 옛 사실 대신하기, "billing-api readsuses orders-db", 저장: the panel showed "앞선 사실을 대신함". The old fact still showed 게시 in the table. The table now shows 대체됨 for it.
+- Enter in the terminal: "Review closed. 4 correction(s) are saved, 0 of them from before this review."
+- `vg review open` again with the rebuilt binary: 보정 기록 listed the four corrections. × next to "종류 지움 database", the second of them: `database` was back with its three terms and the relation definition, and the replaced fact showed 대체됨. Closing printed "3 correction(s) are saved, 3 of them from before this review."
+- `vg frame` afterwards: `api`, `database`, `entity`, and "relation readsuses: api -> database. The api reads from or writes to the database." `judgments.jsonl` had `rename_relation`, `remove_kind`, `replace_fact` and two `undo` lines by `viewer`.
+
+A take-back that a later correction blocks was not clicked. The test `corrections_of_an_earlier_review_can_be_taken_back_until_the_files_change_elsewhere` and the 409 case of the main viewer test hold it.
+
+Not measured: the thresholds `frame.small_set` and `vault_pages.describe_threshold` ([backlog 0002](backlogs/0002-measured-thresholds-for-grouping-and-kind-judgment.md)).

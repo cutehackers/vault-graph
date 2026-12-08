@@ -1580,3 +1580,97 @@ fn cursor_gets_a_waiting_list_as_a_follow_up_once_and_not_inside_a_follow_up() {
     );
     assert_eq!(second, json!({}));
 }
+
+#[test]
+fn a_person_says_in_the_terminal_that_one_fact_replaces_another_and_claude_stops_hearing_the_old_one()
+ {
+    let dir = make_project();
+    let store = make_small_graph(dir.path());
+    add_term(&store, "mysql", None);
+    add_fact(&store, "billing-api", "uses", "mysql");
+    let before = say(dir.path(), "s1", "billing-api의 저장소를 바꾸자").out;
+    assert!(before.contains("billing-api uses mysql"), "{before}");
+    assert!(before.contains("billing-api uses postgres"), "{before}");
+
+    let unknown = run_vg(
+        dir.path(),
+        &[
+            "facts",
+            "replace",
+            "billing-api uses oracle",
+            "--with",
+            "billing-api uses postgres",
+        ],
+        "",
+    );
+    assert!(!unknown.ok);
+    assert!(unknown.err.contains("no published fact"), "{}", unknown.err);
+
+    let replaced = run_vg(
+        dir.path(),
+        &[
+            "facts",
+            "replace",
+            "billing-api-uses-mysql",
+            "--with",
+            "billing-api uses postgres",
+        ],
+        "",
+    );
+    assert!(replaced.ok, "{}", replaced.err);
+    assert!(
+        replaced
+            .out
+            .contains("\"billing-api uses postgres\" replaces \"billing-api uses mysql\""),
+        "{}",
+        replaced.out
+    );
+
+    let after = say(dir.path(), "s2", "billing-api의 저장소를 바꾸자").out;
+    assert!(!after.contains("billing-api uses mysql"), "{after}");
+    assert!(after.contains("billing-api uses postgres"), "{after}");
+    let listed = run_vg(dir.path(), &["facts"], "").out;
+    assert!(
+        listed.contains("replaces billing-api-uses-mysql"),
+        "{listed}"
+    );
+    assert!(listed.contains(", replaced\n"), "{listed}");
+    let judged = store.read_judgments().unwrap();
+    assert!(
+        judged
+            .iter()
+            .any(|judgment| judgment.action == "replace_fact"
+                && judgment.target == "billing-api-uses-postgres"
+                && judgment.details["replaces"] == "billing-api-uses-mysql")
+    );
+
+    let twice = run_vg(
+        dir.path(),
+        &[
+            "facts",
+            "replace",
+            "billing-api-uses-mysql",
+            "--with",
+            "billing-api uses postgres",
+        ],
+        "",
+    );
+    assert!(!twice.ok);
+    let backwards = run_vg(
+        dir.path(),
+        &[
+            "facts",
+            "replace",
+            "billing-api uses postgres",
+            "--with",
+            "billing-api-uses-mysql",
+        ],
+        "",
+    );
+    assert!(!backwards.ok);
+    assert!(
+        backwards.err.contains("Take that back first"),
+        "{}",
+        backwards.err
+    );
+}

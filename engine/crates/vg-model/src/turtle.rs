@@ -82,8 +82,16 @@ pub fn write_kind(kind: &Kind) -> String {
 
 #[must_use]
 pub fn write_relation_definition(definition: &RelationDefinition) -> String {
+    let description = if definition.description.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " ;\n    vg:description {}",
+            write_literal(&definition.description)
+        )
+    };
     format!(
-        "<{}> a vg:RelationDefinition ;\n    vg:predicate {} ;\n    vg:from <{}> ;\n    vg:to <{}> .\n",
+        "<{}> a vg:RelationDefinition ;\n    vg:predicate {} ;\n    vg:from <{}> ;\n    vg:to <{}>{description} .\n",
         definition.id.format_iri(),
         write_literal(&definition.predicate),
         definition.from.format_iri(),

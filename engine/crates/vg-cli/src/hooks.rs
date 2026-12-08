@@ -299,7 +299,7 @@ fn format_problem(kind: HookKind, cursor: bool, error: &str) -> String {
 fn handle_session_start(store: &Store) -> anyhow::Result<Option<Answer>> {
     let _ = store.prune_sessions(std::time::Duration::from_secs(SESSION_DAYS * 24 * 60 * 60));
     store.load()?;
-    if let Err(err) = vg_build::vault::sync(store) {
+    if let Err(err) = vg_build::vault::sync(store, None) {
         eprintln!("vg hook: the Vault pages were not read: {err}");
     }
     Ok(None)
