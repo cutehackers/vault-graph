@@ -1,7 +1,7 @@
 # Vault-Graph engine architecture
 
 The vg engine builds a knowledge graph of a project in advance: terms, the kinds they belong to, facts with their evidence, and rules. While Claude works, the engine gives Claude the facts and past decisions that relate to the prompt, and checks Claude's tool calls against the rules.
-This folder (`engine/`) is the whole engine, written from scratch in Rust. The Python code and the Vault in this repository are reference material only.
+This folder (`engine/`) is the whole engine, written from scratch in Rust. The Python tool this repository held before was removed once the engine replaced it ([decision 0007](docs/decisions/0007-same-repo-new-folder.md)).
 
 Each decision, with its reason and the rejected alternatives, is in [docs/decisions/](docs/decisions/). A mismatch between this document and the code is a bug.
 
@@ -342,4 +342,3 @@ These are decided but not built.
 - Loading the hooks in a session that starts in a subfolder without its own settings. Claude Code decides that, and `vg setup` in the subfolder is the way around it.
 - Tuned thresholds for grouping terms into kinds, for judging the kind of a term and for linking a Vault page to a term it describes. The defaults come from one project and one model, and nothing measured them.
 - Extracting facts from Vault pages. This is decided against, not postponed ([decision 0044](docs/decisions/0044-vault-pages-are-nodes-in-the-cache.md)).
-- Deleting the Python code the engine replaces ([decision 0007](docs/decisions/0007-same-repo-new-folder.md)).
