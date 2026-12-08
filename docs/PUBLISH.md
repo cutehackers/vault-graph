@@ -55,4 +55,4 @@ HOME="$(mktemp -d)" VG_DIST="$PWD/target/dist/vg-aarch64-apple-darwin.tar.gz" sh
 
 ## Older releases
 
-Tags `v0.1.0` to `v0.8.2` belong to the Python tool, which is no longer released. Its release guide is kept in [archive/PUBLISHING-python.md](archive/PUBLISHING-python.md). The reasons for the engine's release shape are in [engine decision 0033](../engine/docs/decisions/0033-release-tags-and-install-script.md).
+Tags `v0.1.0` to `v0.8.2` belong to the Python tool, which is no longer released. Its code and release guide were removed from the repository and remain in the git history at the tag `v0.8.2`. The reasons for the engine's release shape are in [engine decision 0033](../engine/docs/decisions/0033-release-tags-and-install-script.md).

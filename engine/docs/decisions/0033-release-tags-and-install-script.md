@@ -17,5 +17,5 @@ The repository holds older releases of the Python tool under `vX.Y.Z` tags, up t
 - Homebrew, Linux and Windows builds: out of scope by the goal.
 - Signing and notarization: not done. A file downloaded with `curl` is not quarantined, and the linker signs the binary ad hoc.
 - A release started by a pushed tag: the first shape. Replaced on 2026-12-08, because a failed build left a tag behind.
-- The Python tool's `ci` and `release` workflows, `publish.sh` and release guide: no longer used. The guide is kept in `docs/archive/PUBLISHING-python.md`, and the two tests that checked them were removed.
+- The Python tool's `ci` and `release` workflows, `publish.sh` and release guide: no longer used. The guide and the two tests that checked them were removed with the Python tool.
 - The engine release is marked as the latest of the repository, since the Python tool is no longer released.
