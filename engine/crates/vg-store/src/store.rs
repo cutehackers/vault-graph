@@ -836,18 +836,54 @@ impl Store {
     pub fn save_proposal(&self, proposal: &Proposal) -> Result<(), StoreError> {
         let path = self.locate_proposal(&proposal.id);
         let text = serde_json::to_string_pretty(proposal).map_err(StoreError::wrap_json(&path))?;
-        self.run_locked(|| write_atomic(&path, &text))
+        self.run_locked(|| {
+            if let Ok((stored, _)) = self.find_proposal(&proposal.id)
+                && stored != path
+            {
+                fs::remove_file(&stored).map_err(StoreError::wrap_io(&stored))?;
+            }
+            write_atomic(&path, &text)
+        })
+    }
+
+    fn find_proposal(&self, id: &ProposalId) -> Result<(PathBuf, Proposal), StoreError> {
+        let named = self.locate_proposal(id);
+        match fs::read_to_string(&named) {
+            Ok(text) => {
+                let proposal =
+                    serde_json::from_str(&text).map_err(StoreError::wrap_json(&named))?;
+                return Ok((named, proposal));
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(StoreError::wrap_io(named)(err)),
+        }
+        let dir = self.locate_proposals();
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Err(StoreError::UnknownProposal(id.to_string()));
+            }
+            Err(err) => return Err(StoreError::wrap_io(dir)(err)),
+        };
+        for entry in entries {
+            let path = entry.map_err(StoreError::wrap_io(&dir))?.path();
+            if path.extension().is_none_or(|ext| ext != "json") {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            if let Ok(proposal) = serde_json::from_str::<Proposal>(&text)
+                && proposal.id == *id
+            {
+                return Ok((path, proposal));
+            }
+        }
+        Err(StoreError::UnknownProposal(id.to_string()))
     }
 
     pub fn read_proposal(&self, id: &ProposalId) -> Result<Proposal, StoreError> {
-        let path = self.locate_proposal(id);
-        match fs::read_to_string(&path) {
-            Ok(text) => serde_json::from_str(&text).map_err(StoreError::wrap_json(&path)),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                Err(StoreError::UnknownProposal(id.to_string()))
-            }
-            Err(err) => Err(StoreError::wrap_io(path)(err)),
-        }
+        self.find_proposal(id).map(|(_, proposal)| proposal)
     }
 
     pub fn list_proposals(&self) -> Result<Vec<Proposal>, StoreError> {
@@ -858,8 +894,7 @@ impl Store {
 
     pub fn take_proposal(&self, id: &ProposalId) -> Result<Proposal, StoreError> {
         self.run_locked(|| {
-            let proposal = self.read_proposal(id)?;
-            let path = self.locate_proposal(id);
+            let (path, proposal) = self.find_proposal(id)?;
             fs::remove_file(&path).map_err(StoreError::wrap_io(&path))?;
             Ok(proposal)
         })
@@ -1154,6 +1189,36 @@ mod tests {
         });
         assert_eq!(store.read_changes().unwrap().len(), 200);
         assert_eq!(store.load().unwrap().facts.len(), 200);
+    }
+
+    #[test]
+    fn a_proposal_in_a_file_with_another_name_is_found_by_its_id() {
+        let (_dir, store) = make_store();
+        let (rule, action) = make_rule_and_action();
+        let proposal = Proposal {
+            id: ProposalId::make(rule.id.read_text()).unwrap(),
+            created_at: 1,
+            announced: false,
+            item: ProposalItem::Rule { action, rule },
+        };
+        store.save_proposal(&proposal).unwrap();
+        let named = store.locate_proposal(&proposal.id);
+        let odd = named.with_file_name(format!("{}..json", proposal.id));
+        let text = fs::read_to_string(&named).unwrap().replace(
+            &format!("\"id\": \"{}\"", proposal.id),
+            &format!("\"id\": \"{}.\"", proposal.id),
+        );
+        fs::write(&odd, text).unwrap();
+        fs::remove_file(&named).unwrap();
+
+        assert_eq!(store.read_proposal(&proposal.id).unwrap(), proposal);
+        store.save_proposal(&proposal).unwrap();
+        assert!(named.exists());
+        assert!(!odd.exists());
+
+        fs::rename(&named, &odd).unwrap();
+        assert_eq!(store.take_proposal(&proposal.id).unwrap(), proposal);
+        assert!(store.list_proposals().unwrap().is_empty());
     }
 
     #[test]
