@@ -10,12 +10,12 @@ What is decided or wanted and not built. One file per item.
 | --- | --- | --- | --- |
 | [0001](0001-parent-term-judgment.md) | Parent term judgment | Frame | Open |
 | [0002](0002-measured-thresholds-for-grouping-and-kind-judgment.md) | Measured thresholds for grouping and kind judgment | Frame | Open |
-| [0003](0003-grouping-on-a-small-set-of-terms.md) | Grouping on a small set of terms | Frame | Open |
+| [0003](0003-grouping-on-a-small-set-of-terms.md) | Grouping on a small set of terms | Frame | Done |
 | [0004](0004-term-merging-with-gliner-relex.md) | Term merging with GLiNER-Relex | Build | Open |
-| [0005](0005-editing-a-kind-or-a-relation-definition-in-the-viewer.md) | Editing a kind or a relation definition in the viewer | Viewer | Open |
-| [0006](0006-taking-back-a-correction-that-is-not-the-latest.md) | Taking back a correction that is not the latest | Viewer | Open |
-| [0007](0007-a-command-that-marks-one-fact-as-replacing-another.md) | A command that marks one fact as replacing another | Facts | Open |
-| [0008](0008-finding-a-vault-page-that-describes-a-term-without-naming-it.md) | Finding a Vault page that describes a term without naming it | Vault | Open |
+| [0005](0005-editing-a-kind-or-a-relation-definition-in-the-viewer.md) | Editing a kind or a relation definition in the viewer | Viewer | Done |
+| [0006](0006-taking-back-a-correction-that-is-not-the-latest.md) | Taking back a correction that is not the latest | Viewer | Done |
+| [0007](0007-a-command-that-marks-one-fact-as-replacing-another.md) | A command that marks one fact as replacing another | Facts | Done |
+| [0008](0008-finding-a-vault-page-that-describes-a-term-without-naming-it.md) | Finding a Vault page that describes a term without naming it | Vault | Done |
 | [0009](0009-answer-checking-in-the-stop-hook.md) | Answer checking in the Stop hook | Verify | Open |
 | [0010](0010-checking-with-the-remaining-rules-when-a-rule-file-is-broken.md) | Checking with the remaining rules when a rule file is broken | Verify | Open |
 | [0011](0011-understanding-the-shell.md) | Understanding the shell | Verify | Open |
