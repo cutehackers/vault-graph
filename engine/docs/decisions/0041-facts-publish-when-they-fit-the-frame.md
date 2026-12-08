@@ -16,7 +16,7 @@ A fact from a document needs evidence: its quote must be in the document. After 
 
 A published fact needs no confirmation. A held fact is kept with its reason in `ontology/held/`, one JSON file per fact, and is shown by `vg facts held` and in the viewer. It is never dropped.
 
-A relation that is not defined is a hint that the frame is incomplete. When the same relation is seen between the same pair of kinds `definition_min_count` (2) times, counting published and held facts, the engine proposes the relation definition. It joins the review list. Once approved, the held facts that now fit are published.
+A relation that is not defined is a hint that the frame is incomplete. When the same relation is seen between the same pair of kinds `definition_min_count` (2) times, counting published and held facts, the engine proposes the relation definition. It joins the review list. Once approved, the held facts that now fit are published. The user confirmed on 2026-12-08 that a relation seen once is not proposed: one wrong reading of the model would otherwise reach the review list.
 
 After every change of the frame or of a kind the engine goes through all facts again: held facts that fit are published, and published facts that no longer fit are held. A fact a person confirmed in the viewer stays published.
 
