@@ -102,7 +102,7 @@ on:
     paths: [".vg/**"]
 jobs:
   rules:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
