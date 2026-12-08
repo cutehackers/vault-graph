@@ -10,7 +10,7 @@ On a Mac with Apple Silicon:
 curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh
 ```
 
-This puts `vg` in `~/.local/bin`. The line works after the first engine release. If the installer says that folder is not on your `PATH`, add the line it prints to your shell profile. Then clone or pull the project and start Claude Code at the top folder of the repository. Allow the `vg` MCP server when Claude Code asks. The rules of the team apply from the first prompt.
+This puts `vg` in `~/.local/bin`. If the installer says that folder is not on your `PATH`, add the line it prints to your shell profile. Then clone or pull the project and start Claude Code at the top folder of the repository. Allow the `vg` MCP server when Claude Code asks. The rules of the team apply from the first prompt.
 
 To see it work, ask Claude to run a command your team forbids. Claude Code refuses it before it runs.
 

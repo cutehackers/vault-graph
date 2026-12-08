@@ -10,7 +10,7 @@ You need a Mac with Apple Silicon and [Claude Code](https://claude.com/claude-co
 curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh
 ```
 
-The line works after the first engine release, and no release exists yet. Until then build from the source with `cargo xtask install` in `engine/`. The script downloads the newest engine release, checks its SHA-256 and installs it as `~/.local/bin/vg`. Run it again to update. `VG_VERSION=0.1.0` installs one version and `VG_INSTALL_DIR` picks another folder. An older Python `vg` in the same folder is kept as `vg-py`, and the settings that named it follow.
+The script downloads the newest engine release, checks its SHA-256 and installs it as `~/.local/bin/vg`. Run it again to update. `VG_VERSION=0.1.0` installs one version and `VG_INSTALL_DIR` picks another folder. An older Python `vg` in the same folder is kept as `vg-py`, and the settings that named it follow.
 
 To build from source instead (any machine with `rustup`): clone this repository and run `cargo xtask install` in `engine/`.
 
