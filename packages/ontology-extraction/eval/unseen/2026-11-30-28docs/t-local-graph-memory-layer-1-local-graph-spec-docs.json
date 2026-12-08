@@ -1,0 +1,124 @@
+{
+ "document": "docs/specs/2026-10-29-local-graph-memory-layer/tasks/1-local-graph-spec-docs.md",
+ "document_chars": 2017,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 15,
+ "entities": [
+  {
+   "name": "ActiveProductContract",
+   "terms": [
+    "활성 제품 계약"
+   ],
+   "definition": "The active product contract that becomes a single Local-Graph.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "goal says active product contract becomes Local-Graph only"
+  },
+  {
+   "name": "BoundaryDocument",
+   "terms": [
+    "경계 문서"
+   ],
+   "definition": "Documentation that defines the principles and boundaries of the system.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "boundary docs that state the shared principle"
+  },
+  {
+   "name": "LocalGraph",
+   "terms": [
+    "Local-Graph"
+   ],
+   "definition": "The single active product contract that serves as the core specification.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "the one active product contract / SPEC being written"
+  },
+  {
+   "name": "NthItem",
+   "terms": [
+    "n차 항목"
+   ],
+   "definition": "Items representing future or iterative versions of the specification.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "n차 items are deferred work items, not versions of the specification"
+  },
+  {
+   "name": "Remember",
+   "terms": [
+    "remember"
+   ],
+   "definition": "An action or trigger that causes the Vault to execute publish-draft.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "remember itself runs publish-draft as the only Vault write; Vault is not the actor"
+  },
+  {
+   "name": "SpecStageTable",
+   "terms": [
+    "SPEC 단계 표"
+   ],
+   "definition": "A table within the specification that lists stages and associated request paths.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "SPEC stage table holding the request document path"
+  },
+  {
+   "name": "VaultBuilderRequest",
+   "terms": [
+    "vault-builder 요청"
+   ],
+   "definition": "A request associated with the vault-builder component.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "vault-builder request document mentioned"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "ActiveProductContract",
+   "predicate": "is",
+   "target": "LocalGraph",
+   "quote": "활성 제품 계약이 Local-Graph 하나가 되고",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "goal sentence says this directly"
+  },
+  {
+   "source": "SpecStageTable",
+   "predicate": "containsPathFor",
+   "target": "VaultBuilderRequest",
+   "quote": "SPEC 단계 표에 vault-builder 요청 문서 경로가 있다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "done-when line says this directly"
+  },
+  {
+   "source": "BoundaryDocument",
+   "predicate": "statesPrinciple",
+   "target": "Remember",
+   "quote": "모든 경계 문서가 \"Vault 쓰기는 remember가 publish-draft를 실행하는 것뿐\"이라는 같은 원칙을 적는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "docs state a principle about remember; remember is not itself the principle"
+  },
+  {
+   "source": "NthItem",
+   "predicate": "appearsIn",
+   "target": "BoundaryDocument",
+   "quote": "n차 항목과 Vault 쪽 미구현 항목이 문서에 보인다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "items appear in docs/TODO.md and docs/SPEC.md, not boundary documents as a class"
+  }
+ ]
+}

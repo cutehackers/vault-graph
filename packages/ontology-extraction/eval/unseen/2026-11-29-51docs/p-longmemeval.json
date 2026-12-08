@@ -1,0 +1,155 @@
+{
+ "document": "docs/design/reports/2026-11-longmemeval-session-memory.md",
+ "document_chars": 4987,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 22,
+ "entities": [
+  {
+   "name": "EvaluationItem",
+   "terms": [
+    "문항"
+   ],
+   "definition": "A single test question within the evaluation dataset, categorized by type and potentially associated with a date range.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "유형과 날짜 범위가 붙는 문항"
+  },
+  {
+   "name": "Fact",
+   "terms": [
+    "사실"
+   ],
+   "definition": "A discrete piece of information extracted from a session that can be indexed and used to improve search recall.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "세션에서 추출해 색인하는 사실"
+  },
+  {
+   "name": "FactExtractionFeature",
+   "terms": [
+    "사실 추출"
+   ],
+   "definition": "A configurable system feature that enables the extraction of facts from sessions.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "기본 켜짐인 사실 추출"
+  },
+  {
+   "name": "FactKey",
+   "terms": [
+    "사실 키"
+   ],
+   "definition": "An indexing key generated for a specific fact, potentially with an associated weight to influence search ranking.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "사실마다 키 하나와 가중치"
+  },
+  {
+   "name": "GraphLayer",
+   "terms": [
+    "층"
+   ],
+   "definition": "A hierarchical level of the graph storage system, distinguished by how its vector data and graph home are initialized.",
+   "decision": "review",
+   "verdict": "wrong_definition",
+   "note": "층1·층2는 측정 묶음이지 저장소 계층이 아님"
+  },
+  {
+   "name": "ReasoningStep",
+   "terms": [
+    "사고 단계"
+   ],
+   "definition": "추출 과정에서 모델이 논리적 추론을 수행하는 단계.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "로컬 추출기의 사고 단계"
+  },
+  {
+   "name": "Session",
+   "terms": [
+    "세션"
+   ],
+   "definition": "A unit of conversation or interaction from which facts are extracted and which serves as a target for retrieval.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "검색 결과 단위이자 추출 대상"
+  },
+  {
+   "name": "UserDecision",
+   "terms": [
+    "사용자 결정"
+   ],
+   "definition": "사실 추출 기능의 활성화 여부 등을 결정하는 사용자의 선택.",
+   "decision": "review",
+   "verdict": "not_a_concept",
+   "note": "한 번 나온 결정 언급일 뿐"
+  },
+  {
+   "name": "VectorIndex",
+   "terms": [
+    "색인"
+   ],
+   "definition": "검색을 위해 벡터로 변환된 데이터를 저장하고 관리하는 구조.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "문서의 색인은 벡터만이 아님, 벡터 없이 다시 색인함"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "Fact",
+   "predicate": "enabledBy",
+   "target": "UserDecision",
+   "quote": "사실 추출은 사용자 결정대로 기본 켜짐이다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "문서는 사실이 아니라 사실 추출을 말함"
+  },
+  {
+   "source": "Session",
+   "predicate": "processedWith",
+   "target": "ReasoningStep",
+   "quote": "는 사고 단계를 켜면 세션당 약 190초, 끄면 약 14초이고 뽑은 사실 수는 비슷했다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "사고 단계는 추출기 옵션이고 끄고 요청함"
+  },
+  {
+   "source": "GraphLayer",
+   "predicate": "contains",
+   "target": "VectorIndex",
+   "quote": "층1은 벡터를 새로 만든 `~/.vault-graph-eval/layer1/graph-home` 사본, 층2는 저장소 픽스처로 만든 새 Graph Home이다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "층1은 벡터를 새로 만든 Graph Home 사본"
+  },
+  {
+   "source": "FactKey",
+   "predicate": "improvesRecallFor",
+   "target": "EvaluationItem",
+   "quote": "사실이 있는 40문항(시범 20, A가 틀린 20)에서 정답 세션을 모두 상위 5개에 넣은 문항",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "40문항에서 맞은 문항이 늘었으나 효과 판단은 미룸"
+  },
+  {
+   "source": "FactExtractionFeature",
+   "predicate": "configuredBy",
+   "target": "UserDecision",
+   "quote": "사실 추출은 사용자 결정대로 기본 켜짐이다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "사실 추출은 사용자 결정대로 기본 켜짐"
+  }
+ ]
+}

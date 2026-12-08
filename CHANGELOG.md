@@ -4,7 +4,7 @@ Each engine release lists its user-visible changes, newest first. The tag of a r
 
 ## Unreleased
 
-- The Python tool was removed from the repository: its code, tests, packages, settings and documents. It remains in the git history at the tag `v0.8.2`.
+- The Python tool was removed from the repository: its code, tests, settings and documents. The six packages in `packages/` stay, and five of them now share the uv workspace in `packages/pyproject.toml`. The tool remains in the git history at the tag `v0.8.2`.
 
 ## 0.1.0 (2026-12-08)
 

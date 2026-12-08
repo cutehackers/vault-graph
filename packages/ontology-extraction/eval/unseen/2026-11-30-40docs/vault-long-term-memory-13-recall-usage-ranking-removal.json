@@ -1,0 +1,114 @@
+{
+ "document": "docs/specs/2026-11-02-vault-long-term-memory/tasks/13-recall-usage-ranking-removal.md",
+ "document_chars": 1419,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 12,
+ "entities": [
+  {
+   "name": "ReadFailure",
+   "terms": [
+    "읽기 실패"
+   ],
+   "definition": "A specific state or event where the system fails to read usage data, treated as a distinct scenario.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "usage/ read failure is one of the four cases"
+  },
+  {
+   "name": "RecallRanking",
+   "terms": [
+    "회상 순위"
+   ],
+   "definition": "Graph Home 에서 페이지를 표시하는 순서를 결정하는 메커니즘으로, 사용 기록을 반영하지 않고 폐기된 항목은 목록에서 제외된다.",
+   "decision": "review",
+   "verdict": "wrong_definition",
+   "note": "Graph Home holds usage records; it is not where pages are shown"
+  },
+  {
+   "name": "SectionB",
+   "terms": [
+    "구획 B"
+   ],
+   "definition": "연결된 Vault 페이지들을 updated 내림차순으로 정렬하여 표시하는 영역이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "merged linked Vault pages by updated descending"
+  },
+  {
+   "name": "UsageRecord",
+   "terms": [
+    "사용 기록"
+   ],
+   "definition": "페이지의 주입(injected) 및 열람(fetched) 횟수 등을 기록하는 데이터로, 회상 순위 변경에는 더 이상 영향을 주지 않는다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "injected/fetched records no longer change order"
+  },
+  {
+   "name": "UsageScenario",
+   "terms": [
+    "사용 기록 네 경우"
+   ],
+   "definition": "A defined set of conditions or scenarios regarding usage records that determine system behavior.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "four test cases that must give the same text, not behaviour drivers"
+  },
+  {
+   "name": "VaultPage",
+   "terms": [
+    "Vault 페이지"
+   ],
+   "definition": "Vault 에 연결되어 있으며 업데이트 시간과 경로를 기준으로 정렬되는 페이지 단위이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "linked Vault pages sorted by updated then Vault, path"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "UsageRecord",
+   "predicate": "doesNotAffect",
+   "target": "RecallRanking",
+   "quote": "회상 순위에서 사용 기록을 빼고 `retired`를 반영한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "goal: usage records do not change recall order"
+  },
+  {
+   "source": "ReadFailure",
+   "predicate": "isIncludedIn",
+   "target": "UsageScenario",
+   "quote": "사용 기록 네 경우(없음, 10회 주입 0회 열람, 내용 해시 변경, `usage/` 읽기 실패)에서 구획B 텍스트가 같다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "listed as fourth case"
+  },
+  {
+   "source": "UsageScenario",
+   "predicate": "affectsTextOf",
+   "target": "SectionB",
+   "quote": "사용 기록 네 경우(없음, 10회 주입 0회 열람, 내용 해시 변경, `usage/` 읽기 실패)에서 구획B 텍스트가 같다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "document says section B text is the same in all four cases"
+  },
+  {
+   "source": "SectionB",
+   "predicate": "aggregates",
+   "target": "VaultPage",
+   "quote": "구획B는 모든 연결 Vault 페이지를 합쳐",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "section B merges all linked Vault pages"
+  }
+ ]
+}

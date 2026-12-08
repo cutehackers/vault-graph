@@ -1,0 +1,158 @@
+{
+ "document": "docs/specs/2026-10-28-single-package-release/tasks/1-root-pyproject-bundle.md",
+ "document_chars": 2341,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 24,
+ "entities": [
+  {
+   "name": "DevelopmentEnvironment",
+   "terms": [
+    "development"
+   ],
+   "definition": "The runtime context where modules are installed as editable packages for active development.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "development setup where modules are editable"
+  },
+  {
+   "name": "EditableInstallation",
+   "terms": [
+    "editable"
+   ],
+   "definition": "A mode of package installation that links source code directly for development purposes.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "uv sync installs modules as editable"
+  },
+  {
+   "name": "ExternalDependency",
+   "terms": [
+    "external dependencies"
+   ],
+   "definition": "Dependencies that the root wheel requires from outside the project workspace.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "non-nolemy dependencies the root wheel requires"
+  },
+  {
+   "name": "LintCommand",
+   "terms": [
+    "Lint"
+   ],
+   "definition": "A process that checks code style and formatting within the project.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "a CI command; definition not in document"
+  },
+  {
+   "name": "Module",
+   "terms": [
+    "module",
+    "ModulePackage",
+    "module packages"
+   ],
+   "definition": "A distinct software component packaged separately but included within a larger wheel.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "5 module packages shipped inside the wheel"
+  },
+  {
+   "name": "RootWheel",
+   "terms": [
+    "root wheel"
+   ],
+   "definition": "A distribution package that bundles all five module packages and declares only external dependencies.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "matches goal sentence"
+  },
+  {
+   "name": "VerifyJob",
+   "terms": [
+    "verify job"
+   ],
+   "definition": "A continuous integration job that executes linting, type checking, and testing commands.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "CI verify job runs Lint, Type check, Test"
+  },
+  {
+   "name": "Wheel",
+   "terms": [
+    "wheel"
+   ],
+   "definition": "A distribution package format that bundles modules and dependencies for deployment.",
+   "decision": "accepted",
+   "verdict": "duplicate",
+   "note": "only wheel discussed is the root wheel"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "RootWheel",
+   "predicate": "requires",
+   "target": "ExternalDependency",
+   "quote": "The root wheel contains all 5 module packages and requires only external dependencies",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "goal first sentence"
+  },
+  {
+   "source": "DevelopmentEnvironment",
+   "predicate": "installsAs",
+   "target": "EditableInstallation",
+   "quote": "uv sync` still installs the modules as editable for development",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "uv sync installs modules as editable, not the environment"
+  },
+  {
+   "source": "LintCommand",
+   "predicate": "executedIn",
+   "target": "VerifyJob",
+   "quote": "The Lint, Type check and Test commands of the CI `verify` job pass after a fresh `uv sync",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "Lint command belongs to CI verify job"
+  },
+  {
+   "source": "Wheel",
+   "predicate": "requires",
+   "target": "ExternalDependency",
+   "quote": "The root wheel contains all 5 module packages and requires only external dependencies",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "same sentence; Wheel here is the root wheel"
+  },
+  {
+   "source": "EditableInstallation",
+   "predicate": "supports",
+   "target": "DevelopmentEnvironment",
+   "quote": "uv sync` still installs the modules as editable for development",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "editable install is for development"
+  },
+  {
+   "source": "RootWheel",
+   "predicate": "contains",
+   "target": "Module",
+   "quote": "The root wheel contains all 5 module packages",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "goal first sentence"
+  }
+ ]
+}

@@ -1,0 +1,206 @@
+{
+ "document": "docs/specs/2026-11-02-vault-long-term-memory/research/vault-builder-capabilities.md",
+ "document_chars": 3286,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 23,
+ "entities": [
+  {
+   "name": "Claim",
+   "terms": [
+    "claim"
+   ],
+   "definition": "페이지 내의 개별 진술 단위로, 추가, 대체, 상태 변경 등의 patch 연산 대상이 된다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "claim rows targeted by patch operations"
+  },
+  {
+   "name": "LintCheck",
+   "terms": [
+    "lint"
+   ],
+   "definition": "A validation process that checks the integrity of the repository before allowing draft publication.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "repo lint gates publish-draft"
+  },
+  {
+   "name": "Lock",
+   "terms": [
+    "잠긴 절"
+   ],
+   "definition": "페이지나 절의 수정을 방지하기 위해 사람이 설정한 잠금 상태이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "human lock on page or section"
+  },
+  {
+   "name": "Page",
+   "terms": [
+    "페이지"
+   ],
+   "definition": "Vault 내의 문서 단위로, upsert, patch 연산의 대상이 되며 잠금 상태와 상태(status)를 가진다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "wiki page with status and locks"
+  },
+  {
+   "name": "PreCompactHook",
+   "terms": [
+    "PreCompact"
+   ],
+   "definition": "A specific hook stage that triggers before compaction.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "capture trigger before compaction"
+  },
+  {
+   "name": "ReleaseGate",
+   "terms": [
+    "release_gate.sh"
+   ],
+   "definition": "배포 전 검증을 수행하는 스크립트로, 여러 검증 단계를 포함한다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "verification script with several checks"
+  },
+  {
+   "name": "SessionCapture",
+   "terms": [
+    "sessions capture"
+   ],
+   "definition": "세션 데이터를 캡처하는 프로세스로, 특정 트리거에 의해 실행되고 프로젝트 Vault에 연결된다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "captures sessions into the project Vault"
+  },
+  {
+   "name": "SessionEndHook",
+   "terms": [
+    "SessionEnd"
+   ],
+   "definition": "A specific hook stage that marks the end of a session.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "capture trigger at session end"
+  },
+  {
+   "name": "Vault",
+   "terms": [],
+   "definition": "프로젝트나 개인에 연결된 저장소 단위로, 역할(role)과 계약 수준(contract)을 가진다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "Vault with role and contract"
+  },
+  {
+   "name": "VaultMap",
+   "terms": [
+    "vault-map.json"
+   ],
+   "definition": "Vault와 프로젝트 간의 연결 관계를 정의하는 설정 파일로, 버전 정보를 포함한다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "version 2 file mapping vaults and projects"
+  },
+  {
+   "name": "WikiRouter",
+   "terms": [
+    "llm-wiki-router"
+   ],
+   "definition": "A component that reads the vault-map.json to route requests.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "router reads vault-map.json"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "VaultMap",
+   "predicate": "links",
+   "target": "Vault",
+   "quote": "vault-map.json이 Vault를 잇는 유일한 파일",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "quoted line says vault-map.json connects Vaults"
+  },
+  {
+   "source": "ReleaseGate",
+   "predicate": "executesLintCheck",
+   "target": "LintCheck",
+   "quote": "bash scripts/release_gate.sh` (단위 테스트, lint, health, maps check, metrics check, sessions git-check",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "release gate runs lint"
+  },
+  {
+   "source": "Page",
+   "predicate": "modifies",
+   "target": "Claim",
+   "quote": "patch 연산: `append-claim`, `supersede-claim`, `set-claim-status",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "patch operations change claims, not the page"
+  },
+  {
+   "source": "WikiRouter",
+   "predicate": "readsVaultMap",
+   "target": "VaultMap",
+   "quote": "읽는 곳: router (`tools/vault_migration/assets/llm-wiki-router/llm_wiki_router.py:93-131",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "router listed as a reader"
+  },
+  {
+   "source": "Lock",
+   "predicate": "blocksPageModification",
+   "target": "Page",
+   "quote": "사람이 잠근 페이지나 잠긴 절이 바뀌면 거부한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "change to locked page or section is rejected"
+  },
+  {
+   "source": "SessionCapture",
+   "predicate": "triggeredBy",
+   "target": "PreCompactHook",
+   "quote": "trigger는 `PreCompact|SessionEnd|manual",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "PreCompact is a trigger"
+  },
+  {
+   "source": "SessionCapture",
+   "predicate": "triggeredBy",
+   "target": "SessionEndHook",
+   "quote": "trigger는 `PreCompact|SessionEnd|manual",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "SessionEnd is a trigger"
+  },
+  {
+   "source": "Page",
+   "predicate": "rejectsIfLocked",
+   "target": "Lock",
+   "quote": "upsert-page는 덮어쓴다. 사람이 잠근 페이지나 잠긴 절이 바뀌면 거부한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "the draft operation rejects, not the page"
+  }
+ ]
+}

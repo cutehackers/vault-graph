@@ -53,9 +53,30 @@ cargo xtask ci
 
 `cargo xtask ci`는 CI가 돌리는 검사를 모두 돌립니다. `cargo xtask install`은 release 바이너리를 빌드해 설치합니다.
 
+## Python 패키지
+
+`packages/`에는 따로 쓸 수 있는 Python 패키지 6개가 있습니다. 엔진은 이 패키지들을 쓰지 않습니다. 패키지마다 README와 테스트가 있습니다.
+
+| 패키지 | 하는 일 |
+| --- | --- |
+| [ontology-extraction](packages/ontology-extraction/) | `onto` 도구. 로컬 모델로 문서에서 용어와 관계를 뽑습니다 |
+| [graph-search](packages/graph-search/) | 호출하는 쪽이 준 방향 그래프를 정해진 범위 안에서 탐색합니다 |
+| [graph-document](packages/graph-document/) | 파싱된 문서에서 뽑은 사실을 SQLite 그래프로 보관하고 다시 만들 수 있습니다 |
+| [text-embeddings](packages/text-embeddings/) | 텍스트 임베딩 인터페이스와 선택 설치하는 FastEmbed 구현 |
+| [vector-search](packages/vector-search/) | 로컬 벡터 저장소. Chroma로 쓰고 SQLite로 읽습니다 |
+| [vector-index](packages/vector-index/) | 준비된 텍스트 항목을 바뀐 만큼만 벡터 저장소에 색인합니다 |
+
+다섯 개는 `packages/pyproject.toml`의 uv workspace를 함께 씁니다. `ontology-extraction`은 lock 파일을 따로 가집니다.
+
+```sh
+cd packages
+uv sync --all-packages --all-extras
+cd graph-search && uv run --no-sync pytest
+```
+
 ## 이력
 
-tag `v0.1.0`부터 `v0.8.2`까지는 엔진 이전에 이 저장소에 있던 Python 도구입니다. 그 코드는 지웠고 git 이력의 `v0.8.2`에 남아 있습니다. 엔진 release는 `engine-vX.Y.Z` tag를 씁니다.
+tag `v0.1.0`부터 `v0.8.2`까지는 엔진 이전에 이 저장소에 있던 Python 도구입니다. 그 코드는 위 패키지 6개만 남기고 지웠고, git 이력의 `v0.8.2`에 남아 있습니다. 엔진 release는 `engine-vX.Y.Z` tag를 씁니다.
 
 ## 라이선스
 

@@ -2,9 +2,11 @@
 
 ## What this repository is
 
-The repository holds one product: the `vg` engine in `engine/`, a Rust workspace. It keeps the rules and facts of a project as a knowledge graph, checks an agent's tool calls against the rules, and gives the agent the facts that relate to a prompt.
+The product of this repository is the `vg` engine in `engine/`, a Rust workspace. It keeps the rules and facts of a project as a knowledge graph, checks an agent's tool calls against the rules, and gives the agent the facts that relate to a prompt.
 
 [engine/ARCHITECTURE.md](engine/ARCHITECTURE.md) is the source for how the engine works. A mismatch between that document and the code is a bug. Each decision is in [engine/docs/decisions/](engine/docs/decisions/), and what is not built is in [engine/docs/backlogs/](engine/docs/backlogs/).
+
+`packages/` holds six Python packages that work on their own. The engine does not use them and CI does not check them. Each has its own tests: run `uv sync --all-packages --all-extras` in `packages/`, then `uv run --no-sync pytest` in a package folder. `ontology-extraction` is synced on its own.
 
 ## Boundaries
 

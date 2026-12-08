@@ -1,0 +1,315 @@
+{
+ "document": "docs/specs/2026-11-12-search-intent-audit/research/cross-lingual-external.md",
+ "document_chars": 2014,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 15,
+ "entities": [
+  {
+   "name": "AgentToolSpecification",
+   "terms": [
+    "에이전트 도구 작성 지침"
+   ],
+   "definition": "Guidelines for defining agent tools that include correct input examples and query formats to improve agent behavior.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "X-26 Anthropic tool-writing guidance"
+  },
+  {
+   "name": "BroadSearchStrategy",
+   "terms": [
+    "넓은 검색"
+   ],
+   "definition": "A search strategy involving a single wide-ranging query.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "one broad search, X-26"
+  },
+  {
+   "name": "CrossLingualRetrievalSystem",
+   "terms": [
+    "XRAG"
+   ],
+   "definition": "A system that retrieves answers across different languages using multilingual embedding models.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "XRAG is the benchmark where recall is measured, not a retrieval system"
+  },
+  {
+   "name": "EnglishDocumentSegment",
+   "terms": [
+    "영어 문단"
+   ],
+   "definition": "A segment of text in English that serves as a target for retrieval from Korean queries.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "English passages retrieved by Korean queries, X-24"
+  },
+  {
+   "name": "LanguageBiasCorrectionMethod",
+   "terms": [
+    "SHIFT"
+   ],
+   "definition": "A method that calculates average difference vectors per language from translation pairs and subtracts them from document and query vectors to reduce same-language bias.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "matches SHIFT description in X-22"
+  },
+  {
+   "name": "LanguageSubspaceRemovalMethod",
+   "terms": [
+    "LSAR"
+   ],
+   "definition": "A technique related to SHIFT that finds and removes language subspaces using Singular Value Decomposition (SVD).",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "LSAR finds language subspace by SVD and removes it"
+  },
+  {
+   "name": "LexicalRetrievalMethod",
+   "terms": [
+    "BM25"
+   ],
+   "definition": "A lexical retrieval method used as a baseline for comparing cross-lingual retrieval performance.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "BM25 listed first in the Recall@100 comparison"
+  },
+  {
+   "name": "MultilingualRerankerModel",
+   "terms": [
+    "다국어 재순위 모델"
+   ],
+   "definition": "A model designed to re-rank search results across multiple languages to improve retrieval precision.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "X-25 lists multilingual rerankers"
+  },
+  {
+   "name": "NarrowSearchStrategy",
+   "terms": [
+    "좁은 검색"
+   ],
+   "definition": "A search strategy involving multiple specific queries rather than a single broad query.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "several narrow searches, X-26"
+  },
+  {
+   "name": "OriginalLanguageQuery",
+   "terms": [
+    "원어 질의"
+   ],
+   "definition": "A query expressed in its original language before any translation is applied.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "contrasted with English-translated query"
+  },
+  {
+   "name": "RetrievalCandidateSet",
+   "terms": [
+    "후보"
+   ],
+   "definition": "A set of potential retrieval results selected for further processing or reranking.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "20-50 candidates for reranking"
+  },
+  {
+   "name": "SameLanguageBias",
+   "terms": [
+    "same-language bias"
+   ],
+   "definition": "A known phenomenon where retrieval systems favor answers in the same language as the query.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "called a known phenomenon in X-21"
+  },
+  {
+   "name": "ScientificDocumentBenchmark",
+   "terms": [
+    "과학 문서 벤치마크"
+   ],
+   "definition": "A benchmark dataset consisting of scientific documents used to evaluate cross-lingual retrieval methods.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "CLIRudit, X-23"
+  },
+  {
+   "name": "TranslatedQuery",
+   "terms": [
+    "번역 질의"
+   ],
+   "definition": "A search query that has been translated from its original language into another language to improve cross-lingual retrieval accuracy.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "query translated to English, X-23"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "LanguageBiasCorrectionMethod",
+   "predicate": "removes",
+   "target": "SameLanguageBias",
+   "quote": "SHIFT: 번역 쌍 수백 개로 언어별 평균 차이 벡터를 구해 문서와 질의 벡터에서 뺀다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "SHIFT built on X-21 and raises cross-language recall; reduces rather than eliminates"
+  },
+  {
+   "source": "BroadSearchStrategy",
+   "predicate": "discouragedInFavorOf",
+   "target": "NarrowSearchStrategy",
+   "quote": "넓은 검색 하나보다 좁은 검색 여러 개를 권한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "narrow searches recommended over one broad search"
+  },
+  {
+   "source": "RetrievalCandidateSet",
+   "predicate": "processedBy",
+   "target": "MultilingualRerankerModel",
+   "quote": "Apple Silicon CPU에서 후보 20~50개 지연 시간은 공개된 수치가 없다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "candidates 20-50 mentioned in reranker latency context"
+  },
+  {
+   "source": "EnglishDocumentSegment",
+   "predicate": "retrievedBy",
+   "target": "LexicalRetrievalMethod",
+   "quote": "MKQA 한국어 질의 → 영어 문단 Recall@100: BM25 27.9, mE5-large 68.1, bge-m3 71.6",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "BM25 Recall@100 for Korean query to English passage"
+  },
+  {
+   "source": "ScientificDocumentBenchmark",
+   "predicate": "evaluates",
+   "target": "TranslatedQuery",
+   "quote": "반대로 과학 문서 벤치마크(CLIRudit)에서는 번역 효과가 작거나 해로운 경우도 있었다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "translation effect was measured on CLIRudit"
+  },
+  {
+   "source": "SameLanguageBias",
+   "predicate": "affects",
+   "target": "CrossLingualRetrievalSystem",
+   "quote": "XRAG에서 multilingual-e5-small은 같은 언어 정답을 상위 10에 61% 넣지만, 다른 언어 정답은 8%만 넣는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "bias shown by multilingual-e5-small; XRAG is the benchmark"
+  },
+  {
+   "source": "OriginalLanguageQuery",
+   "predicate": "comparedWith",
+   "target": "TranslatedQuery",
+   "quote": "한국어를 포함한 bge-m3 실험에서 영어 번역 질의가 원어 질의보다 정답률이 7~9점 높았다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "bge-m3 experiment compares the two"
+  },
+  {
+   "source": "CrossLingualRetrievalSystem",
+   "predicate": "exhibits",
+   "target": "SameLanguageBias",
+   "quote": "XRAG에서 multilingual-e5-small은 같은 언어 정답을 상위 10에 61% 넣지만, 다른 언어 정답은 8%만 넣는다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "multilingual-e5-small exhibits it, measured on XRAG"
+  },
+  {
+   "source": "AgentToolSpecification",
+   "predicate": "discourages",
+   "target": "BroadSearchStrategy",
+   "quote": "Anthropic의 에이전트 도구 작성 지침: 도구 설명에 올바른 입력 예시와 질의 형식을 명시하고, 넓은 검색 하나보다 좁은 검색 여러 개를 권한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "recommends narrow over broad, discouragement not stated outright"
+  },
+  {
+   "source": "TranslatedQuery",
+   "predicate": "performsPoorlyOn",
+   "target": "ScientificDocumentBenchmark",
+   "quote": "반대로 과학 문서 벤치마크(CLIRudit)에서는 번역 효과가 작거나 해로운 경우도 있었다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "document says translation gain was small or harmful in some cases, not poor performance"
+  },
+  {
+   "source": "LexicalRetrievalMethod",
+   "predicate": "retrieves",
+   "target": "EnglishDocumentSegment",
+   "quote": "MKQA 한국어 질의 → 영어 문단 Recall@100: BM25 27.9, mE5-large 68.1, bge-m3 71.6",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "same line as id 4"
+  },
+  {
+   "source": "MultilingualRerankerModel",
+   "predicate": "processes",
+   "target": "RetrievalCandidateSet",
+   "quote": "Apple Silicon CPU에서 후보 20~50개 지연 시간은 공개된 수치가 없다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "reranker latency over 20-50 candidates"
+  },
+  {
+   "source": "TranslatedQuery",
+   "predicate": "outperforms",
+   "target": "OriginalLanguageQuery",
+   "quote": "한국어를 포함한 bge-m3 실험에서 영어 번역 질의가 원어 질의보다 정답률이 7~9점 높았다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "translated query scored 7-9 points higher with bge-m3"
+  },
+  {
+   "source": "LanguageSubspaceRemovalMethod",
+   "predicate": "removes",
+   "target": "SameLanguageBias",
+   "quote": "LSAR(언어 부분공간을 SVD로 찾아 제거)도 같은 계열이다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "false",
+   "note": "LSAR removes a language subspace; effect on bias marked unconfirmed"
+  },
+  {
+   "source": "AgentToolSpecification",
+   "predicate": "recommends",
+   "target": "NarrowSearchStrategy",
+   "quote": "Anthropic의 에이전트 도구 작성 지침: 도구 설명에 올바른 입력 예시와 질의 형식을 명시하고, 넓은 검색 하나보다 좁은 검색 여러 개를 권한다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "guidance recommends several narrow searches"
+  }
+ ]
+}

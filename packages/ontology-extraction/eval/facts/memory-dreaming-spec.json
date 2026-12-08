@@ -1,0 +1,469 @@
+{
+ "document": "../docs/memory-dreaming-spec.md",
+ "notes": "추출 결과 전체를 정답 파일을 보지 않은 검토자(에이전트)가 원문과 대조한 판정. 2026-11-28, Qwen3.5-27B, 프롬프트 버전 3.",
+ "entities": [
+  {
+   "name": "BacklogExchange",
+   "verdict": "correct",
+   "note": "기억으로 쓰이지 않은 세션 교환"
+  },
+  {
+   "name": "ChildSession",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "ClaimLine",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "DreamRun",
+   "verdict": "correct",
+   "note": "문서 표현은 '실행'"
+  },
+  {
+   "name": "DreamWorker",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "EvidenceLine",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "EvidenceQuote",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "InferenceProposal",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "JudgedRecord",
+   "verdict": "correct",
+   "note": "dream/judged.jsonl"
+  },
+  {
+   "name": "JudgmentBundle",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "JudgmentResult",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "L1Note",
+   "verdict": "correct",
+   "note": "문서가 정의하지 않는다. 뒤 실행에서 뺀다는 것만 맞다"
+  },
+  {
+   "name": "McpWriteTool",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "Memory",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "MemoryAddition",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "MemoryPage",
+   "verdict": "duplicate",
+   "note": "Memory와 같은 개념. 문서는 기억과 기억 페이지를 같은 것으로 쓴다"
+  },
+  {
+   "name": "PendingProposal",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "PostCollectionExecution",
+   "verdict": "duplicate",
+   "note": "DreamRun과 같은 개념. D2가 드리밍 실행을 정의한다"
+  },
+  {
+   "name": "Project",
+   "verdict": "correct",
+   "note": "24시간 간격은 프로젝트마다, 대기 한도는 저장 Vault마다"
+  },
+  {
+   "name": "ProjectBrief",
+   "verdict": "wrong_definition",
+   "note": "문서는 brief를 '고정된 페이지'와 따로 나열한다. '개요를 담은'도 문서에 없다"
+  },
+  {
+   "name": "ReviewQueue",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "SessionExchange",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "SessionOriginal",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "Vault",
+   "verdict": "correct",
+   "note": ""
+  },
+  {
+   "name": "VerificationCandidate",
+   "verdict": "correct",
+   "note": ""
+  }
+ ],
+ "relationships": [
+  {
+   "source": "BacklogExchange",
+   "predicate": "formsJudgmentBundle",
+   "target": "JudgmentBundle",
+   "verdict": "true_implied",
+   "note": "교환 8개가 한 묶음"
+  },
+  {
+   "source": "BacklogExchange",
+   "predicate": "generatesInferenceProposal",
+   "target": "InferenceProposal",
+   "verdict": "true_implied",
+   "note": "드리밍이 그 교환을 읽고 제안을 올린다"
+  },
+  {
+   "source": "BacklogExchange",
+   "predicate": "providesSessionOriginal",
+   "target": "SessionOriginal",
+   "verdict": "true_implied",
+   "note": "후보마다 교환 원문을 붙인다"
+  },
+  {
+   "source": "BacklogExchange",
+   "predicate": "sendsToReviewQueue",
+   "target": "ReviewQueue",
+   "verdict": "wrong_entity",
+   "note": "검토 대기열에 올라가는 것은 추론 제안이지 교환이 아니다"
+  },
+  {
+   "source": "BacklogExchange",
+   "predicate": "triggersVerificationCandidate",
+   "target": "VerificationCandidate",
+   "verdict": "wrong_entity",
+   "note": "verify는 대기 여부와 무관하게 페이지보다 나중에 시작된 세션 교환을 쓴다"
+  },
+  {
+   "source": "ChildSession",
+   "predicate": "disablesHooks",
+   "target": "Vault",
+   "verdict": "false",
+   "note": "자식 세션의 훅이 수집·회상을 하지 않는다는 말. Vault와의 관계가 아니다"
+  },
+  {
+   "source": "ChildSession",
+   "predicate": "proposes",
+   "target": "InferenceProposal",
+   "verdict": "true_stated",
+   "note": "D3"
+  },
+  {
+   "source": "ChildSession",
+   "predicate": "provides",
+   "target": "MemoryAddition",
+   "verdict": "true_stated",
+   "note": "10절"
+  },
+  {
+   "source": "ClaimLine",
+   "predicate": "existsIn",
+   "target": "MemoryPage",
+   "verdict": "true_implied",
+   "note": "있는지 확인한다는 문장"
+  },
+  {
+   "source": "DreamRun",
+   "predicate": "executesIn",
+   "target": "ChildSession",
+   "verdict": "wrong_direction",
+   "note": "실행이 자식 세션 안에서 도는 것이 아니다. 작업자가 실행 중에 자식 세션을 띄워 판단시킨다"
+  },
+  {
+   "source": "DreamRun",
+   "predicate": "limits",
+   "target": "PendingProposal",
+   "verdict": "wrong_direction",
+   "note": "대기 제안 수가 실행을 제한한다(대기 한도 이상이면 실행하지 않고, 남은 만큼만 제안)"
+  },
+  {
+   "source": "DreamRun",
+   "predicate": "logs",
+   "target": "JudgmentResult",
+   "verdict": "true_implied",
+   "note": "판단 기록은 묶음마다 적는다(10절). 인용문은 dream-runs.jsonl의 실행 줄 이야기"
+  },
+  {
+   "source": "DreamRun",
+   "predicate": "schedulesPer",
+   "target": "Project",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "DreamWorker",
+   "predicate": "appends",
+   "target": "MemoryAddition",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "DreamWorker",
+   "predicate": "creates",
+   "target": "EvidenceLine",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "DreamWorker",
+   "predicate": "sends",
+   "target": "InferenceProposal",
+   "verdict": "true_stated",
+   "note": "9절 3차 합의"
+  },
+  {
+   "source": "DreamWorker",
+   "predicate": "validates",
+   "target": "EvidenceQuote",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "EvidenceLine",
+   "predicate": "contains",
+   "target": "EvidenceQuote",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "EvidenceLine",
+   "predicate": "createdBy",
+   "target": "DreamWorker",
+   "verdict": "true_stated",
+   "note": "C5"
+  },
+  {
+   "source": "EvidenceLine",
+   "predicate": "references",
+   "target": "SessionExchange",
+   "verdict": "true_implied",
+   "note": "확인된 위치(교환)와 교환 시작일을 근거 줄에 넣는다"
+  },
+  {
+   "source": "EvidenceQuote",
+   "predicate": "forms",
+   "target": "EvidenceLine",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "EvidenceQuote",
+   "predicate": "validatesAgainst",
+   "target": "SessionExchange",
+   "verdict": "true_stated",
+   "note": "D1"
+  },
+  {
+   "source": "InferenceProposal",
+   "predicate": "becomes",
+   "target": "Memory",
+   "verdict": "true_implied",
+   "note": "주어는 앞 문장의 추론 제안"
+  },
+  {
+   "source": "InferenceProposal",
+   "predicate": "contains",
+   "target": "MemoryAddition",
+   "verdict": "true_implied",
+   "note": "update_memory 제안의 내용"
+  },
+  {
+   "source": "InferenceProposal",
+   "predicate": "includes",
+   "target": "EvidenceQuote",
+   "verdict": "true_implied",
+   "note": "자식 답의 인용문이 제안의 근거 줄에 들어간다"
+  },
+  {
+   "source": "InferenceProposal",
+   "predicate": "sendsTo",
+   "target": "ReviewQueue",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "InferenceProposal",
+   "predicate": "targets",
+   "target": "MemoryPage",
+   "verdict": "true_implied",
+   "note": "대상 페이지"
+  },
+  {
+   "source": "JudgedRecord",
+   "predicate": "excludesFrom",
+   "target": "JudgmentBundle",
+   "verdict": "true_stated",
+   "note": "C2"
+  },
+  {
+   "source": "JudgmentBundle",
+   "predicate": "contains",
+   "target": "SessionExchange",
+   "verdict": "true_implied",
+   "note": ""
+  },
+  {
+   "source": "L1Note",
+   "predicate": "isExcludedFrom",
+   "target": "PostCollectionExecution",
+   "verdict": "true_stated",
+   "note": "D2 입력, 5절 표"
+  },
+  {
+   "source": "McpWriteTool",
+   "predicate": "accepts",
+   "target": "EvidenceQuote",
+   "verdict": "true_stated",
+   "note": "D4"
+  },
+  {
+   "source": "MemoryAddition",
+   "predicate": "modifies",
+   "target": "MemoryPage",
+   "verdict": "true_stated",
+   "note": "근거는 '작업자가 지금 본문 뒤에 붙인다'. 인용문은 프롬프트의 우선순위 이야기"
+  },
+  {
+   "source": "MemoryPage",
+   "predicate": "contains",
+   "target": "EvidenceLine",
+   "verdict": "true_implied",
+   "note": "## Evidence, 기존 근거 줄"
+  },
+  {
+   "source": "MemoryPage",
+   "predicate": "isTargetOf",
+   "target": "InferenceProposal",
+   "verdict": "true_implied",
+   "note": "27번과 같은 사실"
+  },
+  {
+   "source": "PendingProposal",
+   "predicate": "submitsTo",
+   "target": "ReviewQueue",
+   "verdict": "true_implied",
+   "note": "대기 제안은 검토 대기열에 있다"
+  },
+  {
+   "source": "PostCollectionExecution",
+   "predicate": "processes",
+   "target": "SessionExchange",
+   "verdict": "true_implied",
+   "note": "D2 제목 아래 입력 항목"
+  },
+  {
+   "source": "PostCollectionExecution",
+   "predicate": "produces",
+   "target": "InferenceProposal",
+   "verdict": "true_stated",
+   "note": "근거는 OD1 '수집 뒤 뒤에서 inferred 제안을 검토 대기열에 보내는 실행'. 인용문은 자식의 답 형식"
+  },
+  {
+   "source": "Project",
+   "predicate": "limitsExecutionFrequency",
+   "target": "DreamRun",
+   "verdict": "true_implied",
+   "note": "빈도를 제한하는 것은 간격 규칙이고 단위가 프로젝트"
+  },
+  {
+   "source": "ProjectBrief",
+   "predicate": "isExcludedFrom",
+   "target": "InferenceProposal",
+   "verdict": "true_implied",
+   "note": "수정 대상에서 뺀다"
+  },
+  {
+   "source": "SessionExchange",
+   "predicate": "accumulatesAs",
+   "target": "BacklogExchange",
+   "verdict": "true_implied",
+   "note": ""
+  },
+  {
+   "source": "SessionExchange",
+   "predicate": "generates",
+   "target": "InferenceProposal",
+   "verdict": "true_implied",
+   "note": "2번과 같은 사실"
+  },
+  {
+   "source": "SessionExchange",
+   "predicate": "groupsInto",
+   "target": "JudgmentBundle",
+   "verdict": "true_implied",
+   "note": ""
+  },
+  {
+   "source": "SessionExchange",
+   "predicate": "servesAsBasisFor",
+   "target": "Memory",
+   "verdict": "true_implied",
+   "note": "문서가 말한 것은 세션 원문. 교환이 그 원문이라고 읽으면 맞다"
+  },
+  {
+   "source": "SessionOriginal",
+   "predicate": "servesAsBasisFor",
+   "target": "Memory",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "Vault",
+   "predicate": "holds",
+   "target": "PendingProposal",
+   "verdict": "true_stated",
+   "note": ""
+  },
+  {
+   "source": "VerificationCandidate",
+   "predicate": "proposes",
+   "target": "InferenceProposal",
+   "verdict": "wrong_entity",
+   "note": "제안하는 것은 자식 세션"
+  },
+  {
+   "source": "VerificationCandidate",
+   "predicate": "searchesFor",
+   "target": "SessionExchange",
+   "verdict": "true_implied",
+   "note": "D3 제목 아래 문장. 찾는 주체는 vg이고 후보는 그 결과"
+  },
+  {
+   "source": "VerificationCandidate",
+   "predicate": "verifies",
+   "target": "ClaimLine",
+   "verdict": "wrong_entity",
+   "note": "주장 줄이 있는지 확인하는 것은 작업자. verify 후보가 보는 것은 페이지와 나중 교환의 어긋남"
+  }
+ ]
+}

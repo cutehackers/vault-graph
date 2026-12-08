@@ -4,7 +4,7 @@ Status: Confirmed by the user
 
 ## Decision
 
-The Rust engine lives in the `engine/` folder of this repository. Python code is deleted as the engine replaces it. After the first engine release (`engine-v0.1.0`) the user had all of it removed in one change: the code, its tests, its six packages, its settings and its documents. The last commit that holds them is the tag `v0.8.2`.
+The Rust engine lives in the `engine/` folder of this repository. Python code is deleted as the engine replaces it. After the first engine release (`engine-v0.1.0`) the user had all of it removed in one change: the code, its tests, its settings and its documents. The six packages in `packages/` stay, because they are useful on their own. The last commit that holds them is the tag `v0.8.2`.
 
 ## Why
 

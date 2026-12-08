@@ -1,0 +1,166 @@
+{
+ "document": "docs/design/reports/2026-11-reranker-measurement.md",
+ "document_chars": 6984,
+ "notes": "Extracted 2026-11-29 without the confirm question; the confirm question was asked afterwards on the relationships that passed the other checks. Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 22,
+ "entities": [
+  {
+   "name": "CorrectAnswer",
+   "terms": [
+    "정답"
+   ],
+   "definition": "문항 평가에서 기대되는 올바른 검색 결과 또는 순위 위치.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "문항의 정답 결과"
+  },
+  {
+   "name": "GraphHome",
+   "terms": [
+    "Graph Home"
+   ],
+   "definition": "A local environment or instance containing the vector index and search configuration for testing.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "벡터 색인과 재정렬 설정을 담은 곳"
+  },
+  {
+   "name": "KeywordSignal",
+   "terms": [
+    "키워드 신호"
+   ],
+   "definition": "검색 결과의 순위를 결정하는 데 사용되는 키워드 기반의 신호.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "키워드 신호와 벡터 신호로 후보가 들어옴"
+  },
+  {
+   "name": "QueryTextPair",
+   "terms": [
+    "쌍"
+   ],
+   "definition": "A pair consisting of a query and a text chunk used as input for the reranking model.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "질의와 조각 텍스트 쌍"
+  },
+  {
+   "name": "QuestionItem",
+   "terms": [
+    "문항"
+   ],
+   "definition": "A single test case or query used to evaluate the search and reranking system.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "개발용·시험용 평가 문항"
+  },
+  {
+   "name": "RerankModel",
+   "terms": [
+    "재정렬 모델"
+   ],
+   "definition": "The active instance of a cross-encoder model used to reorder search results.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "mmarco cross-encoder"
+  },
+  {
+   "name": "SearchIndex",
+   "terms": [
+    "색인"
+   ],
+   "definition": "검색 속도와 정확도를 위해 문서 데이터를 구조화하여 저장한 데이터 구조.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "검색 색인·벡터 색인"
+  },
+  {
+   "name": "SearchLayer",
+   "terms": [
+    "층"
+   ],
+   "definition": "A specific stage or tier of the search evaluation process.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "층1·층2 평가 묶음"
+  },
+  {
+   "name": "TokenizedInput",
+   "terms": [
+    "토큰"
+   ],
+   "definition": "재정렬 모델의 입력으로 처리하기 위해 분할된 질의와 문서 텍스트의 단위.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "쌍을 256 토큰으로 자름"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "QuestionItem",
+   "predicate": "lacks",
+   "target": "KeywordSignal",
+   "quote": "순위 손실 5문항 중 4문항은 키워드 신호가 없고 벡터 신호로만 들어왔다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "순위 손실 5문항 중 4문항에 한함"
+  },
+  {
+   "source": "SearchLayer",
+   "predicate": "uses",
+   "target": "RerankModel",
+   "quote": "층2는 저장소 픽스처로 새 Graph Home을 만들고 `vg reranker use mmarco`로 켰다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "층2에서 mmarco를 켬"
+  },
+  {
+   "source": "TokenizedInput",
+   "predicate": "isDerivedFrom",
+   "target": "QueryTextPair",
+   "quote": "질의와 텍스트 쌍을 모델 토크나이저로 256 토큰 안으로 잘랐다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "쌍을 토크나이저로 잘라 입력을 만듦"
+  },
+  {
+   "source": "SearchIndex",
+   "predicate": "affectsSearchMethod",
+   "target": "GraphHome",
+   "quote": "이 측정을 돌린 Graph Home은 벡터 색인이 오래되어(`vector_stale`) 검색이 키워드로만 돌았다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "그 Graph Home의 벡터 색인이 오래되어 키워드로만 검색"
+  },
+  {
+   "source": "QuestionItem",
+   "predicate": "has",
+   "target": "CorrectAnswer",
+   "quote": "개발용 순위 손실 정답은 모두 10위 안이다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "문항마다 정답이 있음"
+  },
+  {
+   "source": "KeywordSignal",
+   "predicate": "isAbsentIn",
+   "target": "QuestionItem",
+   "quote": "순위 손실 5문항 중 4문항은 키워드 신호가 없고 벡터 신호로만 들어왔다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "1번과 같은 문장"
+  }
+ ]
+}

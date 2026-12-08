@@ -1,0 +1,858 @@
+{
+ "document": "../docs/explore-project-cwd-git-2.md",
+ "notes": "추출 결과 전체를 정답 파일과 승인 여부를 보지 않은 검토자(에이전트)가 원문과 대조한 판정. 2026-11-29, Qwen3.5-27B, 프롬프트 버전 3, 양 끝 다시 고르기 포함.",
+ "entities": [
+  {
+   "name": "CandidateFile",
+   "verdict": "correct",
+   "note": "낱말로 고른 후보 파일"
+  },
+  {
+   "name": "CodeAnchor",
+   "verdict": "correct",
+   "note": "나중 일, 심볼 이름과 줄 범위 필요"
+  },
+  {
+   "name": "CodeEvidence",
+   "verdict": "correct",
+   "note": "코드 결과/코드 증거"
+  },
+  {
+   "name": "CodeIndex",
+   "verdict": "duplicate",
+   "note": "same as CodeProjection in the doc"
+  },
+  {
+   "name": "CodeParser",
+   "verdict": "correct",
+   "note": "Python/Dart in-memory parser"
+  },
+  {
+   "name": "CodeProjection",
+   "verdict": "correct",
+   "note": "미리 만든 코드 투영"
+  },
+  {
+   "name": "CodeQueryService",
+   "verdict": "not_a_concept",
+   "note": "class name"
+  },
+  {
+   "name": "CodeScanner",
+   "verdict": "correct",
+   "note": "등록 경로의 스캐너"
+  },
+  {
+   "name": "ExploreProject",
+   "verdict": "correct",
+   "note": "central tool, matches intent"
+  },
+  {
+   "name": "ExploreProjectInput",
+   "verdict": "not_a_concept",
+   "note": "class name"
+  },
+  {
+   "name": "FileList",
+   "verdict": "correct",
+   "note": "git ls-files list per D4"
+  },
+  {
+   "name": "FreshnessCheck",
+   "verdict": "correct",
+   "note": "git log freshness of anchors"
+  },
+  {
+   "name": "GitGrep",
+   "verdict": "not_a_concept",
+   "note": "git command"
+  },
+  {
+   "name": "GitRepository",
+   "verdict": "correct",
+   "note": "unregistered git repo read directly"
+  },
+  {
+   "name": "GraphHome",
+   "verdict": "correct",
+   "note": "no projection/cache/log written"
+  },
+  {
+   "name": "ImpactEvidence",
+   "verdict": "correct",
+   "note": "impact_evidence, empty on live read"
+  },
+  {
+   "name": "ImpactTracking",
+   "verdict": "correct",
+   "note": "indexed repositories only"
+  },
+  {
+   "name": "IndexGeneration",
+   "verdict": "correct",
+   "note": "세대 files in Graph Home"
+  },
+  {
+   "name": "IndexingTool",
+   "verdict": "duplicate",
+   "note": "same as CodeScanner"
+  },
+  {
+   "name": "IndexingWaitTime",
+   "verdict": "correct",
+   "note": "option 2 first-call wait notice"
+  },
+  {
+   "name": "LineEvidence",
+   "verdict": "correct",
+   "note": "code:line:<path>:<line>"
+  },
+  {
+   "name": "LineMatch",
+   "verdict": "correct",
+   "note": "option 3 git grep line match"
+  },
+  {
+   "name": "LiveRepository",
+   "verdict": "not_a_concept",
+   "note": "type name in a signature"
+  },
+  {
+   "name": "LiveRepositoryReader",
+   "verdict": "correct",
+   "note": "new live-read module per 4.2"
+  },
+  {
+   "name": "McpDocumentation",
+   "verdict": "correct",
+   "note": "MCP 안내문"
+  },
+  {
+   "name": "McpPrompt",
+   "verdict": "correct",
+   "note": "mcp_prompts wording"
+  },
+  {
+   "name": "NewScanner",
+   "verdict": "correct",
+   "note": "option 2 git-list scanner"
+  },
+  {
+   "name": "NotAGitRepositoryError",
+   "verdict": "correct",
+   "note": "D9 error"
+  },
+  {
+   "name": "PrebuiltCodeIndex",
+   "verdict": "duplicate",
+   "note": "same as CodeIndex/CodeProjection"
+  },
+  {
+   "name": "ProjectBinding",
+   "verdict": "correct",
+   "note": "binding with Vault ids"
+  },
+  {
+   "name": "ProjectContext",
+   "verdict": "not_a_concept",
+   "note": "class name"
+  },
+  {
+   "name": "ProjectContextService",
+   "verdict": "not_a_concept",
+   "note": "class name"
+  },
+  {
+   "name": "PullRequest",
+   "verdict": "not_a_concept",
+   "note": "process constraint, not domain"
+  },
+  {
+   "name": "PushOperation",
+   "verdict": "not_a_concept",
+   "note": "process constraint, not domain"
+  },
+  {
+   "name": "RegisteredRepository",
+   "verdict": "correct",
+   "note": "등록 저장소"
+  },
+  {
+   "name": "RepositoryCatalog",
+   "verdict": "correct",
+   "note": "등록 카탈로그"
+  },
+  {
+   "name": "ScopeError",
+   "verdict": "correct",
+   "note": "X1 scope errors"
+  },
+  {
+   "name": "SearchTerm",
+   "verdict": "correct",
+   "note": "낱말 from task"
+  },
+  {
+   "name": "SymbolEvidence",
+   "verdict": "correct",
+   "note": "qualified_name and signature"
+  },
+  {
+   "name": "SymbolRange",
+   "verdict": "correct",
+   "note": "function name and line range"
+  },
+  {
+   "name": "Symlink",
+   "verdict": "correct",
+   "note": ".venv symlink stops scanner"
+  },
+  {
+   "name": "TestEvidence",
+   "verdict": "correct",
+   "note": "test_evidence, empty on live read"
+  },
+  {
+   "name": "TestTracking",
+   "verdict": "correct",
+   "note": "indexed repositories only"
+  },
+  {
+   "name": "UnregisteredProjectPathError",
+   "verdict": "correct",
+   "note": "path outside registered repo"
+  },
+  {
+   "name": "UnregisteredRepository",
+   "verdict": "correct",
+   "note": "no index, read live"
+  },
+  {
+   "name": "Vault",
+   "verdict": "wrong_definition",
+   "note": "not a scope for code evidence"
+  },
+  {
+   "name": "VaultEvidence",
+   "verdict": "wrong_definition",
+   "note": "evidence from Vault, not code membership proof"
+  },
+  {
+   "name": "VaultMap",
+   "verdict": "correct",
+   "note": "vault-map.json project to Vault"
+  },
+  {
+   "name": "VgCodeCli",
+   "verdict": "not_a_concept",
+   "note": "CLI command"
+  },
+  {
+   "name": "Warning",
+   "verdict": "correct",
+   "note": "non-fatal warnings"
+  },
+  {
+   "name": "Worktree",
+   "verdict": "correct",
+   "note": "main worktree names the label"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "extracts",
+   "target": "SearchTerm",
+   "verdict": "true_stated",
+   "note": "search extracts words from task"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "excludes",
+   "target": "TestEvidence",
+   "verdict": "wrong_entity",
+   "note": "said of the reader, not LiveRepository"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "searches",
+   "target": "LiveRepository",
+   "verdict": "true_implied",
+   "note": "search signature takes LiveRepository"
+  },
+  {
+   "source": "FileList",
+   "predicate": "comesFrom",
+   "target": "GitRepository",
+   "verdict": "true_stated",
+   "note": "file list obtained from git"
+  },
+  {
+   "source": "GraphHome",
+   "predicate": "stores",
+   "target": "CodeIndex",
+   "verdict": "true_implied",
+   "note": "projection/index lives in Graph Home"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "lacks",
+   "target": "ImpactTracking",
+   "verdict": "true_stated",
+   "note": "no impact tracking in live read"
+  },
+  {
+   "source": "FreshnessCheck",
+   "predicate": "uses",
+   "target": "UnregisteredRepository",
+   "verdict": "wrong_entity",
+   "note": "uses repository root, not unregistered repo"
+  },
+  {
+   "source": "CodeScanner",
+   "predicate": "failsOn",
+   "target": "GitRepository",
+   "verdict": "wrong_entity",
+   "note": "fails on .venv symlink"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "produces",
+   "target": "CodeEvidence",
+   "verdict": "true_implied",
+   "note": "4.2 reader returns code evidence"
+  },
+  {
+   "source": "CodeEvidence",
+   "predicate": "contains",
+   "target": "SymbolRange",
+   "verdict": "true_implied",
+   "note": "evidence carries name and line range"
+  },
+  {
+   "source": "ExploreProject",
+   "predicate": "accepts",
+   "target": "ExploreProjectInput",
+   "verdict": "true_implied",
+   "note": "input model for the tool"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "resolves",
+   "target": "VaultMap",
+   "verdict": "false",
+   "note": "no such statement"
+  },
+  {
+   "source": "GitGrep",
+   "predicate": "lacks",
+   "target": "SymbolRange",
+   "verdict": "true_implied",
+   "note": "option 3 has no name or range"
+  },
+  {
+   "source": "CodeEvidence",
+   "predicate": "uses",
+   "target": "PrebuiltCodeIndex",
+   "verdict": "true_implied",
+   "note": "X4 evidence from prebuilt projection"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "produces",
+   "target": "SymbolRange",
+   "verdict": "true_implied",
+   "note": "option 1 yields names and ranges"
+  },
+  {
+   "source": "IndexGeneration",
+   "predicate": "enables",
+   "target": "TestTracking",
+   "verdict": "true_implied",
+   "note": "tests only from indexed repos"
+  },
+  {
+   "source": "CodeEvidence",
+   "predicate": "excludes",
+   "target": "ImpactTracking",
+   "verdict": "wrong_entity",
+   "note": "true of live read only"
+  },
+  {
+   "source": "McpPrompt",
+   "predicate": "assumes",
+   "target": "RegisteredRepository",
+   "verdict": "true_stated",
+   "note": "X9"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "produces",
+   "target": "SymbolEvidence",
+   "verdict": "true_stated",
+   "note": "matching symbols returned as evidence"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "lacks",
+   "target": "TestTracking",
+   "verdict": "true_stated",
+   "note": "no test tracking in live read"
+  },
+  {
+   "source": "CodeEvidence",
+   "predicate": "generatedBy",
+   "target": "LiveRepositoryReader",
+   "verdict": "true_implied",
+   "note": "live read makes code results"
+  },
+  {
+   "source": "IndexingTool",
+   "predicate": "failsOn",
+   "target": "Symlink",
+   "verdict": "true_stated",
+   "note": "stops on .venv symlink"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "uses",
+   "target": "FileList",
+   "verdict": "false",
+   "note": "not supported"
+  },
+  {
+   "source": "LineMatch",
+   "predicate": "producedBy",
+   "target": "GitGrep",
+   "verdict": "true_stated",
+   "note": "option 3"
+  },
+  {
+   "source": "McpDocumentation",
+   "predicate": "describes",
+   "target": "ExploreProject",
+   "verdict": "true_implied",
+   "note": "안내문 tells to call explore_project"
+  },
+  {
+   "source": "CodeParser",
+   "predicate": "parses",
+   "target": "FileList",
+   "verdict": "wrong_entity",
+   "note": "parses candidate files"
+  },
+  {
+   "source": "ExploreProject",
+   "predicate": "reads",
+   "target": "GitRepository",
+   "verdict": "true_stated",
+   "note": "title"
+  },
+  {
+   "source": "CodeProjection",
+   "predicate": "consumes",
+   "target": "GitRepository",
+   "verdict": "false",
+   "note": "predicate does not match cost statement"
+  },
+  {
+   "source": "GitRepository",
+   "predicate": "determines",
+   "target": "Vault",
+   "verdict": "false",
+   "note": "vault-map and binding determine Vault"
+  },
+  {
+   "source": "ProjectContextService",
+   "predicate": "selects",
+   "target": "GitRepository",
+   "verdict": "true_implied",
+   "note": "4.1 result may be git repo"
+  },
+  {
+   "source": "IndexGeneration",
+   "predicate": "enables",
+   "target": "ImpactTracking",
+   "verdict": "true_implied",
+   "note": "impact only from indexed repos"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "uses",
+   "target": "SearchTerm",
+   "verdict": "wrong_entity",
+   "note": "reader uses words"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "isFoundBy",
+   "target": "LiveRepositoryReader",
+   "verdict": "true_implied",
+   "note": "find_repository returns LiveRepository"
+  },
+  {
+   "source": "Vault",
+   "predicate": "creates",
+   "target": "ProjectBinding",
+   "verdict": "false",
+   "note": "binding is made with the Vault, not by it"
+  },
+  {
+   "source": "CodeQueryService",
+   "predicate": "produces",
+   "target": "CodeEvidence",
+   "verdict": "true_stated",
+   "note": "X4"
+  },
+  {
+   "source": "GraphHome",
+   "predicate": "requires",
+   "target": "NewScanner",
+   "verdict": "false",
+   "note": "Graph Home does not require scanner"
+  },
+  {
+   "source": "LineMatch",
+   "predicate": "lacks",
+   "target": "SymbolRange",
+   "verdict": "true_stated",
+   "note": "D3 option 3 lacks name and range"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "avoidsWritingTo",
+   "target": "GraphHome",
+   "verdict": "true_implied",
+   "note": "I1 nothing written to Graph Home"
+  },
+  {
+   "source": "CodeEvidence",
+   "predicate": "excludes",
+   "target": "TestTracking",
+   "verdict": "wrong_entity",
+   "note": "true of live read only"
+  },
+  {
+   "source": "GitGrep",
+   "predicate": "produces",
+   "target": "LineMatch",
+   "verdict": "true_stated",
+   "note": "option 3"
+  },
+  {
+   "source": "RegisteredRepository",
+   "predicate": "uses",
+   "target": "ImpactTracking",
+   "verdict": "true_implied",
+   "note": "feature only on registered indexed repos"
+  },
+  {
+   "source": "GraphHome",
+   "predicate": "excludes",
+   "target": "CodeProjection",
+   "verdict": "false",
+   "note": "only this change does not create them"
+  },
+  {
+   "source": "IndexGeneration",
+   "predicate": "requires",
+   "target": "IndexingWaitTime",
+   "verdict": "false",
+   "note": "sibling items, no requirement"
+  },
+  {
+   "source": "GitRepository",
+   "predicate": "determines",
+   "target": "ProjectBinding",
+   "verdict": "false",
+   "note": "not supported"
+  },
+  {
+   "source": "GitRepository",
+   "predicate": "provides",
+   "target": "CodeEvidence",
+   "verdict": "true_stated",
+   "note": "D1"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "produces",
+   "target": "CodeEvidence",
+   "verdict": "wrong_entity",
+   "note": "reader/tool produces"
+  },
+  {
+   "source": "ProjectContextService",
+   "predicate": "queries",
+   "target": "RepositoryCatalog",
+   "verdict": "true_implied",
+   "note": "4.1 step 1"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "produces",
+   "target": "LineEvidence",
+   "verdict": "wrong_entity",
+   "note": "reader produces"
+  },
+  {
+   "source": "IndexGeneration",
+   "predicate": "storedIn",
+   "target": "GraphHome",
+   "verdict": "true_implied",
+   "note": "generation files in Graph Home"
+  },
+  {
+   "source": "Warning",
+   "predicate": "indicates",
+   "target": "ExploreProject",
+   "verdict": "false",
+   "note": "meaningless relation"
+  },
+  {
+   "source": "ExploreProject",
+   "predicate": "raises",
+   "target": "NotAGitRepositoryError",
+   "verdict": "true_implied",
+   "note": "D9"
+  },
+  {
+   "source": "VaultMap",
+   "predicate": "determines",
+   "target": "Vault",
+   "verdict": "true_stated",
+   "note": "X5"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "produces",
+   "target": "FileList",
+   "verdict": "false",
+   "note": "reader obtains list from git"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "reads",
+   "target": "GitRepository",
+   "verdict": "true_implied",
+   "note": "D3 and 4.2"
+  },
+  {
+   "source": "CodeEvidence",
+   "predicate": "contains",
+   "target": "SymbolEvidence",
+   "verdict": "true_implied",
+   "note": "symbols returned as code evidence"
+  },
+  {
+   "source": "IndexGeneration",
+   "predicate": "requires",
+   "target": "NewScanner",
+   "verdict": "true_implied",
+   "note": "option 2 needs new scanner"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "resolves",
+   "target": "ProjectBinding",
+   "verdict": "false",
+   "note": "not supported"
+  },
+  {
+   "source": "CodeIndex",
+   "predicate": "comesFrom",
+   "target": "CodeProjection",
+   "verdict": "false",
+   "note": "same thing, quote about evidence"
+  },
+  {
+   "source": "CodeEvidence",
+   "predicate": "derivedFrom",
+   "target": "CandidateFile",
+   "verdict": "true_implied",
+   "note": "evidence from parsed candidates"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "produces",
+   "target": "Warning",
+   "verdict": "true_implied",
+   "note": "code_live_read and other warnings"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "excludes",
+   "target": "ImpactEvidence",
+   "verdict": "wrong_entity",
+   "note": "said of the reader"
+  },
+  {
+   "source": "CandidateFile",
+   "predicate": "parsedInMemory",
+   "target": "CodeEvidence",
+   "verdict": "false",
+   "note": "predicate makes no sense"
+  },
+  {
+   "source": "UnregisteredRepository",
+   "predicate": "lacks",
+   "target": "PrebuiltCodeIndex",
+   "verdict": "true_stated",
+   "note": "O1 background"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "resolves",
+   "target": "Vault",
+   "verdict": "false",
+   "note": "resolver/vault-map does this"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "uses",
+   "target": "CodeParser",
+   "verdict": "true_stated",
+   "note": "parses with existing parser"
+  },
+  {
+   "source": "ProjectContext",
+   "predicate": "contains",
+   "target": "ProjectBinding",
+   "verdict": "true_stated",
+   "note": "X3 ProjectContext has binding"
+  },
+  {
+   "source": "ExploreProject",
+   "predicate": "uses",
+   "target": "RegisteredRepository",
+   "verdict": "true_stated",
+   "note": "repository_id uses registered repo"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "resolves",
+   "target": "VaultEvidence",
+   "verdict": "false",
+   "note": "not supported"
+  },
+  {
+   "source": "VaultEvidence",
+   "predicate": "requires",
+   "target": "ProjectBinding",
+   "verdict": "true_stated",
+   "note": "binding needed for Vault evidence"
+  },
+  {
+   "source": "Symlink",
+   "predicate": "causesFailureFor",
+   "target": "IndexingTool",
+   "verdict": "true_stated",
+   "note": "O1 background"
+  },
+  {
+   "source": "GitGrep",
+   "predicate": "selects",
+   "target": "CandidateFile",
+   "verdict": "true_stated",
+   "note": "git grep picks candidate files"
+  },
+  {
+   "source": "GraphHome",
+   "predicate": "requires",
+   "target": "IndexGeneration",
+   "verdict": "false",
+   "note": "not supported"
+  },
+  {
+   "source": "ProjectContext",
+   "predicate": "contains",
+   "target": "CodeEvidence",
+   "verdict": "true_implied",
+   "note": "context returns code evidence"
+  },
+  {
+   "source": "GraphHome",
+   "predicate": "stores",
+   "target": "ImpactTracking",
+   "verdict": "false",
+   "note": "tracking is not stored"
+  },
+  {
+   "source": "SearchTerm",
+   "predicate": "selects",
+   "target": "FileList",
+   "verdict": "wrong_entity",
+   "note": "selects candidate files"
+  },
+  {
+   "source": "CodeAnchor",
+   "predicate": "requires",
+   "target": "SymbolRange",
+   "verdict": "true_stated",
+   "note": "O1 recommendation reason"
+  },
+  {
+   "source": "CodeEvidence",
+   "predicate": "uses",
+   "target": "CodeQueryService",
+   "verdict": "true_implied",
+   "note": "X4 evidence comes from it"
+  },
+  {
+   "source": "ProjectContextService",
+   "predicate": "selects",
+   "target": "RegisteredRepository",
+   "verdict": "true_implied",
+   "note": "4.1 result may be registered repo"
+  },
+  {
+   "source": "LiveRepositoryReader",
+   "predicate": "produces",
+   "target": "LineEvidence",
+   "verdict": "true_stated",
+   "note": "other-language matches as line evidence"
+  },
+  {
+   "source": "RegisteredRepository",
+   "predicate": "uses",
+   "target": "TestTracking",
+   "verdict": "true_implied",
+   "note": "tests only on registered indexed repos"
+  },
+  {
+   "source": "LiveRepository",
+   "predicate": "produces",
+   "target": "SymbolEvidence",
+   "verdict": "wrong_entity",
+   "note": "reader produces"
+  },
+  {
+   "source": "ExploreProject",
+   "predicate": "produces",
+   "target": "CodeEvidence",
+   "verdict": "true_stated",
+   "note": "Intent bullet"
+  },
+  {
+   "source": "NotAGitRepositoryError",
+   "predicate": "occursWhenOutside",
+   "target": "GitRepository",
+   "verdict": "true_stated",
+   "note": "A2 title"
+  },
+  {
+   "source": "RegisteredRepository",
+   "predicate": "uses",
+   "target": "CodeIndex",
+   "verdict": "true_implied",
+   "note": "registered path uses projection"
+  },
+  {
+   "source": "GraphHome",
+   "predicate": "requires",
+   "target": "IndexingWaitTime",
+   "verdict": "false",
+   "note": "not supported"
+  }
+ ]
+}

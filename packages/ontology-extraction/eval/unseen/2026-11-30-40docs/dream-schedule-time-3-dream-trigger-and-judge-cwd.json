@@ -1,0 +1,145 @@
+{
+ "document": "docs/specs/2026-11-24-dream-schedule-time/tasks/3-dream-trigger-and-judge-cwd.md",
+ "document_chars": 1767,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 18,
+ "entities": [
+  {
+   "name": "DreamPort",
+   "terms": [
+    "dream ports"
+   ],
+   "definition": "Dream 작업의 후보를 수집하거나 판단 명령을 실행하기 위한 진입점이다.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "taken from function name open_dream_ports; doc does not discuss ports as a concept"
+  },
+  {
+   "name": "ExecutionPath",
+   "terms": [
+    "실행 경로"
+   ],
+   "definition": "Dream 작업이 트리거되는 방식(hook, manual, schedule)을 구분하는 개념이다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "hook, manual, schedule paths"
+  },
+  {
+   "name": "JudgeCommand",
+   "terms": [
+    "판단 명령"
+   ],
+   "definition": "ClaudeDreamJudge가 실행하는 외부 명령어로, 특정 작업 디렉토리에서 실행될 수 있다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "judge command run by ClaudeDreamJudge, optional cwd"
+  },
+  {
+   "name": "PortCollection",
+   "terms": [
+    "후보 수집"
+   ],
+   "definition": "The process of collecting candidates for dream ports.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "후보 수집 collects dream candidates, not candidates for ports"
+  },
+  {
+   "name": "Project",
+   "terms": [
+    "프로젝트"
+   ],
+   "definition": "Dream 작업이 실행되는 대상 단위로, 잠금 상태와 실행 기록을 가진다.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "project can be skipped by lock and has run lines"
+  },
+  {
+   "name": "RunIntervalCheck",
+   "terms": [
+    "간격 검사"
+   ],
+   "definition": "Dream 작업의 재실행을 제어하기 위해 이전 실행 시간과 현재 시간 사이의 간격을 계산하는 로직이다.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "interval check from recent run lines"
+  },
+  {
+   "name": "SkipFunction",
+   "terms": [
+    "잠금 때문에 건너뛴 프로젝트의 locked run 줄을 남기는 공개 함수"
+   ],
+   "definition": "A public function responsible for logging run records for projects skipped due to locks.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "an unnamed function to be added, not a domain concept"
+  },
+  {
+   "name": "SkippedRun",
+   "terms": [
+    "locked run 줄"
+   ],
+   "definition": "A run record that is logged when a project is skipped due to a lock.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "locked run line for a lock-skipped project"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "ExecutionPath",
+   "predicate": "skips",
+   "target": "RunIntervalCheck",
+   "quote": "실행 경로(hook, manual, schedule)를 구분하고, schedule은 간격 검사만 건너뛴다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "wrong_entity",
+   "note": "only the schedule trigger skips the interval check, not execution paths in general"
+  },
+  {
+   "source": "PortCollection",
+   "predicate": "uses",
+   "target": "DreamPort",
+   "quote": "open_dream_ports`는 이미 `cwd`를 받지만 후보 수집에만 쓴다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "doc says open_dream_ports uses cwd only for candidate collection"
+  },
+  {
+   "source": "JudgeCommand",
+   "predicate": "runsIn",
+   "target": "Project",
+   "quote": "판단 명령이 프로젝트 루트에서 돌 수 있게 한다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "judge command can run at the project root"
+  },
+  {
+   "source": "SkippedRun",
+   "predicate": "createdBy",
+   "target": "SkipFunction",
+   "quote": "잠금 때문에 건너뛴 프로젝트의 `locked` `run` 줄을 남기는 공개 함수가 있다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "public function leaves the locked run line"
+  },
+  {
+   "source": "SkipFunction",
+   "predicate": "creates",
+   "target": "SkippedRun",
+   "quote": "잠금 때문에 건너뛴 프로젝트의 `locked` `run` 줄을 남기는 공개 함수가 있다",
+   "passed_other_checks": true,
+   "confirmed": true,
+   "accepted": true,
+   "verdict": "true_stated",
+   "note": "same sentence, active form"
+  }
+ ]
+}

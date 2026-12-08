@@ -1,0 +1,124 @@
+{
+ "document": "docs/specs/2026-11-13-cross-encoder-rerank/tasks/7-effect-measurement-adoption.md",
+ "document_chars": 1412,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 35,
+ "entities": [
+  {
+   "name": "EvaluationDataset",
+   "terms": [
+    "문항"
+   ],
+   "definition": "A set of test questions or items used to measure the performance of the search and reranking system.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "question sets (192/96/37문항) used for measurement"
+  },
+  {
+   "name": "EvaluationReport",
+   "terms": [
+    "summary.json"
+   ],
+   "definition": "A report file containing performance metrics such as p95 latency generated after running evaluation tests.",
+   "decision": "accepted",
+   "verdict": "not_a_concept",
+   "note": "summary.json is a file name; the doc's 보고서 is a different thing"
+  },
+  {
+   "name": "LongMemEval",
+   "terms": [
+    "longmemeval_run"
+   ],
+   "definition": "A specific evaluation process designed to test long-term memory retrieval capabilities with a defined limit.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "benchmark run with --limit 150"
+  },
+  {
+   "name": "MeasurementEnvironment",
+   "terms": [
+    "측정용"
+   ],
+   "definition": "A specific environment configuration used for running performance measurements.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "측정용 Graph Home with reranking on"
+  },
+  {
+   "name": "RerankerPreset",
+   "terms": [
+    "재정렬 preset"
+   ],
+   "definition": "A predefined configuration set used to run the LongMemEval process.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "preset argument passed to the LongMemEval run"
+  },
+  {
+   "name": "SearchEvaluation",
+   "terms": [
+    "evaluate_search"
+   ],
+   "definition": "A process or tool used to measure and compare search performance with the reranker enabled or disabled.",
+   "decision": "review",
+   "verdict": "not_a_concept",
+   "note": "evaluate_search is a command name; comparison is done by compare_search_eval"
+  },
+  {
+   "name": "TestEnvironment",
+   "terms": [
+    "시험용"
+   ],
+   "definition": "A specific environment configuration used for final validation testing.",
+   "decision": "accepted",
+   "verdict": "wrong_definition",
+   "note": "시험용 is the held-out 96-question split, not an environment"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "EvaluationDataset",
+   "predicate": "usedIn",
+   "target": "TestEnvironment",
+   "quote": "고정 뒤 시험용 96문항을 한 번만 쟀고, 개발용보다 크게 낮은지 보고서에 적었다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "false",
+   "note": "시험용 is a question split, not an environment the dataset is used in"
+  },
+  {
+   "source": "SearchEvaluation",
+   "predicate": "runsOn",
+   "target": "MeasurementEnvironment",
+   "quote": "용 Graph Home에서 층1 192문항 evaluate_search를 돌려 summary.json의 p95를 본다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "evaluate_search is run in the 측정용 Graph Home"
+  },
+  {
+   "source": "RerankerPreset",
+   "predicate": "usedIn",
+   "target": "LongMemEval",
+   "quote": "수동: longmemeval_run --limit 150을 재정렬 preset 인자와 함께 돌린다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "longmemeval_run is run with the reranker preset argument"
+  },
+  {
+   "source": "SearchEvaluation",
+   "predicate": "produces",
+   "target": "EvaluationReport",
+   "quote": "재정렬을 켠 측정용 Graph Home에서 층1 192문항 evaluate_search를 돌려 summary.json의 p95를 본다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "summary.json is read after running evaluate_search"
+  }
+ ]
+}

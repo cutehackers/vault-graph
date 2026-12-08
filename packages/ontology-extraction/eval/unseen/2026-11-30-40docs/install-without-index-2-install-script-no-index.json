@@ -1,0 +1,104 @@
+{
+ "document": "docs/specs/2026-11-05-install-without-index/tasks/2-install-script-no-index.md",
+ "document_chars": 1356,
+ "notes": "Extracted 2026-11-30 with default settings (confirm question on). Qwen3.5-27B Q4_K_M. Judged by an agent that did not see the decisions.",
+ "total_relationships": 8,
+ "entities": [
+  {
+   "name": "IndexCommand",
+   "terms": [
+    "색인 명령"
+   ],
+   "definition": "The command used to index all vaults after the initial installation.",
+   "decision": "review",
+   "verdict": "correct",
+   "note": "index command shown after install, covers all Vaults"
+  },
+  {
+   "name": "InstallCommand",
+   "terms": [
+    "설치 명령"
+   ],
+   "definition": "The command executed to set up the system without performing indexing.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "install finishes without indexing"
+  },
+  {
+   "name": "InstallOutput",
+   "terms": [
+    "설치 출력"
+   ],
+   "definition": "The output displayed to the user during the installation process that guides them to the next steps.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "user finds the index command from it"
+  },
+  {
+   "name": "SuccessOutput",
+   "terms": [
+    "성공 출력"
+   ],
+   "definition": "The final output displayed upon successful completion of the installation script.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "end-of-install output on success"
+  },
+  {
+   "name": "User",
+   "terms": [
+    "사용자"
+   ],
+   "definition": "The person who executes the installation and index commands based on the provided output.",
+   "decision": "accepted",
+   "verdict": "correct",
+   "note": "person who reads output and runs index"
+  }
+ ],
+ "relationships": [
+  {
+   "source": "User",
+   "predicate": "reads",
+   "target": "InstallOutput",
+   "quote": "설치 명령이 색인 없이 빨리 끝나고, 사용자가 설치 출력만 보고 `vg index --all-vaults`를 찾아 실행할 수 있다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "user looks only at install output"
+  },
+  {
+   "source": "SuccessOutput",
+   "predicate": "contains",
+   "target": "IndexCommand",
+   "quote": "성공 출력의 맨 끝 순서가 재시작과 `/mcp` 안내, 색인을 하지 않았다는 문장, 색인 명령 한 줄, 모델 약 135 MB와 수십 분 걸릴 수 있다는 문장이다",
+   "passed_other_checks": true,
+   "confirmed": false,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "success output includes one index command line"
+  },
+  {
+   "source": "InstallCommand",
+   "predicate": "precedes",
+   "target": "IndexCommand",
+   "quote": "설치 명령이 색인 없이 빨리 끝나고, 사용자가 설치 출력만 보고 `vg index --all-vaults`를 찾아 실행할 수 있다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_implied",
+   "note": "index is run after install ends"
+  },
+  {
+   "source": "User",
+   "predicate": "executes",
+   "target": "IndexCommand",
+   "quote": "설치 명령이 색인 없이 빨리 끝나고, 사용자가 설치 출력만 보고 `vg index --all-vaults`를 찾아 실행할 수 있다",
+   "passed_other_checks": false,
+   "confirmed": null,
+   "accepted": false,
+   "verdict": "true_stated",
+   "note": "user finds and runs the index command"
+  }
+ ]
+}
