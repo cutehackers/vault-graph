@@ -1152,11 +1152,13 @@ select.kind, .field input, .field select {
   align-items: center;
   gap: 14px;
   padding: 8px 9px 8px 16px;
-  border-radius: 999px;
+  border-radius: 20px;
   background: var(--text);
   color: var(--bg);
   box-shadow: var(--shadow);
-  white-space: nowrap;
+  width: max-content;
+  max-width: min(620px, calc(100% - 32px));
+  line-height: 1.45;
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 14px);
