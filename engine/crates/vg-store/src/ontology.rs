@@ -285,6 +285,11 @@ impl Ontology {
                 field,
                 pattern,
                 anywhere: take_first(&props, vocab::ANYWHERE).is_some_and(|value| value == "true"),
+                exceptions: {
+                    let mut exceptions = props.get(vocab::EXCEPTION).cloned().unwrap_or_default();
+                    exceptions.sort();
+                    exceptions
+                },
             }));
         }
 

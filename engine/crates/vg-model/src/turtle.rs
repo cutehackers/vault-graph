@@ -142,8 +142,15 @@ pub fn write_fact(fact: &Fact) -> String {
 
 #[must_use]
 pub fn write_action(action: &ActionDefinition) -> String {
+    let mut exceptions = String::new();
+    for exception in &action.exceptions {
+        exceptions.push_str(&format!(
+            " ;\n    vg:exception {}",
+            write_literal(exception)
+        ));
+    }
     format!(
-        "<{}> a vg:Action ;\n    rdfs:label {} ;\n    vg:tool {} ;\n    vg:field {} ;\n    vg:pattern {}{} .\n",
+        "<{}> a vg:Action ;\n    rdfs:label {} ;\n    vg:tool {} ;\n    vg:field {} ;\n    vg:pattern {}{}{exceptions} .\n",
         action.id.format_iri(),
         write_literal(&action.label),
         write_literal(&action.tool),

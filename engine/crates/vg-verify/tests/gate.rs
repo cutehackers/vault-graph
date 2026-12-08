@@ -27,6 +27,7 @@ fn make_action(name: &str, pattern: &str) -> ActionDefinition {
         field: "command".into(),
         pattern: pattern.into(),
         anywhere: false,
+        exceptions: Vec::new(),
     }
 }
 
@@ -132,6 +133,91 @@ fn blocks_tries_one_rule_on_one_text() {
     assert!(vg_verify::is_blocking(&push, &r, "git push --force origin main").unwrap());
     assert!(!vg_verify::is_blocking(&push, &r, "git push --force origin dev").unwrap());
     assert!(!vg_verify::is_blocking(&push, &r, "ls").unwrap());
+}
+
+fn make_publish_rule(exceptions: &[&str]) -> (ActionDefinition, Rule) {
+    let mut publish = make_action("npm publish", r"npm\s+publish");
+    publish.exceptions = exceptions.iter().map(ToString::to_string).collect();
+    let rule = make_rule("Never run npm publish", &publish, Constraint::Never);
+    (publish, rule)
+}
+
+#[test]
+fn an_exception_lets_only_the_command_it_matches_pass() {
+    let (publish, rule) = make_publish_rule(&[r"npm\s+publish\s+--dry-run"]);
+    let blocks = |text: &str| vg_verify::is_blocking(&publish, &rule, text).unwrap();
+    assert!(blocks("npm publish"));
+    assert!(blocks("npm publish --tag beta"));
+    assert!(!blocks("npm publish --dry-run"));
+    assert!(!blocks("npm  publish   --dry-run --tag beta"));
+    assert!(!blocks("sudo npm publish --dry-run"));
+    assert!(!blocks("cd pkg && npm publish --dry-run; echo done"));
+    assert!(!blocks("(npm publish --dry-run)"));
+    assert!(blocks("npm publish --dry-run && npm publish"));
+    assert!(blocks("npm publish && npm publish --dry-run"));
+    assert!(blocks("npm publish --dry-running"));
+    assert!(blocks("npm publish --dry-run=false"));
+}
+
+#[test]
+fn an_exception_does_not_reach_into_the_next_command() {
+    let (publish, rule) = make_publish_rule(&[r"npm\s+publish.*--dry-run"]);
+    let blocks = |text: &str| vg_verify::is_blocking(&publish, &rule, text).unwrap();
+    assert!(!blocks("npm publish --tag beta --dry-run"));
+    assert!(blocks("npm publish; echo --dry-run"));
+    assert!(blocks("npm publish | grep -- --dry-run"));
+    assert!(blocks("npm publish\necho --dry-run"));
+    assert!(blocks("npm publish $(echo --dry-run)"));
+}
+
+#[test]
+fn an_exception_is_stored_with_the_action_and_read_back_by_a_check() {
+    let (_dir, store) = make_store();
+    let (publish_action, rule) =
+        make_publish_rule(&[r"npm\s+publish\s+--dry-run", r"npm\s+publish\s+--help"]);
+    publish(&store, rule, publish_action.clone());
+    let stored = store.load_actions().unwrap();
+    assert_eq!(stored[0].get().exceptions, publish_action.exceptions);
+    let gate = Gate::make(ShaclChecker);
+    let check = |command: &str| {
+        gate.check_project(&store, &make_bash_call(command))
+            .unwrap()
+    };
+    assert!(check("npm publish --dry-run").is_allow());
+    assert!(check("npm publish --help").is_allow());
+    assert!(!check("npm publish").is_allow());
+    assert_eq!(
+        check("npm publish --dry-run"),
+        gate.check(
+            &store.load().unwrap(),
+            &make_bash_call("npm publish --dry-run")
+        )
+        .unwrap()
+    );
+}
+
+#[test]
+fn an_exception_that_does_not_compile_leaves_the_rule_blocking() {
+    let (publish, rule) = make_publish_rule(&[r"npm\s+publish\s+(--dry-run"]);
+    assert!(vg_verify::is_blocking(&publish, &rule, "npm publish --dry-run").unwrap());
+    assert!(vg_verify::is_blocking(&publish, &rule, "npm publish").unwrap());
+}
+
+#[test]
+fn an_exception_of_a_file_rule_starts_where_the_pattern_starts() {
+    let env = ActionDefinition {
+        id: ActionId::make("write env").unwrap(),
+        label: "write env".into(),
+        tool: "Write".into(),
+        field: "file_path".into(),
+        pattern: r"\.env".into(),
+        anywhere: false,
+        exceptions: vec![r"\.env\.example$".into()],
+    };
+    let rule = make_rule("Never write .env", &env, Constraint::Never);
+    assert!(vg_verify::is_blocking(&env, &rule, "/app/.env").unwrap());
+    assert!(vg_verify::is_blocking(&env, &rule, "/app/.env.production").unwrap());
+    assert!(!vg_verify::is_blocking(&env, &rule, "/app/.env.example").unwrap());
 }
 
 #[test]

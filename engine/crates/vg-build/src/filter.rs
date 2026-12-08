@@ -265,6 +265,9 @@ pub fn test_rule_on_examples(
     Ok(())
 }
 
+pub const MAX_EXCEPTIONS: usize = 20;
+pub const MAX_EXCEPTION_CHARS: usize = 200;
+
 pub fn validate_rule(action: &ActionDefinition, rule: &Rule) -> Result<(), BuildError> {
     if action.tool.trim().is_empty() || action.field.trim().is_empty() {
         return Err(BuildError::Invalid(
@@ -273,6 +276,26 @@ pub fn validate_rule(action: &ActionDefinition, rule: &Rule) -> Result<(), Build
     }
     let pattern = Regex::new(&action.pattern)
         .map_err(|err| BuildError::Invalid(format!("the pattern does not compile: {err}")))?;
+    if action.exceptions.len() > MAX_EXCEPTIONS {
+        return Err(BuildError::Invalid(format!(
+            "the rule has more than {MAX_EXCEPTIONS} exceptions. Rewrite the pattern instead."
+        )));
+    }
+    for exception in &action.exceptions {
+        if exception.trim().is_empty() {
+            return Err(BuildError::Invalid("an exception is empty".into()));
+        }
+        if exception.chars().count() > MAX_EXCEPTION_CHARS {
+            return Err(BuildError::Invalid(format!(
+                "the exception `{exception}` is longer than {MAX_EXCEPTION_CHARS} characters, too long for a person to check"
+            )));
+        }
+        Regex::new(exception).map_err(|err| {
+            BuildError::Invalid(format!(
+                "the exception `{exception}` does not compile: {err}"
+            ))
+        })?;
+    }
     let param = match &rule.constraint {
         Constraint::Never => return Ok(()),
         Constraint::ParamNotIn { param, .. } | Constraint::ParamIn { param, .. } => param,

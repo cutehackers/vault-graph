@@ -23,6 +23,7 @@ pub const BLOCKED_EXAMPLE: &str = "urn:vg:ns:blockedExample";
 pub const ALLOWED_EXAMPLE: &str = "urn:vg:ns:allowedExample";
 pub const ALTERNATIVE: &str = "urn:vg:ns:alternative";
 pub const ANYWHERE: &str = "urn:vg:ns:anywhere";
+pub const EXCEPTION: &str = "urn:vg:ns:exception";
 pub const DEFINITION: &str = "urn:vg:ns:definition";
 pub const BASIS: &str = "urn:vg:ns:basis";
 pub const KIND_CLASS: &str = "urn:vg:ns:Kind";

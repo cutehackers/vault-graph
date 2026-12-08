@@ -67,3 +67,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0059](0059-the-viewer-edits-the-frame-and-takes-any-correction-back.md) | The viewer renames, describes and removes kinds and relation definitions, and takes back any correction, also one of an earlier review | Asked for by the user. Built |
 | [0060](0060-a-person-marks-one-fact-as-replacing-another.md) | `vg facts replace` and the viewer record that one fact replaces another | Asked for by the user. Built |
 | [0061](0061-a-vault-page-is-linked-to-a-term-it-describes.md) | A Vault page is linked to a term it describes without naming it, by embeddings with the mean of the terms removed | Asked for by the user. Built. The threshold is not measured |
+| [0062](0062-a-rule-has-exceptions.md) | A rule has short exceptions next to its pattern, and a wrong block is fixed by adding one | Approved by the user. Built |

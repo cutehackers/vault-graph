@@ -1065,6 +1065,7 @@ mod tests {
             field: "command".into(),
             pattern: r"git\s+push\s+--force\s+\S+\s+(?P<branch>\S+)".into(),
             anywhere: false,
+            exceptions: Vec::new(),
         };
         let rule = Rule {
             id: RuleId::make("no force push to main").unwrap(),

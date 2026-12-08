@@ -64,6 +64,7 @@ fn publish_rule(project: &Path, branch: &str) -> String {
         field: "command".into(),
         pattern: r"git\s+push\s+(?:--force|-f)\s+\S+\s+(?P<branch>\S+)".into(),
         anywhere: false,
+        exceptions: Vec::new(),
     };
     let rule = Rule {
         id: RuleId::make(&format!("no force push to {branch}")).unwrap(),
@@ -400,12 +401,16 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
 
     let useless =
         json!({ "action": "fix", "id": id, "text": wrong, "values": ["main", "release"] });
-    assert!(call_as_allowing_user(dir.path(), "vg_rule", &useless).contains("must stay allowed"));
+    let (unchanged, asked) = call_mcp_as(dir.path(), "vg_rule", &useless, Dialog::Accept);
+    assert!(asked.is_empty(), "{asked:?}");
+    assert!(unchanged.contains("must stay allowed"), "{unchanged}");
     assert!(is_blocked(dir.path(), wrong));
     let broken = json!({ "action": "fix", "id": id, "text": wrong, "pattern": r"git\s+pull\s+(?P<branch>\S+)" });
+    let (unchanged, asked) = call_mcp_as(dir.path(), "vg_rule", &broken, Dialog::Accept);
+    assert!(asked.is_empty(), "{asked:?}");
     assert!(
-        call_as_allowing_user(dir.path(), "vg_rule", &broken)
-            .contains("does not block its own example")
+        unchanged.contains("does not block its own example"),
+        "{unchanged}"
     );
 
     let answer = call_as_allowing_user(dir.path(), "vg_rule", &fix);
@@ -417,6 +422,78 @@ fn a_wrong_block_is_fixed_from_the_conversation_only_when_the_user_says_so() {
             .out
             .contains("must allow: `git push --force fork main` -> allowed now")
     );
+}
+
+#[test]
+fn a_wrong_block_is_fixed_by_a_short_exception_the_user_can_read() {
+    let dir = make_project();
+    let id = publish_rule(dir.path(), "main");
+    let wrong = "git push --force origin main --dry-run";
+    assert!(is_blocked(dir.path(), wrong));
+
+    let long = format!(
+        r"git\s+push\s+(?:--force|-f)\s+\S+\s+(?P<branch>\S+){}",
+        "(?:x)?".repeat(40)
+    );
+    let too_long = json!({ "action": "fix", "id": id, "text": wrong, "pattern": long });
+    let (refused, asked) = call_mcp_as(dir.path(), "vg_rule", &too_long, Dialog::Accept);
+    assert!(asked.is_empty(), "{asked:?}");
+    assert!(
+        refused.contains("too long for the user to check"),
+        "{refused}"
+    );
+
+    let too_wide = json!({
+        "action": "fix", "id": id, "text": wrong, "exception": r"git\s+push",
+    });
+    let (refused, asked) = call_mcp_as(dir.path(), "vg_rule", &too_wide, Dialog::Accept);
+    assert!(asked.is_empty(), "{asked:?}");
+    assert!(
+        refused.contains("does not block its own example"),
+        "{refused}"
+    );
+    assert!(is_blocked(dir.path(), wrong));
+
+    let exception = r"git\s+push\s+--force\s+origin\s+main\s+--dry-run";
+    let fix = json!({ "action": "fix", "id": id, "text": wrong, "exception": exception });
+    let (answer, asked) = call_mcp_as(dir.path(), "vg_rule", &fix, Dialog::Accept);
+    assert_eq!(
+        asked,
+        vec![format!(
+            "vg: change rule `{id}`?\nIt will allow: `{wrong}`\nIt keeps blocking: `git push --force origin main`\nNew exception: {exception}"
+        )]
+    );
+    assert!(answer.starts_with("Fixed."), "{answer}");
+    assert!(!is_blocked(dir.path(), wrong));
+    assert!(is_blocked(dir.path(), "git push --force origin main"));
+    assert!(is_blocked(
+        dir.path(),
+        "git push --force origin main --dry-run && git push --force origin main"
+    ));
+    let list = run_vg(dir.path(), &["rules"], "").out;
+    assert!(list.contains(&format!("except: /{exception}/")), "{list}");
+
+    assert!(
+        run_vg(
+            dir.path(),
+            &["rules", "edit", &id, "--remove-exception", "git"],
+            ""
+        )
+        .err
+        .contains("the rule has no exception `git`")
+    );
+    assert!(
+        run_vg(
+            dir.path(),
+            &["rules", "edit", &id, "--remove-exception", exception],
+            ""
+        )
+        .ok
+    );
+    assert!(is_blocked(dir.path(), wrong));
+    let list = run_vg(dir.path(), &["rules"], "").out;
+    assert!(!list.contains("except:"), "{list}");
+    assert!(!list.contains("--dry-run"), "{list}");
 }
 
 #[test]
@@ -464,6 +541,7 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
         field: "command".into(),
         pattern: r"npm\s+publish".into(),
         anywhere: false,
+        exceptions: Vec::new(),
     };
     let rule = Rule {
         id: RuleId::make("no npm publish").unwrap(),
