@@ -234,6 +234,18 @@ enum FactsAction {
         #[arg(help = "Fact id")]
         second: String,
     },
+    #[command(
+        about = "Record that one fact replaces another. The old fact stays in the file and no longer reaches Claude"
+    )]
+    Replace {
+        #[arg(help = "The outdated fact: its id or its sentence, as `vg facts` shows it")]
+        old: String,
+        #[arg(
+            long = "with",
+            help = "The fact that holds now: its id or its sentence"
+        )]
+        new: String,
+    },
     #[command(about = "Remove a fact. A later build does not bring it back")]
     Retire {
         #[arg(help = "Fact id")]

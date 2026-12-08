@@ -153,7 +153,7 @@ pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
     }
 
     let score = |page: &VaultPage, among: &BTreeSet<&TermId>| {
-        page.mentions.iter().filter(|id| among.contains(id)).count()
+        page.list_linked().filter(|id| among.contains(id)).count()
     };
     let mut found: Vec<(usize, &VaultPage)> = pages
         .iter()

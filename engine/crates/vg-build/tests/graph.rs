@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use serde_json::json;
 use vg_build::{
     BatchDecision, BuildError, BuildReport, Builder, ChatModel, ChunkOptions, Embedder,
-    EmbeddingMerger, FrameOptions, RuleTester, approve_batch, list_batch, propose_frame,
-    show_batch,
+    EmbeddingMerger, FrameOptions, RuleTester, approve_batch, cluster, cluster_a_small_set,
+    list_batch, propose_frame, propose_kinds, remove_the_shared_part, show_batch, vault,
 };
 use vg_model::{
     Approval, Approver, ExtractedRelation, ExtractedTerm, Extraction, Kind, KindId, Proposal,
@@ -24,10 +24,13 @@ impl Embedder for WordEmbedder {
         Ok(texts
             .iter()
             .map(|text| {
-                WORDS
+                let mut vector: Vec<f32> = WORDS
                     .iter()
                     .map(|word| if text.contains(word) { 1.0 } else { 0.0 })
-                    .collect()
+                    .collect();
+                let has_no_word = vector.iter().all(|value| *value == 0.0);
+                vector.push(if has_no_word { 1.0 } else { 0.0 });
+                vector
             })
             .collect())
     }
@@ -1051,4 +1054,237 @@ fn a_fact_the_model_gave_to_vg_goes_to_the_command_the_sentence_names() {
         ]
     );
     assert!(report.published_terms.contains(&"vg verify".to_owned()));
+}
+
+const SMALL_SET: [(&str, &str); 10] = [
+    ("billing-api", "service"),
+    ("auth-api", "service"),
+    ("ledger-api", "service"),
+    ("report-api", "service"),
+    ("search-api", "service"),
+    ("mail-api", "service"),
+    ("payments crew", "team"),
+    ("data crew", "team"),
+    ("orders-store", "database"),
+    ("users-store", "database"),
+];
+
+struct SmallSetEmbedder;
+impl Embedder for SmallSetEmbedder {
+    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, BuildError> {
+        Ok(texts
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                let mut vector = vec![0.0_f32; 4 + texts.len()];
+                vector[0] = 3.0;
+                let group = if text.contains("-api") {
+                    1
+                } else if text.contains("crew") {
+                    2
+                } else {
+                    3
+                };
+                vector[group] = 1.0;
+                vector[4 + index] = 1.0;
+                vector
+            })
+            .collect())
+    }
+}
+
+#[test]
+fn ten_terms_get_their_largest_group_proposed_as_a_kind() {
+    let labels: Vec<String> = SMALL_SET
+        .iter()
+        .map(|(label, _)| (*label).to_owned())
+        .collect();
+    let vectors = SmallSetEmbedder.embed(&labels).unwrap();
+    let largest = |groups: Vec<Vec<usize>>| groups.iter().map(Vec::len).max().unwrap();
+    assert!(largest(cluster(&remove_the_shared_part(&vectors), 0.2)) < 6);
+    let groups = cluster_a_small_set(&vectors, 0.2);
+    assert_eq!(groups, vec![vec![0, 1, 2, 3, 4, 5], vec![6, 7], vec![8, 9]]);
+
+    let (_dir, store) = make_store();
+    for (label, word) in SMALL_SET {
+        store
+            .publish_term(&vg_model::Published::wrap_original(vg_model::Term {
+                id: vg_model::TermId::make(label).unwrap(),
+                label: label.into(),
+                aliases: vec![],
+                parent: None,
+                kind: None,
+                evidence: vg_model::Evidence {
+                    source: vg_model::Source::Document {
+                        path: "docs/services.md".into(),
+                    },
+                    quote: format!("{label} is a {word}."),
+                },
+            }))
+            .unwrap();
+    }
+    let chat = ScriptedChat {
+        extraction: make_first_extraction(),
+        answers: BTreeMap::new(),
+    };
+    let proposed =
+        propose_kinds(&store, &SmallSetEmbedder, &chat, FrameOptions::default()).unwrap();
+    let sizes: Vec<(String, usize)> = proposed
+        .iter()
+        .filter_map(|proposal| match &proposal.item {
+            ProposalItem::Kind {
+                proposed, members, ..
+            } => Some((proposed.id.to_string(), members.len())),
+            _ => None,
+        })
+        .collect();
+    assert!(sizes.contains(&("service".to_owned(), 6)), "{sizes:?}");
+    assert_eq!(sizes.len(), 3, "{sizes:?}");
+}
+
+const TOPICS: [&str; 3] = ["invoice", "deploy", "lunch"];
+
+struct TopicEmbedder;
+impl Embedder for TopicEmbedder {
+    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, BuildError> {
+        Ok(texts
+            .iter()
+            .map(|text| {
+                let text = text.to_lowercase();
+                TOPICS
+                    .iter()
+                    .map(|topic| if text.contains(topic) { 1.0 } else { 0.0 })
+                    .collect()
+            })
+            .collect())
+    }
+}
+
+fn write_page(vault: &std::path::Path, name: &str, title: &str, body: &str) {
+    let folder = vault.join("wiki/decisions");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join(name),
+        format!("---\ntitle: \"{title}\"\ntype: decision\n---\n\n# {title}\n\n{body}\n"),
+    )
+    .unwrap();
+}
+
+fn read_tree(folder: &std::path::Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            out.extend(read_tree(&path));
+        } else {
+            out.push((
+                path.display().to_string(),
+                std::fs::read_to_string(&path).unwrap(),
+            ));
+        }
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn a_vault_page_that_describes_a_term_without_naming_it_is_linked_and_an_unrelated_one_is_not() {
+    let (_dir, store) = make_store();
+    for (label, quote) in [
+        (
+            "billing-api",
+            "billing-api sends every invoice to the customer.",
+        ),
+        ("gateway", "gateway routes each deploy request."),
+    ] {
+        store
+            .publish_term(&vg_model::Published::wrap_original(vg_model::Term {
+                id: vg_model::TermId::make(label).unwrap(),
+                label: label.into(),
+                aliases: vec![],
+                parent: None,
+                kind: None,
+                evidence: vg_model::Evidence {
+                    source: vg_model::Source::Document {
+                        path: "docs/services.md".into(),
+                    },
+                    quote: quote.into(),
+                },
+            }))
+            .unwrap();
+    }
+    let folder = tempfile::tempdir().unwrap();
+    write_page(
+        folder.path(),
+        "charging.md",
+        "Charge on the first day",
+        "Every invoice goes out on the first day of the month.",
+    );
+    write_page(
+        folder.path(),
+        "noon.md",
+        "Lunch is at noon",
+        "Lunch starts at noon.",
+    );
+    write_page(
+        folder.path(),
+        "timeouts.md",
+        "gateway timeouts",
+        "gateway waits thirty seconds.",
+    );
+    store
+        .write_local_config(&vg_store::LocalConfig {
+            vault: vec![vg_store::VaultRef {
+                path: folder.path().display().to_string(),
+            }],
+        })
+        .unwrap();
+    let before = read_tree(folder.path());
+    let describing = vault::Describing {
+        embedder: &TopicEmbedder,
+        threshold: 0.6,
+    };
+
+    let report = vault::sync(&store, Some(describing)).unwrap();
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    assert_eq!((report.pages, report.linked, report.described), (3, 2, 1));
+    let find = |pages: &[vg_model::VaultPage], name: &str| {
+        pages
+            .iter()
+            .find(|page| page.path.ends_with(name))
+            .unwrap()
+            .clone()
+    };
+    let pages = store.read_vault_pages().unwrap();
+    let charging = find(&pages, "charging.md");
+    assert!(charging.mentions.is_empty());
+    assert_eq!(
+        charging.described,
+        vec![vg_model::TermId::make("billing-api").unwrap()]
+    );
+    assert!(!find(&pages, "noon.md").is_linked());
+    let timeouts = find(&pages, "timeouts.md");
+    assert_eq!(timeouts.mentions.len(), 1);
+    assert!(timeouts.described.is_empty());
+
+    let ontology = store.load().unwrap();
+    let found =
+        vg_verify::look_up_for_a_prompt(&ontology, &pages, "billing-api 요금 코드를 고치자");
+    let titles: Vec<&str> = found.pages.iter().map(|page| page.title.as_str()).collect();
+    assert_eq!(titles, vec!["Charge on the first day"]);
+
+    let again = vault::sync(&store, None).unwrap();
+    assert_eq!((again.read_again, again.described), (0, 1));
+    assert_eq!(read_tree(folder.path()), before);
+
+    write_page(
+        folder.path(),
+        "charging.md",
+        "Charge on the first day",
+        "This page is now about lunch and nothing else.",
+    );
+    let changed = vault::sync(&store, None).unwrap();
+    assert_eq!((changed.read_again, changed.described), (1, 0));
+    let later = vault::sync(&store, Some(describing)).unwrap();
+    assert_eq!(later.described, 0);
 }

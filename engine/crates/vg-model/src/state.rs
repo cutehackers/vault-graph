@@ -232,6 +232,10 @@ pub struct VaultPage {
     pub summary: String,
     #[serde(default)]
     pub mentions: Vec<TermId>,
+    #[serde(default)]
+    pub described: Vec<TermId>,
+    #[serde(default)]
+    pub described_with: String,
     pub modified: u64,
     pub size: u64,
 }
@@ -240,6 +244,15 @@ impl VaultPage {
     #[must_use]
     pub fn make_key(&self) -> String {
         format!("{}:{}", self.vault, self.path)
+    }
+
+    pub fn list_linked(&self) -> impl Iterator<Item = &TermId> {
+        self.mentions.iter().chain(&self.described)
+    }
+
+    #[must_use]
+    pub fn is_linked(&self) -> bool {
+        !self.mentions.is_empty() || !self.described.is_empty()
     }
 }
 

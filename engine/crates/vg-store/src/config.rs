@@ -73,6 +73,7 @@ pub struct FrameConfig {
     pub attach_threshold: f32,
     pub definition_min_count: usize,
     pub untyped_notice: usize,
+    pub small_set: usize,
 }
 
 impl Default for FrameConfig {
@@ -84,6 +85,21 @@ impl Default for FrameConfig {
             attach_threshold: 0.45,
             definition_min_count: 2,
             untyped_notice: 10,
+            small_set: 30,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VaultPagesConfig {
+    pub describe_threshold: f32,
+}
+
+impl Default for VaultPagesConfig {
+    fn default() -> Self {
+        Self {
+            describe_threshold: 0.22,
         }
     }
 }
@@ -109,6 +125,7 @@ pub struct Config {
     pub models: ModelsConfig,
     pub build: BuildConfig,
     pub frame: FrameConfig,
+    pub vault_pages: VaultPagesConfig,
     pub hooks: HooksConfig,
 }
 

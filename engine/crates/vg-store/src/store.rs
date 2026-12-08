@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use vg_model::{
     ActionDefinition, Fact, FactId, HeldFact, Judgment, Kind, KindId, Proposal, ProposalId,
     Published, RelationDefinition, RelationId, Rule, RuleId, Term, TermId, VaultCache, VaultPage,
@@ -38,10 +38,19 @@ const IGNORED: [&str; 7] = [
 
 const ATTRIBUTES: [&str; 2] = ["*.ttl merge=union", "*.jsonl merge=union"];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     files: Vec<(String, String)>,
     held: Vec<HeldFact>,
+    #[serde(default)]
+    proposals: Vec<Proposal>,
+}
+
+impl Snapshot {
+    #[must_use]
+    pub fn has_the_same_originals(&self, other: &Self) -> bool {
+        self.files == other.files && self.held == other.held
+    }
 }
 
 const ALLOWANCE_SECS: u64 = 600;
@@ -674,6 +683,7 @@ impl Store {
         Ok(Snapshot {
             files,
             held: self.list_held_facts()?,
+            proposals: self.list_proposals()?,
         })
     }
 
@@ -683,6 +693,12 @@ impl Store {
         }
         for held in &snapshot.held {
             self.hold_fact(held)?;
+        }
+        for proposal in self.list_proposals()? {
+            self.take_proposal(&proposal.id)?;
+        }
+        for proposal in &snapshot.proposals {
+            self.save_proposal(proposal)?;
         }
         self.run_locked(|| {
             for (file, text) in &snapshot.files {

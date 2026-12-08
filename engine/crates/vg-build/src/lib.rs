@@ -16,16 +16,18 @@ pub mod vault;
 pub use answers::SavedAnswers;
 pub use chunk::{ChunkOptions, chunk};
 pub use conflict::{Conflict, find_conflicts, keep_both, list_conflicts, list_conflicts_in};
-pub use correct::{Correction, NamedTriple, Quote, Recorded, correct, undo};
+pub use correct::{
+    Correction, NamedDefinition, NamedTriple, Quote, Recorded, correct, replace_fact, replay, undo,
+};
 pub use edit::{RuleEdit, edit_proposal, edit_rule, retire_rule};
 pub use error::BuildError;
 pub use extract::{ChatModel, extract};
 pub use filter::{Rejected, RuleTester, test_rule_on_examples, validate_rule};
 pub use frame::{
     FrameOptions, FrameReport, KindJudgment, Rejections, Settled, TermToJudge, cluster,
-    find_evidence_problem, find_frame_problem, judge_kinds, list_untyped_terms,
-    propose_definitions, propose_frame, propose_kinds, propose_stated_kind, replay_rejections,
-    settle_facts,
+    cluster_a_small_set, find_evidence_problem, find_frame_problem, judge_kinds,
+    list_untyped_terms, propose_definitions, propose_frame, propose_kinds, propose_stated_kind,
+    remove_the_shared_part, replay_rejections, settle_facts,
 };
 pub use http::{HttpChatModel, HttpEmbedder, list_served_models};
 pub use merge::{Embedder, EmbeddingMerger, TermMerger, measure_cosine};

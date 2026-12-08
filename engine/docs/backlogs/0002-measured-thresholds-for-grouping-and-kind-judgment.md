@@ -7,7 +7,7 @@
 
 ## What is missing
 
-The thresholds that group terms into kinds and judge the kind of a term are defaults taken from one project and one model.
+The thresholds that group terms into kinds and judge the kind of a term are defaults taken from one project and one model. The same holds for `frame.small_set`, the number of terms under which pairs are compared, and for `vault_pages.describe_threshold`, the score at which a Vault page is linked to a term it describes.
 
 ## Why it matters
 
@@ -22,3 +22,5 @@ The thresholds are measured on more than one project, the numbers are in `docs/v
 - [Not built yet](../../ARCHITECTURE.md#not-built-yet)
 
 ## Notes
+
+- 2026-12-08: `small_set` (30) and `describe_threshold` (0.22) were added with items 0003 and 0008. Each was tried on one project and is not measured.

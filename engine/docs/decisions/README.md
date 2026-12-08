@@ -63,3 +63,7 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0055](0055-a-statement-claude-did-not-record-is-brought-up-once.md) | A correction or team convention in the user's prompt that Claude did not record is brought up once when the turn ends | Decided while building, confirmed by the user |
 | [0056](0056-setup-can-also-connect-codex.md) | `vg setup --codex` writes the same hooks and the MCP server for Codex CLI | Confirmed by the user |
 | [0057](0057-setup-can-also-connect-cursor.md) | `vg setup --cursor` writes hooks and the MCP server for Cursor, and the hooks answer in Cursor's format | Asked for by the user. Not run in Cursor |
+| [0058](0058-a-small-set-of-terms-is-grouped-by-pairs.md) | Fewer than 30 terms are grouped by comparing every pair, so the largest group is proposed as a kind | Asked for by the user. Built |
+| [0059](0059-the-viewer-edits-the-frame-and-takes-any-correction-back.md) | The viewer renames, describes and removes kinds and relation definitions, and takes back any correction, also one of an earlier review | Asked for by the user. Built |
+| [0060](0060-a-person-marks-one-fact-as-replacing-another.md) | `vg facts replace` and the viewer record that one fact replaces another | Asked for by the user. Built |
+| [0061](0061-a-vault-page-is-linked-to-a-term-it-describes.md) | A Vault page is linked to a term it describes without naming it, by embeddings with the mean of the terms removed | Asked for by the user. Built. The threshold is not measured |

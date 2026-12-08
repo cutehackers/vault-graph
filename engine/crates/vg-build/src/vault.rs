@@ -6,9 +6,12 @@ use aho_corasick::{AhoCorasick, MatchKind};
 use vg_model::{TermId, VaultCache, VaultPage, shorten_hash};
 use vg_store::{Ontology, Store};
 
-use crate::BuildError;
+use crate::{BuildError, Embedder, measure_cosine};
 
 const SUMMARY_CHARS: usize = 240;
+const COMPARED_CHARS: usize = 1200;
+const DESCRIBED_PER_PAGE: usize = 2;
+const DESCRIBED_METHOD: &str = "without-the-shared-part";
 const MIN_NAME_CHARS: usize = 2;
 const SKIPPED_PAGES: [&str; 3] = ["index.md", "log.md", "inbox.md"];
 
@@ -18,7 +21,14 @@ pub struct VaultReport {
     pub pages: usize,
     pub read_again: usize,
     pub linked: usize,
+    pub described: usize,
     pub problems: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Describing<'a> {
+    pub embedder: &'a dyn Embedder,
+    pub threshold: f32,
 }
 
 #[must_use]
@@ -207,6 +217,8 @@ fn read_page(vault: &str, root: &Path, file: &Path, terms: &Terms) -> std::io::R
         status: field("status"),
         summary: field("summary").unwrap_or_else(|| take_first_paragraph(&page.body)),
         mentions: find_mentioned(terms, &searched),
+        described: Vec::new(),
+        described_with: String::new(),
         modified: meta
             .modified()
             .ok()
@@ -217,7 +229,100 @@ fn read_page(vault: &str, root: &Path, file: &Path, terms: &Terms) -> std::io::R
     })
 }
 
-pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
+fn read_text_to_compare(page: &VaultPage, file: &Path) -> String {
+    let body = std::fs::read_to_string(file)
+        .map(|text| parse(&text).body)
+        .unwrap_or_default();
+    let start: String = body.chars().take(COMPARED_CHARS).collect();
+    format!("{}\n{}\n{start}", page.title, page.summary)
+}
+
+fn average_vectors(vectors: &[Vec<f32>]) -> Vec<f32> {
+    let Some(width) = vectors.first().map(Vec::len) else {
+        return Vec::new();
+    };
+    #[allow(clippy::cast_precision_loss)]
+    let count = vectors.len() as f32;
+    (0..width)
+        .map(|at| vectors.iter().map(|vector| vector[at]).sum::<f32>() / count)
+        .collect()
+}
+
+fn describe_pages(
+    pages: &mut [VaultPage],
+    files: &[PathBuf],
+    ontology: &Ontology,
+    terms_hash: &str,
+    describing: Describing<'_>,
+    report: &mut VaultReport,
+) {
+    let mark = format!("{terms_hash}:{}:{DESCRIBED_METHOD}", describing.threshold);
+    let stale: Vec<usize> = (0..pages.len())
+        .filter(|index| pages[*index].described_with != mark)
+        .collect();
+    if stale.is_empty() || ontology.terms.is_empty() {
+        return;
+    }
+    let mut texts: Vec<String> = ontology
+        .terms
+        .iter()
+        .map(|term| {
+            let quote = term
+                .evidence
+                .as_ref()
+                .map(|evidence| evidence.quote.as_str())
+                .unwrap_or_default();
+            format!("{}: {quote}", term.label)
+        })
+        .collect();
+    texts.extend(
+        stale
+            .iter()
+            .map(|index| read_text_to_compare(&pages[*index], &files[*index])),
+    );
+    let vectors = match describing.embedder.embed(&texts) {
+        Ok(vectors) if vectors.len() == texts.len() => vectors,
+        Ok(vectors) => {
+            report.problems.push(format!(
+                "pages that describe a term without naming it were not looked for: asked for {} embeddings, got {}",
+                texts.len(),
+                vectors.len()
+            ));
+            return;
+        }
+        Err(err) => {
+            report.problems.push(format!(
+                "pages that describe a term without naming it were not looked for: {err}"
+            ));
+            return;
+        }
+    };
+    let (term_vectors, page_vectors) = vectors.split_at(ontology.terms.len());
+    let shared = average_vectors(term_vectors);
+    let term_vectors = crate::frame::remove_the_shared_part(term_vectors);
+    for (index, vector) in stale.iter().zip(page_vectors) {
+        let page = &mut pages[*index];
+        let vector: Vec<f32> = vector.iter().zip(&shared).map(|(a, b)| a - b).collect();
+        let vector = &vector;
+        let mut scored: Vec<(f32, &TermId)> = ontology
+            .terms
+            .iter()
+            .zip(&term_vectors)
+            .filter(|(term, _)| !page.mentions.contains(&term.id))
+            .map(|(term, term_vector)| (measure_cosine(vector, term_vector), &term.id))
+            .filter(|(score, _)| *score >= describing.threshold)
+            .collect();
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+        page.described = scored
+            .into_iter()
+            .take(DESCRIBED_PER_PAGE)
+            .map(|(_, id)| id.clone())
+            .collect();
+        page.described_with.clone_from(&mark);
+    }
+}
+
+pub fn sync(store: &Store, describing: Option<Describing<'_>>) -> Result<VaultReport, BuildError> {
     let config = store.read_local_config()?;
     let mut report = VaultReport::default();
     let old = store.read_vault_cache()?;
@@ -227,7 +332,8 @@ pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
         }
         return Ok(report);
     }
-    let terms = index_terms(&store.load()?);
+    let ontology = store.load()?;
+    let terms = index_terms(&ontology);
     let same_terms = old.terms == terms.hash;
     let known: BTreeMap<String, &VaultPage> = old
         .pages
@@ -235,6 +341,7 @@ pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
         .map(|page| (page.make_key(), page))
         .collect();
     let mut pages: Vec<VaultPage> = Vec::new();
+    let mut read_from: Vec<PathBuf> = Vec::new();
     for vault in &config.vault {
         let root = expand_home(&vault.path);
         let name = root
@@ -258,25 +365,37 @@ pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
                 .unwrap_or(&file)
                 .display()
                 .to_string();
-            let unchanged = known
-                .get(&format!("{name}:{relative}"))
-                .filter(|_| same_terms)
-                .filter(|have| {
-                    std::fs::metadata(&file).is_ok_and(|meta| {
-                        meta.len() == have.size
-                            && meta
-                                .modified()
-                                .ok()
-                                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-                                .is_some_and(|elapsed| elapsed.as_secs() == have.modified)
-                    })
-                });
-            match unchanged {
-                Some(have) => pages.push((*have).clone()),
+            let same_file = known.get(&format!("{name}:{relative}")).filter(|have| {
+                std::fs::metadata(&file).is_ok_and(|meta| {
+                    meta.len() == have.size
+                        && meta
+                            .modified()
+                            .ok()
+                            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                            .is_some_and(|elapsed| elapsed.as_secs() == have.modified)
+                })
+            });
+            match same_file.filter(|_| same_terms) {
+                Some(have) => {
+                    pages.push((*have).clone());
+                    read_from.push(file);
+                }
                 None => match read_page(&name, &root, &file, &terms) {
-                    Ok(page) => {
+                    Ok(mut page) => {
+                        if let Some(have) = same_file {
+                            page.described = have
+                                .described
+                                .iter()
+                                .filter(|id| {
+                                    ontology.find_term(id).is_some() && !page.mentions.contains(id)
+                                })
+                                .cloned()
+                                .collect();
+                            page.described_with.clone_from(&have.described_with);
+                        }
                         report.read_again += 1;
                         pages.push(page);
+                        read_from.push(file);
                     }
                     Err(err) => report
                         .problems
@@ -285,10 +404,21 @@ pub fn sync(store: &Store) -> Result<VaultReport, BuildError> {
             }
         }
     }
+    if let Some(describing) = describing {
+        describe_pages(
+            &mut pages,
+            &read_from,
+            &ontology,
+            &terms.hash,
+            describing,
+            &mut report,
+        );
+    }
     report.pages = pages.len();
-    report.linked = pages
+    report.linked = pages.iter().filter(|page| page.is_linked()).count();
+    report.described = pages
         .iter()
-        .filter(|page| !page.mentions.is_empty())
+        .filter(|page| !page.described.is_empty())
         .count();
     let cache = VaultCache {
         terms: terms.hash,

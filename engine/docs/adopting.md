@@ -135,13 +135,13 @@ A model wrote the facts, so some are wrong. Every fact shows its sentence. To re
 vg view --open
 ```
 
-To correct it, run `vg review open`. It opens the same page with editing and runs until you press Enter. There you change the kind of a term, or name a new kind for it when none fits, rename, merge or reject a term, confirm, reject, change or add a fact, and take the latest correction back. What you reject does not come back with the next build.
+To correct it, run `vg review open`. It opens the same page with editing and runs until you press Enter. There you change the kind of a term, or name a new kind for it when none fits, rename, merge or reject a term, confirm, reject, change or add a fact, and mark one fact as replacing an older one. In the 틀 tab you rename, describe or remove a kind or a relation definition. Every correction is listed under 보정 기록, and the × next to any of them takes it back, also after you closed the review and opened it again, as long as no build ran in between. What you reject does not come back with the next build.
 
 Commit `terms.ttl`, `facts.ttl`, `frame.ttl` and `judgments.jsonl` like the rules. Held facts stay on your machine.
 
-To bring your own notes in, link a Vault: `vg vault add ~/vaults/my-vault`. Each page becomes one entry that is offered to Claude when a prompt names a term the page mentions. `vg` reads the Vault and never writes to it. The link and the entries are personal and are not committed.
+To bring your own notes in, link a Vault: `vg vault add ~/vaults/my-vault`. Each page becomes one entry that is offered to Claude when a prompt names a term the page mentions or describes. `vg` reads the Vault and never writes to it. The link and the entries are personal and are not committed.
 
-When a sentence a fact quotes is rewritten, the next build replaces the fact if the new sentence says the same kind of thing about one of the two terms. When the sentence is gone, `vg doctor` and `vg verify` warn and name the fact. Remove it with `vg facts retire <id>` or correct it in the viewer.
+When a sentence a fact quotes is rewritten, the next build replaces the fact if the new sentence says the same kind of thing about one of the two terms. When the sentence is gone, `vg doctor` and `vg verify` warn and name the fact. Remove it with `vg facts retire <id>` or correct it in the viewer. When two facts are both in the documents and one is out of date, run `vg facts replace <old> --with <new>`: the old fact stays in the file and Claude no longer hears it.
 
 ## When something does not work
 

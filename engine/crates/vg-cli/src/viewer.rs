@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use vg_build::{Correction, Recorded};
 use vg_model::{Approver, Evidence, Fact, HeldFact, KindId, Source};
@@ -24,6 +25,8 @@ const SCRIPTS: [&str; 5] = [
     include_str!("../viewer/app.js"),
 ];
 const IDLE_LIMIT: Duration = Duration::from_secs(30 * 60);
+const REVIEW_FILE: &str = "review.json";
+const CORRECTIONS_KEPT: usize = 30;
 const REQUEST_LIMIT: usize = 1024 * 1024;
 
 struct Documents<'a> {
@@ -172,6 +175,7 @@ pub(crate) fn describe_graph(store: &Store) -> anyhow::Result<Value> {
                 "predicate": definition.predicate,
                 "from": find_kind_label(&ontology, Some(&definition.from)),
                 "to": find_kind_label(&ontology, Some(&definition.to)),
+                "description": definition.description,
             })
         })
         .collect();
@@ -234,11 +238,33 @@ pub(crate) fn write_page(
     Ok(())
 }
 
+#[derive(Serialize, Deserialize)]
 struct Applied {
     id: u64,
     correction: Correction,
     recorded: Vec<Recorded>,
     before: Snapshot,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedReview {
+    after: Snapshot,
+    next_id: u64,
+    applied: Vec<Applied>,
+}
+
+fn read_saved_review(store: &Store) -> (Vec<Applied>, u64) {
+    let saved = store
+        .read_cache(REVIEW_FILE)
+        .ok()
+        .flatten()
+        .and_then(|text| serde_json::from_str::<SavedReview>(&text).ok());
+    match (saved, store.take_snapshot()) {
+        (Some(saved), Ok(now)) if saved.after.has_the_same_originals(&now) => {
+            (saved.applied, saved.next_id)
+        }
+        _ => (Vec::new(), 0),
+    }
 }
 
 struct Session<'a> {
@@ -364,6 +390,21 @@ impl Session<'_> {
         Ok(graph)
     }
 
+    fn save(&mut self) -> anyhow::Result<()> {
+        let extra = self.applied.len().saturating_sub(CORRECTIONS_KEPT);
+        self.applied.drain(..extra);
+        let saved = SavedReview {
+            after: self.store.take_snapshot()?,
+            next_id: self.next_id,
+            applied: std::mem::take(&mut self.applied),
+        };
+        let written = serde_json::to_string(&saved)
+            .map_err(anyhow::Error::from)
+            .and_then(|text| Ok(self.store.write_cache(REVIEW_FILE, &text)?));
+        self.applied = saved.applied;
+        written
+    }
+
     fn apply(&mut self, body: &[u8]) -> anyhow::Result<Response> {
         let correction: Correction = match serde_json::from_slice(body) {
             Ok(correction) => correction,
@@ -384,6 +425,7 @@ impl Session<'_> {
                     recorded,
                     before,
                 });
+                self.save()?;
                 Ok(Response::make_json(200, &self.describe_editable_graph()?))
             }
             Err(err) => {
@@ -404,15 +446,48 @@ impl Session<'_> {
                 "no such correction in this review",
             ));
         };
-        if position + 1 != self.applied.len() {
+        let now = self.store.take_snapshot()?;
+        let mut later = self.applied.split_off(position + 1);
+        let Some(taken) = self.applied.pop() else {
+            return Ok(Response::make_error(
+                404,
+                "no such correction in this review",
+            ));
+        };
+        self.store.restore(&taken.before)?;
+        let mut befores = Vec::new();
+        let mut broken: Option<String> = None;
+        for applied in &later {
+            let before = self.store.take_snapshot()?;
+            match vg_build::replay(self.store, &applied.correction, Approver::Viewer) {
+                Ok(()) => befores.push(before),
+                Err(err) => {
+                    let action = serde_json::to_value(&applied.correction)
+                        .ok()
+                        .and_then(|value| value["action"].as_str().map(str::to_owned))
+                        .unwrap_or_default();
+                    broken = Some(format!(
+                        "the later correction `{action}` builds on this one: {err}"
+                    ));
+                    break;
+                }
+            }
+        }
+        if let Some(error) = broken {
+            self.store.restore(&now)?;
+            self.applied.push(taken);
+            self.applied.append(&mut later);
             return Ok(Response::make_json(
                 409,
-                &json!({ "error": "later corrections build on this one", "refused": true }),
+                &json!({ "error": error, "refused": true }),
             ));
         }
-        let applied = self.applied.remove(position);
-        self.store.restore(&applied.before)?;
-        vg_build::undo(self.store, &applied.recorded, Approver::Viewer)?;
+        for (applied, before) in later.iter_mut().zip(befores) {
+            applied.before = before;
+        }
+        self.applied.append(&mut later);
+        vg_build::undo(self.store, &taken.recorded, Approver::Viewer)?;
+        self.save()?;
         Ok(Response::make_json(200, &self.describe_editable_graph()?))
     }
 
@@ -473,12 +548,14 @@ pub(crate) fn serve_review(
     let store = project::open_existing(explicit)?;
     let listener = TcpListener::bind(("127.0.0.1", port)).context("cannot open a local port")?;
     listener.set_nonblocking(true)?;
+    let (applied, next_id) = read_saved_review(&store);
+    let earlier = applied.len();
     let mut session = Session {
         store: &store,
         token: make_token()?,
         port: listener.local_addr()?.port(),
-        applied: Vec::new(),
-        next_id: 0,
+        applied,
+        next_id,
     };
     let address = format!("http://127.0.0.1:{}/?t={}", session.port, session.token);
     println!("Review the graph at {address}");
@@ -510,8 +587,9 @@ pub(crate) fn serve_review(
         let _ = write_response(&stream, &response);
     }
     println!(
-        "Review closed. {} correction(s) were saved.",
-        session.applied.len()
+        "Review closed. {} correction(s) are saved, {} of them from before this review. Open the review again to take one back.",
+        session.applied.len(),
+        earlier.min(session.applied.len())
     );
     Ok(())
 }

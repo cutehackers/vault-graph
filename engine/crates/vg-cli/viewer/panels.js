@@ -1,6 +1,6 @@
 const buildToneDot = (tone) => buildElement("span", { class: "pip", style: `background:var(--${tone})` });
 const buildKindDot = (node) => buildElement("span", { class: "dot", style: `background:${pickKindColor(findKindOf(node))}` });
-const describeState = (edge) => (edge.confirmed ? "사람이 확인함" : isHeld(edge) ? "보관" : "게시");
+const describeState = (edge) => (edge.superseded ? "대체됨" : edge.confirmed ? "사람이 확인함" : isHeld(edge) ? "보관" : "게시");
 
 let toastTimer = 0;
 
@@ -88,7 +88,7 @@ function buildCheckRows(item) {
 const buildSection = (title, count) => buildElement("h4", {}, title, count == null ? null : buildElement("em", {}, count));
 const listNamesOf = (node) => [node.name, ...(node.aliases || [])];
 const buildStateChip = (edge) =>
-  buildElement("span", { class: `chip ${edge.confirmed ? "ok" : edge.tone}` }, describeState(edge));
+  buildElement("span", { class: `chip ${edge.superseded ? "warn" : edge.confirmed ? "ok" : edge.tone}` }, describeState(edge));
 
 function buildFactRow(edge, self) {
   const buildPredicateSpan = (text) => buildElement("span", { class: "p" }, text);
@@ -423,7 +423,7 @@ function renderTables() {
 
 function buildPlainTable(title, columns, rows, empty) {
   const head = buildElement("tr", {}, columns.map((column) => buildElement("th", {}, column)));
-  const body = rows.map((cells) => buildElement("tr", {}, cells.map((cell) => buildElement("td", { class: "q" }, cell))));
+  const body = rows.map((cells) => buildElement("tr", {}, cells.slice(0, columns.length).map((cell) => buildElement("td", { class: "q" }, cell))));
   return [
     buildElement("h4", { class: "frameTitle" }, title, buildElement("em", {}, rows.length)),
     rows.length ? buildElement("table", {}, buildElement("thead", {}, head), buildElement("tbody", {}, body)) : buildElement("div", { class: "more" }, empty),
@@ -437,14 +437,23 @@ function renderFrame() {
     kind.description,
     String(listTermsOf(kind).length),
     listTermsOf(kind).slice(0, 3).map((node) => node.name).join(", "),
+    isEditable() && buildKindActions(kind),
   ]);
   const countUses = (definition) =>
     EDGES.filter((edge) => edge.predicate === definition.predicate && edge.source.kind === definition.from && edge.target.kind === definition.to).length;
-  const definitions = (GRAPH_INPUT.relation_definitions || []).map((definition) => [definition.from, definition.predicate, definition.to, String(countUses(definition))]);
+  const definitions = (GRAPH_INPUT.relation_definitions || []).map((definition) => [
+    definition.from,
+    definition.predicate,
+    definition.to,
+    definition.description || "",
+    String(countUses(definition)),
+    isEditable() && buildRelationActions(definition),
+  ]);
+  const withActions = (columns) => (isEditable() ? [...columns, "고치기"] : columns);
   const statements = (GRAPH_INPUT.statements || []).map((fact) => [fact.statement, fact.quote, fact.document]);
   findElement("tFrame").replaceChildren(
-    ...buildPlainTable("종류", ["종류", "설명", "용어", "예"], kinds, "아직 종류가 없습니다. 엔진이 제안하면 `vg review`에서 확인합니다."),
-    ...buildPlainTable("관계 정의", ["어느 종류에서", "관계", "어느 종류로", "사실"], definitions, "아직 관계 정의가 없습니다."),
+    ...buildPlainTable("종류", withActions(["종류", "설명", "용어", "예"]), kinds, "아직 종류가 없습니다. 엔진이 제안하면 `vg review`에서 확인합니다."),
+    ...buildPlainTable("관계 정의", withActions(["어느 종류에서", "관계", "어느 종류로", "설명", "사실"]), definitions, "아직 관계 정의가 없습니다."),
     ...buildPlainTable("문장으로 적힌 사실", ["사실", "근거 문장", "문서"], statements, "문장으로만 적힌 사실이 없습니다."),
   );
 }

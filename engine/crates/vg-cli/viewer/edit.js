@@ -34,7 +34,7 @@ async function takeBack(id) {
     showCorrected(corrected, state.selected && makeItemKey(state.selected));
     showToast("되돌렸습니다");
   } catch (error) {
-    const why = error.refused ? "이 보정에 기대는 뒤의 보정이 있습니다. 그것을 먼저 되돌리세요." : error.message;
+    const why = error.refused ? `뒤에 한 보정이 이 보정에 기대고 있습니다. 그것을 먼저 되돌리세요. (${error.message})` : error.message;
     showToast(`되돌리지 못했습니다: ${why}`);
   }
 }
@@ -104,12 +104,32 @@ function buildFactForm(edge) {
   ];
 }
 
+function listFactsNear(edge) {
+  const ends = [edge.source, edge.target];
+  return EDGES.filter((other) => other !== edge && !isHeld(other) && !other.superseded && (ends.includes(other.source) || ends.includes(other.target)));
+}
+
+function buildReplaceForm(edge) {
+  const others = listFactsNear(edge);
+  if (!others.length) return [buildElement("div", { class: "sub" }, "이 사실과 같은 용어를 쓰는 다른 게시된 사실이 없습니다.")];
+  const old = buildElement("select", {}, others.map((other, i) => buildElement("option", { value: i }, describeTriple(nameTriple(other)))));
+  const save = () => correct({ action: "replace_fact", fact: nameTriple(edge), replaces: nameTriple(others[old.value]) }, makeItemKey(edge));
+  return [
+    buildField("옛 사실", old),
+    buildElement("div", { class: "sub" }, "지금 보는 사실이 고른 사실을 대신합니다. 옛 사실은 파일에 남고 Claude에게는 더 전달되지 않습니다."),
+    buildSaveButton(save),
+  ];
+}
+
 function buildEdgeActions(edge) {
   if (!isEditable()) return null;
   const editor = buildElement("div", { class: "editor", hidden: true });
-  const toggle = () => {
-    if (editor.hidden) editor.replaceChildren(...buildFactForm(edge));
-    editor.hidden = !editor.hidden;
+  let shown = null;
+  const toggle = (buildForm) => () => {
+    const isClosing = shown === buildForm && !editor.hidden;
+    editor.hidden = isClosing;
+    shown = buildForm;
+    if (!isClosing) editor.replaceChildren(...buildForm(edge));
   };
   return [
     buildElement(
@@ -117,7 +137,8 @@ function buildEdgeActions(edge) {
       { class: "actions" },
       buildActionButton("맞음", "ok", () => confirmFact(edge), "Y"),
       buildActionButton("틀림", "bad", () => rejectFact(edge), "N"),
-      buildActionButton("고치기", "", toggle),
+      buildActionButton("고치기", "", toggle(buildFactForm)),
+      !isHeld(edge) && !edge.superseded && buildActionButton("옛 사실 대신하기", "", toggle(buildReplaceForm)),
     ),
     editor,
   ];
@@ -244,8 +265,57 @@ function buildNodeActions(node) {
   ];
 }
 
+function buildFrameActions(edits, remove) {
+  if (!isEditable()) return null;
+  const cell = buildElement("span", { class: "frameActs" });
+  const showButtons = () => cell.replaceChildren(...buttons);
+  const openForm = (edit) => () => {
+    const input = buildElement("input", { value: edit.value, placeholder: edit.label });
+    const save = () => {
+      const value = input.value.trim();
+      if (value === edit.value || (edit.required && !value)) return showToast("바뀐 것이 없습니다");
+      edit.save(value);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") save();
+      if (event.key === "Escape") showButtons();
+    });
+    cell.replaceChildren(input, buildActionButton("저장", "primary", save), buildActionButton("취소", "", showButtons));
+    input.focus();
+    input.select();
+  };
+  const askAgain = () => cell.replaceChildren(buildActionButton("정말 지우기", "bad", remove), buildActionButton("취소", "", showButtons));
+  const buttons = [...edits.map((edit) => buildActionButton(edit.label, "", openForm(edit))), buildActionButton("지우기", "bad", askAgain)];
+  showButtons();
+  return cell;
+}
+
+const keepSelection = () => state.selected && makeItemKey(state.selected);
+
+function buildKindActions(kind) {
+  return buildFrameActions(
+    [
+      { label: "이름", value: kind.name, required: true, save: (value) => correct({ action: "rename_kind", kind: kind.name, value }, keepSelection()) },
+      { label: "설명", value: kind.description || "", save: (value) => correct({ action: "describe_kind", kind: kind.name, value }, keepSelection()) },
+    ],
+    () => correct({ action: "remove_kind", kind: kind.name }, keepSelection()),
+  );
+}
+
+function buildRelationActions(definition) {
+  const relation = { predicate: definition.predicate, from: definition.from, to: definition.to };
+  return buildFrameActions(
+    [
+      { label: "이름", value: definition.predicate, required: true, save: (value) => correct({ action: "rename_relation", relation, value }, keepSelection()) },
+      { label: "설명", value: definition.description || "", save: (value) => correct({ action: "describe_relation", relation, value }, keepSelection()) },
+    ],
+    () => correct({ action: "remove_relation", relation }, keepSelection()),
+  );
+}
+
 const CORRECTIONS_SHOWN = 40;
 const describeTriple = (triple) => `${triple.subject} ${triple.predicate} ${triple.object}`;
+const describeRelation = (relation) => `${relation.from} ${relation.predicate} ${relation.to}`;
 const CORRECTION_TEXT = {
   set_kind: (made) => ["종류", `${made.term} → ${made.value || NO_KIND}`],
   propose_kind: (made) => ["종류 제안", `${made.term} → ${made.value} (승인 대기)`],
@@ -256,10 +326,17 @@ const CORRECTION_TEXT = {
   reject_fact: (made) => ["틀림", describeTriple(made.fact)],
   change_fact: (made) => ["고침", `${describeTriple(made.fact)} → ${describeTriple(made.to)}`],
   add_fact: (made) => ["더함", describeTriple(made.fact)],
+  replace_fact: (made) => ["대신함", `${describeTriple(made.fact)} ← ${describeTriple(made.replaces)}`],
+  rename_kind: (made) => ["종류 이름", `${made.kind} → ${made.value}`],
+  describe_kind: (made) => ["종류 설명", `${made.kind}: ${made.value || "(비움)"}`],
+  remove_kind: (made) => ["종류 지움", made.kind],
+  rename_relation: (made) => ["관계 이름", `${describeRelation(made.relation)} → ${made.value}`],
+  describe_relation: (made) => ["관계 설명", `${describeRelation(made.relation)}: ${made.value || "(비움)"}`],
+  remove_relation: (made) => ["관계 지움", describeRelation(made.relation)],
 };
 
 function buildCorrectionRow(made) {
-  const [what, text] = CORRECTION_TEXT[made.action](made);
+  const [what, text] = (CORRECTION_TEXT[made.action] || (() => [made.action, ""]))(made);
   return buildElement(
     "div",
     { class: "fix", title: text },

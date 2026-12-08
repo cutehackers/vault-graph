@@ -1206,3 +1206,20 @@ select.kind, .field input, .field select {
   font-style: normal;
   opacity: 0.6;
 }
+
+.frameActs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.frameActs input {
+  min-width: 180px;
+  padding: 5px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
