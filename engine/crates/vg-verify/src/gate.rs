@@ -21,15 +21,14 @@ impl<C: RuleChecker> Gate<C> {
 
     pub fn check(&self, ontology: &Ontology, call: &ToolCall) -> Result<Verdict, VerifyError> {
         let found = match_actions(&ontology.actions, call);
-        if found.actions.is_empty() {
+        if found.occurrences.is_empty() {
             return found.settle(Verdict::Allow);
         }
-        let verdict = match list_engine_blocks(&ontology.rules_ttl, &found.actions) {
-            Some(blocks) => self.judge(
-                &format!("{}{blocks}", vocab::HEADER),
-                &found.call_only(),
-                &ontology.rules,
-            )?,
+        let verdict = match list_engine_blocks(&ontology.rules_ttl, &found.list_actions()) {
+            Some(blocks) => {
+                let shapes = format!("{}{blocks}", vocab::HEADER);
+                self.judge_each(&found, &ontology.rules, |data| (shapes.clone(), data))?
+            }
             None => self.judge_whole(ontology, &found)?,
         };
         found.settle(verdict)
@@ -38,18 +37,17 @@ impl<C: RuleChecker> Gate<C> {
     pub fn check_project(&self, store: &Store, call: &ToolCall) -> Result<Verdict, VerifyError> {
         let actions = store.load_actions()?;
         let found = match_actions(&actions, call);
-        if found.actions.is_empty() {
+        if found.occurrences.is_empty() {
             return found.settle(Verdict::Allow);
         }
         let rules_ttl = store.read_rules_text()?;
-        let verdict = match list_engine_blocks(&rules_ttl, &found.actions) {
+        let verdict = match list_engine_blocks(&rules_ttl, &found.list_actions()) {
             Some(blocks) => {
-                let shapes = format!("{}{blocks}", vocab::HEADER);
                 let rules = Ontology::parse_texts(Texts {
-                    rules: shapes,
+                    rules: format!("{}{blocks}", vocab::HEADER),
                     ..Texts::default()
                 })?;
-                self.judge(&rules.rules_ttl, &found.call_only(), &rules.rules)?
+                self.judge_each(&found, &rules.rules, |data| (rules.rules_ttl.clone(), data))?
             }
             None => self.judge_whole(&store.load()?, &found)?,
         };
@@ -57,16 +55,63 @@ impl<C: RuleChecker> Gate<C> {
     }
 
     fn judge_whole(&self, ontology: &Ontology, found: &Found) -> Result<Verdict, VerifyError> {
-        let data = format!(
-            "{}{}\n{}\n{}\n{}",
-            vocab::HEADER,
-            ontology.terms_ttl,
-            ontology.actions_ttl,
-            ontology.inferred_ttl,
-            turtle::call(&found.actions, &found.params),
-        );
         let shapes = format!("{}{}", vocab::HEADER, ontology.rules_ttl);
-        self.judge(&shapes, &data, &ontology.rules)
+        let wrap = |call: String| {
+            let data = format!(
+                "{}{}\n{}\n{}\n{call}",
+                vocab::HEADER,
+                ontology.terms_ttl,
+                ontology.actions_ttl,
+                ontology.inferred_ttl,
+            );
+            (shapes.clone(), data)
+        };
+        let mut violations = match self.judge_each(found, &ontology.rules, wrap)? {
+            Verdict::Deny { violations } => violations,
+            Verdict::Allow => Vec::new(),
+        };
+        if found.occurrences.len() > 1 {
+            let (shapes, data) = wrap(found.write_all_as_one_call());
+            if let Verdict::Deny { violations: more } =
+                self.judge(&shapes, &data, &ontology.rules)?
+            {
+                for violation in more {
+                    if !violations.contains(&violation) {
+                        violations.push(violation);
+                    }
+                }
+            }
+        }
+        if violations.is_empty() {
+            Ok(Verdict::Allow)
+        } else {
+            Ok(Verdict::Deny { violations })
+        }
+    }
+
+    fn judge_each(
+        &self,
+        found: &Found,
+        rules: &BTreeMap<RuleId, StoredRule>,
+        wrap: impl Fn(String) -> (String, String),
+    ) -> Result<Verdict, VerifyError> {
+        let mut violations: Vec<Violation> = Vec::new();
+        for occurrence in &found.occurrences {
+            let call = turtle::call(std::slice::from_ref(&occurrence.action), &occurrence.params);
+            let (shapes, data) = wrap(format!("{}{call}", vocab::HEADER));
+            if let Verdict::Deny { violations: more } = self.judge(&shapes, &data, rules)? {
+                for violation in more {
+                    if !violations.contains(&violation) {
+                        violations.push(violation);
+                    }
+                }
+            }
+        }
+        if violations.is_empty() {
+            Ok(Verdict::Allow)
+        } else {
+            Ok(Verdict::Deny { violations })
+        }
     }
 
     fn judge(
@@ -248,18 +293,39 @@ fn is_excepted(
     })
 }
 
-struct Found {
-    actions: Vec<ActionId>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Occurrence {
+    action: ActionId,
     params: Vec<(String, String)>,
+}
+
+struct Found {
+    occurrences: Vec<Occurrence>,
     broken: Option<VerifyError>,
 }
 
 impl Found {
-    fn call_only(&self) -> String {
+    fn list_actions(&self) -> Vec<ActionId> {
+        let mut actions: Vec<ActionId> = Vec::new();
+        for occurrence in &self.occurrences {
+            if !actions.contains(&occurrence.action) {
+                actions.push(occurrence.action.clone());
+            }
+        }
+        actions
+    }
+
+    fn write_all_as_one_call(&self) -> String {
+        let mut params: Vec<(String, String)> = Vec::new();
+        for pair in self.occurrences.iter().flat_map(|one| &one.params) {
+            if !params.contains(pair) {
+                params.push(pair.clone());
+            }
+        }
         format!(
             "{}{}",
             vocab::HEADER,
-            turtle::call(&self.actions, &self.params)
+            turtle::call(&self.list_actions(), &params)
         )
     }
 
@@ -269,6 +335,22 @@ impl Found {
             _ => Ok(verdict),
         }
     }
+}
+
+const MAX_OCCURRENCES: usize = 32;
+
+fn read_as_one_command_line(text: &str) -> String {
+    let joined = text.replace("\\\n", " ");
+    let mut out = String::with_capacity(joined.len());
+    let mut after_blank = false;
+    for ch in joined.chars() {
+        let blank = ch == ' ' || ch == '\t';
+        if !(blank && after_blank) {
+            out.push(if blank { ' ' } else { ch });
+        }
+        after_blank = blank;
+    }
+    out
 }
 
 fn find_required_text(pattern: &str) -> &str {
@@ -284,8 +366,7 @@ fn find_required_text(pattern: &str) -> &str {
 
 fn match_actions(actions: &[Published<ActionDefinition>], call: &ToolCall) -> Found {
     let mut found = Found {
-        actions: Vec::new(),
-        params: Vec::new(),
+        occurrences: Vec::new(),
         broken: None,
     };
     for action in actions {
@@ -297,6 +378,11 @@ fn match_actions(actions: &[Published<ActionDefinition>], call: &ToolCall) -> Fo
             Some(serde_json::Value::String(text)) => Cow::Borrowed(text),
             Some(other) => Cow::Owned(other.to_string()),
             None => continue,
+        };
+        let text: Cow<'_, str> = if action.tool == "Bash" && action.field == "command" {
+            Cow::Owned(read_as_one_command_line(&text))
+        } else {
+            text
         };
         if !text.contains(find_required_text(&action.pattern)) {
             continue;
@@ -315,24 +401,37 @@ fn match_actions(actions: &[Published<ActionDefinition>], call: &ToolCall) -> Fo
                 Vec::new()
             }
         };
-        let Some(captures) = pattern.captures_iter(&text).find(|captures| {
-            captures
-                .get(0)
-                .is_some_and(|whole| !is_excepted(action, &exceptions, &text, whole.start()))
-        }) else {
-            continue;
-        };
-        found.actions.push(action.id.clone());
-        for name in pattern.capture_names().flatten() {
-            if let Some(value) = captures.name(name) {
-                let value = value
-                    .as_str()
-                    .trim_end_matches([')', ';', '&', '|', '"', '\'', '`'])
-                    .trim_start_matches(['"', '\'']);
-                let pair = (name.to_owned(), value.to_owned());
-                if !found.params.contains(&pair) {
-                    found.params.push(pair);
+        let mut count = 0;
+        for captures in pattern.captures_iter(&text) {
+            let Some(whole) = captures.get(0) else {
+                continue;
+            };
+            if is_excepted(action, &exceptions, &text, whole.start()) {
+                continue;
+            }
+            let mut params: Vec<(String, String)> = Vec::new();
+            for name in pattern.capture_names().flatten() {
+                if let Some(value) = captures.name(name) {
+                    let value = value
+                        .as_str()
+                        .trim_end_matches([')', ';', '&', '|', '"', '\'', '`'])
+                        .trim_start_matches(['"', '\'']);
+                    let pair = (name.to_owned(), value.to_owned());
+                    if !params.contains(&pair) {
+                        params.push(pair);
+                    }
                 }
+            }
+            let occurrence = Occurrence {
+                action: action.id.clone(),
+                params,
+            };
+            if !found.occurrences.contains(&occurrence) {
+                found.occurrences.push(occurrence);
+                count += 1;
+            }
+            if count == MAX_OCCURRENCES {
+                break;
             }
         }
     }

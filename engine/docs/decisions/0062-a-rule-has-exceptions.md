@@ -32,4 +32,4 @@ How an exception is matched:
 - Show only examples in the dialog and keep the long pattern: the stored rule would stay unreadable.
 - A regular expression engine with "not followed by": it gives up the guarantee that a check takes a bounded time.
 - Exceptions on the rule instead of the action: two rules that share an action also share its pattern today, so the exception follows the pattern. The dialog names the other rules the change applies to.
-- A command line with two matches of one pattern is judged by its first match that no exception covers. Judging every match on its own is not built.
+- Every match of a pattern that no exception covers is judged on its own since [decision 0063](0063-every-command-of-a-line-is-judged.md).

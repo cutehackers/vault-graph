@@ -55,7 +55,7 @@ impl Verdict {
         }
         text.push_str(
             "\nGo on with the task another way and tell the user in one line what was blocked and why. \
-Only the user can change this: if the user says the rule blocked this by mistake, fix the rule with the vg_rule tool (action fix). If the user says to allow this one call once, call vg_rule with action allow_once and the exact blocked text, then run the same call again.",
+Only the user can change this: if the user says the rule blocked this by mistake, fix the rule with the vg_rule tool (action fix, with a short `exception` for what must pass). If the user says to allow this one call once, call vg_rule with action allow_once and the exact blocked text, then run the same call again.",
         );
         Some(text)
     }
