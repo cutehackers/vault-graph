@@ -19,10 +19,14 @@ pub use conflict::{Conflict, find_conflicts, keep_both, list_conflicts, list_con
 pub use correct::{
     Correction, NamedDefinition, NamedTriple, Quote, Recorded, correct, replace_fact, replay, undo,
 };
-pub use edit::{RuleEdit, edit_proposal, edit_rule, retire_rule};
+pub use edit::{
+    RuleEdit, edit_proposal, edit_rule, list_rules_sharing_action, preview_rule_edit, retire_rule,
+};
 pub use error::BuildError;
 pub use extract::{ChatModel, extract};
-pub use filter::{Rejected, RuleTester, test_rule_on_examples, validate_rule};
+pub use filter::{
+    MAX_EXCEPTION_CHARS, MAX_EXCEPTIONS, Rejected, RuleTester, test_rule_on_examples, validate_rule,
+};
 pub use frame::{
     FrameOptions, FrameReport, KindJudgment, Rejections, Settled, TermToJudge, cluster,
     cluster_a_small_set, find_evidence_problem, find_frame_problem, judge_kinds,

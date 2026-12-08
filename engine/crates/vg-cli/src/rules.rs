@@ -49,6 +49,9 @@ pub(crate) fn format_rule_lines(action: &ActionDefinition, rule: &Rule) -> Strin
         action.pattern,
         format_constraint(&rule.constraint),
     );
+    for exception in &action.exceptions {
+        out.push_str(&format!("\n    except: /{exception}/"));
+    }
     for (name, example) in [
         ("must block", &rule.blocked_example),
         ("must allow", &rule.allowed_example),
@@ -143,10 +146,12 @@ fn read_edit(args: EditArgs) -> anyhow::Result<RuleEdit> {
         also_allow: args.also_allow,
         alternative: args.alternative,
         anywhere: args.anywhere,
+        add_exception: args.add_exception,
+        remove_exception: args.remove_exception,
     };
     anyhow::ensure!(
         edit != RuleEdit::default(),
-        "nothing to change. Give --pattern, --values, --blocked-example, --allowed-example, --also-allow, --alternative or --anywhere."
+        "nothing to change. Give --pattern, --values, --blocked-example, --allowed-example, --also-allow, --alternative, --anywhere, --add-exception or --remove-exception."
     );
     Ok(edit)
 }

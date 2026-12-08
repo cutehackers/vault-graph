@@ -150,6 +150,8 @@ pub struct ActionDefinition {
     pub pattern: String,
     #[serde(default)]
     pub anywhere: bool,
+    #[serde(default)]
+    pub exceptions: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

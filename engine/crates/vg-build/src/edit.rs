@@ -13,9 +13,16 @@ pub struct RuleEdit {
     pub also_allow: Option<String>,
     pub alternative: Option<String>,
     pub anywhere: Option<bool>,
+    pub add_exception: Option<String>,
+    pub remove_exception: Option<String>,
 }
 
-fn apply(edit: RuleEdit, action: &mut ActionDefinition, rule: &mut Rule) -> Result<(), BuildError> {
+fn apply(
+    edit: RuleEdit,
+    action: &mut ActionDefinition,
+    rule: &mut Rule,
+    tester: &dyn RuleTester,
+) -> Result<(), BuildError> {
     if let Some(pattern) = edit.pattern {
         action.pattern = pattern;
     }
@@ -48,6 +55,31 @@ fn apply(edit: RuleEdit, action: &mut ActionDefinition, rule: &mut Rule) -> Resu
     if let Some(anywhere) = edit.anywhere {
         action.anywhere = anywhere;
     }
+    if let Some(exception) = edit.remove_exception {
+        let before = action.exceptions.len();
+        action.exceptions.retain(|kept| *kept != exception);
+        if action.exceptions.len() == before {
+            return Err(BuildError::Invalid(format!(
+                "the rule has no exception `{exception}`"
+            )));
+        }
+        let mut kept = Vec::new();
+        for example in std::mem::take(&mut rule.also_allowed) {
+            if !tester
+                .is_blocking(action, rule, &example)
+                .map_err(BuildError::Invalid)?
+            {
+                kept.push(example);
+            }
+        }
+        rule.also_allowed = kept;
+    }
+    if let Some(exception) = edit.add_exception
+        && !action.exceptions.contains(&exception)
+    {
+        action.exceptions.push(exception);
+        action.exceptions.sort();
+    }
     Ok(())
 }
 
@@ -63,19 +95,19 @@ pub fn edit_proposal(
             "only rule proposals can be edited".into(),
         ));
     };
-    apply(edit, action, rule)?;
+    apply(edit, action, rule, tester)?;
     validate_rule(action, rule)?;
     test_rule_on_examples(tester, action, rule)?;
     store.save_proposal(&proposal)?;
     Ok(())
 }
 
-pub fn edit_rule(
+pub fn preview_rule_edit(
     store: &Store,
     id: &RuleId,
     edit: RuleEdit,
     tester: &dyn RuleTester,
-) -> Result<(), BuildError> {
+) -> Result<(ActionDefinition, Rule), BuildError> {
     let ontology = store.load()?;
     let unknown = || BuildError::Invalid(format!("no published rule {id} that the engine wrote"));
     let mut rule = ontology
@@ -90,9 +122,39 @@ pub fn edit_rule(
         .find(|action| action.id == rule.action)
         .cloned()
         .ok_or_else(unknown)?;
-    apply(edit, &mut action, &mut rule)?;
+    apply(edit, &mut action, &mut rule, tester)?;
     validate_rule(&action, &rule)?;
     test_rule_on_examples(tester, &action, &rule)?;
+    Ok((action, rule))
+}
+
+pub fn list_rules_sharing_action(store: &Store, id: &RuleId) -> Result<Vec<RuleId>, BuildError> {
+    let ontology = store.load()?;
+    let Some(action) = ontology
+        .rules
+        .get(id)
+        .and_then(|info| info.rule.as_ref())
+        .map(|rule| rule.action.clone())
+    else {
+        return Ok(Vec::new());
+    };
+    Ok(ontology
+        .rules
+        .iter()
+        .filter(|(other, info)| {
+            *other != id && info.rule.as_ref().is_some_and(|rule| rule.action == action)
+        })
+        .map(|(other, _)| other.clone())
+        .collect())
+}
+
+pub fn edit_rule(
+    store: &Store,
+    id: &RuleId,
+    edit: RuleEdit,
+    tester: &dyn RuleTester,
+) -> Result<(), BuildError> {
+    let (action, rule) = preview_rule_edit(store, id, edit, tester)?;
     store.publish_rule(
         &Published::wrap_original(rule),
         &Published::wrap_original(action),

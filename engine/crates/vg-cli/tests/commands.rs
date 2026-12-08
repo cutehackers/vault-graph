@@ -56,6 +56,7 @@ fn propose(project: &Path, name: &str) {
         field: "command".into(),
         pattern: r"git\s+push\s+(?:--force|-f)\s+\S+\s+(?P<branch>\S+)".into(),
         anywhere: false,
+        exceptions: Vec::new(),
     };
     let rule = Rule {
         id: RuleId::make(&format!("no force push to {name}")).unwrap(),

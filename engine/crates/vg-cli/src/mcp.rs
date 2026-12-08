@@ -130,6 +130,11 @@ struct ReviewParams {
     #[schemars(description = "For edit: new values of the constraint.")]
     values: Option<Vec<String>>,
     #[serde(default)]
+    #[schemars(
+        description = r"For edit: a short regular expression for calls the rule must let pass, for example `npm\s+publish\s+--dry-run`. It is added to the rule's exceptions."
+    )]
+    exception: Option<String>,
+    #[serde(default)]
     #[schemars(description = "For edit: new text the rule must block.")]
     blocked_example: Option<String>,
     #[serde(default)]
@@ -180,7 +185,7 @@ enum RuleAction {
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct RuleParams {
     #[schemars(
-        description = "list: show the published rules. test: try a rule on `text`. fix: narrow a rule that blocked `text` by mistake. allow_once: let the blocked call `text` pass one time."
+        description = "list: show the published rules. test: try a rule on `text`. fix: make a rule stop blocking `text`, which it blocked by mistake, by adding an `exception`. allow_once: let the blocked call `text` pass one time."
     )]
     action: RuleAction,
     #[serde(default)]
@@ -192,7 +197,14 @@ struct RuleParams {
     )]
     text: Option<String>,
     #[serde(default)]
-    #[schemars(description = "For fix: the narrower regular expression.")]
+    #[schemars(
+        description = r"For fix, the usual way: a short regular expression for the calls the rule must let pass, for example `npm\s+publish\s+--dry-run`. The rule keeps its pattern and stops blocking what the exception matches. Write it like the rule's pattern, starting with the same command, and keep it as narrow as the user's words. For a command it must not reach past `;`, `&` or `|`."
+    )]
+    exception: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "For fix, only when the rule's pattern itself is wrong: the whole new regular expression. Do not use it to carve out one case, give `exception` for that. A pattern over 200 characters is refused."
+    )]
     pattern: Option<String>,
     #[serde(default)]
     #[schemars(description = "For fix: new values of the constraint.")]
@@ -207,10 +219,21 @@ struct VgServer {
     explicit: Option<PathBuf>,
 }
 
+const DIALOG_TEXT_CHARS: usize = 160;
+
+fn shorten_for_dialog(text: &str) -> String {
+    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one_line.chars().count() <= DIALOG_TEXT_CHARS {
+        return format!("`{one_line}`");
+    }
+    let head: String = one_line.chars().take(DIALOG_TEXT_CHARS).collect();
+    format!("`{head}…`")
+}
+
 fn format_terminal_command(action: &str) -> &'static str {
     match action {
         "approve" => "run `vg review approve <id>` in a terminal",
-        "fix" => "run `vg rules edit <id> --pattern '...'` in a terminal",
+        "fix" => "run `vg rules edit <id> --add-exception '...'` in a terminal",
         _ => "run the command themselves in a terminal",
     }
 }
@@ -412,6 +435,7 @@ Tell the user in one line: the document that still says the retired fact should 
                     blocked_example: params.blocked_example,
                     allowed_example: params.allowed_example,
                     alternative: params.alternative,
+                    add_exception: params.exception,
                     ..RuleEdit::default()
                 };
                 anyhow::ensure!(
@@ -502,32 +526,67 @@ Tell the user in one line that it reaches teammates through a pull request with 
                         "Rule {id} does not block that text, so there is nothing to fix in it. Use action test to find the rule that does."
                     ));
                 }
-                anyhow::ensure!(
-                    params.pattern.is_some() || params.values.is_some(),
-                    "fix needs a narrower `pattern` or new `values`"
-                );
+                if params.exception.is_none() && params.pattern.is_none() && params.values.is_none()
+                {
+                    return Ok(
+                        "Not changed. fix needs an `exception` for what the rule must let pass, or new `values`."
+                            .into(),
+                    );
+                }
+                if let Some(pattern) = &params.pattern
+                    && pattern.chars().count() > vg_build::MAX_EXCEPTION_CHARS
+                {
+                    return Ok(format!(
+                        "Not changed. The new pattern has more than {} characters, too long for the user to check. Leave the pattern as it is and give a short `exception` for what the rule must let pass.",
+                        vg_build::MAX_EXCEPTION_CHARS
+                    ));
+                }
+                let edit = RuleEdit {
+                    pattern: params.pattern.clone(),
+                    values: params.values.clone(),
+                    alternative: params.alternative,
+                    also_allow: Some(wrongly_blocked.to_owned()),
+                    add_exception: params.exception.clone(),
+                    ..RuleEdit::default()
+                };
+                let (_, changed) = match vg_build::preview_rule_edit(
+                    &store,
+                    &id,
+                    edit.clone(),
+                    &GateTester,
+                ) {
+                    Ok(changed) => changed,
+                    Err(err) => {
+                        return Ok(format!(
+                            "Not changed, and the user was not asked: {err}. Give an `exception` that matches the text and not the rule's own example."
+                        ));
+                    }
+                };
                 let mut message = format!(
-                    "vg: change rule `{id}` so that it no longer blocks `{wrongly_blocked}`?"
+                    "vg: change rule `{id}`?\nIt will allow: {}\nIt keeps blocking: {}",
+                    shorten_for_dialog(wrongly_blocked),
+                    shorten_for_dialog(&changed.blocked_example),
                 );
+                if let Some(exception) = &params.exception {
+                    message.push_str(&format!("\nNew exception: {exception}"));
+                }
                 if let Some(pattern) = &params.pattern {
                     message.push_str(&format!("\nNew pattern: {pattern}"));
                 }
                 if let Some(values) = &params.values {
                     message.push_str(&format!("\nNew values: {}", values.join(", ")));
                 }
-                message.push_str(
-                    "\nThe change is saved only if the rule still blocks its own example.",
-                );
+                let sharing = vg_build::list_rules_sharing_action(&store, &id)?;
+                if !sharing.is_empty() {
+                    let names: Vec<String> = sharing.iter().map(ToString::to_string).collect();
+                    message.push_str(&format!(
+                        "\nThe same change applies to: {}",
+                        names.join(", ")
+                    ));
+                }
                 if let Some(refused) = ask_and_refuse(context, "fix", message).await {
                     return Ok(refused);
                 }
-                let edit = RuleEdit {
-                    pattern: params.pattern,
-                    values: params.values,
-                    alternative: params.alternative,
-                    also_allow: Some(wrongly_blocked.to_owned()),
-                    ..RuleEdit::default()
-                };
                 vg_build::edit_rule(&store, &id, edit, &GateTester)?;
                 let (action, rule) = format_published(&store.load()?, &id)?;
                 Ok(format!(

@@ -69,6 +69,14 @@ vg rules retire <id>                        # remove a rule
 
 An id can be shortened to its start. `vg rules edit` also takes `--pattern`, `--blocked-example`, `--allowed-example`, `--also-allow`, `--alternative` and `--anywhere`.
 
+When a rule blocks something it should let pass, add an exception instead of rewriting the pattern:
+
+```bash
+vg rules edit <id> --add-exception 'npm\s+publish\s+--dry-run' --also-allow 'npm publish --dry-run'
+```
+
+The rule keeps its pattern and lets pass what the exception matches. `--remove-exception` takes it back. An exception covers one command only: `npm publish --dry-run && npm publish` is still blocked.
+
 Commit the change in `.vg/ontology/` on a branch and open a pull request.
 
 ## 4. Rules from documents

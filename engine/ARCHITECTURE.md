@@ -184,7 +184,7 @@ The viewer files are in `crates/vg-cli/viewer/` and are compiled into the binary
 
 One tool call is checked in this order.
 
-1. Find the action definitions in `actions.ttl` with the same tool name. If the text of the input field matches the regular expression, the call is that action. If no action matches, the call passes. For the `command` of `Bash` the expression matches only where a command starts, unless the action says `anywhere` ([decision 0027](docs/decisions/0027-match-where-a-command-starts.md)).
+1. Find the action definitions in `actions.ttl` with the same tool name. If the text of the input field matches the regular expression, the call is that action. If no action matches, the call passes. For the `command` of `Bash` the expression matches only where a command starts, unless the action says `anywhere` ([decision 0027](docs/decisions/0027-match-where-a-command-starts.md)). A match that one of the action's exceptions covers does not count: an exception is a short expression for calls the rule lets pass, it applies where the match starts, and for a command it cannot reach past `;`, `&` or `|` ([decision 0062](docs/decisions/0062-a-rule-has-exceptions.md)).
 2. Build one node that stands for this call. The values of the named groups become properties of that node, without the quotes around them and the shell punctuation after them.
 3. Validate the node against the SHACL shapes in `rules.ttl` that target a matched action. The validator sits behind the `RuleChecker` trait.
 4. If a shape is violated the verdict is `Deny`, with the rule statement, quote, source and the alternative the rule names. Otherwise it is `Allow`.
@@ -262,7 +262,7 @@ There are four MCP tools. The server instructions tell Claude which one belongs 
 | `vg_lookup` | Finds terms in a text and returns the terms, the rules about them, the facts one or two steps away and the Vault pages that mention or describe them. |
 | `vg_state` | Publishes a fact or rule the user stated, with examples and an alternative. If the quote is not in the recorded user prompts, the item goes to the review queue. The answer tells Claude to mention that teammates get the rule through a pull request. |
 | `vg_review` | Lists, tries, edits, approves or rejects pending proposals. Before the approval of a rule the server asks the user to confirm it in a dialog ([decision 0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides the list of kinds and relation definitions with the user's own words. `propose_kind` puts a kind the user named into that list. |
-| `vg_rule` | Lists and tries published rules, narrows a rule that blocked by mistake (`fix`), or lets one blocked call pass once (`allow_once`). Before either of the two the server asks the user to confirm it in a dialog. |
+| `vg_rule` | Lists and tries published rules, adds an exception to a rule that blocked by mistake (`fix`), or lets one blocked call pass once (`allow_once`). Before either of the two the server asks the user to confirm it in a dialog. |
 
 The dialog is an MCP elicitation: the server sends the description of the request to Claude Code, Claude Code shows it to the user with the choices to accept or decline, and the answer comes back to the same tool call. Claude cannot answer it. The server speaks MCP protocol 2025-11-25 at most, because later versions do not let a server send a request to the client. A client that cannot show the dialog gets a refusal that names the terminal command.
 

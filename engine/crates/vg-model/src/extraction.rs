@@ -130,6 +130,7 @@ impl RuleDraft {
             field: self.field,
             pattern: self.pattern,
             anywhere: self.anywhere,
+            exceptions: Vec::new(),
         };
         let rule = Rule {
             id: RuleId::make(&self.statement)?,

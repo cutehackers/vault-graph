@@ -597,3 +597,14 @@ Three reviewers read the code, the tests and the documents against the text of t
 - The help texts of `vg setup`, `vg diff`, `vg facts` and `vg review open` name what the commands do today.
 
 Not done by this review: a run of the GitHub workflows, a release, a click on the confirmation dialogs of Claude Code (rows 4 to 6 of [checklist.md](checklist.md)), and a session of Codex CLI or Cursor.
+
+## A real session with the dialogs of the MCP server (2026-12-08)
+
+The user ran a Claude Code session in a test project with three waiting rules and reported what appeared.
+
+- Approving a rule: Claude called `vg_review approve`, the dialog appeared, the user accepted, and the change log has the line `approved` with the reason `conversation`. The rule blocked `npm publish` from then on.
+- The first try failed with "no such proposal". The proposal files were made before the engine dropped the full stop at the end of an id, so the file name and the id differed. A proposal is now found by the id inside the file (`a_proposal_in_a_file_with_another_name_is_found_by_its_id`), and the second session approved the rule.
+- Fixing a wrong block: after "that rule blocked this by mistake, `npm publish --dry-run` must be allowed" the dialog "vg: change rule ..." appeared. It showed a new pattern of several hundred characters, cut off. This led to [decision 0062](decisions/0062-a-rule-has-exceptions.md).
+- After decision 0062, with the release binary in a copy of that project: `vg rules edit <id> --add-exception 'npm\s+publish\s+--dry-run'` was saved, `npm publish --dry-run` was allowed, and `npm publish` and `npm publish --dry-run && npm publish` stayed blocked. `flow.rs` checks the exact text of the new dialog (`a_wrong_block_is_fixed_by_a_short_exception_the_user_can_read`), and `gate.rs` checks how an exception is matched.
+- Not verified in a real session: the new dialog of `fix` as Claude Code draws it, and the dialog of "allow it once". Claude did not run the blocked command in that session, so nothing was there to allow once.
+

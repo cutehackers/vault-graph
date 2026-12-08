@@ -30,7 +30,7 @@ Say so in the conversation.
 That rule blocked this by mistake. It should only apply to the main branch.
 ```
 
-Claude proposes a narrower rule, and `vg` asks you to confirm the change in a dialog inside Claude Code. The engine saves it only if the rule still blocks its own example and now lets your command pass. If you are in a hurry, say "allow it once": after you confirm the prompt, that one command passes one time, and the rule stays as it is. Claude cannot do either without your confirmation, and both are logged.
+Claude proposes an exception to the rule, and `vg` asks you to confirm the change in a dialog inside Claude Code. The dialog shows what the rule will allow, what it keeps blocking and the exception. The engine saves it only if the rule still blocks its own example and now lets your command pass. If you are in a hurry, say "allow it once": after you confirm the prompt, that one command passes one time, and the rule stays as it is. Claude cannot do either without your confirmation, and both are logged.
 
 ## Proposing or changing a rule
 

@@ -339,6 +339,14 @@ struct EditArgs {
         help = "`true`: match the pattern anywhere in the text. `false`: only where a command starts"
     )]
     anywhere: Option<bool>,
+    #[arg(long)]
+    #[arg(
+        help = "Regular expression for calls the rule must let pass, for example `npm\\s+publish\\s+--dry-run`. It is added to the rule's exceptions"
+    )]
+    add_exception: Option<String>,
+    #[arg(long)]
+    #[arg(help = "An exception of the rule to remove, exactly as `vg rules` shows it")]
+    remove_exception: Option<String>,
 }
 
 #[derive(Subcommand)]

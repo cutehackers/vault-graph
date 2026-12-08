@@ -186,15 +186,65 @@ pub fn is_blocking(
 
 const COMMAND_START: &str = r"(?:(?m:^)|[;&|({`]|\$\()\s*(?:(?:sudo|command|exec|time|nohup|then|do|else)\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*";
 
-pub fn compile_action_regex(action: &vg_model::ActionDefinition) -> Result<Regex, VerifyError> {
-    let text = if action.tool == "Bash" && action.field == "command" && !action.anywhere {
-        format!("{COMMAND_START}(?:{})", action.pattern)
+fn is_at_command_start(action: &vg_model::ActionDefinition) -> bool {
+    action.tool == "Bash" && action.field == "command" && !action.anywhere
+}
+
+fn wrap_pattern(action: &vg_model::ActionDefinition, pattern: &str) -> String {
+    if is_at_command_start(action) {
+        format!("({COMMAND_START})({pattern})")
     } else {
-        action.pattern.clone()
-    };
-    Regex::new(&text).map_err(|err| VerifyError::Pattern {
+        format!("()({pattern})")
+    }
+}
+
+pub fn compile_action_regex(action: &vg_model::ActionDefinition) -> Result<Regex, VerifyError> {
+    Regex::new(&wrap_pattern(action, &action.pattern)).map_err(|err| VerifyError::Pattern {
         action: action.id.to_string(),
         message: err.to_string(),
+    })
+}
+
+pub fn compile_exception_regexes(
+    action: &vg_model::ActionDefinition,
+) -> Result<Vec<Regex>, VerifyError> {
+    action
+        .exceptions
+        .iter()
+        .map(|exception| {
+            Regex::new(&wrap_pattern(action, exception)).map_err(|err| VerifyError::Pattern {
+                action: action.id.to_string(),
+                message: format!("exception `{exception}`: {err}"),
+            })
+        })
+        .collect()
+}
+
+const COMMAND_BREAKS: [char; 6] = [';', '&', '|', '\n', '`', '('];
+
+fn is_excepted(
+    action: &vg_model::ActionDefinition,
+    exceptions: &[Regex],
+    text: &str,
+    start: usize,
+) -> bool {
+    exceptions.iter().any(|exception| {
+        let Some(captures) = exception.captures_at(text, start) else {
+            return false;
+        };
+        let (Some(whole), Some(body)) = (captures.get(0), captures.get(2)) else {
+            return false;
+        };
+        if whole.start() != start || body.is_empty() {
+            return false;
+        }
+        if !is_at_command_start(action) {
+            return true;
+        }
+        let ends_a_word = text[body.end()..].chars().next().is_none_or(|next| {
+            next.is_whitespace() || COMMAND_BREAKS.contains(&next) || next == ')'
+        });
+        ends_a_word && !body.as_str().contains(COMMAND_BREAKS)
     })
 }
 
@@ -258,7 +308,18 @@ fn match_actions(actions: &[Published<ActionDefinition>], call: &ToolCall) -> Fo
                 continue;
             }
         };
-        let Some(captures) = pattern.captures(&text) else {
+        let exceptions = match compile_exception_regexes(action) {
+            Ok(exceptions) => exceptions,
+            Err(err) => {
+                found.broken.get_or_insert(err);
+                Vec::new()
+            }
+        };
+        let Some(captures) = pattern.captures_iter(&text).find(|captures| {
+            captures
+                .get(0)
+                .is_some_and(|whole| !is_excepted(action, &exceptions, &text, whole.start()))
+        }) else {
             continue;
         };
         found.actions.push(action.id.clone());
