@@ -5,7 +5,7 @@
 - Added: 2026-12-08
 - Closed by: `16ddb80`
 
-## What is missing
+## What was missing
 
 The viewer cannot change the name or the description of a kind or a relation definition, and cannot remove one. They change through proposals and the review list.
 
@@ -19,7 +19,6 @@ The viewer renames, describes and removes a kind and a relation definition, each
 
 ## Where it is written
 
-- [Not built yet](../../ARCHITECTURE.md#not-built-yet)
 - [decision 0042](../decisions/0042-viewer-is-built.md)
 
 ## Notes

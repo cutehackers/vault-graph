@@ -7,15 +7,15 @@
 
 ## What is missing
 
-Cursor is not connected.
+`vg setup --cursor` writes the hook and MCP files of Cursor from its documentation. No session of Cursor was run with them.
 
 ## Why it matters
 
-A teammate who works in Cursor gets no checks and no memory.
+A teammate who works in Cursor depends on files nobody has seen work.
 
 ## Done when
 
-The user decides whether Cursor is supported. If it is, `vg setup` connects it and one real session is recorded.
+One real Cursor session is recorded: a rule blocks a call and a fact reaches the context.
 
 ## Where it is written
 

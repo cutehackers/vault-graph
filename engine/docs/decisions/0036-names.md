@@ -1,6 +1,6 @@
 # One thing has one name, and names follow fixed rules
 
-Status: Confirmed by the user. Two points wait for the user's answer
+Status: Confirmed by the user
 
 ## Decision
 

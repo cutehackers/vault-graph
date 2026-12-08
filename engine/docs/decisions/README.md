@@ -38,16 +38,16 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0030](0030-quiet-by-default.md) | The engine is silent unless a rule is involved, and asks once per session | Decided while building the engine |
 | [0031](0031-fix-and-allow-once-need-the-users-words.md) | A wrong block is repaired in the conversation: fix and allow once | Decided while building the engine |
 | [0032](0032-format-number.md) | The ontology folder carries a format number | Decided while building the engine |
-| [0033](0033-release-tags-and-install-script.md) | Engine releases use `engine-v` tags, one asset and an install script | Confirmed by the user. The version number is open |
+| [0033](0033-release-tags-and-install-script.md) | Engine releases use `engine-v` tags, one asset and an install script | Confirmed by the user. The user approved `0.1.0` for the first release. No tag is pushed until the user says so |
 | [0034](0034-a-check-reads-only-what-the-call-needs.md) | A check reads only what the call needs | Decided while building the engine, after the performance and safety review |
 | [0035](0035-code-carries-no-comments.md) | Code carries no comments | Confirmed by the user |
-| [0036](0036-names.md) | One thing has one name, and names follow fixed rules | Confirmed by the user. Two points wait for the user's answer |
+| [0036](0036-names.md) | One thing has one name, and names follow fixed rules | Confirmed by the user |
 | [0037](0037-frame-and-facts.md) | The knowledge graph is a frame and the facts that fill it | Confirmed by the user |
 | [0038](0038-kinds-are-proposed-from-groups.md) | Kinds are proposed from groups of similar terms | Confirmed by the user. The thresholds are not tuned |
 | [0039](0039-kind-judgment.md) | A new term gets a kind when two models agree | Confirmed by the user. The threshold is not tuned |
 | [0040](0040-batch-review-by-the-users-words.md) | Kinds and relation definitions are approved as one list, with the user's words | Confirmed by the user |
 | [0041](0041-facts-publish-when-they-fit-the-frame.md) | A fact is published when it fits the frame, and held when it does not | Confirmed by the user |
-| [0042](0042-viewer-is-built.md) | The viewer is built: one file to read, a short-lived process to correct | Confirmed by the user. Built |
+| [0042](0042-viewer-is-built.md) | The viewer is built: one file to read, a short-lived process to correct | Confirmed by the user. Built. Changed by 0059 |
 | [0043](0043-fact-lifetime.md) | A fact has a start date, can be replaced, and is reported when its sentence is gone | Confirmed by the user |
 | [0044](0044-vault-pages-are-nodes-in-the-cache.md) | A Vault page is one node, read into the cache and never written | Confirmed by the user |
 | [0045](0045-judgments-are-recorded.md) | Every judgment a person makes is recorded | Confirmed by the user |

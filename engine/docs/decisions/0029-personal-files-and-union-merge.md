@@ -4,9 +4,9 @@ Status: Decided while building the engine. Needs the user's confirmation
 
 ## Decision
 
-`.vg/.gitignore` keeps these out of git: `sessions/`, `cache/`, `.lock`, `ontology/log/` and `ontology/proposed/`. What is committed is the published ontology (`*.ttl`), `.gitattributes`, `format` and `config.toml`.
+`.vg/.gitignore` keeps these out of git: `sessions/`, `cache/`, `.lock`, `local.toml`, `ontology/log/`, `ontology/proposed/` and `ontology/held/`. What is committed is the published ontology (`*.ttl`), `judgments.jsonl`, `.gitattributes`, `format` and `config.toml`.
 
-`.vg/ontology/.gitattributes` holds `*.ttl merge=union`. Two branches that each add an item merge without a conflict, because each item is its own block between `# vg:begin` and `# vg:end`.
+`.vg/ontology/.gitattributes` holds `*.ttl merge=union` and `*.jsonl merge=union`. Two branches that each add an item merge without a conflict, because each item is its own block between `# vg:begin` and `# vg:end`.
 
 `vg doctor` and `vg verify` detect what a merge can still break, and name the item and the repair: conflict markers, the same block twice, and one block that holds the lines of two versions (both branches changed the same item).
 

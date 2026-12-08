@@ -24,7 +24,9 @@ Headless sessions cannot show what Claude Code draws on screen. These are the th
 | 18 | Tell Claude "postgres and mysql are databases" (use two of your own terms). | Claude says the kind waits for review and shows the numbered list. `vg frame` does not show the kind yet. After "승인" it does. |
 | 19 | In `vg review open`, open a term, choose "새 종류 제안…" in the kind select and type a name. | The page says 저장했습니다 and the term still has no kind. `vg review` in a terminal lists the kind with that term. |
 | 20 | In `vg review open`, open the 틀 tab, rename a kind, then describe a relation definition, then press × next to the first of the two under 보정 기록. | The kind has its old name again and the description is still there. `vg frame` shows the same. |
-| 21 | Run `vg facts replace <old> --with <new>` with two ids from `vg facts list`, then name a term of the old fact in a prompt. | `vg facts list` marks the old fact `replaced`, and Claude is not given it. |
+| 21 | In `vg review open`, open a fact, press 옛 사실 대신하기 and pick an older fact. | The older fact shows 대체됨 in the table, and `vg facts list` marks it `replaced`. |
+| 22 | With a Vault linked, name a term in a prompt that a Vault page describes without using its name. | Claude is given that page. A page about something unrelated is not given. |
+| 23 | Run `vg facts replace <old> --with <new>` with two ids from `vg facts list`, then name a term of the old fact in a prompt. | `vg facts list` marks the old fact `replaced`, and Claude is not given it. |
 
 Row 1 is the only step a teammate must do by hand.
 

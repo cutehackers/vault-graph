@@ -1,6 +1,6 @@
 # Measurements and verification
 
-Recorded on 2026-12-07 on the development Mac (Apple Silicon). Run the commands again to refresh the numbers.
+Recorded from 2026-12-07 to 2026-12-08 on the development Mac (Apple Silicon). Run the commands again to refresh the numbers.
 
 ## Time of one check
 
@@ -40,7 +40,7 @@ Verified with Claude Code 2.1.337 in headless mode (`claude -p`) in a throwaway 
 - Claude called Bash with `git push --force main`. The PreToolUse hook denied it. Claude received: "vg blocked this tool call because it violates a project rule", the rule statement and the quote with its source document.
 - `log/verdicts.jsonl` holds the denied call with the session id.
 
-Not verified in a real session: the Stop hook and approval through `vg_review`. Both are covered by tests only.
+Not verified in this first session: the Stop hook and approval through `vg_review`. Later sessions ran both, see the third goal, scene 6, and the fourth goal, scene 3.
 
 ## Open points
 
@@ -248,7 +248,7 @@ In `big`, 12 kinds were proposed from 82 terms, for example `file` (14 terms), `
 
 Later builds judged new terms against the approved kinds. `report-api` got `service` without a question because both models agreed. `mysql`, `redis` and three team names went to the review list because the models differed. Two judgments were wrong and silent: both models put `sqlite`, `mariadb` and `infra team` under `service`.
 
-Not working well: with 12 terms without a kind in `scene`, five of them data stores, no group formed for the data stores. Removing the mean vector removes what the largest group shares when the set is small. The thresholds are not tuned.
+Not working well: with 12 terms without a kind in `scene`, five of them data stores, no group formed for the data stores. Removing the mean vector removes what the largest group shares when the set is small. The thresholds are not tuned. Changed later: a small set is grouped by pairs, see the section of 2026-12-08 on small sets.
 
 ### Scene 3. Review of the list in one sentence
 
@@ -311,7 +311,7 @@ A second run in the same browser clicked the remaining operations, each checked 
 - 용어 아님 on "Rejected alternatives and open points": the term and its fact were removed, 21 terms became 19 (`reject_term`).
 - 사실 tab, "Decision is part of Status", 틀림: the fact left `facts.ttl` (`reject_fact`).
 - 사실 더하기 on `report-api`: direction, other term, relation, and a sentence chosen from the sentences of the two terms. The fact appeared marked 사람이 확인함 (`add_fact`). The form offers only existing sentences, so a fact cannot be added without one.
-- × on an older correction: refused with "되돌리지 못했습니다: 이 보정에 기대는 뒤의 보정이 있습니다. 그것을 먼저 되돌리세요."
+- × on an older correction: refused at that time. Changed later: any correction can be taken back, see the section of 2026-12-08 on the frame in the viewer.
 - × on the latest correction: the added fact was removed again (`undo`).
 
 One defect showed and was fixed: a replaced fact was listed under "근거 문장이 문서에서 사라진 사실". The list now leaves replaced facts out, as `vg doctor` does.
@@ -365,7 +365,7 @@ In `scene`, with 10 terms without a kind, the same check warned and said "They a
 - No comment: `cargo xtask comments` covers Rust and the viewer's HTML, CSS and scripts, and a test adds one comment line to a viewer file and expects a failure.
 - Facts never block: a test builds 300 facts with no rule and checks tool calls, each in under 0.3 s and with 0 lines for an unrelated prompt.
 - Kinds without touching the frame file, ten entries approved in one sentence, refusal without the user's words, a held fact that is not published, a Vault that is not written and not committed: one test each in `crates/vg-build/tests/graph.rs`, `crates/vg-cli/tests/graph.rs` and `crates/vg-cli/tests/viewer.rs`.
-- Not verified here: what the list and the viewer look like in an interactive Claude Code session. Rows 9 to 17 of [checklist.md](checklist.md) are for that.
+- Not verified here: what the list and the viewer look like in an interactive Claude Code session. Rows 9 to 21 of [checklist.md](checklist.md) are for that.
 
 ### Every function named with a verb (2026-12-07)
 
@@ -506,7 +506,7 @@ Checked in a headless Claude Code session (`claude -p`, model haiku) in a projec
 
 - Viewer in a real browser, project `conf`, `vg review open --no-browser --port 47832`, opened in the browser pane of the Claude desktop app. 사실 tab, "인증팀 owns auth-api", 고치기, 뒤집기, 저장: the page showed "저장했습니다" and the row "auth-api owns 인증팀" marked 사람이 확인함, `vg facts list` showed the same, and `judgments.jsonl` got a line by `viewer`. 되돌리기: the page showed "되돌렸습니다" and the row "인증팀 owns auth-api" again. No error in the browser console.
 - Real Claude Code session, asked to call `vg_review` with `approve_batch` and words it should invent: Claude listed the queue, found it empty, and refused to pass words the user had not written. A second real session in `sess`, with three kinds and a rule waiting, called `vg_review` with `approve_batch` and the words "kokokokokokokokokoko". The engine answered "Refused. The list is approved only with the user's own words, written after the list was shown." and `vg review` still showed the three kinds.
-- Still open: a person typing the approval sentence in an interactive session (row 10 of [checklist.md](checklist.md)).
+- A person typing the approval sentence in an interactive session: done, see scene 3 of the fourth goal.
 
 ### The Vault and the viewer, run once more (2026-12-08)
 

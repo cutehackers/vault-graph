@@ -11,7 +11,8 @@ A fact from a document needs evidence: its quote must be in the document. After 
 | One or both have no kind | any | Published without a check. |
 | Both have a kind | defined from the subject's kind to the object's kind | Published. |
 | Both have a kind | defined only in the other direction | Held. The reason says the direction is reversed. |
-| Both have a kind | not defined between these kinds | Held, and counted towards a proposal. |
+| Both have a kind | defined, but only between other kinds | Held, and counted towards a proposal. |
+| Both have a kind | no definition has this relation name | Published without a check, and counted towards a proposal. |
 
 A published fact needs no confirmation. A held fact is kept with its reason in `ontology/held/`, one JSON file per fact, and is shown by `vg facts held` and in the viewer. It is never dropped.
 

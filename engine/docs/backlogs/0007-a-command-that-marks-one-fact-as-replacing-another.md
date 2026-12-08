@@ -5,7 +5,7 @@
 - Added: 2026-12-08
 - Closed by: `16ddb80`
 
-## What is missing
+## What was missing
 
 Only a build marks a fact as replaced, in narrow cases: the sentence changed, or the user stated a new fact.
 
@@ -19,7 +19,6 @@ A command and a viewer action record that fact A replaces fact B, the old fact s
 
 ## Where it is written
 
-- [Not built yet](../../ARCHITECTURE.md#not-built-yet)
 - [decision 0043](../decisions/0043-fact-lifetime.md)
 - [decision 0052](../decisions/0052-a-stated-fact-can-replace-an-old-fact.md)
 
