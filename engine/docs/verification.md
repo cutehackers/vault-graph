@@ -524,3 +524,15 @@ A third run in the same browser, on port 47833, clicked the other corrections. E
 - Relation changed: 고치기, relation `is tested with`, 저장 (`add_fact` with `changed_from`). `vg facts list` showed only the new fact.
 
 The browser console had no message.
+
+### Scenes 1, 2, 4, 5 and 7 run again in a new project (2026-12-08)
+
+A new project `rerun` got four of the documents of `scene` (`services.md`, `teams.md`, `ownership.md`, `data.md`) and the same model settings. The model server was the one already running.
+
+- Scene 1. `vg build docs` took 34 s for four documents, one model call each, and published 13 facts. `vg facts list` showed each with its three parts, its sentence and its document, for example "billing-api calls ledger-api" with "billing-api calls ledger-api." from `docs/services.md`.
+- Scene 2. Nobody wrote `frame.ttl`. `vg review` proposed the kinds `api`, `database` and `team`, each on one line with a description and three examples. `vg review approve --all` approved them, and `vg frame` listed 3, 4 and 3 terms. `vg review` then proposed the relation definitions `owns: team -> api` and `uses: api -> database`, each seen twice, and they were approved the same way.
+- Scene 4. After `vg build docs/ownership.md --force`, `vg facts held` showed "report-api owns data team" with "the direction is reversed: `owns` goes from team to api, and this fact goes from api to team" and the sentence "The data team is owned by report-api." The fact was not in `vg facts list` as published.
+- Scene 5. The prompt hook printed 0 bytes for "1 더하기 1은?". For "billing-api를 고치려고 해" it printed five facts in 0.005 s, among them "ledger-api uses cockroachdb", which is two relations away from `billing-api`, and "and 3 more. Use the vg_lookup tool to see them." With no rule in the project, the tool hook printed 0 bytes for `rm -rf build`.
+- Scene 7. The sentence about mariadb was removed from `docs/data.md` without a build: `vg doctor` and `vg verify` both said "1 fact(s) quote a sentence that is no longer in docs/data.md: ledger-api uses mariadb" and kept the fact. The sentence "ledger-api uses cockroachdb." was then rewritten to "ledger-api uses yugabytedb in production." and built: `vg facts list` showed the old fact as "replaced" and the new one as "replaces ledger-api-uses-cockroachdb", and `facts.ttl` had `vg:validFrom` and `vg:supersedes`.
+
+What the model got wrong in this run: with the shorter sentence "ledger-api uses yugabytedb." it copied the sentence as "ledger-api uses uses yugabytedb.", so the term and the relation were refused and nothing was published. The held fact "invoice service reads postgres" is right to be held, because the sentence says `pg`.
