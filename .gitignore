@@ -1,15 +1,9 @@
-# OS
 .DS_Store
+.worktrees/
 
-# Python
 __pycache__/
 *.py[cod]
-
+.venv/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
-.venv/
-.vault-graph/premerge_contract_previews/
-.vault-graph/run/
-.vault-graph/cache/
-.worktrees/
