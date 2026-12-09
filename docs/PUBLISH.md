@@ -30,14 +30,14 @@
 
 | Workflow | Starts when | Does |
 | --- | --- | --- |
-| `ci` | A pull request, or a push to `main` | Runs `cargo xtask ci`, builds the release file and installs it into an empty home folder. |
-| `release` | A person runs it | Runs the same checks, then creates the tag and the release. |
+| `ci` | A pull request, or a push to `main` | Runs `cargo xtask ci` when a file under `engine/` other than a `.md` file changed. Otherwise it passes in seconds. |
+| `release` | A person runs it | Checks that `ci` on `main` passed on the engine code it releases, builds the release file, installs it into an empty home folder, then creates the tag and the release. |
 
 ## What keeps a release safe
 
 - Only the `release` workflow creates a tag. Nobody pushes one by hand.
 - The tag is created after every check has passed. A failed run leaves no tag and no release.
-- The run stops when the version differs from `engine/Cargo.toml`, when the tag already exists, or when the commit is not on `main`.
+- The run stops when the version differs from `engine/Cargo.toml`, when the tag already exists, when the commit is not on `main`, or when no passed `ci` run on `main` checked its engine code.
 - A tag is never moved or deleted. A bad release is followed by a new version.
 - The workflows use no secret other than the default `GITHUB_TOKEN`.
 
