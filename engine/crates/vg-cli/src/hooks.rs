@@ -4,8 +4,11 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::json;
 use vg_model::{ToolCall, Verdict};
-use vg_store::{ChangeRecord, PromptRecord, Store, read_clock};
-use vg_verify::{look_up_for_a_path, look_up_for_a_prompt};
+use vg_store::{ChangeRecord, Ontology, PromptRecord, Store, read_clock};
+use vg_verify::{
+    FILE_INDEX, FileIndex, Fingerprint, IndexedConflict, build_file_index, look_up_for_a_path,
+    look_up_for_a_prompt,
+};
 
 use crate::commands::check_and_log;
 use crate::rules::describe;
@@ -302,7 +305,78 @@ fn handle_session_start(store: &Store) -> anyhow::Result<Option<Answer>> {
     if let Err(err) = vg_build::vault::sync(store, None) {
         eprintln!("vg hook: the Vault pages were not read: {err}");
     }
+    refresh_the_file_index(store);
     Ok(None)
+}
+
+fn measure_the_originals(store: &Store) -> Fingerprint {
+    Fingerprint::measure_store(store, project::find_personal_dir().as_deref())
+}
+
+fn read_a_fresh_index(store: &Store, fingerprint: &Fingerprint) -> Option<FileIndex> {
+    match FileIndex::read(store) {
+        Ok(Some(index)) if !index.is_stale(fingerprint) => Some(index),
+        Ok(_) => None,
+        Err(err) => {
+            eprintln!("vg hook: the file index is read again from the ontology: {err}");
+            None
+        }
+    }
+}
+
+fn convert_to_indexed(conflict: &vg_build::Conflict) -> IndexedConflict {
+    IndexedConflict {
+        subject: conflict.subject.clone(),
+        predicate: conflict.predicate.clone(),
+        kind: conflict.kind.clone(),
+        facts: conflict.facts.clone(),
+    }
+}
+
+fn convert_from_indexed(conflict: IndexedConflict) -> vg_build::Conflict {
+    vg_build::Conflict {
+        subject: conflict.subject,
+        predicate: conflict.predicate,
+        kind: conflict.kind,
+        facts: conflict.facts,
+    }
+}
+
+fn write_the_file_index(
+    store: &Store,
+    ontology: &Ontology,
+    pages: &[vg_model::VaultPage],
+    conflicts: &[vg_build::Conflict],
+    fingerprint: &Fingerprint,
+) {
+    let indexed: Vec<IndexedConflict> = conflicts.iter().map(convert_to_indexed).collect();
+    let written = build_file_index(ontology, pages, &indexed, fingerprint)
+        .map_err(|err| err.to_string())
+        .and_then(|text| {
+            store
+                .write_cache(FILE_INDEX, &text)
+                .map_err(|err| err.to_string())
+        });
+    if let Err(err) = written {
+        eprintln!("vg hook: the file index was not written: {err}");
+    }
+}
+
+fn refresh_the_file_index(store: &Store) {
+    let fingerprint = measure_the_originals(store);
+    if read_a_fresh_index(store, &fingerprint).is_some() {
+        return;
+    }
+    let ontology = match store.load() {
+        Ok(ontology) => ontology,
+        Err(err) => {
+            eprintln!("vg hook: the file index was not written: {err}");
+            return;
+        }
+    };
+    let pages = store.read_vault_pages().unwrap_or_default();
+    let conflicts = vg_build::list_conflicts_in(store, &ontology).unwrap_or_default();
+    write_the_file_index(store, &ontology, &pages, &conflicts, &fingerprint);
 }
 
 fn format_context(
@@ -477,30 +551,103 @@ fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Opti
         .iter()
         .find_map(|field| call.input.get(*field).and_then(serde_json::Value::as_str))
         .or_else(|| find_path_in_a_patch(call))?;
-    let ontology = store.load().ok()?;
-    if ontology.terms.is_empty() {
+    let fingerprint = measure_the_originals(store);
+    let Some(index) = read_a_fresh_index(store, &fingerprint) else {
+        return tell_from_the_ontology(store, session_id, path, &fingerprint, false);
+    };
+    let named = index.find_named_terms(path);
+    if named.is_empty() || !index.has_anything_to_show(&named) {
         return None;
     }
-    let pages = store.read_vault_pages().unwrap_or_default();
-    let found = look_up_for_a_path(&ontology, &pages, path);
-    let pages = crate::graph::load_current_pages(&found);
+    let ids: Vec<&vg_model::TermId> = named.ids.iter().collect();
+    if !mark_the_terms_once(store, session_id, &ids) {
+        return None;
+    }
+    match index.look_up_named(&named, path) {
+        Ok(answer) => {
+            let shown: Vec<vg_model::Fact> = answer
+                .lookup
+                .facts
+                .iter()
+                .take(MAX_ITEMS)
+                .cloned()
+                .collect();
+            let conflicts: Vec<vg_build::Conflict> = answer
+                .list_conflicts_about(&shown)
+                .into_iter()
+                .map(convert_from_indexed)
+                .collect();
+            format_the_file_context(&answer.lookup, &conflicts)
+        }
+        Err(err) => {
+            eprintln!("vg hook: the file index is read again from the ontology: {err}");
+            tell_from_the_ontology(store, session_id, path, &fingerprint, true)
+        }
+    }
+}
+
+fn mark_the_terms_once(store: &Store, session_id: &str, ids: &[&vg_model::TermId]) -> bool {
+    let mut names: Vec<&str> = Vec::new();
+    for id in ids {
+        if !names.contains(&id.read_text()) {
+            names.push(id.read_text());
+        }
+    }
+    let key = format!("file-{}", vg_build::hash_content(&names.join("\n")));
+    store.mark_once(session_id, &key).unwrap_or(false)
+}
+
+fn format_the_file_context(
+    found: &vg_verify::Lookup,
+    conflicts: &[vg_build::Conflict],
+) -> Option<String> {
+    let pages = crate::graph::load_current_pages(found);
     if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
         return None;
     }
-    let names: Vec<&str> = found.terms.iter().map(|term| term.id.read_text()).collect();
-    let key = format!("file-{}", vg_build::hash_content(&names.join("\n")));
-    if !store.mark_once(session_id, &key).unwrap_or(false) {
+    Some(format_context(
+        "[vg] What the project knows about this file:",
+        found,
+        &pages,
+        conflicts,
+    ))
+}
+
+fn tell_from_the_ontology(
+    store: &Store,
+    session_id: &str,
+    path: &str,
+    fingerprint: &Fingerprint,
+    is_marked: bool,
+) -> Option<String> {
+    let ontology = store.load().ok()?;
+    let pages = store.read_vault_pages().unwrap_or_default();
+    let every_conflict = vg_build::list_conflicts_in(store, &ontology).unwrap_or_default();
+    write_the_file_index(store, &ontology, &pages, &every_conflict, fingerprint);
+    if ontology.terms.is_empty() {
+        return None;
+    }
+    let found = look_up_for_a_path(&ontology, &pages, path);
+    if found.rules.is_empty()
+        && found.facts.is_empty()
+        && crate::graph::load_current_pages(&found).is_empty()
+    {
+        return None;
+    }
+    let ids: Vec<&vg_model::TermId> = found.terms.iter().map(|term| &term.id).collect();
+    if !is_marked && !mark_the_terms_once(store, session_id, &ids) {
         return None;
     }
     let shown: Vec<vg_model::Fact> = found.facts.iter().take(MAX_ITEMS).cloned().collect();
-    let conflicts = crate::graph::list_conflicts_about(store, &ontology, &shown);
-    let context = format_context(
-        "[vg] What the project knows about this file:",
-        &found,
-        &pages,
-        &conflicts,
-    );
-    Some(context)
+    let conflicts: Vec<vg_build::Conflict> = if shown.is_empty() {
+        Vec::new()
+    } else {
+        every_conflict
+            .into_iter()
+            .filter(|conflict| shown.iter().any(|fact| conflict.is_about(fact)))
+            .collect()
+    };
+    format_the_file_context(&found, &conflicts)
 }
 
 fn handle_pre_tool(

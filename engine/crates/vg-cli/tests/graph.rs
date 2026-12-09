@@ -47,8 +47,28 @@ fn run_vg(project: &Path, args: &[&str], stdin: &str) -> Run {
         .args(args)
         .current_dir(project)
         .env("VG_PERSONAL_DIR", project.join("no-personal"))
-        .env("VG_NO_UPDATE_CHECK", "1");
+        .env("VG_NO_UPDATE_CHECK", "1")
+        .env("PATH", put_fake_claude_first_on_path());
     run(command, stdin)
+}
+
+fn put_fake_claude_first_on_path() -> std::ffi::OsString {
+    static PATH: std::sync::OnceLock<std::ffi::OsString> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fake-claude");
+        std::fs::create_dir_all(&folder).unwrap();
+        let script = folder.join("claude");
+        if !script.exists() {
+            let temp = folder.join(format!("claude.{}", std::process::id()));
+            std::fs::write(&temp, "#!/bin/sh\nexit 0\n").unwrap();
+            std::fs::set_permissions(&temp, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+            std::fs::rename(&temp, &script).unwrap();
+        }
+        let rest = std::env::var_os("PATH").unwrap_or_default();
+        std::env::join_paths(std::iter::once(folder).chain(std::env::split_paths(&rest))).unwrap()
+    })
+    .clone()
 }
 
 fn make_project() -> tempfile::TempDir {
@@ -510,6 +530,7 @@ fn what_was_read_from_a_vault_never_enters_git() {
     make_small_graph(dir.path());
     let vault = make_vault();
     assert!(run_git(dir.path(), &["init", "-q", "-b", "main"]).ok);
+    share_the_ontology(dir.path());
     assert!(
         run_vg(
             dir.path(),
@@ -1051,6 +1072,13 @@ fn the_fact_of_the_most_exactly_named_term_comes_first() {
     assert!(exact < loose, "{found}");
 }
 
+fn share_the_ontology(dir: &Path) {
+    assert!(run_git(dir, &["add", "-f", ".vg/ontology"]).ok);
+    let done = run_git(dir, &["commit", "-q", "-m", "share the ontology"]);
+    assert!(done.ok, "{}", done.err);
+    assert!(run_vg(dir, &["init"], "").ok);
+}
+
 fn run_git_in(dir: &Path, args: &[&str]) {
     let done = std::process::Command::new("git")
         .arg("-C")
@@ -1076,6 +1104,7 @@ fn a_branch_shows_the_reviewer_the_facts_it_adds_and_removes_with_their_sentence
     let old = add_fact(&store, "billing-api", "uses", "mysql");
     add_fact(&store, "payments team", "owns", "billing-api");
     run_git_in(dir.path(), &["init", "-q", "-b", "main"]);
+    share_the_ontology(dir.path());
     run_git_in(dir.path(), &["add", "-A"]);
     run_git_in(dir.path(), &["commit", "-q", "-m", "facts"]);
     run_git_in(dir.path(), &["checkout", "-q", "-b", "change"]);
@@ -1265,6 +1294,7 @@ fn a_branch_whose_fact_differs_from_a_fact_of_main_says_so_to_the_reviewer() {
     }
     add_fact_from(&store, "billing-api", "uses", "mysql", "docs/old.md");
     run_git_in(dir.path(), &["init", "-q", "-b", "main"]);
+    share_the_ontology(dir.path());
     run_git_in(dir.path(), &["add", "-A"]);
     run_git_in(dir.path(), &["commit", "-q", "-m", "facts"]);
     run_git_in(dir.path(), &["checkout", "-q", "-b", "change"]);

@@ -70,3 +70,5 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0062](0062-a-rule-has-exceptions.md) | A rule has short exceptions next to its pattern, and a wrong block is fixed by adding one | Approved by the user. Built |
 | [0063](0063-every-command-of-a-line-is-judged.md) | Every command of a line is judged on its own, blanks do not matter, and "allow once" works before the call was tried | Asked for by the user. Built |
 | [0064](0064-ci-checks-only-changed-engine-code-and-release-reuses-it.md) | CI checks only changed engine code, and a release reuses the check of `main` instead of running it again | Asked for by the user. Built |
+| [0065](0065-file-hook-reads-a-path-index.md) | The file hook reads a path index in the cache and parses only what the path names | Asked for by the user. Built |
+| [0066](0066-solo-mode-and-team-mode.md) | A project is in solo mode until git tracks its ontology, and `vg share` moves it to team mode | Asked for by the user. Built |

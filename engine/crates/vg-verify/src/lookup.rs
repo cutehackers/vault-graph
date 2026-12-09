@@ -55,7 +55,7 @@ pub fn has_mention(haystack: &str, name: &str) -> bool {
     false
 }
 
-fn fold_text(text: &str) -> String {
+pub(crate) fn fold_text(text: &str) -> String {
     text.to_lowercase()
         .chars()
         .map(|c| if matches!(c, '-' | '_') { ' ' } else { c })
@@ -66,28 +66,43 @@ fn cover_mentions(haystack: &str, name: &str) -> String {
     haystack.replace(name, &"\u{1}".repeat(name.len()))
 }
 
-#[must_use]
-pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
+pub(crate) fn sort_names<K: Ord>(names: &mut [(String, K)]) {
+    names.sort_by(|a, b| (b.0.chars().count(), &a.0, &a.1).cmp(&(a.0.chars().count(), &b.0, &b.1)));
+}
+
+pub(crate) fn find_named<'a, K: Ord + Copy>(
+    sorted_names: impl IntoIterator<Item = (&'a str, K)>,
+    text: &str,
+) -> BTreeMap<K, usize> {
     let mut haystack = fold_text(text);
-    let mut every_name: Vec<(String, &StoredTerm)> = ontology
-        .terms
-        .iter()
-        .flat_map(|term| term.list_names().map(move |name| (fold_text(name), term)))
-        .collect();
-    every_name.sort_by(|a, b| {
-        (b.0.chars().count(), &a.0, &a.1.id).cmp(&(a.0.chars().count(), &b.0, &b.1.id))
-    });
-    let mut named: BTreeSet<&TermId> = BTreeSet::new();
-    let mut weight: BTreeMap<&TermId, usize> = BTreeMap::new();
-    for (name, term) in &every_name {
+    let mut weight: BTreeMap<K, usize> = BTreeMap::new();
+    for (name, key) in sorted_names {
         if has_mention(&haystack, name) {
-            named.insert(&term.id);
             let length = name.chars().count();
-            let longest = weight.entry(&term.id).or_insert(0);
+            let longest = weight.entry(key).or_insert(0);
             *longest = (*longest).max(length);
             haystack = cover_mentions(&haystack, name);
         }
     }
+    weight
+}
+
+#[must_use]
+pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
+    let mut every_name: Vec<(String, &TermId)> = ontology
+        .terms
+        .iter()
+        .flat_map(|term| {
+            term.list_names()
+                .map(move |name| (fold_text(name), &term.id))
+        })
+        .collect();
+    sort_names(&mut every_name);
+    let weight = find_named(
+        every_name.iter().map(|(name, id)| (name.as_str(), *id)),
+        text,
+    );
+    let named: BTreeSet<&TermId> = weight.keys().copied().collect();
     let terms: Vec<StoredTerm> = ontology
         .terms
         .iter()
@@ -175,7 +190,7 @@ pub fn look_up(ontology: &Ontology, pages: &[VaultPage], text: &str) -> Lookup {
     }
 }
 
-fn is_one_plain_word(name: &str) -> bool {
+pub(crate) fn is_one_plain_word(name: &str) -> bool {
     !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase())
 }
 
@@ -201,14 +216,17 @@ pub fn look_up_for_a_prompt(ontology: &Ontology, pages: &[VaultPage], text: &str
     found
 }
 
+pub(crate) fn is_a_name_of_its_own(haystack: &str, folded_name: &str, is_plain: bool) -> bool {
+    !is_plain && has_mention(haystack, folded_name)
+}
+
 #[must_use]
 pub fn look_up_for_a_path(ontology: &Ontology, pages: &[VaultPage], path: &str) -> Lookup {
     let found = look_up(ontology, pages, path);
     let haystack = fold_text(path);
     let has_a_name_of_its_own = found.terms.iter().any(|term| {
         term.list_names()
-            .filter(|name| has_mention(&haystack, &fold_text(name)))
-            .any(|name| !is_one_plain_word(name))
+            .any(|name| is_a_name_of_its_own(&haystack, &fold_text(name), is_one_plain_word(name)))
     });
     if has_a_name_of_its_own {
         found

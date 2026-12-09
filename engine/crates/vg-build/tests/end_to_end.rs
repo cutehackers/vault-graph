@@ -115,7 +115,7 @@ fn make_extraction() -> Extraction {
 fn make_store() -> (tempfile::TempDir, Store) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path());
-    store.init().unwrap();
+    store.init(vg_store::Sharing::Team).unwrap();
     (dir, store)
 }
 

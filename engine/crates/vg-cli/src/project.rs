@@ -11,7 +11,7 @@ pub(crate) fn find_project(start: &Path) -> PathBuf {
         .to_owned()
 }
 
-fn find_personal_dir() -> Option<PathBuf> {
+pub(crate) fn find_personal_dir() -> Option<PathBuf> {
     let dir = match std::env::var_os("VG_PERSONAL_DIR") {
         Some(dir) => PathBuf::from(dir),
         None => PathBuf::from(std::env::var_os("HOME")?)

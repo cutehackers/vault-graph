@@ -36,6 +36,12 @@ const IGNORED: [&str; 7] = [
     "ontology/held/",
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sharing {
+    Solo,
+    Team,
+}
+
 const ATTRIBUTES: [&str; 2] = ["*.ttl merge=union", "*.jsonl merge=union"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -422,7 +428,7 @@ impl Store {
         work()
     }
 
-    pub fn init(&self) -> Result<(), StoreError> {
+    pub fn init(&self, sharing: Sharing) -> Result<(), StoreError> {
         for dir in [
             self.locate_proposals(),
             self.locate_ontology().join("log"),
@@ -441,12 +447,35 @@ impl Store {
             fs::write(&config, Config::default().render_toml()?)
                 .map_err(StoreError::wrap_io(&config))?;
         }
-        Self::ensure_lines(&self.root.join(".gitignore"), &IGNORED)?;
+        Self::write_ignore(&self.root.join(".gitignore"), sharing)?;
         Self::ensure_lines(&self.locate_ontology().join(".gitattributes"), &ATTRIBUTES)?;
         let format = self.format_path();
         if !format.exists() {
             fs::write(&format, format!("{}\n", Self::FORMAT))
                 .map_err(StoreError::wrap_io(&format))?;
+        }
+        Ok(())
+    }
+
+    fn write_ignore(path: &Path, sharing: Sharing) -> Result<(), StoreError> {
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(err) => return Err(StoreError::wrap_io(path)(err)),
+        };
+        let mut lines: Vec<&str> = text.lines().filter(|line| line.trim() != "*").collect();
+        if sharing == Sharing::Solo {
+            lines.insert(0, "*");
+        }
+        for line in IGNORED {
+            if !lines.iter().any(|have| have.trim() == line) {
+                lines.push(line);
+            }
+        }
+        let mut next = lines.join("\n");
+        next.push('\n');
+        if next != text {
+            fs::write(path, next).map_err(StoreError::wrap_io(path))?;
         }
         Ok(())
     }
@@ -1044,8 +1073,46 @@ mod tests {
     fn make_store() -> (tempfile::TempDir, Store) {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path());
-        store.init().unwrap();
+        store.init(Sharing::Team).unwrap();
         (dir, store)
+    }
+
+    fn read_ignore(store: &Store) -> String {
+        fs::read_to_string(store.locate_root().join(".gitignore")).unwrap()
+    }
+
+    #[test]
+    fn solo_init_ignores_the_whole_folder_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path());
+        store.init(Sharing::Solo).unwrap();
+        let text = read_ignore(&store);
+        assert_eq!(text.lines().next(), Some("*"));
+        for line in IGNORED {
+            assert!(text.lines().any(|have| have == line), "{line} is missing");
+        }
+        store.init(Sharing::Solo).unwrap();
+        assert_eq!(read_ignore(&store), text);
+    }
+
+    #[test]
+    fn team_init_writes_the_personal_lines_and_drops_the_star() {
+        let (_dir, store) = make_store();
+        assert_eq!(
+            read_ignore(&store),
+            "sessions/\ncache/\n.lock\nlocal.toml\nontology/log/\nontology/proposed/\nontology/held/\n"
+        );
+        store.init(Sharing::Solo).unwrap();
+        fs::write(
+            store.locate_root().join(".gitignore"),
+            format!("{}notes/\n", read_ignore(&store)),
+        )
+        .unwrap();
+        store.init(Sharing::Team).unwrap();
+        let text = read_ignore(&store);
+        assert!(!text.lines().any(|line| line.trim() == "*"), "{text}");
+        assert!(text.lines().any(|line| line == "notes/"));
+        assert_eq!(text.lines().next(), Some("sessions/"));
     }
 
     fn make_evidence() -> Evidence {

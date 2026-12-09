@@ -7,6 +7,8 @@ mod mcp;
 mod project;
 mod rules;
 mod setup;
+mod share;
+mod sharing;
 mod tester;
 mod viewer;
 
@@ -55,6 +57,10 @@ enum Command {
         )]
         cursor: bool,
     },
+    #[command(
+        about = "Give vg to the team: hooks move to `.claude/settings.json`, the MCP server to `.mcp.json`, and `.vg/.gitignore` keeps only personal files out of git. The vg hooks in `.claude/settings.local.json` and the MCP server registered for this folder only are removed. Runs no git add or git commit"
+    )]
+    Share,
     #[command(
         about = "Say in plain sentences which rules and facts a branch adds, changes or removes"
     )]
@@ -412,6 +418,7 @@ fn main() -> ExitCode {
             codex,
             cursor,
         } => setup::set_up(cli.project.as_deref(), absolute, codex, cursor),
+        Command::Share => share::share(cli.project.as_deref()),
         Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),
         Command::Verify { base } => gitflow::verify(cli.project.as_deref(), base.as_deref()),
         Command::Install { bin_dir } => install::install(bin_dir),

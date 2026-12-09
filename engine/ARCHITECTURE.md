@@ -73,7 +73,7 @@ The originals are text files in the project folder. People can read them and ver
 .vg/
   config.toml        model server address, model names, model folder, build limits
   local.toml         personal: the Vault folders linked to this project
-  .gitignore         keeps the personal files out of git: sessions/, cache/, .lock, local.toml, ontology/log/, ontology/proposed/, ontology/held/
+  .gitignore         keeps the personal files out of git: sessions/, cache/, .lock, local.toml, ontology/log/, ontology/proposed/, ontology/held/. In solo mode its first line is `*`, so git ignores all of `.vg/`
   .lock              taken by every write, so sessions do not overwrite each other
   ontology/
     format           format number of these files, `1` today
@@ -98,12 +98,15 @@ The originals are text files in the project folder. People can read them and ver
     inferred.ttl     facts expanded by the reasoner; safe to delete
     built.json       content hash of every built document, so unchanged ones are skipped
     vault.json       the pages read from the linked Vaults
+    file-index       the path index of the file hook: names of terms and what each term brings; safe to delete
     review.json      the last 30 corrections made in the viewer, each with the files as they were before it
     batch.json       the entries of the review list as last shown
     graph.html       the page `vg view` writes
 ```
 
 The personal ontology has the same layout in `$VG_PERSONAL_DIR`, or `$HOME/.vg/ontology` when the variable is not set. A check reads it together with the project ontology.
+
+A project is in solo mode when git does not track `.vg/ontology`, also when the folder is not a git repository or git is missing. Otherwise it is in team mode. `vg init` and `vg setup` write `.vg/.gitignore` for the mode, and `vg share` moves a project to team mode ([decision 0066](docs/decisions/0066-solo-mode-and-team-mode.md)).
 
 Names are URNs. `urn:vg:ns:` is the vocabulary of the engine. `urn:vg:term:`, `urn:vg:kind:`, `urn:vg:relation:`, `urn:vg:action:`, `urn:vg:rule:`, `urn:vg:fact:` and `urn:vg:param:` are the namespaces of items.
 
@@ -221,11 +224,12 @@ There is one binary, `vg`. Every command takes `--project <folder>` to work on a
 
 | Command | Does |
 | --- | --- |
-| `vg setup [--absolute] [--codex] [--cursor]` | Creates `.vg/ontology`, adds the four hooks to `.claude/settings.json` and the MCP server to `.mcp.json`. Settings that are already there are kept. Safe to run again. In a subfolder of a project it also writes the two settings files there. With `--codex` it also writes the same hooks to `.codex/hooks.json` and the MCP server to `.codex/config.toml` ([decision 0056](docs/decisions/0056-setup-can-also-connect-codex.md)). With `--cursor` it also writes five hooks to `.cursor/hooks.json` and the MCP server to `.cursor/mcp.json` ([decision 0057](docs/decisions/0057-setup-can-also-connect-cursor.md)). |
-| `vg doctor` | Checks the installed binary, the ontology, leftovers of a merge, every published rule against its examples, quotes that left their document, published facts whose sentence does not name both of their terms, files still written with the names from before terms were renamed, terms without a kind, the review queue, the hooks, the MCP server, the model server and whether a newer release is out. Each problem comes with its fix. |
+| `vg setup [--absolute] [--codex] [--cursor]` | Creates `.vg/ontology`. In team mode it adds the four hooks to `.claude/settings.json` and the MCP server to `.mcp.json`. In solo mode it adds the hooks to `.claude/settings.local.json`, registers the MCP server with `claude mcp add --scope local`, and prints the commands when `claude` is missing. It leaves vg entries already in the team files as they are and warns that the hook may run twice. Settings that are already there are kept. Safe to run again. In a subfolder of a project it also writes the settings there, by the same mode. With `--codex` it also writes the same hooks to `.codex/hooks.json` and the MCP server to `.codex/config.toml` ([decision 0056](docs/decisions/0056-setup-can-also-connect-codex.md)). With `--cursor` it also writes five hooks to `.cursor/hooks.json` and the MCP server to `.cursor/mcp.json` ([decision 0057](docs/decisions/0057-setup-can-also-connect-cursor.md)). In solo mode it says that git shows those files. It writes no ignore file in `.claude/`, `.codex/` or `.cursor/` ([decision 0066](docs/decisions/0066-solo-mode-and-team-mode.md)). |
+| `vg doctor` | Checks the installed binary, the ontology, leftovers of a merge, every published rule against its examples, quotes that left their document, published facts whose sentence does not name both of their terms, files still written with the names from before terms were renamed, terms without a kind, the review queue, the hooks and the MCP server where the mode puts them, a hook in both settings files, the model server and whether a newer release is out. Each problem comes with its fix. |
 | `vg verify [--base <rev>]` | The ontology part of `vg doctor` for CI, followed by the summary of `vg diff`. Exits with 1 on a failure. |
 | `vg diff [--base <rev>]` | Says in Markdown sentences which rules the branch adds, changes or retires, with their examples, and which facts it adds, changes or removes, each with its sentence and document. At most 20 facts per list. The base defaults to where the branch left the main branch. |
-| `vg init` | Creates `.vg/ontology` and the configuration file only. |
+| `vg init` | Creates `.vg/ontology` and the configuration file only, with `.vg/.gitignore` for the mode. |
+| `vg share` | Moves a solo project to team mode: writes the team list to `.vg/.gitignore`, the hooks to `.claude/settings.json` and the MCP server to `.mcp.json`, removes the vg hooks from `.claude/settings.local.json` and the local MCP server, and names the files to commit. It does not commit, refuses outside a git repository and changes nothing when run again. |
 | `vg build <paths> [--force]` | Builds terms, facts and rule proposals from documents and folders, then proposes the frame. |
 | `vg review [list]`, `test`, `edit`, `approve`, `reject` | Shows and decides the review queue. `approve --all` decides the list of kinds and relation definitions. |
 | `vg review open [--port] [--no-browser]` | Opens the graph in the browser to correct it. |
@@ -242,7 +246,7 @@ There is one binary, `vg`. Every command takes `--project <folder>` to work on a
 | `vg mcp` | MCP server on standard input and output. |
 | `vg install [--bin-dir]` | Hidden. Copies the running binary to `~/.local/bin/vg`, after renaming a `vg` that is not this engine to `vg-py`. |
 
-`vg setup` writes hook commands that run `vg` from `PATH` and do nothing when it is missing, so the settings files are the same for every teammate and are committed ([decision 0028](docs/decisions/0028-shared-settings-run-vg-from-path.md)). A `vg` hook that is already there is replaced instead of being added twice. A settings file that is not valid JSON stops the setup before anything is written.
+`vg setup` writes hook commands that run `vg` from `PATH` and do nothing when it is missing, so the settings files are the same for every teammate and are committed in team mode ([decision 0028](docs/decisions/0028-shared-settings-run-vg-from-path.md)). A `vg` hook that is already there is replaced instead of being added twice. A settings file that is not valid JSON stops the setup before anything is written.
 
 The four hooks read JSON from standard input. They print nothing unless a rule, a fact or a Vault page relates to what happens ([decision 0030](docs/decisions/0030-quiet-by-default.md)).
 
@@ -250,7 +254,7 @@ The four hooks read JSON from standard input. They print nothing unless a rule, 
 | --- | --- | --- |
 | session-start | Removes old prompt records, loads the ontology so that a broken file is reported, and reads the Vault pages that changed. It calls no model. The shell line of the hook prints the install notice when `vg` is not on `PATH`. | Nothing, or the notice. |
 | prompt | Records the prompt under `sessions/`. Finds terms in the prompt. | Only when the prompt names a term: the rules, the facts one or two steps from the term and the Vault pages that mention or describe it. Each fact comes with its sentence of the document, cut at 120 characters, and the name of the document. At most five of each, 1200 characters, as context for Claude. |
-| pre-tool | Asks the verify layer for a verdict and logs it. A denied call that the user allowed once passes and uses the allowance up. | When a rule blocks the call: `permissionDecision: "deny"` with the rule, its source and the alternative. When the call reads or changes a file whose path names a term with a name of its own: the rules, facts and Vault pages about it as `additionalContext`, once per session for the same terms, without a permission decision ([decision 0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md)). |
+| pre-tool | Asks the verify layer for a verdict and logs it. A denied call that the user allowed once passes and uses the allowance up. | When a rule blocks the call: `permissionDecision: "deny"` with the rule, its source and the alternative. When the call reads or changes a file whose path names a term with a name of its own: the rules, facts and Vault pages about it as `additionalContext`, once per session for the same terms, without a permission decision ([decision 0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md)). It finds the terms in `cache/file-index` and marks the group as told before it reads any original, so a group already told costs no parse. A missing, stale or broken index gives the same answer from the originals and is written again ([decision 0065](docs/decisions/0065-file-hook-reads-a-path-index.md)). |
 | stop | Reads the last prompt of the session and the call log. Looks for pending proposals. | When the last prompt looks like a correction of a known fact or a convention of the team and no vg tool recorded anything since: `decision: "block"` once per prompt, three times per session at most, telling Claude to record it with `vg_state` if it is one ([decision 0055](docs/decisions/0055-a-statement-claude-did-not-record-is-brought-up-once.md)). Otherwise, once per session, `decision: "block"` with the numbered list of kinds and relation definitions and at most five other proposals. Claude then asks the user. |
 
 A hook never blocks Claude Code because of an internal error. When it cannot check, for example because a file it needs is not valid Turtle or has a newer format, it exits with 0, denies nothing, and tells the user once per session that the check did not run and to run `vg doctor`. A defect inside the engine is caught and reported the same way. A verdict that cannot be written to the log still stands: a blocked call stays blocked on a full or read-only disk. The session start also removes prompt records of sessions that did not write for 30 days. See [decision 0026](docs/decisions/0026-hooks-fail-open-and-say-so.md).

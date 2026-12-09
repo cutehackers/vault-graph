@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use oxrdf::{NamedOrBlankNode, Term as RdfValue};
 use oxttl::TurtleParser;
+use serde::{Deserialize, Serialize};
 use vg_model::{
     ActionDefinition, ActionId, Evidence, Fact, FactId, Kind, KindId, Published,
     RelationDefinition, RelationId, Rule, RuleId, Source, Term, TermId, Triple,
@@ -10,7 +11,7 @@ use vg_model::{
 
 use crate::StoreError;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredTerm {
     pub id: TermId,
     pub label: String,
@@ -65,7 +66,7 @@ pub enum FrameVerdict {
     Undefined { from: KindId, to: KindId },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredRule {
     pub id: RuleId,
     pub statement: String,

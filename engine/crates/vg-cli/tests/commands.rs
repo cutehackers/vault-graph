@@ -22,8 +22,27 @@ fn put_built_vg_first_on_path() -> std::ffi::OsString {
         .parent()
         .unwrap()
         .to_owned();
-    let rest = std::env::var_os("PATH").unwrap_or_default();
+    let rest = put_fake_claude_first_on_path();
     std::env::join_paths(std::iter::once(built).chain(std::env::split_paths(&rest))).unwrap()
+}
+
+fn put_fake_claude_first_on_path() -> std::ffi::OsString {
+    static PATH: std::sync::OnceLock<std::ffi::OsString> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fake-claude");
+        std::fs::create_dir_all(&folder).unwrap();
+        let script = folder.join("claude");
+        if !script.exists() {
+            let temp = folder.join(format!("claude.{}", std::process::id()));
+            std::fs::write(&temp, "#!/bin/sh\nexit 0\n").unwrap();
+            std::fs::set_permissions(&temp, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+            std::fs::rename(&temp, &script).unwrap();
+        }
+        let rest = std::env::var_os("PATH").unwrap_or_default();
+        std::env::join_paths(std::iter::once(folder).chain(std::env::split_paths(&rest))).unwrap()
+    })
+    .clone()
 }
 
 fn run_vg(project: &Path, args: &[&str], stdin: &str) -> Run {
@@ -54,6 +73,35 @@ fn run_vg(project: &Path, args: &[&str], stdin: &str) -> Run {
 
 fn make_project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
+    assert!(run_vg(dir.path(), &["setup"], "").ok);
+    dir
+}
+
+fn run_git(dir: &Path, args: &[&str]) {
+    let done = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+}
+
+fn make_shared_repository(dir: &Path) {
+    run_git(dir, &["init", "-q"]);
+    assert!(run_vg(dir, &["init"], "").ok);
+    run_git(dir, &["add", "-f", ".vg/ontology"]);
+    run_git(dir, &["commit", "-q", "-m", "share the ontology"]);
+}
+
+fn make_team_project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    make_shared_repository(dir.path());
     assert!(run_vg(dir.path(), &["setup"], "").ok);
     dir
 }
@@ -108,6 +156,7 @@ fn run_pre_tool(project: &Path, command: &str) -> Run {
 #[test]
 fn setup_keeps_existing_settings_and_can_run_twice() {
     let dir = tempfile::tempdir().unwrap();
+    make_shared_repository(dir.path());
     std::fs::create_dir_all(dir.path().join(".claude")).unwrap();
     std::fs::write(
         dir.path().join(".claude/settings.json"),
@@ -167,6 +216,7 @@ fn setup_keeps_existing_settings_and_can_run_twice() {
 #[test]
 fn setup_leaves_a_broken_settings_file_untouched() {
     let dir = tempfile::tempdir().unwrap();
+    make_shared_repository(dir.path());
     std::fs::create_dir_all(dir.path().join(".claude")).unwrap();
     std::fs::write(dir.path().join(".claude/settings.json"), "{ broken").unwrap();
     let run = run_vg(dir.path(), &["setup"], "");
@@ -181,7 +231,7 @@ fn setup_leaves_a_broken_settings_file_untouched() {
 
 #[test]
 fn doctor_passes_after_setup_and_names_the_fix_when_something_is_missing() {
-    let dir = make_project();
+    let dir = make_team_project();
     let run = run_vg(dir.path(), &["doctor"], "");
     assert!(run.ok, "{}{}", run.out, run.err);
     assert!(run.out.contains("ok    PreToolUse hook is set"));
@@ -425,7 +475,7 @@ fn processes_that_write_at_the_same_time_lose_nothing() {
 
 #[test]
 fn build_says_how_to_start_the_model_server_when_it_is_down() {
-    let dir = make_project();
+    let dir = make_team_project();
     let config = dir.path().join(".vg/config.toml");
     let text = std::fs::read_to_string(&config).unwrap();
     std::fs::write(

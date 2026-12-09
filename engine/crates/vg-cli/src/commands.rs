@@ -15,7 +15,7 @@ pub(crate) fn init(explicit: Option<&Path>) -> anyhow::Result<()> {
         None => std::env::current_dir().context("cannot read the current folder")?,
     };
     let store = Store::open(&dir);
-    store.init()?;
+    store.init(crate::sharing::find_sharing(&dir))?;
     println!("Created {}", store.locate_root().display());
     Ok(())
 }

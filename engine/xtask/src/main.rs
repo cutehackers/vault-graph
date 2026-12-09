@@ -75,14 +75,53 @@ fn write_schema(check_only: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn measure() -> anyhow::Result<()> {
+const RUNS: usize = 30;
+const WORST_LIMIT: Duration = Duration::from_millis(300);
+const MEDIAN_LIMIT: Duration = Duration::from_millis(10);
+
+fn run_hook(
+    vg: &Path,
+    project: &Path,
+    hook: &str,
+    input: &str,
+) -> anyhow::Result<(Duration, String)> {
+    let start = Instant::now();
+    let mut child = Command::new(vg)
+        .args(["hook", hook])
+        .env("VG_PERSONAL_DIR", project.join("none"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    child
+        .stdin
+        .take()
+        .context("no stdin")?
+        .write_all(input.as_bytes())?;
+    let output = child.wait_with_output()?;
+    let elapsed = start.elapsed();
+    ensure!(output.status.success(), "vg hook {hook} failed");
+    Ok((
+        elapsed,
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    ))
+}
+
+fn time_runs(
+    mut once: impl FnMut(usize) -> anyhow::Result<Duration>,
+) -> anyhow::Result<(Duration, Duration, Duration)> {
+    let first = once(0)?;
+    let mut times = Vec::with_capacity(RUNS);
+    for run in 1..=RUNS {
+        times.push(once(run)?);
+    }
+    times.sort();
+    Ok((first, times[RUNS / 2], times[RUNS - 1]))
+}
+
+fn measure_bash(vg: &Path) -> anyhow::Result<()> {
     const RULES: usize = 200;
     const FACTS: usize = 300;
-    const RUNS: usize = 30;
-    const LIMIT: Duration = Duration::from_millis(300);
 
-    run("cargo", &["build", "--release", "--package", "vg-cli"])?;
-    let vg = find_root().join("target/release/vg");
     let project = std::env::temp_dir().join(format!("vg-measure-{}", std::process::id()));
     let ontology = project.join(".vg/ontology");
     std::fs::create_dir_all(&ontology)?;
@@ -125,42 +164,158 @@ fn measure() -> anyhow::Result<()> {
             "tool_input": { "command": command },
         })
         .to_string();
-        let once = || -> anyhow::Result<Duration> {
-            let start = Instant::now();
-            let mut child = Command::new(&vg)
-                .args(["hook", "pre-tool"])
-                .env("VG_PERSONAL_DIR", project.join("none"))
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()?;
-            child
-                .stdin
-                .take()
-                .context("no stdin")?
-                .write_all(input.as_bytes())?;
-            let output = child.wait_with_output()?;
-            let elapsed = start.elapsed();
-            let denied = String::from_utf8_lossy(&output.stdout).contains("\"deny\"");
+        let (first, median, worst) = time_runs(|_| {
+            let (elapsed, stdout) = run_hook(vg, &project, "pre-tool", &input)?;
+            let denied = stdout.contains("\"deny\"");
             ensure!(denied == expect_deny, "unexpected verdict for `{command}`");
             Ok(elapsed)
-        };
-        let first = once()?;
-        let mut times = Vec::with_capacity(RUNS);
-        for _ in 0..RUNS {
-            times.push(once()?);
-        }
-        times.sort();
-        let median = times[RUNS / 2];
-        let worst = times[RUNS - 1];
+        })?;
         println!(
             "{name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, {RULES} rules, {FACTS} facts"
         );
-        if worst >= LIMIT {
-            bail!("a check took {worst:?}, the limit is {LIMIT:?}");
+        if worst >= WORST_LIMIT {
+            bail!("a check took {worst:?}, the limit is {WORST_LIMIT:?}");
         }
     }
     std::fs::remove_dir_all(&project).ok();
     Ok(())
+}
+
+fn write_memories(ontology: &Path, count: usize) -> anyhow::Result<()> {
+    let header = vg_model::vocab::HEADER;
+    let mut terms = String::from(header);
+    let mut facts = String::from(header);
+    for i in 0..count {
+        terms.push_str(&format!(
+            "<urn:vg:term:billing-api-{i}> a vg:Term ; rdfs:label \"billing-api-{i}\" .\n"
+        ));
+        let next = (i + 1) % count;
+        facts.push_str(&format!(
+            "# vg:begin <urn:vg:fact:f{i}>\n<urn:vg:term:billing-api-{i}> <urn:vg:rel:uses> <urn:vg:term:billing-api-{next}> .\n<urn:vg:fact:f{i}> a vg:Fact ; vg:statement \"billing-api-{i} uses billing-api-{next}\" ; vg:subject <urn:vg:term:billing-api-{i}> ; vg:predicate \"uses\" ; vg:object <urn:vg:term:billing-api-{next}> ; vg:sourceKind \"document\" ; vg:source \"docs/services.md\" ; vg:quote \"billing-api-{i} uses billing-api-{next}.\" .\n# vg:end <urn:vg:fact:f{i}>\n"
+        ));
+    }
+    std::fs::write(ontology.join("terms.ttl"), terms)?;
+    std::fs::write(ontology.join("facts.ttl"), facts)?;
+    Ok(())
+}
+
+fn make_read_input(project: &Path, session: &str, path: &str) -> String {
+    serde_json::json!({
+        "session_id": session, "cwd": project, "tool_name": "Read",
+        "tool_input": { "file_path": path },
+    })
+    .to_string()
+}
+
+fn has_context(stdout: &str) -> bool {
+    stdout.contains("additionalContext")
+}
+
+fn is_ignored_by_git(project: &Path, path: &Path) -> anyhow::Result<bool> {
+    let status = Command::new("git")
+        .args(["check-ignore", "--quiet"])
+        .arg(path)
+        .current_dir(project)
+        .status()
+        .context("cannot run git")?;
+    Ok(status.success())
+}
+
+fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
+    const TERMS: usize = 5_000;
+    const MEMORIES: usize = TERMS * 2;
+    const NAMED: &str = "services/billing-api-137/src/lib.rs";
+    const TOLD: &str = "billing-api-137 uses billing-api-138";
+
+    let project = std::env::temp_dir().join(format!("vg-measure-files-{}", std::process::id()));
+    std::fs::create_dir_all(&project)?;
+    let status = Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(&project)
+        .status()
+        .context("cannot run git")?;
+    ensure!(status.success(), "git init failed");
+    let status = Command::new(vg)
+        .arg("init")
+        .current_dir(&project)
+        .stdout(Stdio::null())
+        .status()?;
+    ensure!(status.success(), "vg init failed");
+    write_memories(&project.join(".vg/ontology"), TERMS)?;
+
+    let start = serde_json::json!({ "session_id": "measure-start", "cwd": project }).to_string();
+    run_hook(vg, &project, "session-start", &start)?;
+    let index = project.join(".vg/cache/file-index");
+    ensure!(index.exists(), "session-start wrote no {}", index.display());
+
+    let (_, told) = run_hook(
+        vg,
+        &project,
+        "pre-tool",
+        &make_read_input(&project, "measure-told", NAMED),
+    )?;
+    ensure!(
+        has_context(&told) && told.contains(TOLD),
+        "the first Read of {NAMED} told nothing"
+    );
+
+    let cases: [(&str, &str, bool); 3] = [
+        ("nothing named", "docs/notes/readme.md", false),
+        ("first told", NAMED, true),
+        ("already told", NAMED, false),
+    ];
+    for (name, path, expect_context) in cases {
+        let (first, median, worst) = time_runs(|run| {
+            let session = match name {
+                "first told" => format!("measure-first-{run}"),
+                "already told" => "measure-told".to_owned(),
+                _ => "measure-nothing".to_owned(),
+            };
+            let (elapsed, stdout) = run_hook(
+                vg,
+                &project,
+                "pre-tool",
+                &make_read_input(&project, &session, path),
+            )?;
+            ensure!(
+                has_context(&stdout) == expect_context,
+                "unexpected answer for `{name}`: {stdout}"
+            );
+            ensure!(
+                !expect_context || stdout.contains(TOLD),
+                "`{name}` told the wrong facts: {stdout}"
+            );
+            Ok(elapsed)
+        })?;
+        println!(
+            "file open, {name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, {MEMORIES} memories ({TERMS} terms, {TERMS} facts)"
+        );
+        if median > MEDIAN_LIMIT {
+            bail!("a file open took {median:?} at the median, the limit is {MEDIAN_LIMIT:?}");
+        }
+        if worst >= WORST_LIMIT {
+            bail!("a file open took {worst:?}, the limit is {WORST_LIMIT:?}");
+        }
+    }
+    ensure!(index.exists(), "the file index is gone after measuring");
+    ensure!(
+        is_ignored_by_git(&project, &index)?,
+        "git does not ignore {}",
+        index.display()
+    );
+    println!(
+        "file index: {} exists and git ignores it",
+        index.strip_prefix(&project)?.display()
+    );
+    std::fs::remove_dir_all(&project).ok();
+    Ok(())
+}
+
+fn measure() -> anyhow::Result<()> {
+    run("cargo", &["build", "--release", "--package", "vg-cli"])?;
+    let vg = find_root().join("target/release/vg");
+    measure_bash(&vg)?;
+    measure_file_open(&vg)
 }
 
 fn install() -> anyhow::Result<()> {

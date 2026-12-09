@@ -14,12 +14,32 @@ use vg_store::Store;
 
 const VG: &str = env!("CARGO_BIN_EXE_vg");
 
+fn put_fake_claude_first_on_path() -> std::ffi::OsString {
+    static PATH: std::sync::OnceLock<std::ffi::OsString> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fake-claude");
+        std::fs::create_dir_all(&folder).unwrap();
+        let script = folder.join("claude");
+        if !script.exists() {
+            let temp = folder.join(format!("claude.{}", std::process::id()));
+            std::fs::write(&temp, "#!/bin/sh\nexit 0\n").unwrap();
+            std::fs::set_permissions(&temp, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+            std::fs::rename(&temp, &script).unwrap();
+        }
+        let rest = std::env::var_os("PATH").unwrap_or_default();
+        std::env::join_paths(std::iter::once(folder).chain(std::env::split_paths(&rest))).unwrap()
+    })
+    .clone()
+}
+
 fn run_vg(project: &Path, args: &[&str]) -> String {
     let output = Command::new(VG)
         .args(args)
         .current_dir(project)
         .env("VG_PERSONAL_DIR", project.join("no-personal"))
         .env("VG_NO_UPDATE_CHECK", "1")
+        .env("PATH", put_fake_claude_first_on_path())
         .stdin(Stdio::null())
         .output()
         .unwrap();
