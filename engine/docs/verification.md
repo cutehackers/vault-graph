@@ -20,6 +20,18 @@ Measured again after the second goal (locking, markers, `vg:definition`): deny m
 
 The test `one_check_with_200_rules_takes_less_than_300_ms` in `crates/vg-verify/tests/gate.rs` asserts the same limit inside the test process. In a debug build its worst run was 188 ms.
 
+### Opening a file with 10,000 memories (2026-12-09)
+
+Target: the median of a `Read` stays at or under 10 ms, and no run takes 300 ms ([decision 0065](decisions/0065-file-hook-reads-a-path-index.md)). `cargo xtask measure` builds a project with 5,000 terms and 5,000 facts, writes `cache/file-index` with the session-start hook, and times the PreToolUse hook of a `Read`, process start included.
+
+| Case | Median | Worst of 30 runs |
+| --- | --- | --- |
+| nothing named | 4.2 ms | 4.4 ms |
+| first told | 4.3 ms | 4.6 ms |
+| already told | 4.2 ms | 4.6 ms |
+
+A second run by the reviewer gave 4.1, 4.3 and 4.1 ms medians.
+
 ## Model server
 
 Verified by running, not by evaluating quality. The user evaluates models.
