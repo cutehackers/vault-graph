@@ -69,3 +69,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0061](0061-a-vault-page-is-linked-to-a-term-it-describes.md) | A Vault page is linked to a term it describes without naming it, by embeddings with the mean of the terms removed | Asked for by the user. Built. The threshold is not measured |
 | [0062](0062-a-rule-has-exceptions.md) | A rule has short exceptions next to its pattern, and a wrong block is fixed by adding one | Approved by the user. Built |
 | [0063](0063-every-command-of-a-line-is-judged.md) | Every command of a line is judged on its own, blanks do not matter, and "allow once" works before the call was tried | Asked for by the user. Built |
+| [0064](0064-ci-checks-only-changed-engine-code-and-release-reuses-it.md) | CI checks only changed engine code, and a release reuses the check of `main` instead of running it again | Asked for by the user. Built |

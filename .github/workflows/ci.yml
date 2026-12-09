@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -21,21 +21,26 @@ jobs:
         working-directory: engine
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Find whether the engine changed
+        id: changes
+        working-directory: .
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: sh .github/scripts/engine-changed.sh "$BASE" HEAD >> "$GITHUB_OUTPUT"
       - name: Show the toolchain
+        if: steps.changes.outputs.engine == 'true'
         run: rustup show
       - uses: Swatinem/rust-cache@v2
+        if: steps.changes.outputs.engine == 'true'
         with:
           workspaces: engine
       - name: Install cargo-deny
+        if: steps.changes.outputs.engine == 'true'
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
       - name: Check
+        if: steps.changes.outputs.engine == 'true'
         run: cargo xtask ci
-      - name: Build the release asset
-        run: cargo xtask dist
-      - name: Install from the asset into an empty home folder
-        run: |
-          home="$(mktemp -d)"
-          HOME="$home" VG_DIST="$PWD/target/dist/vg-aarch64-apple-darwin.tar.gz" sh install.sh
-          "$home/.local/bin/vg" --version

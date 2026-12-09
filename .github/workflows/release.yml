@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release-${{ inputs.version }}
@@ -59,17 +60,16 @@ jobs:
             echo "The commit $(git rev-parse HEAD) is not on origin/main." >&2
             exit 1
           fi
+      - name: Check that CI on main checked this engine code
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh .github/scripts/engine-checked.sh "${{ github.repository }}" HEAD
       - name: Show the toolchain
         run: rustup show
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: engine
-      - name: Install cargo-deny
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-deny
-      - name: Check
-        run: cargo xtask ci
       - name: Build the release asset
         run: cargo xtask dist
       - name: Install from the asset into an empty home folder
