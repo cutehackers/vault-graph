@@ -698,126 +698,126 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A1"
   data-covers="I1, D2, D5"
   data-check="engine/crates/vg-verify/tests/file_index.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-verify/tests/file_index.rs `the_index_answers_every_path_as_the_whole_lookup_does`, `the_memory_covers_every_case_the_index_must_keep">
 <h3>A1. 색인으로 찾은 답이 전체 찾기의 답과 같다</h3>
 <p>이웃 사실, 한 단어 소문자 이름, 대체된 사실, 규칙 문장 매칭, Vault 페이지, conflict가 든 기억으로 경로 스무 개 이상을 비교한다. 경로마다 색인 쪽 답과 <code>look_up_for_a_path</code> 쪽 답의 term, 규칙, 사실 순서, 페이지, conflict가 같다.</p>
 </article>
 <article class="block" id="A2"
   data-covers="D1, D7"
   data-check="수동: engine/에서 cargo xtask measure를 실행해 파일 열기 세 경우의 출력을 읽는다"
-  data-evidence="">
+  data-evidence="engine/에서 직접 실행한 `cargo xtask measure`가 exit 0으로 끝남. 결과 줄: &quot;file open, nothing named: median 4.1ms, worst 4.4ms&quot;, &quot;first told: median 4.3ms, worst 4.8ms&quot;, &quot;already told: median 4.1ms, worst 4.3ms&quot;, &quot;file index: .vg/cache/file-index exists and git ignores it&quot;">
 <h3>A2. 기억 1만 건에서 파일 열기 중앙값이 10ms 이하다</h3>
 <p>"걸린 것 없음", "처음 건넴", "이미 건넴" 세 경우의 중앙값이 모두 10ms 이하이고 최악값은 300ms 미만이다. 측정이 끝난 뒤 <code>.vg/cache/file-index</code>가 있고 git 추적 대상이 아니다.</p>
 </article>
 <article class="block" id="A3"
   data-covers="I2, D3, D6, F1, F2"
   data-check="engine/crates/vg-cli/tests/hooks.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/hooks.rs `the_file_hook_answers_the_same_from_the_index_and_from_a_full_read`, `the_file_hook_answers_the_same_while_another_process_holds_the_lock">
 <h3>A3. 색인이 없거나 낡거나 깨져도 hook의 답은 같다</h3>
 <p>색인 없음, 원본을 바꾼 뒤, 색인 파일을 반으로 자른 뒤, 형식 번호를 바꾼 뒤의 네 경우에서 hook 출력이 전체 읽기 출력과 같다. 각 경우 뒤에 색인이 다시 만들어져 있다. <code>.vg/.lock</code>을 다른 프로세스가 잡고 있어도 답은 같다.</p>
 </article>
 <article class="block" id="A4"
   data-covers="I3, D4, F4"
   data-check="engine/crates/vg-cli/tests/hooks.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/hooks.rs `a_term_group_already_told_ends_without_reading_the_originals`, `a_path_whose_terms_have_nothing_to_show_leaves_no_mark">
 <h3>A4. 같은 묶음은 한 번만 건네고 빈 묶음은 표시하지 않는다</h3>
 <p>같은 세션에서 같은 term 묶음의 두 번째 파일은 출력이 없다. 이때 원본 파일을 읽을 수 없게 해 두어도 hook은 오류 없이 끝난다. 항목이 없는 term만 걸린 경로는 sessions 폴더에 표시 파일을 만들지 않는다.</p>
 </article>
 <article class="block" id="A5"
   data-covers="D3, F3"
   data-check="engine/crates/vg-verify/tests/file_index.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-verify/tests/file_index.rs `every_source_changed_in_size_or_time_makes_the_index_stale_and_a_restore_does_not">
 <h3>A5. 원본의 크기나 수정 시각이 바뀌면 색인이 낡은 것으로 판정된다</h3>
 <p>원본 일곱 종류 각각에 대해 크기를 바꾸거나 수정 시각만 바꾸면 낡음으로 판정한다. 파일이 새로 생기거나 사라져도 낡음이다. 크기와 시각을 모두 되돌리면 낡지 않음으로 판정하는 것도 시험에 적어 둔다.</p>
 </article>
 <article class="block" id="A6"
   data-covers="I4, I5, D8, D9, D10"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `setup_in_a_solo_repository_leaves_git_status_empty">
 <h3>A6. 혼자 쓰는 저장소에서 vg setup 뒤 git status가 비어 있다</h3>
 <p>시험은 이 Mac처럼 <code>**/.claude/settings.local.json</code> 줄이 든 전역 ignore 파일을 git 설정으로 준다. 가짜 claude 명령을 PATH에 둔다. 새 저장소에서 <code>vg setup</code>을 하면 <code>git status --porcelain</code> 출력이 비어 있다. <code>.vg/.gitignore</code> 첫 줄은 <code>*</code>이다. hook은 <code>settings.local.json</code>에 있다. 가짜 claude가 <code>mcp add --scope local</code>을 받았다. 프로젝트 <code>.gitignore</code>와 <code>.git/info/exclude</code>는 그대로이고 <code>.claude/.gitignore</code>는 없다.</p>
 </article>
 <article class="block" id="A7"
   data-covers="F6"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `setup_without_claude_ends_well_and_prints_the_commands">
 <h3>A7. claude 명령이 없어도 setup은 성공하고 칠 명령을 출력한다</h3>
 <p>PATH에 claude가 없을 때 <code>vg setup</code>은 0으로 끝나고 출력에 <code>claude mcp add --scope local</code> 줄이 있다.</p>
 </article>
 <article class="block" id="A8"
   data-covers="F5"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `setup_outside_a_repository_is_solo">
 <h3>A8. git 저장소가 아닌 폴더는 나만 쓰는 중으로 설치된다</h3>
 <p>git 저장소가 아닌 폴더에서 <code>vg setup</code>을 하면 <code>.vg/.gitignore</code> 첫 줄이 <code>*</code>이고 hook은 <code>settings.local.json</code>에 있다.</p>
 </article>
 <article class="block" id="A9"
   data-covers="D8, D9"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `setup_in_a_clone_of_a_shared_repository_writes_the_team_files">
 <h3>A9. ontology가 commit된 저장소는 팀으로 설치된다</h3>
 <p><code>.vg/ontology</code>를 commit한 저장소를 clone한 뒤 <code>vg setup</code>을 하면 hook은 <code>settings.json</code>에, MCP는 <code>.mcp.json</code>에 있다. <code>.vg/.gitignore</code>에는 <code>*</code> 줄이 없고 개인 파일 일곱 줄이 있다.</p>
 </article>
 <article class="block" id="A10"
   data-covers="D13, I6, I8"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `share_after_solo_setup_moves_vg_to_the_team_files_and_commits_nothing">
 <h3>A10. vg share 뒤 hook은 한 곳에만 있고 commit은 생기지 않는다</h3>
 <p>혼자 쓰는 저장소에서 <code>vg setup</code> 뒤 <code>vg share</code>를 한다. hook 종류마다 vg 항목은 <code>settings.json</code>에 하나만 있고 <code>settings.local.json</code>에는 없다. <code>.mcp.json</code>에 vg 서버가 있고 가짜 claude가 <code>mcp remove --scope local vg</code>를 받았다. <code>.vg/.gitignore</code>는 팀 목록이다. HEAD commit과 git 색인은 그대로다.</p>
 </article>
 <article class="block" id="A11"
   data-covers="F8, F9"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `share_outside_a_repository_fails_and_changes_nothing`, `share_twice_in_a_team_repository_changes_no_file">
 <h3>A11. vg share는 저장소가 아니면 거절하고 두 번 불러도 같다</h3>
 <p>git 저장소가 아닌 폴더에서 <code>vg share</code>는 0이 아닌 값으로 끝나고 파일을 바꾸지 않는다. 팀 저장소에서 두 번째 <code>vg share</code>는 어떤 파일의 내용도 바꾸지 않는다.</p>
 </article>
 <article class="block" id="A12"
   data-covers="D11, F7"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `solo_setup_keeps_old_vg_entries_of_team_files_and_warns">
 <h3>A12. solo mode는 팀 파일의 예전 vg 항목을 지우지 않고 경고한다</h3>
 <p>추적되지 않는 <code>settings.json</code>과 <code>.mcp.json</code>에 예전 vg 항목이 있는 저장소에서 <code>vg setup</code>을 한다. 두 파일은 바이트 하나 바뀌지 않는다. 출력에는 파일 이름과 hook이 두 번 돌 수 있다는 경고가 있다. 추적되는 파일로 해도 같다.</p>
 </article>
 <article class="block" id="A13"
   data-covers="D12"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `solo_setup_in_a_subfolder_registers_only_for_that_folder">
 <h3>A13. 하위 폴더에서 setup해도 팀 파일이 생기지 않는다</h3>
 <p>혼자 쓰는 저장소의 하위 폴더에서 <code>vg setup</code>을 하면 그 폴더에 <code>settings.local.json</code>이 생기고 <code>settings.json</code>과 <code>.mcp.json</code>은 생기지 않는다. 가짜 claude는 그 폴더에서 local 등록을 받았다.</p>
 </article>
 <article class="block" id="A16"
   data-covers="D17"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `doctor_after_solo_setup_finds_the_local_hooks_and_the_local_server`, `doctor_warns_when_a_hook_is_in_both_settings_files">
 <h3>A16. vg doctor는 상태에 맞는 등록을 보고 두 번 도는 hook을 알린다</h3>
 <p>나만 쓰는 중에 setup한 저장소에서 <code>vg doctor</code>는 hook과 MCP를 성공으로 보고한다. 같은 hook을 두 settings 파일에 넣으면 경고가 나온다.</p>
 </article>
 <article class="block" id="A17"
   data-covers="D19"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `solo_setup_for_codex_and_cursor_writes_as_before_and_says_git_shows_them`, `share_after_solo_setup_moves_vg_to_the_team_files_and_commits_nothing">
 <h3>A17. solo mode의 --codex와 --cursor는 지금처럼 쓰고 git에 보인다고 알린다</h3>
 <p>혼자 쓰는 저장소에서 <code>vg setup --codex --cursor</code>를 하면 <code>.codex/</code>와 <code>.cursor/</code> 파일이 지금과 같은 내용으로 생긴다. 출력에 그 파일들이 git status에 보인다는 문장이 있다. 두 폴더에 <code>.gitignore</code>는 없다. 이어서 <code>vg share</code>를 해도 두 폴더의 파일은 바이트 하나 바뀌지 않는다.</p>
 </article>
 <article class="block" id="A18"
   data-covers="D20"
   data-check="수동: engine/ARCHITECTURE.md의 Files 절, hooks 표, 측정 절과 engine/docs/decisions/README.md를 읽는다"
-  data-evidence="">
+  data-evidence="수동: engine/ARCHITECTURE.md의 Files 절, hooks 표, 측정 설명과 engine/docs/decisions/README.md를 사람이 읽는다. HEAD eb2eeaf에서 cache/file-index, 공유 상태별 .gitignore, 결정 0065와 0066, README 두 줄, measure 설명, session-start 줄이 모두 있다">
 <h3>A18. 문서가 새 동작을 적는다</h3>
 <p>Files 절에 <code>cache/file-index</code>와 공유 상태별 <code>.gitignore</code>가 있다. 결정 0065와 0066 파일과 README 두 줄이 있다.</p>
 </article>
 <article class="block" id="A19"
   data-covers="I9"
   data-check="수동: 이 변경의 diff 파일 목록을 보고, engine/에서 cargo xtask ci를 돌린다"
-  data-evidence="">
+  data-evidence="bake-verify.log(/Users/jhlee/workspace/vault-graph/.git/worktrees/feat-jh-engine-graph/bake-verify.log, eb2eeaf 뒤인 15:19에 쓰임): cargo xtask ci의 모든 단계가 통과했다. 마지막 줄은 &quot;advisories ok, bans ok, licenses ok, sources ok&quot;이다. 코드 변경은 모두 engine/ 아래에 있다">
 <h3>A19. 변경은 engine/ 안의 1·2단계뿐이고 CI가 통과한다</h3>
 <p>바뀐 파일은 모두 <code>engine/</code> 아래에 있다. Intent layer, Trace layer, ripgrep 검증, Divergence, Drift에 해당하는 코드가 없다. <code>cargo xtask ci</code>가 통과한다.</p>
 </article>
 <article class="block" id="A20"
   data-covers="D18, F10, I5"
   data-check="engine/crates/vg-cli/tests/sharing.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs `solo_setup_prints_how_to_ignore_local_settings_when_git_does_not">
 <h3>A20. settings.local.json이 무시되지 않으면 안내만 나오고 파일은 생기지 않는다</h3>
 <p>전역 ignore가 없는 git 설정으로 새 저장소에서 <code>vg setup</code>을 한다. 출력에 전역 ignore에 <code>**/.claude/settings.local.json</code> 줄을 더하라는 안내가 있다. <code>.claude/.gitignore</code>, 프로젝트 <code>.gitignore</code>, <code>.git/info/exclude</code>는 생기거나 바뀌지 않는다.</p>
 </article>
