@@ -335,31 +335,31 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A1"
   data-covers="D1, D2, F1, F2"
   data-check="수동: engine-changed.sh를 과거 commit 쌍과 빈 비교 대상으로 실행한 결과, 이 PR의 CI 로그"
-  data-evidence="">
+  data-evidence="수동: engine-changed.sh를 cdf5338에서 다시 돌렸습니다. 280c7f6..3b194f0은 engine=false, 3a1a084^..3a1a084는 engine=true, 비교 대상이 비면 engine=true, engine/ 밖으로 옮긴 파일은 engine=true였습니다. 이 PR의 CI 로그는 사람이 확인해야 합니다.">
 <h3>A1. engine 경로가 바뀐 PR은 검사를 전부 돌고, 아닌 PR은 건너뛴 채 통과한다</h3>
 </article>
 <article class="block" id="A2"
   data-covers="D3"
   data-check="수동: ci.yml 읽기"
-  data-evidence="">
+  data-evidence="수동: ci.yml을 읽었습니다. `cargo xtask dist` 단계도, install.sh 단계도 없습니다.">
 <h3>A2. PR CI에 asset 빌드와 설치 확인 단계가 없다</h3>
 </article>
 <article class="block" id="A3"
   data-covers="D4, D5, F3"
   data-check="수동: engine-checked.sh를 3b194f0과 engine 코드를 바꾼 main 밖 commit으로 실행한 결과"
-  data-evidence="">
+  data-evidence="수동: 세션에서 측정했습니다. `engine-checked.sh cutehackers/vault-graph 3b194f0`은 run 48049424924를 찾고 exit 0으로 끝났습니다. main 밖 commit에서는 exit 1로 끝났습니다. release.yml을 읽어 보니 이 확인 다음에 dist 빌드, 설치, 버전 확인이 남아 있습니다.">
 <h3>A3. release는 CI 기록 확인 후 asset 빌드와 설치 확인만 하고, 기록이 없으면 멈춘다</h3>
 </article>
 <article class="block" id="A4"
   data-covers="D6"
   data-check="수동: ci.yml concurrency 읽기"
-  data-evidence="">
+  data-evidence="수동: ci.yml:13-14를 읽었습니다. push 실행은 sha마다 group이 따로 있고 `cancel-in-progress`는 PR에서만 켜집니다. 그래서 main 실행은 취소되지 않습니다.">
 <h3>A4. main 실행은 취소되지 않는다</h3>
 </article>
 <article class="block" id="A5"
   data-covers="D7"
   data-check="수동: bake verify 출력"
-  data-evidence="">
+  data-evidence="수동: 10:33에 갱신된 `bake-verify.log`(.git/worktrees/optimistic-carson-986cf3/bake-verify.log)에 cargo xtask ci의 각 단계가 찍혀 있습니다. 결과 줄은 &quot;advisories ok, bans ok, licenses ok, sources ok&quot;입니다.">
 <h3>A5. bake verify가 cargo xtask ci를 돌린다</h3>
 </article>
 
