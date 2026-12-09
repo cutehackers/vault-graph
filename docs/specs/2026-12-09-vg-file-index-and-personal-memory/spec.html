@@ -803,14 +803,14 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A18"
   data-covers="D20"
   data-check="수동: engine/ARCHITECTURE.md의 Files 절, hooks 표, 측정 절과 engine/docs/decisions/README.md를 읽는다"
-  data-evidence="수동: engine/ARCHITECTURE.md의 Files 절, hooks 표, 측정 설명과 engine/docs/decisions/README.md를 사람이 읽는다. HEAD eb2eeaf에서 cache/file-index, 공유 상태별 .gitignore, 결정 0065와 0066, README 두 줄, measure 설명, session-start 줄이 모두 있다">
+  data-evidence="수동: engine/ARCHITECTURE.md의 Files 절, hooks 표, 측정 설명과 engine/docs/decisions/README.md를 사람이 읽는다. HEAD 08f82a1에서 cache/file-index, 공유 상태별 .gitignore, 결정 0065와 0066, README 두 줄, measure 설명, session-start 줄이 모두 있다">
 <h3>A18. 문서가 새 동작을 적는다</h3>
 <p>Files 절에 <code>cache/file-index</code>와 공유 상태별 <code>.gitignore</code>가 있다. 결정 0065와 0066 파일과 README 두 줄이 있다.</p>
 </article>
 <article class="block" id="A19"
   data-covers="I9"
   data-check="수동: 이 변경의 diff 파일 목록을 보고, engine/에서 cargo xtask ci를 돌린다"
-  data-evidence="bake-verify.log(/Users/jhlee/workspace/vault-graph/.git/worktrees/feat-jh-engine-graph/bake-verify.log, eb2eeaf 뒤인 15:19에 쓰임): cargo xtask ci의 모든 단계가 통과했다. 마지막 줄은 &quot;advisories ok, bans ok, licenses ok, sources ok&quot;이다. 코드 변경은 모두 engine/ 아래에 있다">
+  data-evidence="bake-verify.log(/Users/jhlee/workspace/vault-graph/.git/worktrees/feat-jh-engine-graph/bake-verify.log, 15:20에 쓰임): cargo xtask ci의 모든 단계가 통과했다. 마지막 줄은 &quot;advisories ok, bans ok, licenses ok, sources ok&quot;이다. 코드 변경은 모두 engine/ 아래에 있다">
 <h3>A19. 변경은 engine/ 안의 1·2단계뿐이고 CI가 통과한다</h3>
 <p>바뀐 파일은 모두 <code>engine/</code> 아래에 있다. Intent layer, Trace layer, ripgrep 검증, Divergence, Drift에 해당하는 코드가 없다. <code>cargo xtask ci</code>가 통과한다.</p>
 </article>
