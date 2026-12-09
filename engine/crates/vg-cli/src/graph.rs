@@ -636,7 +636,8 @@ pub(crate) fn run_vault(explicit: Option<&Path>, action: VaultAction) -> anyhow:
             let text = full.display().to_string();
             if !config.vault.iter().any(|vault| vault.path == text) {
                 config.vault.push(VaultRef { path: text });
-                store.init()?;
+                let root = store.locate_root();
+                store.init(crate::sharing::find_sharing(root.parent().unwrap_or(root)))?;
                 store.write_local_config(&config)?;
             }
             sync_and_say(&store)?;

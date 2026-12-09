@@ -46,8 +46,28 @@ fn run_vg(project: &Path, args: &[&str], stdin: &str) -> Run {
         .args(args)
         .current_dir(project)
         .env("VG_PERSONAL_DIR", project.join("no-personal"))
-        .env("VG_NO_UPDATE_CHECK", "1");
+        .env("VG_NO_UPDATE_CHECK", "1")
+        .env("PATH", put_fake_claude_first_on_path());
     run(command, stdin)
+}
+
+fn put_fake_claude_first_on_path() -> std::ffi::OsString {
+    static PATH: std::sync::OnceLock<std::ffi::OsString> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fake-claude");
+        std::fs::create_dir_all(&folder).unwrap();
+        let script = folder.join("claude");
+        if !script.exists() {
+            let temp = folder.join(format!("claude.{}", std::process::id()));
+            std::fs::write(&temp, "#!/bin/sh\nexit 0\n").unwrap();
+            std::fs::set_permissions(&temp, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+            std::fs::rename(&temp, &script).unwrap();
+        }
+        let rest = std::env::var_os("PATH").unwrap_or_default();
+        std::env::join_paths(std::iter::once(folder).chain(std::env::split_paths(&rest))).unwrap()
+    })
+    .clone()
 }
 
 fn make_project() -> tempfile::TempDir {
@@ -227,9 +247,26 @@ fn commit_all(dir: &Path, message: &str) {
     assert!(done.ok, "{}", done.err);
 }
 
+fn share_the_ontology(dir: &Path) {
+    assert!(run_git(dir, &["add", "-f", ".vg/ontology"]).ok);
+    let done = run_git(dir, &["commit", "-q", "-m", "share the ontology"]);
+    assert!(done.ok, "{}", done.err);
+    assert!(run_vg(dir, &["init"], "").ok);
+}
+
+fn make_team_project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(run_git(dir.path(), &["init", "-q", "-b", "main"]).ok);
+    assert!(run_vg(dir.path(), &["init"], "").ok);
+    share_the_ontology(dir.path());
+    assert!(run_vg(dir.path(), &["setup"], "").ok);
+    dir
+}
+
 fn make_repository() -> tempfile::TempDir {
     let dir = make_project();
     assert!(run_git(dir.path(), &["init", "-q", "-b", "main"]).ok);
+    share_the_ontology(dir.path());
     commit_all(dir.path(), "set up vg");
     dir
 }
@@ -698,7 +735,7 @@ fn run_shell(project: &Path, path: &str, command: &str, stdin: &str) -> Run {
 
 #[test]
 fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
-    let dir = make_project();
+    let dir = make_team_project();
     publish_rule(dir.path(), "main");
     let commands = list_hook_commands(dir.path());
     assert_eq!(commands.len(), 4);
@@ -744,7 +781,7 @@ fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
 
 #[test]
 fn a_session_started_in_a_subfolder_uses_the_rules_of_the_project() {
-    let dir = make_project();
+    let dir = make_team_project();
     publish_rule(dir.path(), "main");
     let sub = dir.path().join("packages/api/src");
     std::fs::create_dir_all(&sub).unwrap();
@@ -761,7 +798,10 @@ fn a_session_started_in_a_subfolder_uses_the_rules_of_the_project() {
     assert!(!sub.join(".vg").exists());
 
     let mut setup = Command::new(VG);
-    setup.arg("setup").current_dir(&sub);
+    setup
+        .arg("setup")
+        .current_dir(&sub)
+        .env("PATH", put_fake_claude_first_on_path());
     assert!(run(setup, "").ok);
     assert!(!sub.join(".vg").exists());
     let settings = std::fs::read_to_string(sub.join(".claude/settings.json")).unwrap();

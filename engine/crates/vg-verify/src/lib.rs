@@ -1,9 +1,14 @@
 mod checker;
 mod error;
+mod file_index;
 mod gate;
 mod lookup;
 
 pub use checker::{RuleChecker, ShaclChecker, ShapeViolation};
 pub use error::VerifyError;
+pub use file_index::{
+    FILE_INDEX, FILE_INDEX_FORMAT, FileIndex, FileIndexError, Fingerprint, IndexedConflict,
+    NamedTerms, PathAnswer, build_file_index, list_fingerprint_sources,
+};
 pub use gate::{Gate, find_hand_written_rule, is_blocking};
 pub use lookup::{Lookup, look_up, look_up_for_a_path, look_up_for_a_prompt};

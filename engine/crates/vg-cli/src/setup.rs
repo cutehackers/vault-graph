@@ -5,7 +5,7 @@ use anyhow::Context as _;
 use serde_json::{Map, Value, json};
 use vg_build::RuleTester as _;
 use vg_model::Published;
-use vg_store::{OriginalProblem, Store};
+use vg_store::{OriginalProblem, Sharing, Store};
 
 use crate::project;
 use crate::tester::GateTester;
@@ -16,7 +16,7 @@ const RELEASES_URL: &str =
     "https://api.github.com/repos/cutehackers/vault-graph/releases?per_page=30";
 const TAG_PREFIX: &str = "engine-v";
 
-const HOOKS: [(&str, &str, bool); 4] = [
+pub(crate) const HOOKS: [(&str, &str, bool); 4] = [
     ("SessionStart", "session-start", false),
     ("UserPromptSubmit", "prompt", false),
     ("PreToolUse", "pre-tool", true),
@@ -60,7 +60,7 @@ fn format_hook_command(kind: &str, absolute: Option<&Path>) -> String {
     }
 }
 
-fn is_vg_hook(command: &str, kind: &str) -> bool {
+pub(crate) fn is_vg_hook(command: &str, kind: &str) -> bool {
     let wanted = format!("vg hook {kind}");
     command.match_indices(&wanted).any(|(at, _)| {
         let before = command[..at].chars().next_back();
@@ -69,7 +69,7 @@ fn is_vg_hook(command: &str, kind: &str) -> bool {
     })
 }
 
-fn read_json(path: &Path) -> anyhow::Result<Map<String, Value>> {
+pub(crate) fn read_json(path: &Path) -> anyhow::Result<Map<String, Value>> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Map::new()),
@@ -91,7 +91,7 @@ fn read_json(path: &Path) -> anyhow::Result<Map<String, Value>> {
     }
 }
 
-fn write_json(path: &Path, map: Map<String, Value>) -> anyhow::Result<()> {
+pub(crate) fn write_json(path: &Path, map: Map<String, Value>) -> anyhow::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("cannot create {}", parent.display()))?;
@@ -114,7 +114,7 @@ fn find_object<'a>(
         .with_context(|| format!("`{key}` in {} is not an object", file.display()))
 }
 
-fn merge_hooks(
+pub(crate) fn merge_hooks(
     settings: &mut Map<String, Value>,
     absolute: Option<&Path>,
     file: &Path,
@@ -155,7 +155,7 @@ fn merge_hooks(
     Ok(())
 }
 
-fn merge_mcp(
+pub(crate) fn merge_mcp(
     config: &mut Map<String, Value>,
     absolute: Option<&Path>,
     file: &Path,
@@ -297,6 +297,111 @@ fn set_up_codex(dir: &Path, binary: Option<&Path>) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn format_program(binary: Option<&Path>) -> String {
+    binary.map_or_else(|| "vg".to_owned(), |binary| binary.display().to_string())
+}
+
+fn register_local_mcp(folder: &Path, binary: Option<&Path>) {
+    let program = format_program(binary);
+    let remove = ["mcp", "remove", "--scope", "local", "vg"];
+    let add = [
+        "mcp",
+        "add",
+        "--scope",
+        "local",
+        "vg",
+        "--",
+        program.as_str(),
+        "mcp",
+    ];
+    let _ = std::process::Command::new("claude")
+        .args(remove)
+        .current_dir(folder)
+        .output();
+    let added = std::process::Command::new("claude")
+        .args(add)
+        .current_dir(folder)
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if added {
+        println!(
+            "MCP server: registered with Claude Code for {} only (claude mcp add --scope local)",
+            folder.display()
+        );
+    } else {
+        let shown = if program.contains(' ') {
+            format!("\"{program}\"")
+        } else {
+            program.clone()
+        };
+        println!(
+            "could not register the MCP server with Claude Code. Run in {}:\n  claude mcp remove --scope local vg\n  claude mcp add --scope local vg -- {shown} mcp",
+            folder.display()
+        );
+    }
+}
+
+fn has_old_hooks(settings: &Map<String, Value>) -> bool {
+    HOOKS.iter().any(|(event, kind, _)| {
+        settings
+            .get("hooks")
+            .and_then(|hooks| hooks.get(*event))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|group| group.get("hooks").and_then(Value::as_array))
+            .flatten()
+            .filter_map(|entry| entry.get("command").and_then(Value::as_str))
+            .any(|command| is_vg_hook(command, kind))
+    })
+}
+
+fn warn_old_entries(folder: &Path) {
+    let settings_path = folder.join(".claude").join("settings.json");
+    let mcp_path = folder.join(".mcp.json");
+    if read_json(&settings_path).is_ok_and(|settings| has_old_hooks(&settings)) {
+        println!(
+            "warning: {} still holds vg hooks from an earlier setup. vg left it untouched, and the hooks may run twice. Run `vg share` to give vg to the team, or delete the vg entries there by hand.",
+            settings_path.display()
+        );
+    }
+    let has_old_server = read_json(&mcp_path).is_ok_and(|config| {
+        config
+            .get("mcpServers")
+            .and_then(|servers| servers.get("vg"))
+            .is_some()
+    });
+    if has_old_server {
+        println!(
+            "warning: {} still names the vg MCP server from an earlier setup. vg left it untouched, and vg may run twice. Run `vg share` to give vg to the team, or delete the vg entry there by hand.",
+            mcp_path.display()
+        );
+    }
+}
+
+fn hint_local_settings_ignore(folder: &Path, local_path: &Path) {
+    if !crate::sharing::is_shown_by_git(folder, ".claude/settings.local.json") {
+        return;
+    }
+    println!(
+        "git does not ignore {}, so git status shows it. To ignore it in every repository on this machine, add this line to your global git ignore file (the file `git config --global core.excludesfile` names, or ~/.config/git/ignore):\n  **/.claude/settings.local.json",
+        local_path.display()
+    );
+}
+
+fn set_up_solo_claude(
+    folder: &Path,
+    binary: Option<&Path>,
+    settings: Map<String, Value>,
+) -> anyhow::Result<PathBuf> {
+    let local_path = folder.join(".claude").join("settings.local.json");
+    write_json(&local_path, settings)?;
+    register_local_mcp(folder, binary);
+    warn_old_entries(folder);
+    hint_local_settings_ignore(folder, &local_path);
+    Ok(local_path)
+}
+
 pub(crate) fn set_up(
     explicit: Option<&Path>,
     absolute: bool,
@@ -309,35 +414,73 @@ pub(crate) fn set_up(
     } else {
         None
     };
-    let settings_path = dir.join(".claude").join("settings.json");
+    let sharing = crate::sharing::find_sharing(&dir);
+    let settings_path = match sharing {
+        Sharing::Team => dir.join(".claude").join("settings.json"),
+        Sharing::Solo => dir.join(".claude").join("settings.local.json"),
+    };
     let mcp_path = dir.join(".mcp.json");
 
     let mut settings = read_json(&settings_path)?;
-    let mut mcp = read_json(&mcp_path)?;
     merge_hooks(&mut settings, binary.as_deref(), &settings_path)?;
-    merge_mcp(&mut mcp, binary.as_deref(), &mcp_path)?;
+    let mcp = match sharing {
+        Sharing::Team => {
+            let mut mcp = read_json(&mcp_path)?;
+            merge_mcp(&mut mcp, binary.as_deref(), &mcp_path)?;
+            mcp
+        }
+        Sharing::Solo => Map::new(),
+    };
 
     let store = Store::open(&dir);
-    store.init()?;
+    store.init(sharing)?;
     println!("ontology folder: {}", store.locate_root().display());
-    write_json(&settings_path, settings)?;
-    println!("hooks: {}", settings_path.display());
-    write_json(&mcp_path, mcp)?;
-    println!("MCP server: {}", mcp_path.display());
-    set_up_subfolder(explicit, &dir, binary.as_deref())?;
+    match sharing {
+        Sharing::Team => {
+            write_json(&settings_path, settings)?;
+            println!("hooks: {}", settings_path.display());
+            write_json(&mcp_path, mcp)?;
+            println!("MCP server: {}", mcp_path.display());
+        }
+        Sharing::Solo => {
+            println!("hooks: {}", settings_path.display());
+            set_up_solo_claude(&dir, binary.as_deref(), settings)?;
+        }
+    }
+    set_up_subfolder(explicit, &dir, binary.as_deref(), sharing)?;
     if codex {
         set_up_codex(&dir, binary.as_deref())?;
+        if sharing == Sharing::Solo {
+            println!(
+                "{} and {} show in git status. vg does not hide them: commit them or ignore them yourself.",
+                dir.join(".codex").join("hooks.json").display(),
+                dir.join(".codex").join("config.toml").display()
+            );
+        }
     }
     if cursor {
         set_up_cursor(&dir, binary.as_deref())?;
+        if sharing == Sharing::Solo {
+            println!(
+                "{} and {} show in git status. vg does not hide them: commit them or ignore them yourself.",
+                dir.join(".cursor").join("hooks.json").display(),
+                dir.join(".cursor").join("mcp.json").display()
+            );
+        }
     }
-    if absolute {
-        println!("\nThese settings name the vg of this machine. Do not commit them for a team.");
-    } else {
-        println!(
+    match sharing {
+        Sharing::Solo => println!(
+            "\nOnly you use vg in this project, so there is nothing to commit. Run `vg share` when your team should get it."
+        ),
+        Sharing::Team if absolute => {
+            println!(
+                "\nThese settings name the vg of this machine. Do not commit them for a team."
+            );
+        }
+        Sharing::Team => println!(
             "\nTo share with your team, commit `.vg/`, `.claude/settings.json` and `.mcp.json`. \
 Teammates then only install vg."
-        );
+        ),
     }
     println!(
         "\nNext:\n  1. Restart Claude Code in this folder and allow the `vg` MCP server when it asks.\n  \
@@ -351,6 +494,7 @@ fn set_up_subfolder(
     explicit: Option<&Path>,
     project: &Path,
     binary: Option<&Path>,
+    sharing: Sharing,
 ) -> anyhow::Result<()> {
     if explicit.is_some() {
         return Ok(());
@@ -361,6 +505,17 @@ fn set_up_subfolder(
         _ => here == project,
     };
     if same {
+        return Ok(());
+    }
+    if sharing == Sharing::Solo {
+        let local_path = here.join(".claude").join("settings.local.json");
+        let mut settings = read_json(&local_path)?;
+        merge_hooks(&mut settings, binary, &local_path)?;
+        println!(
+            "this subfolder: {}\n  Claude Code reads settings only from the folder it starts in, so sessions opened here now use the project rules too.",
+            local_path.display()
+        );
+        set_up_solo_claude(&here, binary, settings)?;
         return Ok(());
     }
     let settings_path = here.join(".claude").join("settings.json");
@@ -718,8 +873,33 @@ fn check_update(report: &mut Report) {
     }
 }
 
-fn check_hooks(report: &mut Report, dir: &Path) {
-    let path = dir.join(".claude").join("settings.json");
+fn list_vg_hook_commands<'a>(
+    settings: &'a Map<String, Value>,
+    event: &str,
+    kind: &str,
+) -> Vec<&'a str> {
+    settings
+        .get("hooks")
+        .and_then(|hooks| hooks.get(event))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|group| group.get("hooks").and_then(Value::as_array))
+        .flatten()
+        .filter_map(|entry| entry.get("command").and_then(Value::as_str))
+        .filter(|command| is_vg_hook(command, kind))
+        .collect()
+}
+
+fn find_hook_settings(dir: &Path, sharing: Sharing) -> PathBuf {
+    match sharing {
+        Sharing::Team => dir.join(".claude").join("settings.json"),
+        Sharing::Solo => dir.join(".claude").join("settings.local.json"),
+    }
+}
+
+fn check_hooks(report: &mut Report, dir: &Path, sharing: Sharing) {
+    let path = find_hook_settings(dir, sharing);
     let settings = match read_json(&path) {
         Ok(settings) => settings,
         Err(err) => {
@@ -728,17 +908,7 @@ fn check_hooks(report: &mut Report, dir: &Path) {
         }
     };
     for (event, kind, _) in HOOKS {
-        let commands: Vec<&str> = settings
-            .get("hooks")
-            .and_then(|hooks| hooks.get(event))
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|group| group.get("hooks").and_then(Value::as_array))
-            .flatten()
-            .filter_map(|entry| entry.get("command").and_then(Value::as_str))
-            .filter(|command| is_vg_hook(command, kind))
-            .collect();
+        let commands = list_vg_hook_commands(&settings, event, kind);
         match commands.first() {
             None => report.fail(
                 &format!("the {event} hook is not in {}", path.display()),
@@ -758,6 +928,45 @@ fn check_hooks(report: &mut Report, dir: &Path) {
             Some(_) => report.note_ok(&format!("{event} hook is set")),
         }
     }
+}
+
+fn check_hooks_running_twice(report: &mut Report, dir: &Path, sharing: Sharing) {
+    let team_path = dir.join(".claude").join("settings.json");
+    let local_path = dir.join(".claude").join("settings.local.json");
+    let (Ok(team), Ok(local)) = (read_json(&team_path), read_json(&local_path)) else {
+        return;
+    };
+    let doubled: Vec<&str> = HOOKS
+        .iter()
+        .filter(|(event, kind, _)| {
+            !list_vg_hook_commands(&team, event, kind).is_empty()
+                && !list_vg_hook_commands(&local, event, kind).is_empty()
+        })
+        .map(|(event, _, _)| *event)
+        .collect();
+    if doubled.is_empty() {
+        return;
+    }
+    let fix = match sharing {
+        Sharing::Team => format!(
+            "run `vg share`. It removes the vg hooks from {}",
+            local_path.display()
+        ),
+        Sharing::Solo => format!(
+            "delete the vg hooks from {} by hand. Only you use vg here, so they belong in {}",
+            team_path.display(),
+            local_path.display()
+        ),
+    };
+    report.warn(
+        &format!(
+            "the vg {} hook(s) are in both {} and {}, so each hook runs twice",
+            doubled.join(", "),
+            team_path.display(),
+            local_path.display()
+        ),
+        &fix,
+    );
 }
 
 fn check_dialog_hooks(report: &mut Report, dir: &Path) {
@@ -788,7 +997,25 @@ fn check_dialog_hooks(report: &mut Report, dir: &Path) {
     }
 }
 
-fn check_mcp(report: &mut Report, dir: &Path) {
+fn check_mcp(report: &mut Report, dir: &Path, sharing: Sharing) {
+    match sharing {
+        Sharing::Team => check_team_mcp(report, dir),
+        Sharing::Solo => check_local_mcp(report, dir),
+    }
+}
+
+fn judge_mcp_command(report: &mut Report, command: Option<&str>, missing: &str) {
+    match command {
+        None => report.fail(missing, "run `vg setup` in the project folder"),
+        Some(command) if !is_runnable(command) => report.fail(
+            &format!("the `vg` MCP server runs `{command}`, which does not exist"),
+            "run `vg setup` in the project folder",
+        ),
+        Some(_) => report.note_ok("MCP server is set"),
+    }
+}
+
+fn check_team_mcp(report: &mut Report, dir: &Path) {
     let path = dir.join(".mcp.json");
     let config = match read_json(&path) {
         Ok(config) => config,
@@ -802,17 +1029,52 @@ fn check_mcp(report: &mut Report, dir: &Path) {
         .and_then(|servers| servers.get("vg"))
         .and_then(|server| server.get("command"))
         .and_then(Value::as_str);
-    match command {
-        None => report.fail(
-            &format!("the `vg` MCP server is not in {}", path.display()),
-            "run `vg setup` in the project folder",
-        ),
-        Some(command) if !is_runnable(command) => report.fail(
-            &format!("the `vg` MCP server runs `{command}`, which does not exist"),
-            "run `vg setup` in the project folder",
-        ),
-        Some(_) => report.note_ok("MCP server is set"),
+    judge_mcp_command(
+        report,
+        command,
+        &format!("the `vg` MCP server is not in {}", path.display()),
+    );
+}
+
+fn check_local_mcp(report: &mut Report, dir: &Path) {
+    let Some(home) = std::env::var_os("HOME") else {
+        report.fail(
+            "HOME is not set, so the `vg` MCP server Claude Code keeps for this project cannot be found",
+            "set HOME, then run `vg setup` in the project folder",
+        );
+        return;
+    };
+    let path = Path::new(&home).join(".claude.json");
+    let config = match read_json(&path) {
+        Ok(config) => config,
+        Err(err) => {
+            report.fail(&format!("{err:#}"), "repair the JSON, then run `vg setup`");
+            return;
+        }
+    };
+    let mut keys = Vec::new();
+    if let Ok(canonical) = dir.canonicalize() {
+        keys.push(canonical.display().to_string());
     }
+    keys.push(dir.display().to_string());
+    let command = keys.iter().find_map(|key| {
+        config
+            .get("projects")
+            .and_then(|projects| projects.get(key))
+            .and_then(|project| project.get("mcpServers"))
+            .and_then(|servers| servers.get("vg"))
+            .and_then(|server| server.get("command"))
+            .and_then(Value::as_str)
+    });
+    judge_mcp_command(
+        report,
+        command,
+        &format!(
+            "the `vg` MCP server is not registered for {} in {} (claude mcp add --scope local)",
+            dir.display(),
+            path.display()
+        ),
+    );
 }
 
 fn check_models(report: &mut Report, store: &Store) {
@@ -872,9 +1134,11 @@ pub(crate) fn run_doctor(explicit: Option<&Path>) -> anyhow::Result<()> {
     check_ontology(&mut report, &store, &dir);
     crate::graph::check_untyped(&mut report, &store);
     check_queue(&mut report, &store);
-    check_hooks(&mut report, &dir);
+    let sharing = crate::sharing::find_sharing(&dir);
+    check_hooks(&mut report, &dir, sharing);
+    check_hooks_running_twice(&mut report, &dir, sharing);
     check_dialog_hooks(&mut report, &dir);
-    check_mcp(&mut report, &dir);
+    check_mcp(&mut report, &dir, sharing);
     check_models(&mut report, &store);
     println!("\n{} failed, {} warning(s)", report.failed, report.warned);
     anyhow::ensure!(report.failed == 0, "{} check(s) failed", report.failed);
