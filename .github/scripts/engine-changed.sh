@@ -6,7 +6,7 @@ if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
   echo "engine=true"
   exit 0
 fi
-changed="$(git diff --name-only "$base" "$head")"
+changed="$(git diff --name-only --no-renames "$base" "$head")"
 printf '%s\n' "$changed" >&2
 checked="$(printf '%s\n' "$changed" | grep -E '^(engine/|\.github/workflows/ci\.yml$|\.github/scripts/engine-changed\.sh$)' | grep -Ev '^engine/.*\.md$')"
 if [ -n "$checked" ]; then
