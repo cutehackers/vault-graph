@@ -3,6 +3,7 @@ mod gitflow;
 mod graph;
 mod hooks;
 mod install;
+mod intent;
 mod mcp;
 mod project;
 mod rules;
@@ -139,6 +140,13 @@ enum Command {
         #[command(subcommand)]
         action: VaultAction,
     },
+    #[command(
+        about = "Read the blocks of a bake spec as JSON and report the design relations that do not fit the frame. Import also writes them to the Intent layer"
+    )]
+    Intent {
+        #[command(subcommand)]
+        action: IntentAction,
+    },
     #[command(about = "Check one tool call and print the verdict")]
     Check {
         #[arg(long)]
@@ -224,6 +232,24 @@ enum ReviewAction {
         id: String,
         #[command(flatten)]
         edit: EditArgs,
+    },
+}
+
+#[derive(Subcommand)]
+enum IntentAction {
+    #[command(
+        about = "Report the design relations that do not fit the frame. Writes nothing. Ends with 0 when the JSON is read"
+    )]
+    Check {
+        #[arg(help = "Spec export JSON file, or - for standard input")]
+        input: String,
+    },
+    #[command(
+        about = "Print the same report, write `.vg/ontology/intent/<spec-id>.ttl` and print its path"
+    )]
+    Import {
+        #[arg(help = "Spec export JSON file, or - for standard input")]
+        input: String,
     },
 }
 
@@ -438,6 +464,7 @@ fn main() -> ExitCode {
             graph::run_frame(cli.project.as_deref(), action.unwrap_or(FrameAction::Show))
         }
         Command::Vault { action } => graph::run_vault(cli.project.as_deref(), action),
+        Command::Intent { action } => intent::run_intent(cli.project.as_deref(), action),
         Command::Check { tool, input } => commands::check(cli.project.as_deref(), tool, &input),
         Command::Models {
             action: ModelsAction::Start,

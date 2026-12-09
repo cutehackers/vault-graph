@@ -39,6 +39,23 @@ pub const VALID_FROM: &str = "urn:vg:ns:validFrom";
 pub const SUPERSEDES: &str = "urn:vg:ns:supersedes";
 pub const CONFIRMED: &str = "urn:vg:ns:confirmed";
 pub const SOURCE_KIND: &str = "urn:vg:ns:sourceKind";
+pub const INTENT_ITEM: &str = "urn:vg:ns:IntentItem";
+pub const SPEC: &str = "urn:vg:ns:spec";
+pub const BLOCK_ID: &str = "urn:vg:ns:blockId";
+pub const BLOCK_KIND: &str = "urn:vg:ns:blockKind";
+pub const SPEC_FILE: &str = "urn:vg:ns:specFile";
+pub const LINE: &str = "urn:vg:ns:line";
+pub const HASH: &str = "urn:vg:ns:hash";
+pub const TEXT: &str = "urn:vg:ns:text";
+pub const BASED_ON: &str = "urn:vg:ns:basedOn";
+pub const DEPENDS_ON: &str = "urn:vg:ns:dependsOn";
+pub const COVERS: &str = "urn:vg:ns:covers";
+pub const DECIDES: &str = "urn:vg:ns:decides";
+pub const AT: &str = "urn:vg:ns:at";
+pub const FIELDS: &str = "urn:vg:ns:fields";
+pub const NAME: &str = "urn:vg:ns:name";
+pub const VALUE: &str = "urn:vg:ns:value";
+pub const INTENT_LINKS: [&str; 5] = [BASED_ON, DEPENDS_ON, COVERS, DECIDES, SUPERSEDES];
 
 pub const HEADER: &str = "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n\
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n\
