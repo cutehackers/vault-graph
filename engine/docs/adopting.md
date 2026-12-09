@@ -20,11 +20,12 @@ Run this at the top folder of the repository.
 
 ```sh
 vg setup
+vg share
 git add .vg .claude/settings.json .mcp.json
 git commit -m "chore: add vg"
 ```
 
-`vg setup` can be run again at any time. It keeps hooks, settings and MCP servers that are already there.
+`vg setup` can be run again at any time. It keeps hooks, settings and MCP servers that are already there. Until git tracks `.vg/ontology`, `vg setup` works in solo mode: it writes only personal files and `git status` shows nothing. `vg share` moves the settings to the files above so they can be committed. Commit right after `vg share` ([decision 0066](decisions/0066-solo-mode-and-team-mode.md)).
 
 | What it writes | Why it is committed |
 | --- | --- |
