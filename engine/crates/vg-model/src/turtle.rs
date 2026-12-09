@@ -2,8 +2,8 @@ use std::fmt::Write as _;
 
 use crate::vocab::{CURRENT_CALL, PARAM, REL};
 use crate::{
-    ActionDefinition, ActionId, Constraint, Evidence, Fact, Kind, RelationDefinition, Rule, Slug,
-    Source, Term, normalize_predicate,
+    ActionDefinition, ActionId, Constraint, Evidence, Fact, IntentId, Kind, RelationDefinition,
+    Rule, Slug, Source, SpecBlock, SpecExport, Term, normalize_predicate,
 };
 
 #[must_use]
@@ -219,6 +219,84 @@ pub fn write_rule(rule: &Rule) -> String {
 }
 
 #[must_use]
+pub fn resolve_intent_reference(spec: &str, reference: &str) -> Option<IntentId> {
+    let reference = reference.trim();
+    if reference.is_empty() {
+        return None;
+    }
+    let (owner, block) = reference
+        .split_once(':')
+        .map_or((spec, reference), |(owner, block)| {
+            (owner.trim(), block.trim())
+        });
+    if owner.is_empty() || block.is_empty() {
+        return None;
+    }
+    IntentId::make(owner, block).ok()
+}
+
+#[must_use]
+pub fn split_intent_references(spec: &str, value: &str) -> Vec<IntentId> {
+    value
+        .split(',')
+        .filter_map(|reference| resolve_intent_reference(spec, reference))
+        .collect()
+}
+
+fn find_intent_link(name: &str) -> Option<&'static str> {
+    match name {
+        "basis" => Some("vg:basedOn"),
+        "depends" => Some("vg:dependsOn"),
+        "covers" => Some("vg:covers"),
+        "decides" => Some("vg:decides"),
+        "replaces" => Some("vg:supersedes"),
+        _ => None,
+    }
+}
+
+#[must_use]
+pub fn write_intent_item(export: &SpecExport, block: &SpecBlock) -> Option<String> {
+    let id = IntentId::make(&export.spec, &block.id).ok()?;
+    let mut out = format!(
+        "<{}> a vg:IntentItem ;\n    vg:spec {} ;\n    vg:blockId {} ;\n    vg:blockKind {} ;\n    rdfs:label {} ;\n    vg:specFile {} ;\n    vg:line {} ;\n    vg:hash {} ;\n    vg:text {}",
+        id.format_iri(),
+        write_literal(&export.spec),
+        write_literal(&block.id),
+        write_literal(&block.kind.to_string()),
+        write_literal(&block.title),
+        write_literal(&export.file),
+        block.line,
+        write_literal(&block.hash),
+        write_literal(&block.text)
+    );
+    let mut rest = Vec::new();
+    for field in &block.fields {
+        if let Some(predicate) = find_intent_link(&field.name) {
+            for target in split_intent_references(&export.spec, &field.value) {
+                let _ = write!(out, " ;\n    {predicate} <{}>", target.format_iri());
+            }
+        } else if field.name == "at" {
+            for place in field.value.split(',').map(str::trim) {
+                if !place.is_empty() {
+                    let _ = write!(out, " ;\n    vg:at {}", write_literal(place));
+                }
+            }
+        } else {
+            rest.push(format!(
+                "\n        [ vg:name {} ; vg:value {} ]",
+                write_literal(&field.name),
+                write_literal(&field.value)
+            ));
+        }
+    }
+    if !rest.is_empty() {
+        let _ = write!(out, " ;\n    vg:fields ({}\n    )", rest.concat());
+    }
+    out.push_str(" .\n");
+    Some(out)
+}
+
+#[must_use]
 pub fn call(actions: &[ActionId], params: &[(String, String)]) -> String {
     let mut out = String::new();
     for action in actions {
@@ -239,6 +317,78 @@ pub fn call(actions: &[ActionId], params: &[(String, String)]) -> String {
 mod tests {
     use super::*;
     use crate::{Basis, RuleId, Source};
+
+    fn make_intent_export() -> SpecExport {
+        SpecExport {
+            format: 1,
+            spec: "2026-12-09-refund".into(),
+            file: "docs/specs/2026-12-09-refund/spec.html".into(),
+            blocks: vec![SpecBlock {
+                id: "M12".into(),
+                kind: crate::BlockKind::M,
+                title: "Refund runs on \"queue\"".into(),
+                text: "line one\nline two".into(),
+                line: 40,
+                hash: "0a1b2c3d".into(),
+                fields: [
+                    ("from", "Refund"),
+                    ("basis", "D1, 2026-12-01-old:D3"),
+                    ("rel", "runsOn"),
+                    ("replaces", "M2"),
+                    ("at", "src/refund.rs#refund, missing/file.rs:3-9@abc"),
+                    ("to", "Queue"),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(at, (name, value))| crate::SpecField {
+                    name: name.into(),
+                    value: value.into(),
+                    line: 41 + u32::try_from(at).unwrap(),
+                })
+                .collect(),
+            }],
+        }
+    }
+
+    #[test]
+    fn intent_item_keeps_the_source_place_and_links() {
+        let export = make_intent_export();
+        let text = write_intent_item(&export, &export.blocks[0]).unwrap();
+        assert!(text.starts_with("<urn:vg:intent:2026-12-09-refund-m12> a vg:IntentItem ;\n"));
+        assert!(text.contains("vg:spec \"2026-12-09-refund\""));
+        assert!(text.contains("vg:blockId \"M12\""));
+        assert!(text.contains("vg:blockKind \"M\""));
+        assert!(text.contains("rdfs:label \"Refund runs on \\\"queue\\\"\""));
+        assert!(text.contains("vg:specFile \"docs/specs/2026-12-09-refund/spec.html\""));
+        assert!(text.contains("vg:line 40 ;"));
+        assert!(text.contains("vg:hash \"0a1b2c3d\""));
+        assert!(text.contains("vg:text \"line one\\nline two\""));
+        assert!(text.contains("vg:basedOn <urn:vg:intent:2026-12-09-refund-d1>"));
+        assert!(text.contains("vg:basedOn <urn:vg:intent:2026-12-01-old-d3>"));
+        assert!(text.contains("vg:supersedes <urn:vg:intent:2026-12-09-refund-m2>"));
+        assert!(text.contains("vg:at \"src/refund.rs#refund\""));
+        assert!(text.contains("vg:at \"missing/file.rs:3-9@abc\""));
+        let from = text.find("vg:name \"from\"").unwrap();
+        let rel = text.find("vg:name \"rel\"").unwrap();
+        let to = text.find("vg:name \"to\"").unwrap();
+        assert!(from < rel && rel < to);
+        assert!(!text.contains("vg:name \"basis\""));
+        assert!(!text.contains("vg:name \"at\""));
+        assert!(text.ends_with(" .\n"));
+    }
+
+    #[test]
+    fn intent_reference_resolves_in_its_own_spec_or_the_named_one() {
+        let own = resolve_intent_reference("2026-12-09-refund", " D4 ").unwrap();
+        assert_eq!(own.format_iri(), "urn:vg:intent:2026-12-09-refund-d4");
+        let other = resolve_intent_reference("2026-12-09-refund", "2026-12-01-old:D3").unwrap();
+        assert_eq!(other.format_iri(), "urn:vg:intent:2026-12-01-old-d3");
+        assert_eq!(resolve_intent_reference("2026-12-09-refund", " "), None);
+        assert_eq!(
+            split_intent_references("2026-12-09-refund", "D1, ,I2").len(),
+            2
+        );
+    }
 
     #[test]
     fn literal_escapes_quotes_and_newlines() {

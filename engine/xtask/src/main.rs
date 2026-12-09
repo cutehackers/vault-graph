@@ -54,6 +54,10 @@ fn write_schema(check_only: bool) -> anyhow::Result<()> {
     let schemas = [
         ("graph.schema.json", vg_model::make_graph_schema()),
         ("rules.schema.json", vg_model::make_rule_schema()),
+        (
+            "spec-export.schema.json",
+            vg_model::make_spec_export_schema(),
+        ),
     ];
     for (name, schema) in schemas {
         let path = folder.join(name);

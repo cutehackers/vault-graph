@@ -1,0 +1,190 @@
+{
+  "format": 1,
+  "spec": "2026-12-09-refund",
+  "file": "docs/specs/2026-12-09-refund/spec.html",
+  "blocks": [
+    {
+      "id": "D1",
+      "kind": "D",
+      "title": "Refunds run on the main host",
+      "text": "The payment service runs refunds.",
+      "line": 20,
+      "hash": "1a2b3c4d",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 21
+        },
+        {
+          "name": "status",
+          "value": "decided",
+          "line": 22
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "kind": "D",
+      "title": "Refunds are queued",
+      "text": "A refund waits in the queue.",
+      "line": 28,
+      "hash": "2b3c4d5e",
+      "fields": [
+        {
+          "name": "basis",
+          "value": "X1",
+          "line": 29
+        },
+        {
+          "name": "replaces",
+          "value": "D1",
+          "line": 30
+        }
+      ]
+    },
+    {
+      "id": "I1",
+      "kind": "I",
+      "title": "A refund is paid once",
+      "text": "No refund is paid twice.",
+      "line": 36,
+      "hash": "3c4d5e6f",
+      "fields": [
+        {
+          "name": "basis",
+          "value": "D2",
+          "line": 37
+        },
+        {
+          "name": "at",
+          "value": "src/refund.rs#pay_once",
+          "line": 38
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "kind": "A",
+      "title": "Paying twice fails",
+      "text": "The second payment is refused.",
+      "line": 44,
+      "hash": "4d5e6f70",
+      "fields": [
+        {
+          "name": "covers",
+          "value": "I1, D2",
+          "line": 45
+        },
+        {
+          "name": "check",
+          "value": "tests/refund.rs",
+          "line": 46
+        }
+      ]
+    },
+    {
+      "id": "F1",
+      "kind": "F",
+      "title": "The host is down",
+      "text": "The refund waits.",
+      "line": 52,
+      "hash": "5e6f7081",
+      "fields": [
+        {
+          "name": "basis",
+          "value": "D2",
+          "line": 53
+        }
+      ]
+    },
+    {
+      "id": "R1",
+      "kind": "R",
+      "title": "The queue grows",
+      "text": "Too many refunds wait.",
+      "line": 58,
+      "hash": "6f708192",
+      "fields": []
+    },
+    {
+      "id": "X1",
+      "kind": "X",
+      "title": "Refunds run today on the main host",
+      "text": "The deploy script starts them there.",
+      "line": 64,
+      "hash": "708192a3",
+      "fields": [
+        {
+          "name": "source",
+          "value": "deploy/refund.sh:1-4 @abc1234",
+          "line": 65
+        }
+      ]
+    },
+    {
+      "id": "O1",
+      "kind": "O",
+      "title": "Who approves a large refund?",
+      "text": "Nobody has said.",
+      "line": 70,
+      "hash": "8192a3b4",
+      "fields": []
+    },
+    {
+      "id": "M12",
+      "kind": "M",
+      "title": "The payment service runs on the main host",
+      "text": "",
+      "line": 76,
+      "hash": "92a3b4c5",
+      "fields": [
+        {
+          "name": "from",
+          "value": "payment service",
+          "line": 77
+        },
+        {
+          "name": "rel",
+          "value": "runsOn",
+          "line": 78
+        },
+        {
+          "name": "to",
+          "value": "main host",
+          "line": 79
+        },
+        {
+          "name": "at",
+          "value": "src/refund.rs#refund, no/such/file.rs",
+          "line": 80
+        }
+      ]
+    },
+    {
+      "id": "M13",
+      "kind": "M",
+      "title": "The main host runs on the payment service",
+      "text": "",
+      "line": 84,
+      "hash": "a3b4c5d6",
+      "fields": [
+        {
+          "name": "from",
+          "value": "main host",
+          "line": 85
+        },
+        {
+          "name": "rel",
+          "value": "runsOn",
+          "line": 86
+        },
+        {
+          "name": "to",
+          "value": "payment service",
+          "line": 87
+        }
+      ]
+    }
+  ]
+}

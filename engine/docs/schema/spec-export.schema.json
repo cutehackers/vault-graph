@@ -1,0 +1,124 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "description": "Contract format number. vg refuses a number above the one it knows."
+    },
+    "spec": {
+      "type": "string",
+      "description": "Spec id: a date and a slug, for example `2026-12-09-refund`."
+    },
+    "file": {
+      "type": "string",
+      "description": "Path of the spec file in the repository."
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SpecBlock"
+      },
+      "description": "Blocks of the spec in file order."
+    }
+  },
+  "required": [
+    "format",
+    "spec",
+    "file",
+    "blocks"
+  ],
+  "description": "The blocks of one spec that bake sends to vg.",
+  "title": "SpecExport",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "SpecBlock": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Block ID: the kind letter and a number, for example `M12`."
+        },
+        "kind": {
+          "$ref": "#/$defs/BlockKind",
+          "description": "Kind letter of the block."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the block."
+        },
+        "text": {
+          "type": "string",
+          "description": "Body of the block as plain text."
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Line of the block title in the spec file, from 1."
+        },
+        "hash": {
+          "type": "string",
+          "description": "Block hash from the bake spec index."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SpecField"
+          },
+          "description": "Field lines of the block in written order."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "text",
+        "line",
+        "hash",
+        "fields"
+      ],
+      "description": "One block of a spec, as bake read it."
+    },
+    "BlockKind": {
+      "type": "string",
+      "enum": [
+        "D",
+        "I",
+        "A",
+        "F",
+        "R",
+        "X",
+        "O",
+        "M"
+      ],
+      "description": "The kind of a spec block: decision, invariant, acceptance, failure, risk, fact, question or design relation."
+    },
+    "SpecField": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Field name, for example `by`, `basis` or `at`."
+        },
+        "value": {
+          "type": "string",
+          "description": "Field value as written."
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Line of the field in the spec file, from 1."
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "line"
+      ],
+      "description": "One field line of a spec block, as bake read it."
+    }
+  }
+}

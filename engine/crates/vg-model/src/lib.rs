@@ -2,6 +2,7 @@ mod call;
 mod error;
 mod extraction;
 mod ids;
+mod intent;
 mod item;
 mod state;
 pub mod turtle;
@@ -15,6 +16,10 @@ pub use extraction::{
 };
 pub use ids::{
     ActionId, FactId, KindId, ProposalId, RelationId, RuleId, Slug, TermId, shorten_hash,
+};
+pub use intent::{
+    BlockKind, IntentId, SPEC_EXPORT_FORMAT, SpecBlock, SpecExport, SpecExportError, SpecField,
+    is_spec_id, make_spec_export_schema, read_spec_export,
 };
 pub use item::{
     ActionDefinition, Basis, Constraint, Evidence, Fact, Kind, RelationDefinition, Rule, Source,

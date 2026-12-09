@@ -83,6 +83,8 @@ The originals are text files in the project folder. People can read them and ver
     actions.ttl      action definitions (Turtle)
     rules.ttl        published rules: SHACL shapes with vg annotations (Turtle)
     facts.ttl        published facts (Turtle)
+    intent/
+      <spec-id>.ttl  the Intent layer: the blocks of one approved bake spec (Turtle)
     judgments.jsonl  one line appended per decision of a person
     proposed/        review queue, one <id>.json per item
     held/            facts held back, one <id>.json per fact with the reason
@@ -169,6 +171,18 @@ The thresholds are in the `[frame]` section of the configuration. They are not t
 
 A page can also describe a term without naming it. `vg vault add`, `vg vault sync` and the end of `vg build` embed each term as its name with its quote, and each page as its title, its summary and its first 1200 characters. The mean vector of the terms is subtracted from both sides, and a page is linked to at most two terms it does not name whose score is at or above `describe_threshold` in the `[vault_pages]` section (0.22 by default). The links are kept in `cache/vault.json` until the terms, the page or the threshold change. The session-start hook reads changed pages without the embedding model and keeps the links of unchanged pages. When the model server does not answer, the pages are still linked by name and the report says what was skipped ([decision 0061](docs/decisions/0061-a-vault-page-is-linked-to-a-term-it-describes.md)). The threshold comes from one test Vault and one model, and nothing measured it.
 
+## Intent layer
+
+The Intent layer holds the design of approved bake specs, one file per spec in `ontology/intent/<spec-id>.ttl` ([decision 0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md)). The engine never reads a spec itself. bake turns a spec into JSON with `bake spec export`, and the engine reads only that JSON. Its shape is `SpecExport` in `vg-model`, written to `docs/schema/spec-export.schema.json`: a format number (`1` today), the spec id, the spec file, and the blocks. A block has its id, its kind (one of D, I, A, F, R, X, O, M), title, text, line, hash and fields. An engine that finds a higher format number reads nothing. Broken JSON, a missing field, an unknown kind, an id used twice or a spec id that is not `<date>-<slug>` stop the command with 1 and the name of the field.
+
+`vg intent check <file|->` reports and writes nothing. `vg intent import <file|->` prints the same report, writes the file, and prints `wrote .vg/ontology/intent/<spec-id>.ttl`. Both exit with 0 when the report has lines. They exit with 1 for broken JSON, a project without `.vg`, or a lock held longer than two seconds, and then nothing is written. bake runs check at its spec gate and import after approval, through `bake spec intent <spec-id> check|import`.
+
+The report checks each design relation (an M block with `from`, `rel`, `to`) against the frame with the same function that checks facts. `from` and `to` must match the name or an alias of a term after the folding of Lookup. `rel` is split into words at capitals first, so `hasRefund` is checked as `has refund`. A relation that fits is only counted. The others are one line each, named `reversed`, `undefined between kinds`, `no relation definition` or `unchecked` (a missing term, a term without a kind, or a missing field), and the last line is `fits: <n>`. The report creates no term and blocks nothing. Matching names that are only similar is not built.
+
+Import writes the whole file again. Each block becomes one item `urn:vg:intent:<spec-id>-<block id>` of class `vg:IntentItem` between `# vg:begin` and `# vg:end` lines, with the spec id, the block id as written, kind, title, text, spec file, line and hash. Items are sorted by kind in the order D, I, A, F, R, X, O, M and then by number. `basis`, `depends`, `covers` and `decides` become `vg:basedOn`, `vg:dependsOn`, `vg:covers` and `vg:decides` links, and `replaces` becomes `vg:supersedes`. A bare id points into the same spec, `<spec-id>:<id>` into another. `at` is kept as written, on any kind of block, and the other fields keep their order in `vg:fields`. The file holds no time, no frame and no term, so the same JSON always gives the same bytes. Import prints `replaced item not found: <from> replaces <to>` when the replaced item is in no intent file yet, `warning: removed block <spec-id>:<id>` for each block the earlier file had and the JSON lacks, and `warning: <from> points to the removed block <to>` for each link from another intent file to such a block. It changes no file outside `ontology/intent/`.
+
+The folder is not on the personal list, so it is committed in team mode and ignored with all of `.vg/` in solo mode.
+
 ## Lookup
 
 `vg_lookup` and the prompt hook find the terms a text names. Case does not count, and a hyphen, an underscore and a space count as the same letter. The longest name is matched first and its words are not matched again, so "vg rules retire" does not also name `vg`. They return the facts that have one of those terms as subject or object, then the facts one step further (those that touch a term reached in the first step), then facts without a triple whose statement names a term. They also return the rules about those terms and the Vault pages that mention or describe them, most links first, without pages whose status is retired, superseded, deprecated, archived, rejected or draft. Replaced facts are left out. Facts of a term the text named with a longer name come first. The prompt hook prints no fact and no page when the prompt names one term only, with one lowercase English word, and still prints the rules ([decision 0049](docs/decisions/0049-a-prompt-must-name-a-term-clearly.md)). Lookup reads files only and calls no model.
@@ -229,6 +243,7 @@ There is one binary, `vg`. Every command takes `--project <folder>` to work on a
 | `vg verify [--base <rev>]` | The ontology part of `vg doctor` for CI, followed by the summary of `vg diff`. Exits with 1 on a failure. |
 | `vg diff [--base <rev>]` | Says in Markdown sentences which rules the branch adds, changes or retires, with their examples, and which facts it adds, changes or removes, each with its sentence and document. At most 20 facts per list. The base defaults to where the branch left the main branch. |
 | `vg init` | Creates `.vg/ontology` and the configuration file only, with `.vg/.gitignore` for the mode. |
+| `vg intent check <file\|->`, `import <file\|->` | Reports the design relations of a bake spec JSON that do not fit the frame, and with `import` writes the spec to `ontology/intent/<spec-id>.ttl` ([decision 0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md)). |
 | `vg share` | Moves a solo project to team mode: writes the team list to `.vg/.gitignore`, the hooks to `.claude/settings.json` and the MCP server to `.mcp.json`, removes the vg hooks from `.claude/settings.local.json` and the local MCP server, and names the files to commit. It does not commit, refuses outside a git repository and changes nothing when run again. |
 | `vg build <paths> [--force]` | Builds terms, facts and rule proposals from documents and folders, then proposes the frame. |
 | `vg review [list]`, `test`, `edit`, `approve`, `reject` | Shows and decides the review queue. `approve --all` decides the list of kinds and relation definitions. |
@@ -345,4 +360,5 @@ These are decided but not built.
 - A run with Codex CLI or with Cursor. `vg setup --codex` and `vg setup --cursor` write their files from the documentation, and no session of either was run. `vg doctor` checks neither.
 - Loading the hooks in a session that starts in a subfolder without its own settings. Claude Code decides that, and `vg setup` in the subfolder is the way around it.
 - Tuned thresholds for grouping terms into kinds, for judging the kind of a term and for linking a Vault page to a term it describes. The defaults come from one project and one model, and nothing measured them.
+- Matching a design relation to a term whose name is only similar, such as an alias in another language. The Intent layer report says `unchecked` for it.
 - Extracting facts from Vault pages. This is decided against, not postponed ([decision 0044](docs/decisions/0044-vault-pages-are-nodes-in-the-cache.md)).

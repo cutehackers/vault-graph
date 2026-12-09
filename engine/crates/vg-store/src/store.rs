@@ -133,7 +133,7 @@ fn cut_block(text: &str, iri: &str) -> Option<String> {
     Some(out)
 }
 
-fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(StoreError::wrap_io(parent))?;
     }
@@ -405,7 +405,10 @@ impl Store {
         Config::load(&self.locate_config())
     }
 
-    fn run_locked<T>(&self, work: impl FnOnce() -> Result<T, StoreError>) -> Result<T, StoreError> {
+    pub(crate) fn run_locked<T>(
+        &self,
+        work: impl FnOnce() -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
         fs::create_dir_all(&self.root).map_err(StoreError::wrap_io(&self.root))?;
         let path = self.root.join(".lock");
         let file: File = OpenOptions::new()
