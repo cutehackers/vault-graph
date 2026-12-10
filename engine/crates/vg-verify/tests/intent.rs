@@ -68,6 +68,7 @@ fn make_relation(id: &str, from: &str, rel: &str, to: &str) -> Value {
         "kind": "M",
         "title": format!("{from} {rel} {to}"),
         "text": "",
+        "file": "docs/specs/2026-12-09-deploy/spec.html",
         "line": 10,
         "hash": "0a1b2c3d",
         "fields": [
@@ -96,6 +97,7 @@ fn make_six_relations() -> SpecExport {
             "kind": "D",
             "title": "a decision",
             "text": "",
+            "file": "docs/specs/2026-12-09-deploy/spec.html",
             "line": 3,
             "hash": "00000000",
             "fields": [],

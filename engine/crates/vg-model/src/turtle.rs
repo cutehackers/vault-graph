@@ -264,7 +264,7 @@ pub fn write_intent_item(export: &SpecExport, block: &SpecBlock) -> Option<Strin
         write_literal(&block.id),
         write_literal(&block.kind.to_string()),
         write_literal(&block.title),
-        write_literal(&export.file),
+        write_literal(&block.file),
         block.line,
         write_literal(&block.hash),
         write_literal(&block.text)
@@ -328,6 +328,7 @@ mod tests {
                 kind: crate::BlockKind::M,
                 title: "Refund runs on \"queue\"".into(),
                 text: "line one\nline two".into(),
+                file: "docs/specs/2026-12-09-refund/research/today.md".into(),
                 line: 40,
                 hash: "0a1b2c3d".into(),
                 fields: [
@@ -359,7 +360,7 @@ mod tests {
         assert!(text.contains("vg:blockId \"M12\""));
         assert!(text.contains("vg:blockKind \"M\""));
         assert!(text.contains("rdfs:label \"Refund runs on \\\"queue\\\"\""));
-        assert!(text.contains("vg:specFile \"docs/specs/2026-12-09-refund/spec.html\""));
+        assert!(text.contains("vg:specFile \"docs/specs/2026-12-09-refund/research/today.md\""));
         assert!(text.contains("vg:line 40 ;"));
         assert!(text.contains("vg:hash \"0a1b2c3d\""));
         assert!(text.contains("vg:text \"line one\\nline two\""));

@@ -174,10 +174,10 @@ table.compare th { background: var(--panel); }
 <tr><td>I2</td><td>Intent 확인과 넣기는 모델을 부르지 않는다</td><td></td><td>basis D11</td><td>A8</td><td>global</td><td>4f1f08e5</td><td>3-frame-report.md</td></tr>
 <tr><td>I3</td><td>frame 보고는 종료 코드를 바꾸지 않는다</td><td></td><td>basis D2</td><td>A4</td><td>report</td><td>30048647</td><td>6-intent-cli.md</td></tr>
 <tr><td>I4</td><td>vg는 bake 스펙 원문을 읽지 않는다</td><td></td><td>basis D1</td><td>A8</td><td>global</td><td>f83b278d</td><td>6-intent-cli.md</td></tr>
-<tr><td>I5</td><td>항목마다 원문 자리와 코드 위치가 그대로 남는다</td><td></td><td>basis D5, D8</td><td>A2</td><td>intent-file</td><td>6d8ffe27</td><td>4-intent-file.md</td></tr>
+<tr><td>I5</td><td>항목마다 원문 자리와 코드 위치가 그대로 남는다</td><td></td><td>basis D5, D8</td><td>A2</td><td>intent-file</td><td>4a03f272</td><td>4-intent-file.md</td></tr>
 <tr><td>I6</td><td>import는 intent 폴더 밖 파일을 바꾸지 않는다</td><td></td><td>basis D6</td><td>A9</td><td>intent-file</td><td>4936d7e3</td><td>4-intent-file.md</td></tr>
 <tr><td>I7</td><td>vg가 없거나 실패해도 bake의 승인과 게이트는 그대로 돈다</td><td></td><td>basis D21, D22</td><td>A14</td><td>bake</td><td>c88e8eb2</td><td>7-bake-intent-cmds.md</td></tr>
-<tr><td>I8</td><td>bake spec export의 출력은 스펙 파일만으로 정해진다</td><td></td><td>basis D19</td><td>A13</td><td>bake</td><td>4b95de32</td><td>5-bake-export.md</td></tr>
+<tr><td>I8</td><td>bake spec export의 출력은 스펙 파일과 research 파일만으로 정해진다</td><td></td><td>basis D19</td><td>A13</td><td>bake</td><td>9dfba572</td><td>5-bake-export.md</td></tr>
 <tr><td>I9</td><td>vg는 bake 폴더를 읽지 않고, bake는 .vg 파일을 직접 읽거나 쓰지 않는다</td><td></td><td>basis D1, D20</td><td>A18</td><td>global</td><td>c4ded77b</td><td>9-docs-e2e.md</td></tr>
 <tr><td>M1</td><td>스펙 내보내기는 스펙 블록을 가진다</td><td></td><td></td><td></td><td></td><td>8e61f76a</td><td></td></tr>
 <tr><td>M2</td><td>Intent 항목은 스펙 블록에서 온다</td><td></td><td></td><td></td><td></td><td>cd0c2bed</td><td></td></tr>
@@ -191,7 +191,7 @@ table.compare th { background: var(--panel); }
 <tr><td>D1</td><td>bake가 스펙 블록을 JSON으로 내보내고 vg는 JSON만 읽는다</td><td>decided</td><td>basis X14</td><td>A8, A18</td><td>global</td><td>253886a2</td><td>6-intent-cli.md</td></tr>
 <tr><td>D2</td><td>frame과 어긋난 설계 관계는 보고만 하고 막지 않는다</td><td>decided</td><td>basis X1, X10</td><td>A3, A4</td><td>report</td><td>5a494e06</td><td>3-frame-report.md</td></tr>
 <tr><td>D3</td><td>이 층의 이름은 Intent layer이고, 폴더와 명령은 intent다</td><td>decided</td><td></td><td>A12</td><td>global</td><td>6bfbecc1</td><td>9-docs-e2e.md</td></tr>
-<tr><td>D4</td><td>JSON 계약은 vg-model의 SpecExport 타입이고 schema 파일을 만든다</td><td>proposed</td><td>basis X8, X12, X13, X17</td><td>A6, A7</td><td>contract</td><td>ad443ed4</td><td>1-intent-contract.md</td></tr>
+<tr><td>D4</td><td>JSON 계약은 vg-model의 SpecExport 타입이고 schema 파일을 만든다</td><td>proposed</td><td>basis X8, X12, X13, X17</td><td>A6, A7</td><td>contract</td><td>21b126da</td><td>1-intent-contract.md</td></tr>
 <tr><td>D5</td><td>항목 IRI는 스펙 id와 블록 ID를 이은 것이고 원문 ID도 따로 남긴다</td><td>proposed</td><td>basis X7, X16</td><td>A2</td><td>contract, intent-file</td><td>7e5af73b</td><td>1-intent-contract.md</td></tr>
 <tr><td>D6</td><td>스펙 하나가 파일 하나이고, import는 그 파일을 정해진 순서로 통째 다시 쓴다</td><td>proposed</td><td>basis X5, X6</td><td>A1</td><td>intent-file</td><td>f2a26aee</td><td>4-intent-file.md</td></tr>
 <tr><td>D7</td><td>replaces 필드는 대상 항목으로 가는 vg:supersedes 링크가 된다</td><td>decided</td><td>basis X4, X16, D5</td><td>A5</td><td>intent-file</td><td>13c36d0f</td><td>4-intent-file.md</td></tr>
@@ -206,7 +206,7 @@ table.compare th { background: var(--panel); }
 <tr><td>D16</td><td>설계 개념 이름이 term에 없으면 term을 만들지 않고 확인 못 함으로 보고한다</td><td>decided</td><td>basis X9; depends D9</td><td>A3</td><td>report</td><td>db8f4b78</td><td>3-frame-report.md</td></tr>
 <tr><td>D17</td><td>계약 형식 번호가 vg가 아는 것보다 크면 읽지 않는다</td><td>proposed</td><td>basis X11; depends D4</td><td>A6</td><td>contract</td><td>bddbac83</td><td>1-intent-contract.md</td></tr>
 <tr><td>D18</td><td>ARCHITECTURE.md에 Intent layer 절을 더하고 결정 0067 파일과 README 행을 만든다</td><td>decided</td><td></td><td>A12</td><td>docs</td><td>cbd29c23</td><td>9-docs-e2e.md</td></tr>
-<tr><td>D19</td><td>bake의 순수 함수 exportSpec이 파싱한 스펙을 SpecExport JSON으로 바꾼다</td><td>proposed</td><td>basis X12, X17, X22, X26, D4</td><td>A13</td><td>bake</td><td>8e853992</td><td>5-bake-export.md</td></tr>
+<tr><td>D19</td><td>bake의 순수 함수 exportSpec이 파싱한 스펙을 SpecExport JSON으로 바꾼다</td><td>proposed</td><td>basis X12, X17, X22, X26, D4</td><td>A13</td><td>bake</td><td>fd89f49c</td><td>5-bake-export.md</td></tr>
 <tr><td>D20</td><td>bake spec export는 JSON을 찍고, bake spec intent는 그 JSON을 vg에 넘긴다</td><td>proposed</td><td>basis X14, X21, X22, D10</td><td>A14</td><td>bake</td><td>1f621fa3</td><td>7-bake-intent-cmds.md</td></tr>
 <tr><td>D21</td><td>vg가 없거나 실패하면 bake는 한 줄을 보이고 0으로 끝난다</td><td>proposed</td><td>basis X21</td><td>A14</td><td>bake</td><td>c7e42e7c</td><td>7-bake-intent-cmds.md</td></tr>
 <tr><td>D22</td><td>bake spec mark approved는 상태 줄을 쓴 뒤 import를 부른다</td><td>proposed</td><td>basis X15, X20; depends D20, D21</td><td>A15</td><td>bake</td><td>0ecdbe8d</td><td>7-bake-intent-cmds.md</td></tr>
@@ -248,7 +248,7 @@ table.compare th { background: var(--panel); }
 <tr><td>A10</td><td>다시 넣을 때 빠진 블록은 사라지고, 그 블록과 그것을 가리키던 링크가 경고된다</td><td></td><td>covers D12, F8</td><td></td><td></td><td>602f5014</td><td>6-intent-cli.md</td></tr>
 <tr><td>A11</td><td>잠금이 잡혀 있거나 .vg가 없으면 1로 끝나고 파일은 그대로다</td><td></td><td>covers F6, F7</td><td></td><td></td><td>57b5a594</td><td>6-intent-cli.md</td></tr>
 <tr><td>A12</td><td>vg 문서에 Intent layer가 적힌다</td><td></td><td>covers D3, D18</td><td></td><td></td><td>4d145cb7</td><td>9-docs-e2e.md</td></tr>
-<tr><td>A13</td><td>bake spec export가 여덟 종류의 블록을 계약대로 내보낸다</td><td></td><td>covers D19, I8</td><td></td><td></td><td>f3c26b67</td><td>5-bake-export.md</td></tr>
+<tr><td>A13</td><td>bake spec export가 여덟 종류의 블록을 계약대로 내보낸다</td><td></td><td>covers D19, I8</td><td></td><td></td><td>8f413484</td><td>5-bake-export.md</td></tr>
 <tr><td>A14</td><td>bake spec intent는 vg 결과와 상관없이 0으로 끝나고 건너뛸 때 한 줄을 보인다</td><td></td><td>covers D20, D21, D25, I7, F10, F11</td><td></td><td></td><td>36650a10</td><td>7-bake-intent-cmds.md</td></tr>
 <tr><td>A15</td><td>mark approved는 상태 줄을 먼저 쓰고 import를 부른다</td><td></td><td>covers D22, F12</td><td></td><td></td><td>9a0bc99d</td><td>7-bake-intent-cmds.md</td></tr>
 <tr><td>A16</td><td>스펙 게이트 요약 목록에 vg 보고가 들어가고 예산을 넘지 않는다</td><td></td><td>covers D23</td><td></td><td></td><td>8c2099a7</td><td>8-bake-gate-summary.md</td></tr>
@@ -364,9 +364,10 @@ table.compare th { background: var(--panel); }
 <tr><td><code>format</code></td><td>계약 형식 번호. 지금은 1</td><td><code>1</code></td></tr>
 <tr><td><code>spec</code></td><td>스펙 id. 날짜와 slug</td><td><code>2026-12-09-refund</code></td></tr>
 <tr><td><code>file</code></td><td>저장소 루트 기준 스펙 파일 경로</td><td><code>docs/specs/2026-12-09-refund/spec.html</code></td></tr>
+<tr><td><code>blocks[].file</code></td><td>블록이 든 파일의 저장소 루트 기준 경로. 스펙 파일이거나 그 스펙의 research 파일</td><td><code>docs/specs/2026-12-09-refund/research/today.md</code></td></tr>
 <tr><td><code>blocks[].id</code>, <code>kind</code></td><td>블록 ID 원문과 종류 글자</td><td><code>M12</code>, <code>M</code></td></tr>
 <tr><td><code>blocks[].title</code>, <code>text</code></td><td>제목과 본문. 본문은 bake가 태그를 걷어 낸 글</td><td>주문은 환불 요청을 가진다</td></tr>
-<tr><td><code>blocks[].line</code>, <code>hash</code></td><td>원문 제목 줄과 bake 색인의 hash</td><td><code>214</code>, <code>1a2b3c4d</code></td></tr>
+<tr><td><code>blocks[].line</code>, <code>hash</code></td><td>블록이 든 파일에서 제목 줄과 bake 색인의 hash</td><td><code>214</code>, <code>1a2b3c4d</code></td></tr>
 <tr><td><code>blocks[].fields</code></td><td>필드 이름과 값의 목록. bake가 쓴 순서대로</td><td><code>from</code>=주문, <code>rel</code>=hasRefund, <code>to</code>=환불 요청, <code>at</code>=src/order.rs#Order</td></tr>
 </table>
 <p>import는 블록마다 Intent 항목 하나를 만든다. 항목 IRI는 <code>urn:vg:intent:</code> 뒤에 스펙 id와 블록 ID를 Slug로 이은 것이다. 항목은 스펙 id, 블록 ID 원문, 종류, 제목, 본문, 파일, 줄, hash, 필드를 가진다. <code>replaces</code>는 <code>vg:supersedes</code> 링크가 되고, <code>basis</code>, <code>depends</code>, <code>covers</code>, <code>decides</code>도 대상 항목 IRI로 가는 링크가 된다. <code>at</code>은 쓰인 글 그대로 남는다.</p>
@@ -405,7 +406,7 @@ table.compare th { background: var(--panel); }
   data-area="intent-file"
   data-basis="D5, D8">
 <h3>I5. 항목마다 원문 자리와 코드 위치가 그대로 남는다</h3>
-<p>항목은 스펙 id, 블록 ID 원문, 스펙 파일 경로, 제목 줄, hash, at을 JSON에 쓰인 글 그대로 가진다. 그래서 블록 ID 하나로 원문 줄을 찾고, 뒤 단계가 at을 쓴다. D5(항목 이름)와 D8(필드 담기)에 기댄다.</p>
+<p>항목은 스펙 id, 블록 ID 원문, 블록이 든 파일 경로, 제목 줄, hash, at을 JSON에 쓰인 글 그대로 가진다. 그래서 블록 ID 하나로 원문 줄을 찾고, 뒤 단계가 at을 쓴다. D5(항목 이름)와 D8(필드 담기)에 기댄다.</p>
 </article>
 <article class="block" id="I6"
   data-by="가정 (Intent layer는 사실과 다른 층이다)"
@@ -425,8 +426,8 @@ table.compare th { background: var(--panel); }
   data-by="사람 (설계문서 3단계 &quot;같은 스펙은 언제나 같은 결과&quot;)"
   data-area="bake"
   data-basis="D19">
-<h3>I8. bake spec export의 출력은 스펙 파일만으로 정해진다</h3>
-<p>같은 스펙 파일에서 두 번 찍은 JSON은 바이트가 같다. 시각, 환경 변수, 작업 상태를 담지 않는다. D19(직렬화)에 기댄다.</p>
+<h3>I8. bake spec export의 출력은 스펙 파일과 research 파일만으로 정해진다</h3>
+<p>같은 스펙 파일과 research 파일에서 두 번 찍은 JSON은 바이트가 같다. 시각, 환경 변수, 작업 상태를 담지 않는다. D19(직렬화)에 기댄다.</p>
 </article>
 <article class="block" id="I9"
   data-by="사람 (지난 답 &quot;다른 에이전트 설정 파일을 건드리지 않는다&quot;, 스펙 게이트 2026-12-09)"
@@ -540,7 +541,7 @@ table.compare th { background: var(--panel); }
   data-area="contract"
   data-basis="X8, X12, X13, X17">
 <h3>D4. JSON 계약은 vg-model의 SpecExport 타입이고 schema 파일을 만든다</h3>
-<p>칸은 format, spec, file, blocks다. 블록은 id, kind, title, text, line, hash, fields를 가진다. bake의 블록 구조와 같은 이름을 쓴다. X12(bake 블록 구조) hash는 bake 색인의 값을 그대로 받는다. X17(블록 hash) at, from, rel, to는 fields 안의 값이다. X13(at과 rel의 모양) <code>cargo xtask schema</code>가 schema 파일을 쓰고 <code>cargo xtask ci</code>가 오래됨을 잡는다. X8(schema 생성) 계약에는 시각 칸이 없다.</p>
+<p>칸은 format, spec, file, blocks다. 블록은 id, kind, title, text, file, line, hash, fields를 가진다. 블록의 file은 그 블록이 든 파일이라서, research 파일의 사실 블록도 제 파일의 제목 줄을 가리킨다. bake의 블록 구조와 같은 이름을 쓴다. X12(bake 블록 구조) hash는 bake 색인의 값을 그대로 받는다. X17(블록 hash) at, from, rel, to는 fields 안의 값이다. X13(at과 rel의 모양) <code>cargo xtask schema</code>가 schema 파일을 쓰고 <code>cargo xtask ci</code>가 오래됨을 잡는다. X8(schema 생성) 계약에는 시각 칸이 없다.</p>
 </article>
 <article class="block" id="D5"
   data-by="가정 (bake 참조 꼴을 따른다)"
@@ -664,7 +665,7 @@ table.compare th { background: var(--panel); }
   data-area="bake"
   data-basis="X12, X17, X22, X26, D4">
 <h3>D19. bake의 순수 함수 exportSpec이 파싱한 스펙을 SpecExport JSON으로 바꾼다</h3>
-<p>함수는 <code>lib/specexport.ts</code>에 둔다. lib의 다른 파일처럼 node 내장 모듈을 쓰지 않는다. X22(bake 코드 규칙) 블록마다 id, kind, title, line, hash, fields, text를 낸다. X12(블록 구조) fields는 bake가 읽은 순서대로 이름과 값을 내고, HTML 표기(<code>&amp;amp;</code> 등)는 글자로 되돌린다. at, from, rel, to, basis, replaces는 다른 필드처럼 값 그대로다. hash는 색인과 같은 <code>blockHash</code>다. X17(블록 hash) text는 제목 줄과 필드 줄을 뺀 본문을 <code>htmlToText</code>로 바꾼 글이다. X26(본문 글로 바꾸기) file은 저장소 루트 기준 스펙 경로다. 블록은 파일 순서로 낸다. 시각 칸은 없다. 계약 모양은 D4(계약 타입)를 따른다.</p>
+<p>함수는 <code>lib/specexport.ts</code>에 둔다. lib의 다른 파일처럼 node 내장 모듈을 쓰지 않는다. X22(bake 코드 규칙) 블록마다 id, kind, title, file, line, hash, fields, text를 낸다. X12(블록 구조) fields는 bake가 읽은 순서대로 이름과 값을 내고, HTML 표기(<code>&amp;amp;</code> 등)는 글자로 되돌린다. at, from, rel, to, basis, replaces는 다른 필드처럼 값 그대로다. hash는 색인과 같은 <code>blockHash</code>다. X17(블록 hash) text는 제목 줄과 필드 줄을 뺀 본문을 <code>htmlToText</code>로 바꾼 글이다. X26(본문 글로 바꾸기) 맨 위 file은 저장소 루트 기준 스펙 경로이고, 블록의 file은 그 블록이 든 파일의 경로다. 스펙 파일의 블록을 파일 순서로 낸 뒤 research 파일의 블록을 낸다. 결정의 basis가 research 파일의 사실(X)을 가리키므로, 이 블록이 빠지면 근거 연결이 끊긴다. 시각 칸은 없다. 계약 모양은 D4(계약 타입)를 따른다.</p>
 </article>
 <article class="block" id="D20"
   data-by="가정 (명령은 spec.ts에 모은다)"
@@ -932,7 +933,7 @@ table.compare th { background: var(--panel); }
   data-check="수동: $HOME/workspace/bake에서 npm run check (test/specexport.spec.ts)"
   data-evidence="bake 58387bf에서 `node --test test/specexport.spec.ts test/spec-intent.spec.ts` → `pass 17, fail 0`. test/specexport.spec.ts &quot;the fixture spec exports to the written JSON byte for byte, twice&quot; 외">
 <h3>A13. bake spec export가 여덟 종류의 블록을 계약대로 내보낸다</h3>
-<p>여덟 종류와 at, replaces, HTML 표기가 든 값을 가진 fixture HTML 스펙을 내보낸다. 결과는 미리 적은 JSON과 바이트가 같고, 두 번 찍어도 같다. hash는 <code>blockHash</code>와 같고 line은 제목 줄이다. 시각 칸이 없다. D19(직렬화)와 I8(스펙 파일만으로 정해짐)을 확인한다.</p>
+<p>여덟 종류와 at, replaces, HTML 표기가 든 값을 가진 fixture HTML 스펙을 내보낸다. 결과는 미리 적은 JSON과 바이트가 같고, 두 번 찍어도 같다. hash는 <code>blockHash</code>와 같고 line은 제목 줄이다. 시각 칸이 없다. research 파일의 블록은 스펙 블록 뒤에 나오고, 제 파일 경로와 그 파일의 제목 줄을 가진다. D19(직렬화)와 I8(스펙 파일과 research 파일만으로 정해짐)을 확인한다.</p>
 </article>
 <article class="block" id="A14"
   data-covers="D20, D21, D25, I7, F10, F11"

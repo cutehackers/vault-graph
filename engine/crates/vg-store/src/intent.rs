@@ -255,6 +255,7 @@ mod tests {
             kind,
             title: format!("title of {id}"),
             text: format!("body of {id}"),
+            file: "docs/specs/2026-12-09-refund/spec.html".into(),
             line: 7,
             hash: "0a1b2c3d".into(),
             fields: fields

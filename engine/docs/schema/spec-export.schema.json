@@ -20,7 +20,7 @@
       "items": {
         "$ref": "#/$defs/SpecBlock"
       },
-      "description": "Blocks of the spec in file order."
+      "description": "Blocks of the spec file in file order, then the blocks of its research files."
     }
   },
   "required": [
@@ -52,11 +52,15 @@
           "type": "string",
           "description": "Body of the block as plain text."
         },
+        "file": {
+          "type": "string",
+          "description": "Path in the repository of the file that holds the block: the spec file, or a research file of the spec."
+        },
         "line": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0,
-          "description": "Line of the block title in the spec file, from 1."
+          "description": "Line of the block title in its file, from 1."
         },
         "hash": {
           "type": "string",
@@ -75,6 +79,7 @@
         "kind",
         "title",
         "text",
+        "file",
         "line",
         "hash",
         "fields"
@@ -110,7 +115,7 @@
           "type": "integer",
           "format": "uint32",
           "minimum": 0,
-          "description": "Line of the field in the spec file, from 1."
+          "description": "Line of the field in the file of its block, from 1."
         }
       },
       "required": [
