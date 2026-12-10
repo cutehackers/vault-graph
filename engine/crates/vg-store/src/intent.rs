@@ -393,7 +393,7 @@ mod tests {
         );
         assert!(text.contains("vg:at \"no/such/file.rs\""));
         assert!(text.contains("vg:at \"src/invariant.rs\""));
-        assert!(text.contains("vg:specFile \"docs/specs/2026-12-09-refund/spec.html\""));
+        assert!(text.contains("vg:sourceFile \"docs/specs/2026-12-09-refund/spec.html\""));
         assert!(text.contains("vg:dependsOn <urn:vg:intent:2026-12-09-refund-d10>"));
         let by = text.find("vg:name \"by\"").unwrap();
         let status = text.find("vg:name \"status\"").unwrap();

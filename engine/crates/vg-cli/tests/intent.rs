@@ -247,7 +247,7 @@ fn a_block_id_finds_the_source_place_and_at_and_two_specs_keep_their_own_items()
     for expected in [
         "vg:spec \"2026-12-09-refund\"",
         "vg:blockId \"M12\"",
-        "vg:specFile \"docs/specs/2026-12-09-refund/spec.html\"",
+        "vg:sourceFile \"docs/specs/2026-12-09-refund/spec.html\"",
         "vg:line 76",
         "vg:hash \"92a3b4c5\"",
         "vg:at \"src/refund.rs#refund\"",
@@ -263,7 +263,7 @@ fn a_block_id_finds_the_source_place_and_at_and_two_specs_keep_their_own_items()
             .find("# vg:end <urn:vg:intent:2026-12-09-refund-x1>")
             .unwrap()];
     assert!(
-        research.contains("vg:specFile \"docs/specs/2026-12-09-refund/research/today.md\""),
+        research.contains("vg:sourceFile \"docs/specs/2026-12-09-refund/research/today.md\""),
         "{research}"
     );
     assert!(text.contains("vg:basedOn <urn:vg:intent:2026-12-09-refund-x1>"));
