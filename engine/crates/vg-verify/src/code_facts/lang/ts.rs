@@ -3,6 +3,8 @@ use crate::code_facts::{LanguageTable, TestNameRule};
 const TEST_TITLE_RULES: &[TestNameRule] = &[TestNameRule::TitledCall {
     call_kinds: &["call_expression"],
     callees: &["test", "it"],
+    modifiers: &["only", "concurrent"],
+    table_modifier: Some("each"),
 }];
 
 pub(crate) const TYPESCRIPT: LanguageTable = LanguageTable {

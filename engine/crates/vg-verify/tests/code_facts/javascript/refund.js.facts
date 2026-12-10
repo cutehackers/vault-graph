@@ -43,6 +43,18 @@ name L32 toBeLessThanOrEqual
 name L36 test
 name L37 audit
 name L37 createOrder
+name L40 amount
+name L40 each
+name L40 it
+name L41 only
+name L41 test
+name L42 concurrent
+name L42 test
+name L43 skip
+name L43 test
 test L31 A3: refund never exceeds payment
 test L36 refund runs async
+test L40 I-4 refund %i
+test L41 refund only
+test L42 refund concurrent
 syntax_error false

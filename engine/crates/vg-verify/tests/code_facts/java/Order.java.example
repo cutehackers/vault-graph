@@ -40,3 +40,22 @@ public class Order implements Refundable {
 interface Refundable {
     int refund();
 }
+
+class OrderCasesTest {
+    @ParameterizedTest
+    void i4RefundCases(int amount) {
+    }
+
+    @RepeatedTest(2)
+    void refundRepeats() {
+    }
+
+    @TestFactory
+    Object refundFactory() {
+        return null;
+    }
+
+    @BeforeEach
+    void setUp() {
+    }
+}

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use vg_store::{ConceptLine, ConceptMap, is_pattern_match};
 
-use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, LinkKind};
+use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, Link, LinkKind};
 use crate::intent_check::{
     FileText, IntentFinding, IntentVerdict, ProjectReading, describe_language, sort_findings,
 };
@@ -168,6 +168,40 @@ fn join_relative(base: &str, text: &str) -> String {
     parts.join("/")
 }
 
+fn is_relative(text: &str) -> bool {
+    matches!(text, "." | "..") || text.starts_with("./") || text.starts_with("../")
+}
+
+fn read_parent(path: &str) -> &str {
+    path.rfind('/').map_or("", |at| &path[..at])
+}
+
+fn is_resolved_path(target: &str, resolved: &str, allows_folder: bool) -> bool {
+    target == resolved
+        || strip_extension(target) == strip_extension(resolved)
+        || (allows_folder && read_parent(target) == resolved)
+}
+
+fn strip_import_prefix(text: &str) -> &str {
+    if let Some(rest) = text.strip_prefix("package:") {
+        return rest.split_once('/').map_or(rest, |(_, path)| path);
+    }
+    ["@/", "~/"]
+        .iter()
+        .find_map(|alias| text.strip_prefix(alias))
+        .unwrap_or(text)
+}
+
+fn is_folder_path(target: &str, written: &str) -> bool {
+    let folder = read_parent(target);
+    !folder.is_empty() && (written == folder || written.ends_with(&format!("/{folder}")))
+}
+
+fn split_import_tokens(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`' | ';' | '(' | ')'))
+        .filter(|token| !token.is_empty())
+}
+
 fn is_same_path(target: &str, written: &str) -> bool {
     let written = written.strip_prefix("./").unwrap_or(written);
     if written.is_empty() {
@@ -196,28 +230,45 @@ impl TargetNames {
         }
     }
 
-    pub(crate) fn find_named_lines(&self, facts: &FileFacts, source_file: &str) -> BTreeSet<usize> {
-        let links = facts.links.iter().filter(|link| match link.kind {
+    pub(crate) fn find_named_links<'f>(
+        &'f self,
+        facts: &'f FileFacts,
+        source_file: &'f str,
+    ) -> impl Iterator<Item = &'f Link> {
+        facts.links.iter().filter(move |link| match link.kind {
             LinkKind::Import => self.is_import_named(source_file, &link.text),
-            LinkKind::StringPath => self.is_path_named(source_file, &link.text),
-        });
-        links.map(|link| link.line).collect()
-    }
-
-    fn is_path_named(&self, source_file: &str, text: &str) -> bool {
-        let resolved = join_relative(source_file, text);
-        self.paths.iter().any(|path| {
-            is_same_path(path, text) || (text.starts_with('.') && is_same_path(path, &resolved))
+            LinkKind::StringPath => self.is_path_named(source_file, &link.text, false),
         })
     }
 
-    fn is_import_named(&self, source_file: &str, text: &str) -> bool {
-        split_words(text).any(|word| self.names.contains(word))
-            || text
-                .split(|c: char| {
-                    c.is_whitespace() || matches!(c, '"' | '\'' | '`' | ';' | '(' | ')')
-                })
-                .any(|token| token.contains('/') && self.is_path_named(source_file, token))
+    pub(crate) fn find_named_lines(&self, facts: &FileFacts, source_file: &str) -> BTreeSet<usize> {
+        self.find_named_links(facts, source_file)
+            .map(|link| link.line)
+            .collect()
+    }
+
+    fn is_path_named(&self, source_file: &str, text: &str, allows_folder: bool) -> bool {
+        if is_relative(text) {
+            let resolved = join_relative(source_file, text);
+            return self
+                .paths
+                .iter()
+                .any(|path| is_resolved_path(path, &resolved, allows_folder));
+        }
+        let written = strip_import_prefix(text);
+        self.paths.iter().any(|path| {
+            is_same_path(path, written) || (allows_folder && is_folder_path(path, written))
+        })
+    }
+
+    pub(crate) fn is_import_named(&self, source_file: &str, text: &str) -> bool {
+        split_import_tokens(text).any(|token| {
+            if token.contains('/') {
+                self.is_path_named(source_file, token, true)
+            } else {
+                split_words(token).any(|word| self.names.contains(word))
+            }
+        })
     }
 }
 

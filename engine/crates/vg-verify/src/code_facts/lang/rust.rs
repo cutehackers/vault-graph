@@ -10,6 +10,7 @@ pub(crate) const RUST: LanguageTable = LanguageTable {
     test_names: &[TestNameRule::MarkedFunction {
         function_kinds: &["function_item"],
         marker_kinds: &["attribute_item"],
-        marker_name: "test",
+        marker_names: &["test", "rstest"],
+        marker_suffixes: &[],
     }],
 };

@@ -46,3 +46,14 @@ mod tests {
         Order { amount: 1 }
     }
 }
+
+use crate::{
+    payment::Payment,
+    store::Store,
+};
+
+#[rstest]
+fn i4_refund_cases() {}
+
+#[test_log]
+fn refund_logged() {}

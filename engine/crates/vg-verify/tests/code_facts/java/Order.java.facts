@@ -8,6 +8,11 @@ definition L32 member method refundRunsTwice
 definition L36 member method buildOrder
 definition L40 top interface Refundable
 definition L41 member method refund
+definition L44 top class OrderCasesTest
+definition L46 member method i4RefundCases
+definition L50 member method refundRepeats
+definition L54 member method refundFactory
+definition L59 member method setUp
 import L3 import java.util.List;
 import L4 import static org.junit.jupiter.api.Assertions.assertTrue;
 import L7 import org.junit.jupiter.api.Test;
@@ -67,6 +72,20 @@ name L33 refund
 name L36 buildOrder
 name L40 Refundable
 name L41 refund
+name L44 OrderCasesTest
+name L45 ParameterizedTest
+name L46 amount
+name L46 i4RefundCases
+name L49 RepeatedTest
+name L50 refundRepeats
+name L53 TestFactory
+name L54 Object
+name L54 refundFactory
+name L58 BeforeEach
+name L59 setUp
 test L27 i3RefundNeverExceedsPayment
 test L32 refundRunsTwice
+test L46 i4RefundCases
+test L50 refundRepeats
+test L54 refundFactory
 syntax_error false

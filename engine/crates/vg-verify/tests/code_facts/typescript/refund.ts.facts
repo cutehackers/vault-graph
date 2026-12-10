@@ -56,6 +56,18 @@ name L40 test
 name L41 Promise
 name L41 createOrder
 name L41 resolve
+name L44 amount
+name L44 each
+name L44 it
+name L45 only
+name L45 test
+name L46 concurrent
+name L46 test
+name L47 skip
+name L47 test
 test L35 A3: refund never exceeds payment
 test L40 refund runs async
+test L44 I-4 refund %i
+test L45 refund only
+test L46 refund concurrent
 syntax_error false
