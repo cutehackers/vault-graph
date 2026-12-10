@@ -8,8 +8,9 @@ mod lookup;
 pub use checker::{RuleChecker, ShaclChecker, ShapeViolation};
 pub use error::VerifyError;
 pub use file_index::{
-    FILE_INDEX, FILE_INDEX_FORMAT, FileIndex, FileIndexError, Fingerprint, IndexedConflict,
-    NamedTerms, PathAnswer, build_file_index, list_fingerprint_sources,
+    FILE_INDEX, FILE_INDEX_FORMAT, FileIndex, FileIndexError, Fingerprint, INTENT_LINKS,
+    IndexedConflict, IntentPlaces, IntentShown, NamedTerms, PathAnswer, build_file_index,
+    list_fingerprint_sources, normalize_place, parse_observed_links,
 };
 pub use gate::{Gate, find_hand_written_rule, is_blocking};
 pub use intent::{

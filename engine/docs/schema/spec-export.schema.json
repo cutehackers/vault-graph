@@ -21,6 +21,13 @@
         "$ref": "#/$defs/SpecBlock"
       },
       "description": "Blocks of the spec file in file order, then the blocks of its research files."
+    },
+    "work": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WorkRecord"
+      },
+      "description": "Optional. Pieces of work in written order. vg links their blocks to the files they changed once the work reaches the default branch."
     }
   },
   "required": [
@@ -124,6 +131,30 @@
         "line"
       ],
       "description": "One field line of a spec block, as bake read it."
+    },
+    "WorkRecord": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Block IDs of this spec that the work implements."
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Paths in the repository of the files the work changes."
+        }
+      },
+      "required": [
+        "items",
+        "files"
+      ],
+      "description": "One piece of work: the blocks it implements and the files it changes. A tool such as bake fills it from its tasks."
     }
   }
 }

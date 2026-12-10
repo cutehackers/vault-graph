@@ -203,6 +203,44 @@ fn write_memories(ontology: &Path, count: usize) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn write_intent(vg: &Path, project: &Path, count: usize) -> anyhow::Result<()> {
+    let spec = "2026-12-10-measure";
+    let mut blocks = Vec::with_capacity(count * 2);
+    let mut links = String::from("vg-intent-links 1 measure\n");
+    for i in 0..count {
+        let place = format!("services/billing-api-{i}/src/lib.rs");
+        for (kind, at) in [("I", Some(place.as_str())), ("D", None)] {
+            let fields: Vec<serde_json::Value> = at
+                .map(|at| serde_json::json!({ "name": "at", "value": at, "line": 3 }))
+                .into_iter()
+                .collect();
+            blocks.push(serde_json::json!({
+                "id": format!("{kind}{}", i + 1), "kind": kind,
+                "title": format!("billing-api-{i} keeps promise {kind}"),
+                "text": "body", "file": "docs/specs/measure/spec.html", "line": 2,
+                "hash": "aa", "fields": fields,
+            }));
+        }
+        links.push_str(&format!("urn:vg:intent:{spec}-d{}\t{place}\n", i + 1));
+    }
+    let export = serde_json::json!({
+        "format": 1, "spec": spec, "file": "docs/specs/measure/spec.html", "blocks": blocks,
+    });
+    let input = project.join("measure-export.json");
+    std::fs::write(&input, export.to_string())?;
+    let status = Command::new(vg)
+        .args(["intent", "import"])
+        .arg(&input)
+        .current_dir(project)
+        .stdout(Stdio::null())
+        .status()?;
+    ensure!(status.success(), "vg intent import failed");
+    std::fs::remove_file(&input)?;
+    std::fs::create_dir_all(project.join(".vg/cache"))?;
+    std::fs::write(project.join(".vg/cache/intent-links"), links)?;
+    Ok(())
+}
+
 fn make_read_input(project: &Path, session: &str, path: &str) -> String {
     serde_json::json!({
         "session_id": session, "cwd": project, "tool_name": "Read",
@@ -228,6 +266,7 @@ fn is_ignored_by_git(project: &Path, path: &Path) -> anyhow::Result<bool> {
 fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
     const TERMS: usize = 5_000;
     const MEMORIES: usize = TERMS * 2;
+    const SPEC_ITEMS: usize = TERMS * 2;
     const NAMED: &str = "services/billing-api-137/src/lib.rs";
     const TOLD: &str = "billing-api-137 uses billing-api-138";
 
@@ -246,6 +285,7 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
         .status()?;
     ensure!(status.success(), "vg init failed");
     write_memories(&project.join(".vg/ontology"), TERMS)?;
+    write_intent(vg, &project, TERMS)?;
 
     let start = serde_json::json!({ "session_id": "measure-start", "cwd": project }).to_string();
     run_hook(vg, &project, "session-start", &start)?;
@@ -261,6 +301,10 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
     ensure!(
         has_context(&told) && told.contains(TOLD),
         "the first Read of {NAMED} told nothing"
+    );
+    ensure!(
+        told.contains("invariant I138") && told.contains("decision D138"),
+        "the first Read of {NAMED} told no spec items: {told}"
     );
 
     let cases: [(&str, &str, bool); 3] = [
@@ -292,7 +336,7 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
             Ok(elapsed)
         })?;
         println!(
-            "file open, {name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, {MEMORIES} memories ({TERMS} terms, {TERMS} facts)"
+            "file open, {name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, {MEMORIES} memories ({TERMS} terms, {TERMS} facts), {SPEC_ITEMS} spec items ({TERMS} observed links)"
         );
         if median > MEDIAN_LIMIT {
             bail!("a file open took {median:?} at the median, the limit is {MEDIAN_LIMIT:?}");

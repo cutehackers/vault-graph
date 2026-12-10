@@ -22,11 +22,44 @@ pub struct IntentImport {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IntentEntry {
+    pub iri: String,
+    pub spec: String,
+    pub block: String,
+    pub kind: String,
+    pub title: String,
+    pub places: Vec<String>,
+    pub supersedes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkEntry {
+    pub iri: String,
+    pub spec: String,
+    pub items: Vec<String>,
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IntentLayer {
+    pub items: Vec<IntentEntry>,
+    pub work: Vec<WorkEntry>,
+    pub broken: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct StoredIntentItem {
     iri: String,
     spec: String,
     block: String,
+    kind: String,
+    title: String,
+    places: Vec<String>,
     links: Vec<String>,
+    supersedes: Vec<String>,
+    implements: Vec<String>,
+    files: Vec<String>,
+    is_work: bool,
 }
 
 impl StoredIntentItem {
@@ -64,14 +97,66 @@ fn parse_intent_items(file: &Path, text: &str) -> Result<Vec<StoredIntentItem>, 
             RdfValue::Literal(literal) if predicate == vocab::BLOCK_ID => {
                 literal.value().clone_into(&mut item.block);
             }
+            RdfValue::Literal(literal) if predicate == vocab::BLOCK_KIND => {
+                literal.value().clone_into(&mut item.kind);
+            }
+            RdfValue::Literal(literal) if predicate == vocab::RDFS_LABEL => {
+                literal.value().clone_into(&mut item.title);
+            }
+            RdfValue::Literal(literal) if predicate == vocab::AT => {
+                item.places.push(literal.value().to_owned());
+            }
+            RdfValue::Literal(literal) if predicate == vocab::CHANGES_FILE => {
+                item.files.push(literal.value().to_owned());
+            }
+            RdfValue::NamedNode(object) if predicate == vocab::RDF_TYPE => {
+                if object.as_str() == vocab::WORK_RECORD {
+                    item.is_work = true;
+                }
+            }
+            RdfValue::NamedNode(object) if predicate == vocab::IMPLEMENTS => {
+                item.implements.push(object.as_str().to_owned());
+            }
             RdfValue::NamedNode(object) if vocab::INTENT_LINKS.contains(&predicate) => {
                 item.links.push(object.as_str().to_owned());
+                if predicate == vocab::SUPERSEDES {
+                    item.supersedes.push(object.as_str().to_owned());
+                }
             }
             _ => {}
         }
     }
-    items.retain(|item| !item.spec.is_empty() && !item.block.is_empty());
+    items.retain(|item| !item.spec.is_empty() && (item.is_work || !item.block.is_empty()));
     Ok(items)
+}
+
+fn split_entries(items: Vec<StoredIntentItem>, layer: &mut IntentLayer) {
+    for item in items {
+        if item.is_work {
+            layer.work.push(WorkEntry {
+                iri: item.iri,
+                spec: item.spec,
+                items: item.implements,
+                files: item.files,
+            });
+        } else {
+            layer.items.push(IntentEntry {
+                iri: item.iri,
+                spec: item.spec,
+                block: item.block,
+                kind: item.kind,
+                title: item.title,
+                places: item.places,
+                supersedes: item.supersedes,
+            });
+        }
+    }
+}
+
+pub fn read_intent_text(name: &Path, text: &str) -> Result<IntentLayer, StoreError> {
+    let mut layer = IntentLayer::default();
+    split_entries(parse_intent_items(name, text)?, &mut layer);
+    Ok(layer)
 }
 
 fn read_intent_items(path: &Path) -> Result<Vec<StoredIntentItem>, StoreError> {
@@ -103,6 +188,16 @@ pub fn write_intent_file(export: &SpecExport) -> String {
         let iri = id.format_iri();
         out.push_str(&format!("\n# vg:begin <{iri}>\n{item}# vg:end <{iri}>\n"));
     }
+    for ordinal in 0..export.work.len() {
+        let Ok(id) = export.make_work_id(ordinal) else {
+            continue;
+        };
+        let Some(record) = turtle::write_work_record(export, ordinal) else {
+            continue;
+        };
+        let iri = id.format_iri();
+        out.push_str(&format!("\n# vg:begin <{iri}>\n{record}# vg:end <{iri}>\n"));
+    }
     out
 }
 
@@ -124,6 +219,32 @@ impl Store {
     #[must_use]
     pub fn locate_intent_file(&self, spec: &str) -> PathBuf {
         self.locate_intent_folder().join(format!("{spec}.ttl"))
+    }
+
+    pub fn list_intent_files(&self) -> Result<Vec<PathBuf>, StoreError> {
+        let folder = self.locate_intent_folder();
+        let mut paths = match fs::read_dir(&folder) {
+            Ok(entries) => entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|path| path.extension().is_some_and(|ext| ext == "ttl"))
+                .collect::<Vec<_>>(),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(err) => return Err(StoreError::wrap_io(&folder)(err)),
+        };
+        paths.sort();
+        Ok(paths)
+    }
+
+    pub fn read_intent_layer(&self) -> Result<IntentLayer, StoreError> {
+        let mut layer = IntentLayer::default();
+        for path in self.list_intent_files()? {
+            match read_intent_items(&path) {
+                Ok(items) => split_entries(items, &mut layer),
+                Err(err) => layer.broken.push(err.to_string()),
+            }
+        }
+        Ok(layer)
     }
 
     fn has_intent_item(
@@ -275,6 +396,7 @@ mod tests {
             spec: spec.into(),
             file: format!("docs/specs/{spec}/spec.html"),
             blocks,
+            work: Vec::new(),
         }
     }
 
@@ -519,5 +641,104 @@ mod tests {
         assert!(matches!(result, Err(StoreError::Busy { .. })));
         assert!(started.elapsed() >= Duration::from_secs(2));
         assert_eq!(fs::read(&path).unwrap(), before);
+    }
+    #[test]
+    fn work_records_are_written_after_the_items_in_order_and_read_back() {
+        let (_dir, store) = make_store();
+        let mut export = make_export("2026-12-09-refund", make_all_kinds());
+        export.work = vec![
+            vg_model::WorkRecord {
+                items: vec!["I1".into(), "D2".into()],
+                files: vec!["src/refund.rs".into(), "src/unused.rs".into()],
+            },
+            vg_model::WorkRecord {
+                items: vec!["M2".into()],
+                files: vec!["src/queue.rs".into()],
+            },
+        ];
+        let first = write_intent_file(&export);
+        let mut shuffled = export.clone();
+        shuffled.blocks.reverse();
+        assert_eq!(first, write_intent_file(&shuffled));
+        let m2 = first
+            .find("# vg:begin <urn:vg:intent:2026-12-09-refund-m2>")
+            .unwrap();
+        let work1 = first
+            .find("# vg:begin <urn:vg:intent:2026-12-09-refund-work1>")
+            .unwrap();
+        let work2 = first
+            .find("# vg:begin <urn:vg:intent:2026-12-09-refund-work2>")
+            .unwrap();
+        assert!(m2 < work1 && work1 < work2);
+        store.import_intent(&export).unwrap();
+        let layer = store.read_intent_layer().unwrap();
+        assert!(layer.broken.is_empty());
+        assert_eq!(layer.items.len(), 9);
+        assert_eq!(
+            layer.work,
+            [
+                WorkEntry {
+                    iri: "urn:vg:intent:2026-12-09-refund-work1".into(),
+                    spec: "2026-12-09-refund".into(),
+                    items: vec![
+                        "urn:vg:intent:2026-12-09-refund-i1".into(),
+                        "urn:vg:intent:2026-12-09-refund-d2".into()
+                    ],
+                    files: vec!["src/refund.rs".into(), "src/unused.rs".into()],
+                },
+                WorkEntry {
+                    iri: "urn:vg:intent:2026-12-09-refund-work2".into(),
+                    spec: "2026-12-09-refund".into(),
+                    items: vec!["urn:vg:intent:2026-12-09-refund-m2".into()],
+                    files: vec!["src/queue.rs".into()],
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn the_layer_holds_kind_title_places_and_replacements() {
+        let (_dir, store) = make_store();
+        store
+            .import_intent(&make_export("2026-12-09-refund", make_all_kinds()))
+            .unwrap();
+        let layer = store.read_intent_layer().unwrap();
+        let m2 = layer.items.iter().find(|item| item.block == "M2").unwrap();
+        assert_eq!(m2.kind, "M");
+        assert_eq!(m2.title, "title of M2");
+        assert_eq!(m2.places, ["src/refund.rs#refund", "no/such/file.rs"]);
+        let d2 = layer.items.iter().find(|item| item.block == "D2").unwrap();
+        assert_eq!(d2.supersedes, ["urn:vg:intent:2026-12-09-refund-d10"]);
+    }
+
+    #[test]
+    fn a_broken_intent_file_is_skipped_and_named() {
+        let (_dir, store) = make_store();
+        store
+            .import_intent(&make_export(
+                "2026-12-09-refund",
+                vec![make_block("D1", &[])],
+            ))
+            .unwrap();
+        fs::write(
+            store.locate_intent_file("2026-12-08-broken"),
+            "<urn:x> a .\n",
+        )
+        .unwrap();
+        let layer = store.read_intent_layer().unwrap();
+        assert_eq!(layer.items.len(), 1);
+        assert_eq!(layer.broken.len(), 1);
+        assert!(
+            layer.broken[0].contains("2026-12-08-broken.ttl"),
+            "{}",
+            layer.broken[0]
+        );
+    }
+
+    #[test]
+    fn no_intent_folder_is_an_empty_layer() {
+        let (_dir, store) = make_store();
+        assert_eq!(store.read_intent_layer().unwrap(), IntentLayer::default());
+        assert!(store.list_intent_files().unwrap().is_empty());
     }
 }

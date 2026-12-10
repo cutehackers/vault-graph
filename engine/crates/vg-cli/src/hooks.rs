@@ -1,13 +1,13 @@
 use std::io::Read as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::json;
 use vg_model::{ToolCall, Verdict};
 use vg_store::{ChangeRecord, Ontology, PromptRecord, Store, read_clock};
 use vg_verify::{
-    FILE_INDEX, FileIndex, Fingerprint, IndexedConflict, build_file_index, look_up_for_a_path,
-    look_up_for_a_prompt,
+    FILE_INDEX, FileIndex, Fingerprint, INTENT_LINKS, IndexedConflict, IntentPlaces, IntentShown,
+    build_file_index, look_up_for_a_path, look_up_for_a_prompt, parse_observed_links,
 };
 
 use crate::commands::check_and_log;
@@ -305,12 +305,16 @@ fn handle_session_start(store: &Store) -> anyhow::Result<Option<Answer>> {
     if let Err(err) = vg_build::vault::sync(store, None) {
         eprintln!("vg hook: the Vault pages were not read: {err}");
     }
+    crate::links::refresh_links(store);
     refresh_the_file_index(store);
     Ok(None)
 }
 
 fn measure_the_originals(store: &Store) -> Fingerprint {
-    Fingerprint::measure_store(store, project::find_personal_dir().as_deref())
+    let mut paths =
+        vg_verify::list_fingerprint_sources(store, project::find_personal_dir().as_deref());
+    paths.extend(crate::links::list_ref_files(store));
+    Fingerprint::measure(&paths)
 }
 
 fn read_a_fresh_index(store: &Store, fingerprint: &Fingerprint) -> Option<FileIndex> {
@@ -342,15 +346,36 @@ fn convert_from_indexed(conflict: IndexedConflict) -> vg_build::Conflict {
     }
 }
 
+fn load_intent_places(store: &Store) -> IntentPlaces {
+    let layer = match store.read_intent_layer() {
+        Ok(layer) => layer,
+        Err(err) => {
+            eprintln!("vg hook: the Intent layer was not read: {err}");
+            return IntentPlaces::default();
+        }
+    };
+    for problem in &layer.broken {
+        eprintln!("vg hook: an intent file was skipped: {problem}");
+    }
+    let observed = store
+        .read_cache(INTENT_LINKS)
+        .ok()
+        .flatten()
+        .map(|text| parse_observed_links(&text))
+        .unwrap_or_default();
+    IntentPlaces::build(&layer, &observed)
+}
+
 fn write_the_file_index(
     store: &Store,
     ontology: &Ontology,
     pages: &[vg_model::VaultPage],
     conflicts: &[vg_build::Conflict],
+    places: &IntentPlaces,
     fingerprint: &Fingerprint,
 ) {
     let indexed: Vec<IndexedConflict> = conflicts.iter().map(convert_to_indexed).collect();
-    let written = build_file_index(ontology, pages, &indexed, fingerprint)
+    let written = build_file_index(ontology, pages, &indexed, places, fingerprint)
         .map_err(|err| err.to_string())
         .and_then(|text| {
             store
@@ -376,7 +401,8 @@ fn refresh_the_file_index(store: &Store) {
     };
     let pages = store.read_vault_pages().unwrap_or_default();
     let conflicts = vg_build::list_conflicts_in(store, &ontology).unwrap_or_default();
-    write_the_file_index(store, &ontology, &pages, &conflicts, &fingerprint);
+    let places = load_intent_places(store);
+    write_the_file_index(store, &ontology, &pages, &conflicts, &places, &fingerprint);
 }
 
 fn format_context(
@@ -501,7 +527,7 @@ fn handle_post_tool(store: &Store, input: &HookInput) -> Option<Answer> {
     };
     let parts: Vec<String> = [
         tell_about_the_last_prompt(store, &input.session_id),
-        tell_about_the_file(store, &input.session_id, &call),
+        tell_about_the_file(store, &input.session_id, input.cwd.as_deref(), &call),
     ]
     .into_iter()
     .flatten()
@@ -543,7 +569,12 @@ fn find_path_in_a_patch(call: &ToolCall) -> Option<&str> {
         .map(str::trim)
 }
 
-fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Option<String> {
+fn tell_about_the_file(
+    store: &Store,
+    session_id: &str,
+    cwd: Option<&str>,
+    call: &ToolCall,
+) -> Option<String> {
     if !FILE_TOOLS.contains(&call.tool.as_str()) {
         return None;
     }
@@ -551,10 +582,47 @@ fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Opti
         .iter()
         .find_map(|field| call.input.get(*field).and_then(serde_json::Value::as_str))
         .or_else(|| find_path_in_a_patch(call))?;
+    let relative = make_project_relative(store, cwd, path);
     let fingerprint = measure_the_originals(store);
-    let Some(index) = read_a_fresh_index(store, &fingerprint) else {
-        return tell_from_the_ontology(store, session_id, path, &fingerprint, false);
+    let (facts, items) = match read_a_fresh_index(store, &fingerprint) {
+        Some(index) => {
+            let items = relative
+                .as_deref()
+                .map(|relative| index.find_intent(relative).to_vec())
+                .unwrap_or_default();
+            (
+                tell_from_the_index(store, session_id, &index, path, &fingerprint),
+                items,
+            )
+        }
+        None => {
+            crate::links::refresh_links(store);
+            let fingerprint = measure_the_originals(store);
+            let places = load_intent_places(store);
+            let items = relative
+                .as_deref()
+                .map(|relative| places.find(relative).to_vec())
+                .unwrap_or_default();
+            (
+                tell_from_the_ontology(store, session_id, path, &fingerprint, false, &places),
+                items,
+            )
+        }
     };
+    let parts: Vec<String> = [facts, tell_the_intent(store, session_id, &items)]
+        .into_iter()
+        .flatten()
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
+}
+
+fn tell_from_the_index(
+    store: &Store,
+    session_id: &str,
+    index: &FileIndex,
+    path: &str,
+    fingerprint: &Fingerprint,
+) -> Option<String> {
     let named = index.find_named_terms(path);
     if named.is_empty() || !index.has_anything_to_show(&named) {
         return None;
@@ -581,9 +649,87 @@ fn tell_about_the_file(store: &Store, session_id: &str, call: &ToolCall) -> Opti
         }
         Err(err) => {
             eprintln!("vg hook: the file index is read again from the ontology: {err}");
-            tell_from_the_ontology(store, session_id, path, &fingerprint, true)
+            let places = load_intent_places(store);
+            tell_from_the_ontology(store, session_id, path, fingerprint, true, &places)
         }
     }
+}
+
+fn resolve_existing(path: &Path) -> PathBuf {
+    for base in path.ancestors() {
+        if let Ok(real) = base.canonicalize() {
+            return match path.strip_prefix(base) {
+                Ok(rest) if !rest.as_os_str().is_empty() => real.join(rest),
+                _ => real,
+            };
+        }
+    }
+    path.to_owned()
+}
+
+fn make_project_relative(store: &Store, cwd: Option<&str>, path: &str) -> Option<String> {
+    let project = store.locate_root().parent()?.to_owned();
+    let given = Path::new(path);
+    let full = if given.is_absolute() {
+        given.to_owned()
+    } else {
+        cwd.map_or_else(|| project.clone(), PathBuf::from)
+            .join(given)
+    };
+    let resolved = resolve_existing(&full);
+    let root = project.canonicalize().unwrap_or(project);
+    let relative = resolved.strip_prefix(&root).ok()?;
+    let parts: Vec<String> = relative
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+fn describe_kind(kind: &str) -> &'static str {
+    match kind {
+        "I" => "invariant",
+        "D" => "decision",
+        "M" => "design relation",
+        "A" => "acceptance criterion",
+        "F" => "failure behaviour",
+        "R" => "risk",
+        "X" => "fact",
+        "O" => "open question",
+        _ => "spec item",
+    }
+}
+
+fn tell_the_intent(store: &Store, session_id: &str, items: &[IntentShown]) -> Option<String> {
+    if items.is_empty() {
+        return None;
+    }
+    let iris: Vec<&str> = items.iter().map(|item| item.iri.as_str()).collect();
+    let key = format!("intent-{}", vg_build::hash_content(&iris.join("\n")));
+    if !store.mark_once(session_id, &key).unwrap_or(false) {
+        return None;
+    }
+    let mut out = String::from(
+        "[vg] Approved spec items that this file implements. Keep them true when you change it:",
+    );
+    for item in items.iter().take(MAX_ITEMS) {
+        out.push_str(&format!(
+            "\n- {} {} ({}): {}",
+            describe_kind(&item.kind),
+            item.block,
+            item.spec,
+            item.title
+        ));
+    }
+    let left = items.len().saturating_sub(MAX_ITEMS);
+    if left > 0 {
+        out.push_str(&format!("\n- and {left} more."));
+    }
+    if out.chars().count() > MAX_CHARS {
+        out = out.chars().take(MAX_CHARS).collect();
+        out.push('…');
+    }
+    Some(out)
 }
 
 fn mark_the_terms_once(store: &Store, session_id: &str, ids: &[&vg_model::TermId]) -> bool {
@@ -619,11 +765,19 @@ fn tell_from_the_ontology(
     path: &str,
     fingerprint: &Fingerprint,
     is_marked: bool,
+    places: &IntentPlaces,
 ) -> Option<String> {
     let ontology = store.load().ok()?;
     let pages = store.read_vault_pages().unwrap_or_default();
     let every_conflict = vg_build::list_conflicts_in(store, &ontology).unwrap_or_default();
-    write_the_file_index(store, &ontology, &pages, &every_conflict, fingerprint);
+    write_the_file_index(
+        store,
+        &ontology,
+        &pages,
+        &every_conflict,
+        places,
+        fingerprint,
+    );
     if ontology.terms.is_empty() {
         return None;
     }
@@ -665,7 +819,10 @@ fn handle_pre_tool(
         if !tells_about_files {
             return Ok(None);
         }
-        return Ok(tell_about_the_file(store, &session_id, &call).map(Answer::FileContext));
+        return Ok(
+            tell_about_the_file(store, &session_id, input.cwd.as_deref(), &call)
+                .map(Answer::FileContext),
+        );
     };
     if let Some(fields) = call.input.as_object() {
         for text in fields.values().filter_map(serde_json::Value::as_str) {

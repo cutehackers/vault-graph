@@ -9,7 +9,7 @@ use crate::setup::{self, Report};
 
 const FILES: [&str; 4] = ["terms.ttl", "actions.ttl", "rules.ttl", "facts.ttl"];
 
-fn run_git(dir: &Path, args: &[&str]) -> Option<String> {
+pub(crate) fn run_git(dir: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(dir)

@@ -624,3 +624,9 @@ The user ran a Claude Code session in a test project with three waiting rules an
 - After [decision 0063](decisions/0063-every-command-of-a-line-is-judged.md), with the release binary in a copy of that project: `npm  publish` and `npm \` continued on the next line were blocked by the pattern `npm\spublish`, and `git push --force origin dev && git push --force origin main` was blocked while `git push --force origin dev` passed. Tests: `every_command_of_a_line_is_judged_on_its_own`, `extra_blanks_and_a_continued_line_do_not_get_a_command_past_a_rule`, `a_call_can_be_allowed_once_before_it_was_ever_tried`.
 - Measured after the change with `cargo xtask measure`, 200 rules and 300 facts: a blocked call takes 5.0 ms in the median and 6.1 ms at worst.
 
+
+## Spec items on the file Claude opens (decision 0068)
+
+- `cargo xtask measure` with 5,000 terms, 5,000 facts, 10,000 Intent layer items (5,000 with `at`) and 5,000 observed links: a file open took 6.7 ms in the median and 7.2 ms at worst when nothing was named, 6.8 ms and 7.4 ms when items were told, and 6.7 ms and 7.4 ms when they were already told. The limit is 10 ms.
+- The first measurement found that a path whose folder did not exist yet stayed under `/var` while the project was resolved to `/private/var`, so no item matched. The nearest existing folder is now resolved (`a_new_file_in_a_new_folder_is_matched_by_its_code_location`).
+- Not yet seen in a real Claude Code session.

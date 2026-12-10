@@ -129,6 +129,17 @@ impl SpecBlock {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(
+    description = "One piece of work: the blocks it implements and the files it changes. A tool such as bake fills it from its tasks."
+)]
+pub struct WorkRecord {
+    #[schemars(description = "Block IDs of this spec that the work implements.")]
+    pub items: Vec<String>,
+    #[schemars(description = "Paths in the repository of the files the work changes.")]
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[schemars(description = "The blocks of one spec that bake sends to vg.")]
 pub struct SpecExport {
     #[schemars(
@@ -143,11 +154,20 @@ pub struct SpecExport {
         description = "Blocks of the spec file in file order, then the blocks of its research files."
     )]
     pub blocks: Vec<SpecBlock>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(
+        description = "Optional. Pieces of work in written order. vg links their blocks to the files they changed once the work reaches the default branch."
+    )]
+    pub work: Vec<WorkRecord>,
 }
 
 impl SpecExport {
     pub fn make_item_id(&self, block: &SpecBlock) -> Result<IntentId, ModelError> {
         IntentId::make(&self.spec, &block.id)
+    }
+
+    pub fn make_work_id(&self, ordinal: usize) -> Result<IntentId, ModelError> {
+        IntentId::make(&self.spec, &format!("work{}", ordinal + 1))
     }
 }
 
@@ -335,12 +355,54 @@ pub fn read_spec_export(text: &str) -> Result<SpecExport, SpecExportError> {
             ));
         }
     }
+    let work = match root.get("work") {
+        None => Vec::new(),
+        Some(_) => read_list(root, "work")?
+            .iter()
+            .enumerate()
+            .map(|(at, record)| read_work_record(record, &format!("work[{at}]"), &seen))
+            .collect::<Result<Vec<_>, _>>()?,
+    };
     Ok(SpecExport {
         format,
         spec,
         file,
         blocks,
+        work,
     })
+}
+
+fn read_texts(object: &Map<String, Value>, path: &str) -> Result<Vec<String>, SpecExportError> {
+    read_list(object, path)?
+        .iter()
+        .enumerate()
+        .map(|(at, value)| {
+            value
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| report(format!("{path}[{at}]"), "expected text"))
+        })
+        .collect()
+}
+
+fn read_work_record(
+    value: &Value,
+    path: &str,
+    blocks: &HashSet<&str>,
+) -> Result<WorkRecord, SpecExportError> {
+    let object = read_object(value, path)?;
+    let items_path = format!("{path}.items");
+    let items = read_texts(object, &items_path)?;
+    for (at, item) in items.iter().enumerate() {
+        if !blocks.contains(item.as_str()) {
+            return Err(report(
+                format!("{items_path}[{at}]"),
+                format!("{item:?} is not a block of this spec"),
+            ));
+        }
+    }
+    let files = read_texts(object, &format!("{path}.files"))?;
+    Ok(WorkRecord { items, files })
 }
 
 #[cfg(test)]
@@ -524,7 +586,7 @@ mod tests {
         let schema = make_spec_export_schema();
         assert_eq!(
             list_properties(&schema),
-            ["format", "spec", "file", "blocks"]
+            ["format", "spec", "file", "blocks", "work"]
         );
         assert_eq!(
             list_properties(&schema["$defs"]["SpecBlock"]),
@@ -536,5 +598,57 @@ mod tests {
             list_properties(&schema["$defs"]["SpecField"]),
             ["name", "value", "line"]
         );
+    }
+    #[test]
+    fn reads_an_export_without_work_as_before() {
+        let export = read_spec_export(&make_export().to_string()).unwrap();
+        assert!(export.work.is_empty());
+    }
+
+    #[test]
+    fn reads_work_records_in_written_order() {
+        let mut value = make_export();
+        value["work"] = json!([
+            { "items": ["I2", "D1"], "files": ["src/refund.rs", "src/unused.rs"] },
+            { "items": ["M8"], "files": [] },
+        ]);
+        let export = read_spec_export(&value.to_string()).unwrap();
+        assert_eq!(
+            export.work,
+            [
+                WorkRecord {
+                    items: vec!["I2".into(), "D1".into()],
+                    files: vec!["src/refund.rs".into(), "src/unused.rs".into()],
+                },
+                WorkRecord {
+                    items: vec!["M8".into()],
+                    files: Vec::new(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn names_a_work_item_that_is_not_a_block_of_the_spec() {
+        let mut value = make_export();
+        value["work"] = json!([{ "items": ["I2", "I99"], "files": ["src/a.rs"] }]);
+        assert_eq!(
+            read_error(&value),
+            r#"work[0].items[1]: "I99" is not a block of this spec"#
+        );
+    }
+
+    #[test]
+    fn names_a_work_record_without_files() {
+        let mut value = make_export();
+        value["work"] = json!([{ "items": ["I2"] }]);
+        assert_eq!(read_error(&value), "work[0].files: missing");
+    }
+
+    #[test]
+    fn the_schema_shows_the_work_field() {
+        let schema = make_spec_export_schema().to_string();
+        assert!(schema.contains("\"work\""));
+        assert!(schema.contains("WorkRecord"));
     }
 }
