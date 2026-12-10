@@ -24,5 +24,7 @@ pub(crate) const DART: LanguageTable = LanguageTable {
     test_names: &[TestNameRule::TitledCall {
         call_kinds: &["call_expression"],
         callees: &["test", "testWidgets"],
+        modifiers: &[],
+        table_modifier: None,
     }],
 };

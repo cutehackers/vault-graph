@@ -264,11 +264,13 @@ fn collect_tree_facts(
     while let Some((node, is_in_import, is_in_member_body)) = pending.pop() {
         let kind = node.kind();
         let line = node.start_pos().line();
+        let end_line = node.end_pos().line();
         if kinds::is_masked(&kind) {
             if kinds::is_string(&kind) {
                 for text in kinds::list_path_tokens(&node.text()) {
                     facts.links.push(Link {
                         line,
+                        end_line,
                         kind: LinkKind::StringPath,
                         text,
                     });
@@ -280,6 +282,7 @@ fn collect_tree_facts(
         if starts_import {
             facts.links.push(Link {
                 line,
+                end_line,
                 kind: LinkKind::Import,
                 text: read_text_without_comments(&node),
             });
@@ -390,14 +393,18 @@ fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Opti
         TestNameRule::MarkedFunction {
             function_kinds,
             marker_kinds,
-            marker_name,
+            marker_names,
+            marker_suffixes,
         } => {
             if !function_kinds.contains(&kind) {
                 return None;
             }
-            let is_marked = list_markers(node, marker_kinds)
-                .iter()
-                .any(|marker| read_marker_name(&marker.text()) == marker_name);
+            let is_marked = list_markers(node, marker_kinds).iter().any(|marker| {
+                let text = marker.text();
+                let name = read_marker_name(&text);
+                marker_names.contains(&name)
+                    || marker_suffixes.iter().any(|suffix| name.ends_with(suffix))
+            });
             if is_marked { read_name(node) } else { None }
         }
         TestNameRule::PrefixedFunction {
@@ -412,12 +419,24 @@ fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Opti
         TestNameRule::TitledCall {
             call_kinds,
             callees,
+            modifiers,
+            table_modifier,
         } => {
             if !call_kinds.contains(&kind) {
                 return None;
             }
             let callee = node.field("function").or_else(|| node.child(0))?;
-            if !callees.contains(&callee.text().as_ref()) {
+            let callee_text = if call_kinds.contains(&callee.kind().as_ref()) {
+                let table = callee.field("function").or_else(|| callee.child(0))?;
+                let text = table.text().to_string();
+                let modifier = table_modifier?;
+                text.strip_suffix(modifier)?.strip_suffix('.')?.to_owned()
+            } else {
+                callee.text().to_string()
+            };
+            let mut parts = callee_text.split('.');
+            let base = parts.next().unwrap_or_default();
+            if !callees.contains(&base) || !parts.all(|part| modifiers.contains(&part)) {
                 return None;
             }
             read_call_title(node)

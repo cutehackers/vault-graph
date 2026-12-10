@@ -40,3 +40,8 @@ describe("Order", () => {
 test(`refund runs async`, async () => {
   await Promise.resolve(createOrder(2));
 });
+
+it.each([[1]])("I-4 refund %i", (amount: number) => {});
+test.only("refund only", () => {});
+test.concurrent("refund concurrent", async () => {});
+test.skip("refund skipped", () => {});

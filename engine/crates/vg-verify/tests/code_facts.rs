@@ -32,7 +32,12 @@ fn render_facts(facts: &FileFacts) -> String {
             LinkKind::Import => "import",
             LinkKind::StringPath => "string_path",
         };
-        lines.push(format!("{kind} L{} {}", link.line + 1, link.text));
+        let range = if link.end_line > link.line {
+            format!("L{}-L{}", link.line + 1, link.end_line + 1)
+        } else {
+            format!("L{}", link.line + 1)
+        };
+        lines.push(format!("{kind} {range} {}", link.text));
     }
     for name in &facts.code_names {
         lines.push(format!("name L{} {}", name.line + 1, name.name));
@@ -146,7 +151,11 @@ fn rust_example_skips_comments_and_strings_and_keeps_nested_use() {
     let tests: Vec<&str> = facts.tests.iter().map(|test| test.name.as_str()).collect();
     assert_eq!(
         tests,
-        vec!["i3_refund_never_exceeds_payment", "refund_runs_async"]
+        vec![
+            "i3_refund_never_exceeds_payment",
+            "refund_runs_async",
+            "i4_refund_cases"
+        ]
     );
 }
 
@@ -295,7 +304,13 @@ fn typescript_example_reads_imports_definitions_and_test_titles() {
             "LIMIT",
         ],
         unwanted_definitions: &["validate", "OldRefund"],
-        tests: &["A3: refund never exceeds payment", "refund runs async"],
+        tests: &[
+            "A3: refund never exceeds payment",
+            "refund runs async",
+            "I-4 refund %i",
+            "refund only",
+            "refund concurrent",
+        ],
     });
 }
 
@@ -328,7 +343,13 @@ fn javascript_example_reads_imports_definitions_and_test_titles() {
         unwanted_names: &["OldRefund", "Archive", "validate"],
         definitions: &["Order", "createOrder", "refund", "audit"],
         unwanted_definitions: &["validate", "OldRefund"],
-        tests: &["A3: refund never exceeds payment", "refund runs async"],
+        tests: &[
+            "A3: refund never exceeds payment",
+            "refund runs async",
+            "I-4 refund %i",
+            "refund only",
+            "refund concurrent",
+        ],
     });
 }
 
@@ -394,7 +415,13 @@ fn java_example_reads_imports_and_annotated_tests() {
         unwanted_names: &["OldRefund", "Archive", "Validate"],
         definitions: &["Order", "Refundable", "refund", "LIMIT"],
         unwanted_definitions: &["Validate", "OldRefund"],
-        tests: &["i3RefundNeverExceedsPayment", "refundRunsTwice"],
+        tests: &[
+            "i3RefundNeverExceedsPayment",
+            "refundRunsTwice",
+            "i4RefundCases",
+            "refundRepeats",
+            "refundFactory",
+        ],
     });
 }
 
@@ -598,4 +625,70 @@ fn facts_of_engine_crates_are_the_same_twice() {
     let second = summarize_crates(&reader, &files);
     assert!(first.contains("definition "));
     assert!(first == second, "the two summaries differ");
+}
+
+fn list_test_names(path: &str, source: &str) -> Vec<String> {
+    let reader = load_reader();
+    let facts = reader
+        .read_facts(Path::new(path), source)
+        .expect("the file is read");
+    facts.tests.into_iter().map(|test| test.name).collect()
+}
+
+#[test]
+fn java_parameterized_repeated_and_factory_methods_are_tests() {
+    let tests = list_test_names(
+        "src/test/java/OrderTest.java",
+        "class OrderTest {\n    @ParameterizedTest\n    @ValueSource(ints = {1, 2})\n    void i3Cases(int amount) {}\n\n    @RepeatedTest(3)\n    void i4Repeated() {}\n\n    @TestFactory\n    Stream<DynamicTest> i5Factory() { return null; }\n\n    @TestTemplate\n    void i6Template() {}\n\n    @BeforeEach\n    void setUp() {}\n\n    @Testing\n    void notATest() {}\n}\n",
+    );
+    assert_eq!(
+        tests,
+        vec!["i3Cases", "i4Repeated", "i5Factory", "i6Template"]
+    );
+}
+
+#[test]
+fn rust_rstest_and_runtime_test_attributes_are_tests() {
+    let tests = list_test_names(
+        "src/refund.rs",
+        "#[rstest]\nfn i3_cases() {}\n\n#[tokio::test]\nasync fn i4_async() {}\n\n#[rstest::rstest]\nfn i5_cases() {}\n\n#[test_log]\nfn not_a_test() {}\n",
+    );
+    assert_eq!(tests, vec!["i3_cases", "i4_async", "i5_cases"]);
+}
+
+#[test]
+fn javascript_each_only_and_concurrent_calls_are_tests_but_skip_is_not() {
+    let source = "it.each([[1]])(\"I-3 each %i\", (amount) => {});\ntest.each`a${1}`(\"I-4 tagged\", () => {});\ntest.only(\"I-5 only\", () => {});\nit.only(\"I-6 only\", () => {});\ntest.concurrent(\"I-7 concurrent\", async () => {});\ntest.skip(\"I-8 skipped\", () => {});\nfoo.only(\"I-9 not a test\", () => {});\n";
+    for path in ["web/refund.test.js", "web/refund.test.ts"] {
+        let tests = list_test_names(path, source);
+        assert_eq!(
+            tests,
+            vec![
+                "I-3 each %i",
+                "I-4 tagged",
+                "I-5 only",
+                "I-6 only",
+                "I-7 concurrent"
+            ],
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn multi_line_import_link_keeps_its_last_line() {
+    let reader = load_reader();
+    let facts = reader
+        .read_facts(
+            Path::new("src/order.rs"),
+            "use crate::{\n    payment::Payment,\n    store::Store,\n};\nuse crate::refund::Refund;\n",
+        )
+        .expect("the file is read");
+    let ranges: Vec<(usize, usize)> = facts
+        .links
+        .iter()
+        .filter(|link| link.kind == LinkKind::Import)
+        .map(|link| (link.line, link.end_line))
+        .collect();
+    assert_eq!(ranges, vec![(0, 3), (4, 4)]);
 }

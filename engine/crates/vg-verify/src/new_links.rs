@@ -4,7 +4,7 @@ use std::path::Path;
 
 use vg_store::{ConceptMap, IntentEntry, IntentLayer};
 
-use crate::code_facts::{CodeReader, FileFacts, LanguageSupport};
+use crate::code_facts::{CodeReader, FileFacts, LanguageSupport, Link};
 use crate::relation_check::{TargetNames, group_concept_files, list_top_level_names};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,6 +92,24 @@ fn list_spec_pairs(layer: &IntentLayer) -> BTreeSet<(String, String)> {
         .collect()
 }
 
+fn find_added_line<'s>(
+    link: &Link,
+    lines: &[&'s str],
+    changed: &AddedLines,
+    names: &TargetNames,
+) -> Option<&'s str> {
+    let spans_lines = link.end_line > link.line;
+    lines
+        .iter()
+        .take(link.end_line.max(link.line) + 1)
+        .skip(link.line)
+        .copied()
+        .find(|text| {
+            changed.texts.contains(*text)
+                && (!spans_lines || names.is_import_named(&changed.file, text))
+        })
+}
+
 pub fn find_new_links<R, F>(
     layer: &IntentLayer,
     map: &ConceptMap,
@@ -129,10 +147,8 @@ where
                 continue;
             }
             let added_line = names
-                .find_named_lines(&facts, &changed.file)
-                .into_iter()
-                .filter_map(|line| lines.get(line).copied())
-                .find(|text| changed.texts.contains(*text));
+                .find_named_links(&facts, &changed.file)
+                .find_map(|link| find_added_line(link, &lines, changed, names));
             if let Some(text) = added_line {
                 found
                     .entry((from.to_owned(), (*to).to_owned()))

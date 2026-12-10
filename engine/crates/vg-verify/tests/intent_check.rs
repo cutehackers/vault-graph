@@ -521,6 +521,7 @@ fn make_order_reader(order_links: &[(usize, LinkKind, &str)]) -> HandFacts {
             .iter()
             .map(|(line, kind, text)| Link {
                 line: *line,
+                end_line: *line,
                 kind: *kind,
                 text: (*text).to_owned(),
             })
@@ -632,6 +633,7 @@ fn make_folder_reader(order_links: &[(usize, LinkKind, &str)]) -> HandFacts {
             .iter()
             .map(|(line, kind, text)| Link {
                 line: *line,
+                end_line: *line,
                 kind: *kind,
                 text: (*text).to_owned(),
             })
@@ -699,6 +701,7 @@ fn a3_relative_import_path_names_the_target_file() {
     if let Some(facts) = reader.facts.get_mut("web/order.rs") {
         facts.links = vec![Link {
             line: 1,
+            end_line: 1,
             kind: LinkKind::StringPath,
             text: String::from("./refund"),
         }];
@@ -1709,4 +1712,105 @@ fn f4_unlisted_project_files_leave_map_lines_and_relations_unchecked() {
         "{:?}",
         findings[4]
     );
+}
+
+const SCREEN_MAP: &str = "화면: web/screen.ts\n환불: web/refund/\n";
+
+fn make_screen_files(screen: &str) -> HandFiles {
+    HandFiles::default()
+        .with("web/screen.ts", screen)
+        .with("web/refund/index.ts", "export const refund = 1;\n")
+}
+
+fn find_screen_links(reader: &AstGrepReader, screen: &str) -> Vec<vg_verify::NewLink> {
+    let files = make_screen_files(screen);
+    let paths: Vec<String> = files.files.keys().cloned().collect();
+    let added = [AddedLines {
+        file: String::from("web/screen.ts"),
+        texts: screen.lines().map(|line| line.trim().to_owned()).collect(),
+    }];
+    find_new_links(
+        &make_layer(Vec::new()),
+        &read_concept_text(SCREEN_MAP),
+        &paths,
+        &added,
+        reader,
+        |path: &Path| files.read(path),
+    )
+}
+
+#[test]
+fn a3_relative_import_to_another_folder_index_is_absence() {
+    let reader = AstGrepReader::load().expect("the outline rules of every built language load");
+    let finding = run_one_relation(
+        make_relation("M3", "화면", "uses", "환불", &[]),
+        SCREEN_MAP,
+        &make_screen_files("import { o } from './other/index';\n"),
+        &reader,
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+}
+
+#[test]
+fn a3_relative_import_to_the_target_index_converges() {
+    let reader = AstGrepReader::load().expect("the outline rules of every built language load");
+    let finding = run_one_relation(
+        make_relation("M3", "화면", "uses", "환불", &[]),
+        SCREEN_MAP,
+        &make_screen_files("import { o } from './refund/index';\n"),
+        &reader,
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
+    assert_eq!(finding.evidence, "import { o } from './refund/index';");
+}
+
+#[test]
+fn f4_relative_import_to_another_folder_index_is_no_new_link() {
+    let reader = AstGrepReader::load().expect("the outline rules of every built language load");
+    let links = find_screen_links(&reader, "import { o } from './other/index';\n");
+    assert!(links.is_empty(), "{links:?}");
+    let links = find_screen_links(&reader, "import { o } from './refund/index';\n");
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(links[0].to, "환불");
+}
+
+const GROUPED_MAP: &str = "주문: src/order.rs\n결제: src/payment.rs\n";
+
+const GROUPED_ORDER: &str = "use crate::{\n    payment::Payment,\n    store::Store,\n};\n";
+
+fn find_grouped_links(reader: &AstGrepReader, added_text: &str) -> Vec<vg_verify::NewLink> {
+    let files = HandFiles::default()
+        .with("src/order.rs", GROUPED_ORDER)
+        .with("src/payment.rs", "pub struct Payment;\n")
+        .with("src/store.rs", "pub struct Store;\n");
+    let paths: Vec<String> = files.files.keys().cloned().collect();
+    let added = [AddedLines {
+        file: String::from("src/order.rs"),
+        texts: [added_text.to_owned()].into_iter().collect(),
+    }];
+    find_new_links(
+        &make_layer(Vec::new()),
+        &read_concept_text(GROUPED_MAP),
+        &paths,
+        &added,
+        reader,
+        |path: &Path| files.read(path),
+    )
+}
+
+#[test]
+fn f4_inner_line_of_a_grouped_import_is_a_new_link() {
+    let reader = AstGrepReader::load().expect("the outline rules of every built language load");
+    let links = find_grouped_links(&reader, "payment::Payment,");
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(links[0].from, "주문");
+    assert_eq!(links[0].to, "결제");
+    assert_eq!(links[0].evidence, "payment::Payment,");
+}
+
+#[test]
+fn f4_other_inner_line_of_a_grouped_import_is_no_new_link() {
+    let reader = AstGrepReader::load().expect("the outline rules of every built language load");
+    let links = find_grouped_links(&reader, "store::Store,");
+    assert!(links.is_empty(), "{links:?}");
 }

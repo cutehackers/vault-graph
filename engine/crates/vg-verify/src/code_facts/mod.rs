@@ -41,6 +41,7 @@ pub enum LinkKind {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Link {
     pub line: usize,
+    pub end_line: usize,
     pub kind: LinkKind,
     pub text: String,
 }
@@ -117,7 +118,8 @@ pub enum TestNameRule {
     MarkedFunction {
         function_kinds: &'static [&'static str],
         marker_kinds: &'static [&'static str],
-        marker_name: &'static str,
+        marker_names: &'static [&'static str],
+        marker_suffixes: &'static [&'static str],
     },
     PrefixedFunction {
         function_kinds: &'static [&'static str],
@@ -126,6 +128,8 @@ pub enum TestNameRule {
     TitledCall {
         call_kinds: &'static [&'static str],
         callees: &'static [&'static str],
+        modifiers: &'static [&'static str],
+        table_modifier: Option<&'static str>,
     },
     SubtestCall {
         call_kinds: &'static [&'static str],

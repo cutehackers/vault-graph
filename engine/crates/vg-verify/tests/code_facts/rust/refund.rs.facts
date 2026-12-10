@@ -12,9 +12,12 @@ definition L33 top module tests
 definition L37 member function i3_refund_never_exceeds_payment
 definition L43 member function refund_runs_async
 definition L45 member function build_order
+definition L56 top function i4_refund_cases
+definition L59 top function refund_logged
 import L1 use crate::refund::{RefundRequest, request_refund};
 string_path L17 src/refund.rs
 import L34 use super::*;
+import L50-L53 use crate::{ payment::Payment, store::Store, };
 name L1 RefundRequest
 name L1 refund
 name L1 request_refund
@@ -54,6 +57,15 @@ name L45 Order
 name L45 build_order
 name L46 Order
 name L46 amount
+name L51 Payment
+name L51 payment
+name L52 Store
+name L52 store
+name L55 rstest
+name L56 i4_refund_cases
+name L58 test_log
+name L59 refund_logged
 test L37 i3_refund_never_exceeds_payment
 test L43 refund_runs_async
+test L56 i4_refund_cases
 syntax_error false
