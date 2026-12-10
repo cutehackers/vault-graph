@@ -1,0 +1,38 @@
+import { requestRefund } from "./refund.js";
+const path = require("node:path");
+// import { Archive } from "./archive.js";
+
+/** class OldRefund was removed */
+export class Order {
+  constructor(amount) {
+    this.amount = amount;
+  }
+
+  refund() {
+    console.info("refund requested via requestRefund");
+    const template = "function validate() {}";
+    const schema = "see src/refund.js";
+    return requestRefund(this, this.amount);
+  }
+
+  async audit() {
+    const { Ledger } = await import("./ledger.js");
+    return new Ledger().record(this.amount);
+  }
+}
+
+export function createOrder(amount) {
+  return new Order(amount);
+}
+
+export const LIMIT = 10;
+
+describe("Order", () => {
+  it("A3: refund never exceeds payment", () => {
+    expect(createOrder(1).refund()).toBeLessThanOrEqual(LIMIT);
+  });
+});
+
+test("refund runs async", async () => {
+  await createOrder(2).audit();
+});

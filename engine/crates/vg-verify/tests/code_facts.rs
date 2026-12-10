@@ -1,0 +1,517 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::path::{Path, PathBuf};
+
+use vg_verify::code_facts::{
+    AstGrepReader, CodeReadError, CodeReader, FileFacts, LanguageSupport, LinkKind,
+};
+
+const EXAMPLE_SUFFIX: &str = ".example";
+const FACTS_SUFFIX: &str = ".facts";
+
+fn load_reader() -> AstGrepReader {
+    AstGrepReader::load().expect("the outline rules of every built language load")
+}
+
+fn render_facts(facts: &FileFacts) -> String {
+    let mut lines = Vec::new();
+    for definition in &facts.definitions {
+        lines.push(format!(
+            "definition L{} {} {}",
+            definition.line + 1,
+            definition.kind,
+            definition.name
+        ));
+    }
+    for link in &facts.links {
+        let kind = match link.kind {
+            LinkKind::Import => "import",
+            LinkKind::StringPath => "string_path",
+        };
+        lines.push(format!("{kind} L{} {}", link.line + 1, link.text));
+    }
+    for name in &facts.code_names {
+        lines.push(format!("name L{} {}", name.line + 1, name.name));
+    }
+    for test in &facts.tests {
+        lines.push(format!("test L{} {}", test.line + 1, test.name));
+    }
+    lines.push(format!("syntax_error {}", facts.has_syntax_error));
+    lines.join("\n") + "\n"
+}
+
+fn locate_golden_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/code_facts")
+}
+
+fn list_sorted_entries(folder: &Path) -> Vec<PathBuf> {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(folder)
+        .expect("the folder is readable")
+        .map(|entry| entry.expect("the entry is readable").path())
+        .collect();
+    entries.sort();
+    entries
+}
+
+fn list_examples() -> Vec<PathBuf> {
+    list_sorted_entries(&locate_golden_root())
+        .into_iter()
+        .filter(|path| path.is_dir())
+        .flat_map(|folder| list_sorted_entries(&folder))
+        .filter(|path| path.to_string_lossy().ends_with(EXAMPLE_SUFFIX))
+        .collect()
+}
+
+fn strip_example_suffix(example: &Path) -> PathBuf {
+    let text = example.to_string_lossy();
+    PathBuf::from(text.trim_end_matches(EXAMPLE_SUFFIX))
+}
+
+fn read_example_facts(reader: &AstGrepReader, example: &Path) -> FileFacts {
+    let source = std::fs::read_to_string(example).expect("the example is readable");
+    reader
+        .read_facts(&strip_example_suffix(example), &source)
+        .expect("the example is read")
+}
+
+#[test]
+fn golden_facts_match_each_example() {
+    let reader = load_reader();
+    let examples = list_examples();
+    assert!(
+        examples
+            .iter()
+            .any(|example| example.to_string_lossy().contains("/rust/")),
+        "a Rust example exists"
+    );
+    let should_write = std::env::var_os("VG_WRITE_FACTS").is_some();
+    let mut mismatches = Vec::new();
+    for example in &examples {
+        let rendered = render_facts(&read_example_facts(&reader, example));
+        let expected_path = PathBuf::from(format!(
+            "{}{FACTS_SUFFIX}",
+            strip_example_suffix(example).display()
+        ));
+        if should_write {
+            std::fs::write(&expected_path, &rendered).expect("the facts file is writable");
+            continue;
+        }
+        let expected = std::fs::read_to_string(&expected_path).unwrap_or_default();
+        if expected != rendered {
+            mismatches.push(format!(
+                "{}\n--- expected\n{expected}--- read\n{rendered}",
+                example.display()
+            ));
+        }
+    }
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
+}
+
+#[test]
+fn rust_example_skips_comments_and_strings_and_keeps_nested_use() {
+    let reader = load_reader();
+    let facts = read_example_facts(
+        &reader,
+        &locate_golden_root().join("rust/refund.rs.example"),
+    );
+    let imports: Vec<&str> = facts
+        .links
+        .iter()
+        .filter(|link| link.kind == LinkKind::Import)
+        .map(|link| link.text.as_str())
+        .collect();
+    assert!(imports.contains(&"use crate::refund::{RefundRequest, request_refund};"));
+    assert!(imports.contains(&"use super::*;"));
+    assert!(!imports.iter().any(|import| import.contains("ledger")));
+    assert!(
+        facts
+            .links
+            .iter()
+            .any(|link| link.kind == LinkKind::StringPath && link.text == "src/refund.rs")
+    );
+    let has_name = |wanted: &str| facts.code_names.iter().any(|name| name.name == wanted);
+    assert!(has_name("request_refund"));
+    assert!(!has_name("OldRefund"));
+    assert!(!has_name("Ledger"));
+    assert!(!has_name("validate"));
+    let has_definition = |wanted: &str| facts.definitions.iter().any(|item| item.name == wanted);
+    assert!(has_definition("Order"));
+    assert!(has_definition("Wrapper"));
+    assert!(has_definition("i3_refund_never_exceeds_payment"));
+    assert!(!has_definition("validate"));
+    let tests: Vec<&str> = facts.tests.iter().map(|test| test.name.as_str()).collect();
+    assert_eq!(
+        tests,
+        vec!["i3_refund_never_exceeds_payment", "refund_runs_async"]
+    );
+}
+
+#[test]
+fn syntax_error_still_yields_facts_and_is_marked() {
+    let reader = load_reader();
+    let facts = reader
+        .read_facts(
+            Path::new("src/broken.rs"),
+            "pub fn kept() {}\nfn broken( {\n",
+        )
+        .expect("a file with a syntax error is read");
+    assert!(facts.has_syntax_error);
+    assert!(facts.definitions.iter().any(|item| item.name == "kept"));
+}
+
+#[test]
+fn clean_file_has_no_syntax_error() {
+    let reader = load_reader();
+    let facts = reader
+        .read_facts(Path::new("src/clean.rs"), "pub fn kept() {}\n")
+        .expect("a clean file is read");
+    assert!(!facts.has_syntax_error);
+}
+
+#[test]
+fn language_is_found_by_extension() {
+    let reader = load_reader();
+    assert_eq!(
+        reader.find_language(Path::new("src/refund.rs")),
+        LanguageSupport::Compiled("Rust")
+    );
+    assert_eq!(
+        reader.find_language(Path::new("src/Main.kt")),
+        LanguageSupport::NotCompiled("Kotlin")
+    );
+    assert_eq!(
+        reader.find_language(Path::new("notes.unknown")),
+        LanguageSupport::Unknown
+    );
+    assert_eq!(
+        reader.find_language(Path::new("Makefile")),
+        LanguageSupport::Unknown
+    );
+}
+
+#[test]
+fn file_outside_the_build_is_a_read_error() {
+    let reader = load_reader();
+    let not_built = reader.read_facts(Path::new("src/Main.kt"), "class Main");
+    assert!(matches!(
+        not_built,
+        Err(CodeReadError::NotCompiled {
+            language: "Kotlin",
+            ..
+        })
+    ));
+    let unknown = reader.read_facts(Path::new("notes.unknown"), "text");
+    assert!(matches!(
+        unknown,
+        Err(CodeReadError::UnknownLanguage { .. })
+    ));
+}
+
+struct ExampleExpectation {
+    example: &'static str,
+    imports: &'static [&'static str],
+    unwanted_import_words: &'static [&'static str],
+    string_paths: &'static [&'static str],
+    names: &'static [&'static str],
+    unwanted_names: &'static [&'static str],
+    definitions: &'static [&'static str],
+    unwanted_definitions: &'static [&'static str],
+    tests: &'static [&'static str],
+}
+
+fn check_example(expectation: &ExampleExpectation) {
+    let reader = load_reader();
+    let facts = read_example_facts(&reader, &locate_golden_root().join(expectation.example));
+    let shown = render_facts(&facts);
+    let imports: Vec<&str> = facts
+        .links
+        .iter()
+        .filter(|link| link.kind == LinkKind::Import)
+        .map(|link| link.text.as_str())
+        .collect();
+    for wanted in expectation.imports {
+        assert!(imports.contains(wanted), "import {wanted} in\n{shown}");
+    }
+    for word in expectation.unwanted_import_words {
+        assert!(
+            !imports.iter().any(|import| import.contains(word)),
+            "no import with {word} in\n{shown}"
+        );
+    }
+    for wanted in expectation.string_paths {
+        assert!(
+            facts
+                .links
+                .iter()
+                .any(|link| link.kind == LinkKind::StringPath && link.text == *wanted),
+            "string path {wanted} in\n{shown}"
+        );
+    }
+    let has_name = |wanted: &str| facts.code_names.iter().any(|name| name.name == wanted);
+    for wanted in expectation.names {
+        assert!(has_name(wanted), "name {wanted} in\n{shown}");
+    }
+    for unwanted in expectation.unwanted_names {
+        assert!(!has_name(unwanted), "no name {unwanted} in\n{shown}");
+    }
+    let has_definition = |wanted: &str| facts.definitions.iter().any(|item| item.name == wanted);
+    for wanted in expectation.definitions {
+        assert!(has_definition(wanted), "definition {wanted} in\n{shown}");
+    }
+    for unwanted in expectation.unwanted_definitions {
+        assert!(
+            !has_definition(unwanted),
+            "no definition {unwanted} in\n{shown}"
+        );
+    }
+    let tests: Vec<&str> = facts.tests.iter().map(|test| test.name.as_str()).collect();
+    assert_eq!(tests, expectation.tests.to_vec(), "tests in\n{shown}");
+    assert!(!facts.has_syntax_error, "no syntax error in\n{shown}");
+}
+
+#[test]
+fn typescript_example_reads_imports_definitions_and_test_titles() {
+    check_example(&ExampleExpectation {
+        example: "typescript/refund.ts.example",
+        imports: &[
+            "import { RefundRequest, requestRefund } from \"./refund\";",
+            "import type { Money } from \"../money/money.ts\";",
+            "import { Ledger } from \"./ledger\";",
+        ],
+        unwanted_import_words: &["archive", "Archive"],
+        string_paths: &["src/refund.ts"],
+        names: &["requestRefund", "Ledger"],
+        unwanted_names: &["OldRefund", "Archive", "validate"],
+        definitions: &[
+            "Order",
+            "Refundable",
+            "Amount",
+            "createOrder",
+            "refund",
+            "LIMIT",
+        ],
+        unwanted_definitions: &["validate", "OldRefund"],
+        tests: &["A3: refund never exceeds payment", "refund runs async"],
+    });
+}
+
+#[test]
+fn tsx_example_reads_imports_definitions_and_test_titles() {
+    check_example(&ExampleExpectation {
+        example: "tsx/refund_panel.tsx.example",
+        imports: &[
+            "import React from \"react\";",
+            "import { RefundButton } from \"./RefundButton\";",
+        ],
+        unwanted_import_words: &["ArchiveView"],
+        string_paths: &["./ledger", "docs/refund.md"],
+        names: &["RefundButton", "Ledger"],
+        unwanted_names: &["OldRefund", "ArchiveView", "validate"],
+        definitions: &["RefundPanel", "RefundPage", "open", "render"],
+        unwanted_definitions: &["validate", "OldRefund"],
+        tests: &["A16: panel renders", "page opens"],
+    });
+}
+
+#[test]
+fn javascript_example_reads_imports_definitions_and_test_titles() {
+    check_example(&ExampleExpectation {
+        example: "javascript/refund.js.example",
+        imports: &["import { requestRefund } from \"./refund.js\";"],
+        unwanted_import_words: &["archive", "Archive"],
+        string_paths: &["./ledger.js", "src/refund.js"],
+        names: &["requestRefund", "Ledger"],
+        unwanted_names: &["OldRefund", "Archive", "validate"],
+        definitions: &["Order", "createOrder", "refund", "audit"],
+        unwanted_definitions: &["validate", "OldRefund"],
+        tests: &["A3: refund never exceeds payment", "refund runs async"],
+    });
+}
+
+#[test]
+fn python_example_reads_nested_import_and_test_functions() {
+    check_example(&ExampleExpectation {
+        example: "python/test_refund.py.example",
+        imports: &[
+            "from refund import RefundRequest, request_refund",
+            "import os.path",
+            "from ledger import Ledger",
+        ],
+        unwanted_import_words: &["archive", "Archive"],
+        string_paths: &["src/refund.py"],
+        names: &["request_refund", "Ledger"],
+        unwanted_names: &["OldRefund", "Archive", "validate"],
+        definitions: &["Order", "request", "audit", "build_order", "TestOrder"],
+        unwanted_definitions: &["validate", "OldRefund"],
+        tests: &["test_i3_refund_never_exceeds_payment", "test_refund_runs"],
+    });
+}
+
+#[test]
+fn go_example_reads_grouped_import_and_test_functions() {
+    check_example(&ExampleExpectation {
+        example: "go/refund_test.go.example",
+        imports: &["import ( \"fmt\" \"testing\" \"example.com/shop/ledger\" )"],
+        unwanted_import_words: &["archive"],
+        string_paths: &["internal/refund/refund.go"],
+        names: &["ledger", "Record"],
+        unwanted_names: &["OldRefund", "archive", "Validate", "RequestRefund"],
+        definitions: &["Order", "Refundable", "Refund", "NewOrder", "Limit"],
+        unwanted_definitions: &["Validate", "OldRefund"],
+        tests: &["TestI3RefundNeverExceedsPayment"],
+    });
+}
+
+#[test]
+fn java_example_reads_imports_and_annotated_tests() {
+    check_example(&ExampleExpectation {
+        example: "java/Order.java.example",
+        imports: &[
+            "import java.util.List;",
+            "import static org.junit.jupiter.api.Assertions.assertTrue;",
+            "import org.junit.jupiter.api.Test;",
+        ],
+        unwanted_import_words: &["archive", "Archive"],
+        string_paths: &["src/main/java/shop/refund/Refund.java"],
+        names: &["RefundService", "requestRefund"],
+        unwanted_names: &["OldRefund", "Archive", "Validate"],
+        definitions: &["Order", "Refundable", "refund", "LIMIT"],
+        unwanted_definitions: &["Validate", "OldRefund"],
+        tests: &["i3RefundNeverExceedsPayment", "refundRunsTwice"],
+    });
+}
+
+#[test]
+fn yaml_example_reads_paths_in_values_only() {
+    check_example(&ExampleExpectation {
+        example: "yaml/refund.yaml.example",
+        imports: &[],
+        unwanted_import_words: &[],
+        string_paths: &[
+            "src/refund.rs",
+            "docs/specs/refund.md",
+            "./.github/actions/setup",
+        ],
+        names: &[],
+        unwanted_names: &["OldRefund", "refund"],
+        definitions: &[],
+        unwanted_definitions: &["refund"],
+        tests: &[],
+    });
+}
+
+#[test]
+fn dart_example_reads_imports_and_definitions() {
+    check_example(&ExampleExpectation {
+        example: "dart/order.dart.example",
+        imports: &[
+            "import 'package:shop/refund.dart';",
+            "import 'money.dart' as money show Money;",
+            "export 'src/ledger.dart' hide Ledger;",
+            "part 'order_part.dart';",
+        ],
+        unwanted_import_words: &["archive"],
+        string_paths: &["lib/refund.dart"],
+        names: &["requestRefund", "RefundRequest"],
+        unwanted_names: &["OldRefund", "validate"],
+        definitions: &[
+            "Order",
+            "request",
+            "total",
+            "Auditable",
+            "audit",
+            "Status",
+            "OrderLabel",
+            "label",
+            "buildOrder",
+            "main",
+            "maxRefund",
+            "limit",
+        ],
+        unwanted_definitions: &["validate", "OldRefund", "local", "template"],
+        tests: &["A18: refund never exceeds payment"],
+    });
+}
+
+#[test]
+fn every_built_language_has_a_golden_example() {
+    let reader = load_reader();
+    let examples = list_examples();
+    for language in [
+        "Rust",
+        "TypeScript",
+        "TSX",
+        "JavaScript",
+        "Python",
+        "Go",
+        "Java",
+        "YAML",
+        "Dart",
+    ] {
+        assert!(
+            examples.iter().any(
+                |example| reader.find_language(&strip_example_suffix(example))
+                    == LanguageSupport::Compiled(language)
+            ),
+            "{language} has a golden example"
+        );
+    }
+}
+
+#[test]
+fn every_outline_language_example_has_an_outline_definition() {
+    let reader = load_reader();
+    for example in list_examples() {
+        let text = example.to_string_lossy().to_string();
+        if text.contains("/yaml/") || text.contains("/dart/") {
+            continue;
+        }
+        let facts = read_example_facts(&reader, &example);
+        assert!(!facts.definitions.is_empty(), "{text} has a definition");
+    }
+}
+
+fn collect_files(folder: &Path, files: &mut Vec<PathBuf>) {
+    for path in list_sorted_entries(folder) {
+        if path.is_dir() {
+            if path.file_name().is_some_and(|name| name == "target") {
+                continue;
+            }
+            collect_files(&path, files);
+        } else {
+            files.push(path);
+        }
+    }
+}
+
+fn summarize_crates(reader: &AstGrepReader, files: &[PathBuf]) -> String {
+    let mut summary = String::new();
+    for file in files {
+        let Ok(source) = std::fs::read_to_string(file) else {
+            continue;
+        };
+        summary.push_str(&format!("== {}\n", file.display()));
+        match reader.read_facts(file, &source) {
+            Ok(facts) => summary.push_str(&render_facts(&facts)),
+            Err(error) => summary.push_str(&format!("error {error}\n")),
+        }
+    }
+    summary
+}
+
+#[test]
+fn facts_of_engine_crates_are_the_same_twice() {
+    let reader = load_reader();
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("vg-verify sits in crates")
+        .to_path_buf();
+    let mut files = Vec::new();
+    collect_files(&crates, &mut files);
+    files.retain(|file| matches!(reader.find_language(file), LanguageSupport::Compiled(_)));
+    assert!(files.len() > 50, "engine/crates has code files");
+    let first = summarize_crates(&reader, &files);
+    let second = summarize_crates(&reader, &files);
+    assert!(first.contains("definition "));
+    assert!(first == second, "the two summaries differ");
+}

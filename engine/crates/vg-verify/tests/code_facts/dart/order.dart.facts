@@ -1,0 +1,77 @@
+definition L8 class_declaration Order
+definition L11 constructor_signature Order
+definition L13 constructor_signature Order
+definition L15 getter_signature total
+definition L17 setter_signature total
+definition L19 function_signature request
+definition L26 static_final_declaration limit
+definition L29 mixin_declaration Auditable
+definition L30 function_signature audit
+definition L33 enum_declaration Status
+definition L35 extension_declaration OrderLabel
+definition L36 function_signature label
+definition L41 static_final_declaration maxRefund
+definition L43 function_signature buildOrder
+definition L48 function_signature main
+import L1 import 'package:shop/refund.dart';
+string_path L1 shop/refund.dart
+import L2 import 'money.dart' as money show Money;
+import L4 export 'src/ledger.dart' hide Ledger;
+string_path L4 src/ledger.dart
+import L5 part 'order_part.dart';
+string_path L22 lib/refund.dart
+name L2 Money
+name L2 money
+name L4 Ledger
+name L8 Auditable
+name L8 Order
+name L9 amount
+name L9 int
+name L11 Order
+name L11 amount
+name L13 Order
+name L13 amount
+name L13 empty
+name L15 amount
+name L15 int
+name L15 total
+name L17 int
+name L17 total
+name L17 value
+name L19 RefundRequest
+name L19 request
+name L20 print
+name L21 template
+name L22 schema
+name L23 amount
+name L23 requestRefund
+name L26 int
+name L26 limit
+name L29 Auditable
+name L30 audit
+name L33 Status
+name L33 closed
+name L33 open
+name L35 Order
+name L35 OrderLabel
+name L36 String
+name L36 label
+name L39 Handler
+name L39 Order
+name L39 order
+name L41 maxRefund
+name L43 Order
+name L43 buildOrder
+name L44 Order
+name L44 local
+name L45 local
+name L48 main
+name L49 test
+name L50 amount
+name L50 buildOrder
+name L50 expect
+name L50 isTrue
+name L50 maxRefund
+name L50 request
+test L49 A18: refund never exceeds payment
+syntax_error false

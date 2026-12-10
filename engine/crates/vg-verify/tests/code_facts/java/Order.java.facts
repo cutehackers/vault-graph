@@ -1,0 +1,72 @@
+definition L10 class Order
+definition L11 field LIMIT
+definition L12 field amount
+definition L14 constructor Order
+definition L19 method refund
+definition L27 method i3RefundNeverExceedsPayment
+definition L32 method refundRunsTwice
+definition L36 method buildOrder
+definition L40 interface Refundable
+definition L41 method refund
+import L3 import java.util.List;
+import L4 import static org.junit.jupiter.api.Assertions.assertTrue;
+import L7 import org.junit.jupiter.api.Test;
+string_path L22 src/main/java/shop/refund/Refund.java
+name L1 refund
+name L1 shop
+name L3 List
+name L3 java
+name L3 util
+name L4 Assertions
+name L4 api
+name L4 assertTrue
+name L4 junit
+name L4 jupiter
+name L4 org
+name L7 Test
+name L7 api
+name L7 junit
+name L7 jupiter
+name L7 org
+name L10 Order
+name L10 Refundable
+name L11 LIMIT
+name L12 amount
+name L14 Order
+name L14 amount
+name L15 amount
+name L18 Override
+name L19 refund
+name L20 System
+name L20 out
+name L20 println
+name L21 String
+name L21 template
+name L22 String
+name L22 schema
+name L23 List
+name L23 RefundService
+name L23 amount
+name L23 of
+name L23 requestRefund
+name L26 Test
+name L27 i3RefundNeverExceedsPayment
+name L28 LIMIT
+name L28 Order
+name L28 assertTrue
+name L28 refund
+name L31 Test
+name L31 api
+name L31 junit
+name L31 jupiter
+name L31 org
+name L32 refundRunsTwice
+name L33 Order
+name L33 assertTrue
+name L33 refund
+name L36 buildOrder
+name L40 Refundable
+name L41 refund
+test L27 i3RefundNeverExceedsPayment
+test L32 refundRunsTwice
+syntax_error false

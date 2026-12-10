@@ -1,0 +1,48 @@
+use crate::refund::{RefundRequest, request_refund};
+// use crate::ledger::Ledger;
+
+/// struct OldRefund was removed
+pub struct Order {
+    pub amount: u64,
+}
+
+pub trait Refundable {
+    fn refund(&self) -> u64;
+}
+
+impl Order {
+    pub fn request(&self, amount: u64) -> RefundRequest {
+        log::info!("refund requested via request_refund");
+        let _template = "fn validate() {}";
+        let _schema = "see src/refund.rs";
+        request_refund(self, amount)
+    }
+}
+
+impl<T> Refundable for Wrapper<T> {
+    fn refund(&self) -> u64 {
+        0
+    }
+}
+
+pub struct Wrapper<T>(T);
+
+pub const LIMIT: u64 = 10;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn i3_refund_never_exceeds_payment() {
+        let _mark = 'x';
+        assert!(LIMIT > 0);
+    }
+
+    #[tokio::test]
+    async fn refund_runs_async() {}
+
+    fn build_order() -> Order {
+        Order { amount: 1 }
+    }
+}

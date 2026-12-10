@@ -1,0 +1,24 @@
+use crate::code_facts::{LanguageTable, TestNameRule};
+
+const TEST_TITLE_RULE: TestNameRule = TestNameRule::TitledCall {
+    call_kinds: &["call_expression"],
+    callees: &["test", "it"],
+};
+
+pub(crate) const TYPESCRIPT: LanguageTable = LanguageTable {
+    name: "TypeScript",
+    extensions: &["ts", "cts", "mts"],
+    is_compiled: cfg!(feature = "lang-typescript"),
+    has_outline_rules: true,
+    definition_kinds: &[],
+    test_names: TEST_TITLE_RULE,
+};
+
+pub(crate) const TSX: LanguageTable = LanguageTable {
+    name: "TSX",
+    extensions: &["tsx"],
+    is_compiled: cfg!(feature = "lang-typescript"),
+    has_outline_rules: true,
+    definition_kinds: &[],
+    test_names: TEST_TITLE_RULE,
+};

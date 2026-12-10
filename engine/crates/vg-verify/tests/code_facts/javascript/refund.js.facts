@@ -1,0 +1,48 @@
+definition L2 constant path
+definition L6 class Order
+definition L7 constructor constructor
+definition L11 method refund
+definition L18 method audit
+definition L24 function createOrder
+definition L28 constant LIMIT
+import L1 import { requestRefund } from "./refund.js";
+string_path L1 ./refund.js
+string_path L14 src/refund.js
+string_path L19 ./ledger.js
+name L1 requestRefund
+name L2 path
+name L2 require
+name L6 Order
+name L7 amount
+name L7 constructor
+name L8 amount
+name L11 refund
+name L12 console
+name L12 info
+name L13 template
+name L14 schema
+name L15 amount
+name L15 requestRefund
+name L18 audit
+name L19 Ledger
+name L20 Ledger
+name L20 amount
+name L20 record
+name L24 amount
+name L24 createOrder
+name L25 Order
+name L25 amount
+name L28 LIMIT
+name L30 describe
+name L31 it
+name L32 LIMIT
+name L32 createOrder
+name L32 expect
+name L32 refund
+name L32 toBeLessThanOrEqual
+name L36 test
+name L37 audit
+name L37 createOrder
+test L31 A3: refund never exceeds payment
+test L36 refund runs async
+syntax_error false

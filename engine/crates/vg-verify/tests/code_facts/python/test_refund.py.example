@@ -1,0 +1,36 @@
+from refund import RefundRequest, request_refund
+import os.path
+# from archive import Archive
+
+
+class Order:
+    """class OldRefund was removed"""
+
+    def __init__(self, amount):
+        self.amount = amount
+
+    def request(self):
+        print("refund requested via request_refund")
+        template = "def validate(): pass"
+        schema = "see src/refund.py"
+        return request_refund(self, self.amount)
+
+    def audit(self):
+        from ledger import Ledger
+        return Ledger().record(self.amount)
+
+
+LIMIT = 10
+
+
+def build_order():
+    return Order(1)
+
+
+def test_i3_refund_never_exceeds_payment():
+    assert build_order().request() <= LIMIT
+
+
+class TestOrder:
+    def test_refund_runs(self):
+        assert build_order().amount == 1

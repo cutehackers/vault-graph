@@ -31,6 +31,9 @@ vg-build = { path = "crates/vg-build" }
 vg-verify = { path = "crates/vg-verify" }
 
 aho-corasick = "1"
+ast-grep-core = "=0.51.3"
+ast-grep-language = { version = "=0.51.3", default-features = false }
+ast-grep-outline = "=0.51.3"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 oxrdf = "0.3"

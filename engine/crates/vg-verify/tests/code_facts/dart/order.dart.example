@@ -1,0 +1,52 @@
+import 'package:shop/refund.dart';
+import 'money.dart' as money show Money;
+// import 'archive.dart';
+export 'src/ledger.dart' hide Ledger;
+part 'order_part.dart';
+
+/// class OldRefund was removed
+class Order with Auditable {
+  final int amount;
+
+  Order(this.amount);
+
+  Order.empty() : amount = 0;
+
+  int get total => amount;
+
+  set total(int value) {}
+
+  RefundRequest request() {
+    print('refund requested via requestRefund');
+    final template = 'void validate() {}';
+    final schema = 'see lib/refund.dart';
+    return requestRefund(this, amount);
+  }
+
+  static const int limit = 10;
+}
+
+mixin Auditable {
+  void audit() {}
+}
+
+enum Status { open, closed }
+
+extension OrderLabel on Order {
+  String label() => 'order';
+}
+
+typedef Handler = void Function(Order order);
+
+const maxRefund = 100;
+
+Order buildOrder() {
+  final local = Order(1);
+  return local;
+}
+
+void main() {
+  test('A18: refund never exceeds payment', () {
+    expect(buildOrder().request().amount <= maxRefund, isTrue);
+  });
+}

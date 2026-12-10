@@ -13,6 +13,9 @@ fn make_layer() -> IntentLayer {
             title: "Refund never exceeds the payment".into(),
             places: vec!["./src/refund.rs#validate".into()],
             supersedes: Vec::new(),
+            covers: Vec::new(),
+            checks: Vec::new(),
+            fields: Vec::new(),
         }],
         ..IntentLayer::default()
     }

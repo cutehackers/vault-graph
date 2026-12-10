@@ -1,0 +1,61 @@
+definition L5 module billing
+definition L11 interface Refundable
+definition L12 method refund
+definition L15 struct Amount
+definition L17 class Order
+definition L18 constructor constructor
+definition L20 method refund
+definition L28 function createOrder
+definition L32 constant LIMIT
+import L1 import { RefundRequest, requestRefund } from "./refund";
+string_path L1 ./refund
+import L2 import type { Money } from "../money/money.ts";
+string_path L2 ../money/money.ts
+import L6 import { Ledger } from "./ledger";
+string_path L6 ./ledger
+string_path L23 src/refund.ts
+name L1 RefundRequest
+name L1 requestRefund
+name L2 Money
+name L6 Ledger
+name L7 Ledger
+name L7 ledger
+name L7 settle
+name L11 Refundable
+name L12 Money
+name L12 refund
+name L15 Amount
+name L17 Order
+name L17 Refundable
+name L18 Amount
+name L18 amount
+name L18 constructor
+name L20 Money
+name L20 refund
+name L21 console
+name L21 info
+name L22 template
+name L23 schema
+name L24 amount
+name L24 requestRefund
+name L28 Amount
+name L28 Order
+name L28 amount
+name L28 createOrder
+name L29 Order
+name L29 amount
+name L32 LIMIT
+name L34 describe
+name L35 it
+name L36 LIMIT
+name L36 createOrder
+name L36 expect
+name L36 refund
+name L36 toBeLessThanOrEqual
+name L40 test
+name L41 Promise
+name L41 createOrder
+name L41 resolve
+test L35 A3: refund never exceeds payment
+test L40 refund runs async
+syntax_error false

@@ -2,11 +2,14 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use oxrdf::{NamedOrBlankNode, Term as RdfValue};
+use oxrdf::{BlankNode, NamedOrBlankNode, Term as RdfValue};
 use oxttl::TurtleParser;
 use vg_model::{IntentId, SpecBlock, SpecExport, is_spec_id, turtle, vocab};
 
 use crate::{Store, StoreError};
+
+const RDF_FIRST: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#first";
+const RDF_REST: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IntentLink {
@@ -31,6 +34,9 @@ pub struct IntentEntry {
     pub title: String,
     pub places: Vec<String>,
     pub supersedes: Vec<String>,
+    pub covers: Vec<String>,
+    pub checks: Vec<String>,
+    pub fields: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -58,6 +64,10 @@ struct StoredIntentItem {
     places: Vec<String>,
     links: Vec<String>,
     supersedes: Vec<String>,
+    covers: Vec<String>,
+    checks: Vec<String>,
+    named_fields: Vec<(String, String)>,
+    fields: Option<BlankNode>,
     implements: Vec<String>,
     files: Vec<String>,
     is_work: bool,
@@ -69,16 +79,71 @@ impl StoredIntentItem {
     }
 }
 
+#[derive(Debug, Default)]
+struct FieldNodes {
+    names: HashMap<BlankNode, String>,
+    values: HashMap<BlankNode, String>,
+    firsts: HashMap<BlankNode, BlankNode>,
+    rests: HashMap<BlankNode, BlankNode>,
+}
+
+impl FieldNodes {
+    fn record(&mut self, subject: &BlankNode, predicate: &str, object: &RdfValue) {
+        match object {
+            RdfValue::Literal(literal) if predicate == vocab::NAME => {
+                self.names
+                    .insert(subject.clone(), literal.value().to_owned());
+            }
+            RdfValue::Literal(literal) if predicate == vocab::VALUE => {
+                self.values
+                    .insert(subject.clone(), literal.value().to_owned());
+            }
+            RdfValue::BlankNode(object) if predicate == RDF_FIRST => {
+                self.firsts.insert(subject.clone(), object.clone());
+            }
+            RdfValue::BlankNode(object) if predicate == RDF_REST => {
+                self.rests.insert(subject.clone(), object.clone());
+            }
+            _ => {}
+        }
+    }
+
+    fn list_fields(&self, head: &BlankNode) -> Vec<(String, String)> {
+        let mut fields = Vec::new();
+        let mut next = Some(head);
+        let mut seen = 0;
+        while let Some(node) = next {
+            seen += 1;
+            if seen > self.rests.len() + 1 {
+                break;
+            }
+            if let Some(field) = self.firsts.get(node)
+                && let Some(name) = self.names.get(field)
+                && let Some(value) = self.values.get(field)
+            {
+                fields.push((name.clone(), value.clone()));
+            }
+            next = self.rests.get(node);
+        }
+        fields
+    }
+}
+
 fn parse_intent_items(file: &Path, text: &str) -> Result<Vec<StoredIntentItem>, StoreError> {
     let mut items: Vec<StoredIntentItem> = Vec::new();
     let mut positions: HashMap<String, usize> = HashMap::new();
+    let mut fields = FieldNodes::default();
     for triple in TurtleParser::new().for_reader(text.as_bytes()) {
         let triple = triple.map_err(|err| StoreError::Turtle {
             file: file.display().to_string(),
             message: err.to_string(),
         })?;
-        let NamedOrBlankNode::NamedNode(subject) = &triple.subject else {
-            continue;
+        let subject = match &triple.subject {
+            NamedOrBlankNode::NamedNode(subject) => subject,
+            NamedOrBlankNode::BlankNode(subject) => {
+                fields.record(subject, triple.predicate.as_str(), &triple.object);
+                continue;
+            }
         };
         let predicate = triple.predicate.as_str();
         let at = match positions.get(subject.as_str()) {
@@ -117,6 +182,9 @@ fn parse_intent_items(file: &Path, text: &str) -> Result<Vec<StoredIntentItem>, 
                     item.is_work = true;
                 }
             }
+            RdfValue::BlankNode(object) if predicate == vocab::FIELDS => {
+                item.fields = Some(object.clone());
+            }
             RdfValue::NamedNode(object) if predicate == vocab::IMPLEMENTS => {
                 item.implements.push(object.as_str().to_owned());
             }
@@ -125,12 +193,32 @@ fn parse_intent_items(file: &Path, text: &str) -> Result<Vec<StoredIntentItem>, 
                 if predicate == vocab::SUPERSEDES {
                     item.supersedes.push(object.as_str().to_owned());
                 }
+                if predicate == vocab::COVERS {
+                    item.covers.push(object.as_str().to_owned());
+                }
             }
             _ => {}
         }
     }
     items.retain(|item| !item.spec.is_empty() && (item.is_work || !item.block.is_empty()));
+    for item in &mut items {
+        if let Some(head) = &item.fields {
+            item.named_fields = fields.list_fields(head);
+            item.checks = split_checks(&item.named_fields);
+        }
+    }
     Ok(items)
+}
+
+fn split_checks(fields: &[(String, String)]) -> Vec<String> {
+    fields
+        .iter()
+        .filter(|(name, _)| name == "check")
+        .flat_map(|(_, value)| value.split(','))
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 fn split_entries(items: Vec<StoredIntentItem>, layer: &mut IntentLayer) {
@@ -151,6 +239,9 @@ fn split_entries(items: Vec<StoredIntentItem>, layer: &mut IntentLayer) {
                 title: item.title,
                 places: item.places,
                 supersedes: item.supersedes,
+                covers: item.covers,
+                checks: item.checks,
+                fields: item.named_fields,
             });
         }
     }

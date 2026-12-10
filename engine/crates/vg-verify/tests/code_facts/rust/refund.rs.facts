@@ -1,0 +1,59 @@
+definition L5 struct Order
+definition L6 field amount
+definition L9 interface Refundable
+definition L10 method refund
+definition L13 impl Order
+definition L14 method request
+definition L22 impl Wrapper
+definition L23 method refund
+definition L28 struct Wrapper
+definition L30 constant LIMIT
+definition L33 module tests
+definition L37 function i3_refund_never_exceeds_payment
+definition L43 function refund_runs_async
+definition L45 function build_order
+import L1 use crate::refund::{RefundRequest, request_refund};
+string_path L17 src/refund.rs
+import L34 use super::*;
+name L1 RefundRequest
+name L1 refund
+name L1 request_refund
+name L5 Order
+name L6 amount
+name L9 Refundable
+name L10 refund
+name L13 Order
+name L14 RefundRequest
+name L14 amount
+name L14 request
+name L15 info
+name L15 log
+name L16 _template
+name L17 _schema
+name L18 amount
+name L18 request_refund
+name L22 Refundable
+name L22 T
+name L22 Wrapper
+name L23 refund
+name L28 T
+name L28 Wrapper
+name L30 LIMIT
+name L32 cfg
+name L32 test
+name L33 tests
+name L36 test
+name L37 i3_refund_never_exceeds_payment
+name L38 _mark
+name L39 LIMIT
+name L39 assert
+name L42 test
+name L42 tokio
+name L43 refund_runs_async
+name L45 Order
+name L45 build_order
+name L46 Order
+name L46 amount
+test L37 i3_refund_never_exceeds_payment
+test L43 refund_runs_async
+syntax_error false

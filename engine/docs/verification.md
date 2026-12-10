@@ -633,3 +633,16 @@ The user ran a Claude Code session in a test project with three waiting rules an
 - After the subject lookup became a map and the path table moved to `cache/intent-places` with its own fingerprint: 10,000 items took 85 ms with no index, a file open after a new commit took 101 ms in the median, after a changed memory file 67 ms, and with fresh caches 6.6 ms. Tests: `an_import_makes_the_index_stale_and_a_missing_index_gives_the_same_answer` and `a_new_commit_on_the_default_branch_is_told_at_the_next_file_open` check that the memory index stays the same.
 - An item told with one file was told again with another file whose group of items differed. Each item is now marked on its own (`each_spec_item_is_told_once_per_session_across_files`).
 - Not yet seen in a real Claude Code session.
+
+## Spec promises in the code (decision 0069)
+
+`vg verify` is the command of the verification step after implementation, and CI can run it too ([decision 0069](decisions/0069-spec-checks-read-code-with-ast-grep.md)). bake calls it from `bake verify`.
+
+- `bake verify` with `vg verify` in it, run on 2026-12-10 with the development bake (`node $HOME/workspace/bake/bin/bake.ts verify --command true`, branch `feat/vg-verify-in-bake-verify`) and `vg` built from this branch, in a temporary git project with one design relation at `src/refund.rs#validate`:
+  1. With `validate` defined: "Intent layer: 0 failed, 1 unchecked" and "verify: exit 0".
+  2. With `validate` renamed to `check`: "vg verify failed: Absence	2026-12-10-refund:M1	src/refund.rs	src/refund.rs defines no validate" and "verify: exit 1". The command exited with 1.
+  3. With `vg` not on `PATH`: "vg not found: Intent layer skipped" and "verify: exit 0".
+  4. With the intent file moved away: "no intent file: Intent layer skipped" and "verify: exit 0".
+- The tests of the section are in `crates/vg-cli/tests/verify.rs`, `crates/vg-verify/tests/intent_check.rs` and `crates/vg-verify/tests/code_facts.rs`. They run `vg verify` with only `git` on `PATH` and no model server, and check that two runs print the same bytes and leave `git status --short` empty.
+- `cargo xtask ci` passed on 2026-12-10 with the section in place: comments, names, fmt, clippy, tests and the license check. `cargo deny` warned that `serde_derive 1.0.229` is a yanked version, and the warning does not fail the check.
+- Not yet seen: a run in CI of another repository and a version move of ast-grep.

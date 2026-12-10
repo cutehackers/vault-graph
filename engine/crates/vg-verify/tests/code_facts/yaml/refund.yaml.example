@@ -1,0 +1,13 @@
+# include: ./archive.yaml
+name: refund
+on:
+  push:
+    paths:
+      - "src/refund.rs"
+      - docs/specs/refund.md
+jobs:
+  test:
+    steps:
+      - uses: ./.github/actions/setup
+      - run: cargo test -p refund i3_refund_never_exceeds_payment
+      - name: "OldRefund was removed"

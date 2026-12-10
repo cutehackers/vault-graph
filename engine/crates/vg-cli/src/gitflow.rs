@@ -1,8 +1,10 @@
 use std::path::Path;
 use std::process::Command;
 
+use anyhow::Context as _;
 use vg_model::vocab;
 use vg_store::{Ontology, Store, Texts};
+use vg_verify::{AddedLines, AstGrepReader, find_new_links, read_junit_report};
 
 use crate::rules::{format_published, format_rule_lines};
 use crate::setup::{self, Report};
@@ -220,7 +222,225 @@ pub(crate) fn diff(explicit: Option<&Path>, base: Option<&str>) -> anyhow::Resul
     Ok(())
 }
 
-pub(crate) fn verify(explicit: Option<&Path>, base: Option<&str>) -> anyhow::Result<()> {
+fn list_project_files(dir: &Path) -> Option<Vec<String>> {
+    run_git(
+        dir,
+        &[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ],
+    )
+    .map(|listed| {
+        let mut files: Vec<String> = listed
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .map(str::to_owned)
+            .collect();
+        files.sort();
+        files.dedup();
+        files
+    })
+}
+
+fn read_head(dir: &Path) -> String {
+    run_git(dir, &["rev-parse", "HEAD"])
+        .map(|head| head.trim().to_owned())
+        .unwrap_or_default()
+}
+
+fn find_base_commit(dir: &Path, base: Option<&str>) -> Result<String, String> {
+    if run_git(dir, &["rev-parse", "--git-dir"]).is_none() {
+        return Err("this folder is not in a git repository".to_owned());
+    }
+    if let Some(base) = base {
+        return run_git(
+            dir,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{base}^{{commit}}"),
+            ],
+        )
+        .map(|commit| commit.trim().to_owned())
+        .ok_or_else(|| format!("cannot find the base commit {base}"));
+    }
+    ["origin/main", "origin/master", "main", "master"]
+        .into_iter()
+        .find_map(|main| run_git(dir, &["merge-base", "HEAD", main]))
+        .map(|commit| commit.trim().to_owned())
+        .ok_or_else(|| {
+            "cannot find a base commit shared with origin/main, origin/master, main or master"
+                .to_owned()
+        })
+}
+
+fn read_hunk_counts(header: &str) -> (usize, usize) {
+    let count = |range: &str| {
+        range
+            .split_once(',')
+            .map_or(Some(1), |(_, count)| count.parse().ok())
+            .unwrap_or(0)
+    };
+    let mut parts = header.split_whitespace().skip(1);
+    let old = parts
+        .next()
+        .and_then(|range| range.strip_prefix('-'))
+        .map_or(0, count);
+    let new = parts
+        .next()
+        .and_then(|range| range.strip_prefix('+'))
+        .map_or(0, count);
+    (old, new)
+}
+
+fn read_added_lines(dir: &Path, base: &str) -> Option<Vec<AddedLines>> {
+    let diff = run_git(
+        dir,
+        &[
+            "-c",
+            "core.quotepath=off",
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-renames",
+            "--no-prefix",
+            "--relative",
+            "--unified=0",
+            base,
+            "HEAD",
+            "--",
+        ],
+    )?;
+    let mut added: Vec<AddedLines> = Vec::new();
+    let mut current: Option<usize> = None;
+    let (mut old_left, mut new_left) = (0, 0);
+    for line in diff.lines() {
+        if old_left > 0 || new_left > 0 {
+            if let Some(text) = line.strip_prefix('+') {
+                new_left -= 1;
+                if let Some(at) = current {
+                    added[at].texts.insert(text.trim().to_owned());
+                }
+            } else if line.starts_with('-') {
+                old_left -= 1;
+            }
+            continue;
+        }
+        if let Some(path) = line.strip_prefix("+++ ") {
+            current = (path != "/dev/null").then(|| {
+                added.push(AddedLines {
+                    file: path.to_owned(),
+                    ..AddedLines::default()
+                });
+                added.len() - 1
+            });
+        } else if line.starts_with("@@ ") {
+            (old_left, new_left) = read_hunk_counts(line);
+        } else if line.starts_with("diff --git ") {
+            current = None;
+        }
+    }
+    added.retain(|lines| !lines.texts.is_empty());
+    Some(added)
+}
+
+fn clean_field(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn list_new_links(
+    dir: &Path,
+    base: Option<&str>,
+    project_files: Option<&[String]>,
+) -> anyhow::Result<Result<Vec<String>, String>> {
+    let Some(project_files) = project_files else {
+        return Ok(Err("git cannot list the project files here".to_owned()));
+    };
+    let base = match find_base_commit(dir, base) {
+        Ok(base) => base,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    let Some(added) = read_added_lines(dir, &base) else {
+        return Ok(Err(format!("git cannot read the changes since {base}")));
+    };
+    let store = Store::open(dir);
+    let layer = store.read_intent_layer()?;
+    let map = store.read_concept_map()?;
+    let reader = AstGrepReader::load()?;
+    let links = find_new_links(
+        &layer,
+        &map,
+        project_files,
+        &added,
+        &reader,
+        |path: &Path| std::fs::read(dir.join(path)),
+    );
+    Ok(Ok(links
+        .iter()
+        .map(|link| {
+            format!(
+                "Divergence\tconcepts:{} -> {}\t{}\t{}",
+                clean_field(&link.from),
+                clean_field(&link.to),
+                clean_field(&link.file),
+                clean_field(&link.evidence)
+            )
+        })
+        .collect()))
+}
+
+fn print_intent_section(
+    dir: &Path,
+    base: Option<&str>,
+    report_text: Option<&str>,
+) -> anyhow::Result<usize> {
+    let project_files = list_project_files(dir);
+    let Some(section) = crate::intent::check_intent_section(
+        dir,
+        project_files.as_deref(),
+        report_text,
+        &read_head(dir),
+    )?
+    else {
+        return Ok(0);
+    };
+    println!("\n## Intent layer\n");
+    for line in &section.lines {
+        println!("{line}");
+    }
+    match list_new_links(dir, base, project_files.as_deref())? {
+        Ok(links) => {
+            for line in links {
+                println!("{line}");
+            }
+        }
+        Err(reason) => println!("\nNew links not checked: {reason}"),
+    }
+    println!(
+        "\nIntent layer: {} failed, {} unchecked",
+        section.failed, section.unchecked
+    );
+    Ok(section.failed)
+}
+
+fn read_test_report(path: &Path) -> anyhow::Result<String> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read the test report {}", path.display()))?;
+    read_junit_report(&text)
+        .with_context(|| format!("{} is not a JUnit XML test report", path.display()))?;
+    Ok(text)
+}
+
+pub(crate) fn verify(
+    explicit: Option<&Path>,
+    base: Option<&str>,
+    test_report: Option<&Path>,
+) -> anyhow::Result<()> {
+    let report_text = test_report.map(read_test_report).transpose()?;
     let dir = setup::find_project_dir(explicit)?;
     let store = Store::open(&dir);
     let mut report = Report::default();
@@ -231,6 +451,7 @@ pub(crate) fn verify(explicit: Option<&Path>, base: Option<&str>) -> anyhow::Res
     {
         println!("\n{text}");
     }
-    anyhow::ensure!(report.failed == 0, "{} check(s) failed", report.failed);
+    let failed = report.failed + print_intent_section(&dir, base, report_text.as_deref())?;
+    anyhow::ensure!(failed == 0, "{failed} check(s) failed");
     Ok(())
 }

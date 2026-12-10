@@ -1,0 +1,45 @@
+package refund
+
+import (
+	"fmt"
+	"testing"
+
+	"example.com/shop/ledger"
+	// "example.com/shop/archive"
+)
+
+
+// OldRefund was removed
+type Order struct {
+	Amount int
+}
+
+type Refundable interface {
+	Refund() int
+}
+
+const Limit = 10
+
+func (o *Order) Refund() int {
+	fmt.Println("refund requested via RequestRefund")
+	template := "func Validate() {}"
+	schema := "see internal/refund/refund.go"
+	_, _ = template, schema
+	return ledger.Record(o.Amount)
+}
+
+func NewOrder(amount int) *Order {
+	return &Order{Amount: amount}
+}
+
+func TestI3RefundNeverExceedsPayment(t *testing.T) {
+	if NewOrder(1).Refund() > Limit {
+		t.Fail()
+	}
+}
+
+func BenchmarkRefund(b *testing.B) {
+	for i := 0; i < b.N; i++ {
+		NewOrder(i).Refund()
+	}
+}

@@ -1,0 +1,28 @@
+import React from "react";
+import { RefundButton } from "./RefundButton";
+// import { ArchiveView } from "./ArchiveView";
+
+/** OldRefund was removed */
+export function RefundPanel({ amount }: { amount: number }) {
+  const label = "function validate() {}";
+  return <RefundButton amount={amount} label={label} href="docs/refund.md" />;
+}
+
+export class RefundPage extends React.Component<{ amount: number }> {
+  async open() {
+    const { Ledger } = await import("./ledger");
+    return new Ledger();
+  }
+
+  render() {
+    return <RefundPanel amount={this.props.amount} />;
+  }
+}
+
+it("A16: panel renders", () => {
+  render(<RefundPanel amount={1} />);
+});
+
+test("page opens", async () => {
+  await new RefundPage({ amount: 1 }).open();
+});
