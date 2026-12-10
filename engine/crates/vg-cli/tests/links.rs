@@ -1,0 +1,250 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
+
+use std::io::Write as _;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
+
+const SPEC: &str = "2026-12-10-refund";
+
+fn run_vg(project: &Path, args: &[&str], stdin: &str) -> String {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_vg"))
+        .args(args)
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stdin.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_AUTHOR_NAME", "tester")
+        .env("GIT_AUTHOR_EMAIL", "tester@example.com")
+        .env("GIT_COMMITTER_NAME", "tester")
+        .env("GIT_COMMITTER_EMAIL", "tester@example.com")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn write(dir: &Path, path: &str, text: &str) {
+    let full = dir.join(path);
+    std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+    std::fs::write(full, text).unwrap();
+}
+
+fn make_block(id: &str, title: &str) -> Value {
+    json!({
+        "id": id,
+        "kind": &id[..1],
+        "title": title,
+        "text": "body",
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "line": 5,
+        "hash": "aa",
+        "fields": [],
+    })
+}
+
+fn import_spec(project: &Path, work: Value) {
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("I3", "Refund never exceeds the payment"),
+            make_block("D2", "Refunds go through the ledger"),
+            make_block("M12", "Order has refund requests"),
+        ],
+        "work": work,
+    });
+    run_vg(project, &["intent", "import", "-"], &export.to_string());
+}
+
+fn make_repository() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "main"]);
+    run_vg(dir.path(), &["init"], "");
+    write(dir.path(), "src/unused.rs", "fn unused() {}\n");
+    write(dir.path(), "README.md", "refunds\n");
+    git(dir.path(), &["add", "src/unused.rs", "README.md"]);
+    git(dir.path(), &["commit", "-q", "-m", "start"]);
+    dir
+}
+
+fn open_file(project: &Path, session: &str, path: &str) -> String {
+    run_vg(
+        project,
+        &["hook", "pre-tool"],
+        &json!({
+            "session_id": session,
+            "cwd": project,
+            "tool_name": "Read",
+            "tool_input": { "file_path": path },
+        })
+        .to_string(),
+    )
+}
+
+fn start_session(project: &Path) {
+    run_vg(
+        project,
+        &["hook", "session-start"],
+        &json!({ "session_id": "start", "cwd": project }).to_string(),
+    );
+}
+
+fn make_work_record_repository() -> tempfile::TempDir {
+    let dir = make_repository();
+    import_spec(
+        dir.path(),
+        json!([{ "items": ["I3", "D2", "M12"], "files": ["src/refund.rs", "./src/unused.rs"] }]),
+    );
+    write(dir.path(), "src/refund.rs", "fn validate() {}\n");
+    git(dir.path(), &["add", "src/refund.rs"]);
+    git(dir.path(), &["add", "-f", ".vg/ontology/intent"]);
+    git(dir.path(), &["commit", "-q", "-m", "refunds"]);
+    dir
+}
+
+#[test]
+fn a_work_record_links_its_invariants_and_decisions_to_the_files_that_changed() {
+    let dir = make_work_record_repository();
+    start_session(dir.path());
+    let out = open_file(dir.path(), "w1", "src/refund.rs");
+    let invariant = out.find(&format!("invariant I3 ({SPEC})"));
+    let decision = out.find(&format!("decision D2 ({SPEC})"));
+    assert!(invariant.is_some() && decision.is_some(), "{out}");
+    assert!(invariant < decision, "{out}");
+    assert!(!out.contains("M12"), "{out}");
+    let unused = open_file(dir.path(), "w1", "src/unused.rs");
+    assert!(!unused.contains("Approved spec items"), "{unused}");
+    assert_eq!(git(dir.path(), &["status", "--short"]), "");
+
+    std::fs::remove_dir_all(dir.path().join(".vg/cache")).unwrap();
+    assert_eq!(open_file(dir.path(), "w2", "src/refund.rs"), out);
+    start_session(dir.path());
+    assert_eq!(open_file(dir.path(), "w3", "src/refund.rs"), out);
+}
+
+#[test]
+fn an_implements_line_links_the_files_of_its_own_commit() {
+    let dir = make_repository();
+    import_spec(dir.path(), json!([]));
+    git(dir.path(), &["switch", "-q", "-c", "feature"]);
+    write(dir.path(), "src/pay.rs", "fn pay() {}\n");
+    git(dir.path(), &["add", "src/pay.rs"]);
+    git(
+        dir.path(),
+        &[
+            "commit",
+            "-q",
+            "-m",
+            &format!("pay\n\nImplements: {SPEC}:I3, {SPEC}:I99"),
+        ],
+    );
+    write(dir.path(), "src/other.rs", "fn other() {}\n");
+    git(dir.path(), &["add", "src/other.rs"]);
+    git(dir.path(), &["commit", "-q", "-m", "other"]);
+    git(dir.path(), &["switch", "-q", "main"]);
+    git(
+        dir.path(),
+        &["merge", "-q", "--no-ff", "-m", "merge feature", "feature"],
+    );
+    start_session(dir.path());
+    let out = open_file(dir.path(), "t1", "src/pay.rs");
+    assert!(out.contains(&format!("invariant I3 ({SPEC})")), "{out}");
+    assert!(!out.contains("I99"), "{out}");
+    let other = open_file(dir.path(), "t1", "src/other.rs");
+    assert!(!other.contains("Approved spec items"), "{other}");
+}
+
+#[test]
+fn a_squashed_implements_line_links_the_files_of_the_squash_commit() {
+    let dir = make_repository();
+    import_spec(dir.path(), json!([]));
+    write(dir.path(), "src/pay.rs", "fn pay() {}\n");
+    git(dir.path(), &["add", "src/pay.rs"]);
+    git(
+        dir.path(),
+        &[
+            "commit",
+            "-q",
+            "-m",
+            &format!("pay (#3)\n\nImplements: {SPEC}:D2"),
+        ],
+    );
+    start_session(dir.path());
+    let out = open_file(dir.path(), "q1", "src/pay.rs");
+    assert!(out.contains(&format!("decision D2 ({SPEC})")), "{out}");
+}
+
+#[test]
+fn a_renamed_file_keeps_its_links_and_a_removed_file_drops_them() {
+    let dir = make_work_record_repository();
+    start_session(dir.path());
+    std::fs::create_dir_all(dir.path().join("src/refunds")).unwrap();
+    git(dir.path(), &["mv", "src/refund.rs", "src/refunds/mod.rs"]);
+    git(dir.path(), &["commit", "-q", "-m", "move refunds"]);
+    let moved = open_file(dir.path(), "r1", "src/refunds/mod.rs");
+    assert!(moved.contains(&format!("invariant I3 ({SPEC})")), "{moved}");
+    let old = open_file(dir.path(), "r1", "src/refund.rs");
+    assert!(!old.contains("Approved spec items"), "{old}");
+
+    git(dir.path(), &["rm", "-q", "src/refunds/mod.rs"]);
+    git(dir.path(), &["commit", "-q", "-m", "drop refunds"]);
+    let gone = open_file(dir.path(), "r2", "src/refunds/mod.rs");
+    assert!(!gone.contains("Approved spec items"), "{gone}");
+    let cache = std::fs::read_to_string(dir.path().join(".vg/cache/intent-links")).unwrap();
+    assert!(!cache.contains("src/refund"), "{cache}");
+}
+
+#[test]
+fn without_a_default_branch_only_code_locations_are_told() {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q", "-b", "trunk"]);
+    run_vg(dir.path(), &["init"], "");
+    import_spec(dir.path(), json!([]));
+    write(dir.path(), "src/pay.rs", "fn pay() {}\n");
+    git(dir.path(), &["add", "src/pay.rs"]);
+    git(
+        dir.path(),
+        &[
+            "commit",
+            "-q",
+            "-m",
+            &format!("pay\n\nImplements: {SPEC}:I3"),
+        ],
+    );
+    start_session(dir.path());
+    let out = open_file(dir.path(), "b1", "src/pay.rs");
+    assert!(!out.contains("Approved spec items"), "{out}");
+    assert!(!dir.path().join(".vg/cache/intent-links").exists());
+}

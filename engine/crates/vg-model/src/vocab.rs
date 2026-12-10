@@ -55,6 +55,9 @@ pub const AT: &str = "urn:vg:ns:at";
 pub const FIELDS: &str = "urn:vg:ns:fields";
 pub const NAME: &str = "urn:vg:ns:name";
 pub const VALUE: &str = "urn:vg:ns:value";
+pub const WORK_RECORD: &str = "urn:vg:ns:WorkRecord";
+pub const IMPLEMENTS: &str = "urn:vg:ns:implements";
+pub const CHANGES_FILE: &str = "urn:vg:ns:changesFile";
 pub const INTENT_LINKS: [&str; 5] = [BASED_ON, DEPENDS_ON, COVERS, DECIDES, SUPERSEDES];
 
 pub const HEADER: &str = "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n\

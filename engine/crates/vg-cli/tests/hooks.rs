@@ -317,7 +317,7 @@ fn the_file_hook_answers_the_same_from_the_index_and_from_a_full_read() {
     assert_eq!(open_file(dir.path(), "c1", BILLING), changed);
     assert_eq!(read_index(dir.path()), rebuilt);
 
-    let other = rebuilt.replacen("vg-file-index 1\n", "vg-file-index 999\n", 1);
+    let other = rebuilt.replacen("vg-file-index 2\n", "vg-file-index 999\n", 1);
     assert_ne!(other, rebuilt);
     std::fs::write(locate_index(dir.path()), other).unwrap();
     assert_eq!(open_file(dir.path(), "d1", BILLING), changed);
@@ -423,4 +423,217 @@ fn a_path_whose_terms_have_nothing_to_show_leaves_no_mark() {
     assert_eq!(list_file_marks(dir.path()), Vec::<String>::new());
     assert!(open_file(dir.path(), "s1", BILLING).contains("billing-api uses mysql"));
     assert_eq!(list_file_marks(dir.path()).len(), 1);
+}
+
+fn make_spec_block(id: &str, title: &str, fields: &[(&str, &str)]) -> Value {
+    json!({
+        "id": id,
+        "kind": &id[..1],
+        "title": title,
+        "text": "body",
+        "file": "docs/specs/2026-12-10-refund/spec.html",
+        "line": 5,
+        "hash": "aa",
+        "fields": fields
+            .iter()
+            .map(|(name, value)| json!({ "name": name, "value": value, "line": 6 }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+fn import_spec(project: &Path, blocks: Vec<Value>, work: Value) {
+    let export = json!({
+        "format": 1,
+        "spec": "2026-12-10-refund",
+        "file": "docs/specs/2026-12-10-refund/spec.html",
+        "blocks": blocks,
+        "work": work,
+    });
+    let (out, ok) = run_vg(project, &["intent", "import", "-"], &export.to_string());
+    assert!(ok, "{out}");
+}
+
+fn make_refund_project() -> tempfile::TempDir {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(dir.path().join("src/refund.rs"), "fn validate() {}\n").unwrap();
+    import_spec(
+        dir.path(),
+        vec![
+            make_spec_block(
+                "M12",
+                "Order has refund requests",
+                &[
+                    ("from", "Order"),
+                    ("rel", "has"),
+                    ("to", "Refund request"),
+                    ("at", "src/refund.rs#validate"),
+                ],
+            ),
+            make_spec_block(
+                "I3",
+                "Refund never exceeds the payment",
+                &[("at", "./src/refund.rs")],
+            ),
+        ],
+        json!([]),
+    );
+    dir
+}
+
+fn tell_intent(out: &str) -> bool {
+    out.contains("Approved spec items")
+}
+
+#[test]
+fn a_file_with_spec_items_tells_them_once_by_any_path() {
+    let dir = make_refund_project();
+    let real = dir.path().canonicalize().unwrap();
+    let links = tempfile::tempdir().unwrap();
+    let link = links.path().join("project");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let paths = [
+        real.join("src/refund.rs").display().to_string(),
+        dir.path().join("src/refund.rs").display().to_string(),
+        link.join("src/refund.rs").display().to_string(),
+        "src/refund.rs".to_owned(),
+    ];
+    for (at, path) in paths.iter().enumerate() {
+        let session = format!("p{at}");
+        let first = open_file(dir.path(), &session, path);
+        assert!(tell_intent(&first), "{path}: {first}");
+        let invariant =
+            first.find("invariant I3 (2026-12-10-refund): Refund never exceeds the payment");
+        let relation =
+            first.find("design relation M12 (2026-12-10-refund): Order has refund requests");
+        assert!(invariant.is_some() && relation.is_some(), "{first}");
+        assert!(invariant < relation, "{first}");
+        let again = open_file(dir.path(), &session, path);
+        assert!(!tell_intent(&again), "{again}");
+    }
+}
+
+#[test]
+fn a_file_without_spec_items_and_a_replaced_item_tell_nothing() {
+    let dir = make_refund_project();
+    assert!(!tell_intent(&open_file(dir.path(), "n1", "src/other.rs")));
+    assert!(!tell_intent(&open_file(
+        dir.path(),
+        "n1",
+        "/elsewhere/src/refund.rs"
+    )));
+    import_spec(
+        dir.path(),
+        vec![
+            make_spec_block(
+                "I3",
+                "Refund never exceeds the payment",
+                &[("at", "src/refund.rs")],
+            ),
+            make_spec_block(
+                "I4",
+                "Refund never exceeds what is left",
+                &[("at", "src/refund.rs"), ("replaces", "I3")],
+            ),
+        ],
+        json!([]),
+    );
+    let out = open_file(dir.path(), "n2", "src/refund.rs");
+    assert!(out.contains("invariant I4"), "{out}");
+    assert!(!out.contains("invariant I3"), "{out}");
+}
+
+#[test]
+fn an_import_makes_the_index_stale_and_a_missing_index_gives_the_same_answer() {
+    let dir = make_project();
+    let start = json!({ "session_id": "s0", "cwd": dir.path() });
+    run_hook(dir.path(), "session-start", &start);
+    assert!(!tell_intent(&open_file(dir.path(), "i0", "src/refund.rs")));
+    import_spec(
+        dir.path(),
+        vec![make_spec_block(
+            "I3",
+            "Refund never exceeds the payment",
+            &[("at", "src/refund.rs")],
+        )],
+        json!([]),
+    );
+    let fresh = open_file(dir.path(), "i1", "src/refund.rs");
+    assert!(tell_intent(&fresh), "{fresh}");
+    std::fs::remove_dir_all(dir.path().join(".vg/cache")).unwrap();
+    assert_eq!(open_file(dir.path(), "i2", "src/refund.rs"), fresh);
+}
+
+fn run_git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_AUTHOR_NAME", "tester")
+        .env("GIT_AUTHOR_EMAIL", "tester@example.com")
+        .env("GIT_COMMITTER_NAME", "tester")
+        .env("GIT_COMMITTER_EMAIL", "tester@example.com")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "git {args:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn a_new_commit_on_the_default_branch_is_told_at_the_next_file_open() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    let (_, ok) = run_vg(dir.path(), &["init"], "");
+    assert!(ok);
+    std::fs::write(dir.path().join("README.md"), "refunds\n").unwrap();
+    run_git(dir.path(), &["add", "README.md"]);
+    run_git(dir.path(), &["commit", "-q", "-m", "start"]);
+    import_spec(
+        dir.path(),
+        vec![make_spec_block(
+            "I3",
+            "Refund never exceeds the payment",
+            &[],
+        )],
+        json!([]),
+    );
+    run_hook(
+        dir.path(),
+        "session-start",
+        &json!({ "session_id": "s0", "cwd": dir.path() }),
+    );
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(dir.path().join("src/refund.rs"), "fn validate() {}\n").unwrap();
+    assert!(!tell_intent(&open_file(dir.path(), "g1", "src/refund.rs")));
+    run_git(dir.path(), &["add", "src/refund.rs"]);
+    run_git(
+        dir.path(),
+        &[
+            "commit",
+            "-q",
+            "-m",
+            "refunds\n\nImplements: 2026-12-10-refund:I3",
+        ],
+    );
+    let out = open_file(dir.path(), "g2", "src/refund.rs");
+    assert!(out.contains("invariant I3"), "{out}");
+    assert_eq!(run_git(dir.path(), &["status", "--short"]), "");
+}
+
+#[test]
+fn a_new_file_in_a_new_folder_is_matched_by_its_code_location() {
+    let dir = make_project();
+    import_spec(
+        dir.path(),
+        vec![make_spec_block(
+            "I7",
+            "New refunds keep a ledger line",
+            &[("at", "src/new/deep.rs")],
+        )],
+        json!([]),
+    );
+    let absolute = dir.path().join("src/new/deep.rs").display().to_string();
+    let out = open_file(dir.path(), "f1", &absolute);
+    assert!(out.contains("invariant I7"), "{out}");
 }

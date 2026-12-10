@@ -4,6 +4,7 @@ mod graph;
 mod hooks;
 mod install;
 mod intent;
+mod links;
 mod mcp;
 mod project;
 mod rules;

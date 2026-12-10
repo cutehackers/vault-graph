@@ -73,3 +73,4 @@ This folder is the reference. The decision document (artifact) was moved here on
 | [0065](0065-file-hook-reads-a-path-index.md) | The file hook reads a path index in the cache and parses only what the path names | Asked for by the user. Built |
 | [0066](0066-solo-mode-and-team-mode.md) | A project is in solo mode until git tracks its ontology, and `vg share` moves it to team mode | Asked for by the user. Built |
 | [0067](0067-intent-layer-from-a-bake-spec.md) | The Intent layer is read from a bake spec as JSON, one file per spec, and design relations that do not fit the frame are reported | Asked for by the user. Built |
+| [0068](0068-spec-items-reach-the-file-that-implements-them.md) | Spec items reach the file that implements them, through `at` and links seen on the default branch from work records and `Implements:` lines, kept only in the cache | Asked for by the user. Built |

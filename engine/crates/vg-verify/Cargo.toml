@@ -14,6 +14,7 @@ vg-model.workspace = true
 vg-store.workspace = true
 regex.workspace = true
 rudof_rdf.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 shacl.workspace = true
 thiserror.workspace = true

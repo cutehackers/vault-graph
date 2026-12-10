@@ -3046,6 +3046,7 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "rudof_rdf",
+ "serde",
  "serde_json",
  "shacl",
  "tempfile",

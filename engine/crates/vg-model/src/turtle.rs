@@ -297,6 +297,27 @@ pub fn write_intent_item(export: &SpecExport, block: &SpecBlock) -> Option<Strin
 }
 
 #[must_use]
+pub fn write_work_record(export: &SpecExport, ordinal: usize) -> Option<String> {
+    let record = export.work.get(ordinal)?;
+    let id = export.make_work_id(ordinal).ok()?;
+    let mut out = format!(
+        "<{}> a vg:WorkRecord ;\n    vg:spec {}",
+        id.format_iri(),
+        write_literal(&export.spec)
+    );
+    for item in &record.items {
+        if let Ok(target) = IntentId::make(&export.spec, item) {
+            let _ = write!(out, " ;\n    vg:implements <{}>", target.format_iri());
+        }
+    }
+    for file in &record.files {
+        let _ = write!(out, " ;\n    vg:changesFile {}", write_literal(file));
+    }
+    out.push_str(" .\n");
+    Some(out)
+}
+
+#[must_use]
 pub fn call(actions: &[ActionId], params: &[(String, String)]) -> String {
     let mut out = String::new();
     for action in actions {
@@ -323,6 +344,7 @@ mod tests {
             format: 1,
             spec: "2026-12-09-refund".into(),
             file: "docs/specs/2026-12-09-refund/spec.html".into(),
+            work: Vec::new(),
             blocks: vec![SpecBlock {
                 id: "M12".into(),
                 kind: crate::BlockKind::M,
