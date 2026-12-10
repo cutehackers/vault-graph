@@ -335,7 +335,7 @@ impl Store {
                 .collect();
             let removed: Vec<StoredIntentItem> = read_intent_items(&path)?
                 .into_iter()
-                .filter(|item| !kept.contains(&item.iri))
+                .filter(|item| !item.is_work && !kept.contains(&item.iri))
                 .collect();
             let missing_replaced = self.find_missing_replaced(export)?;
             let broken_links = self.find_broken_links(export, &removed)?;
@@ -740,5 +740,20 @@ mod tests {
         let (_dir, store) = make_store();
         assert_eq!(store.read_intent_layer().unwrap(), IntentLayer::default());
         assert!(store.list_intent_files().unwrap().is_empty());
+    }
+    #[test]
+    fn importing_the_same_work_records_again_warns_about_nothing() {
+        let (_dir, store) = make_store();
+        let mut export = make_export("2026-12-09-refund", vec![make_block("I1", &[])]);
+        export.work = vec![vg_model::WorkRecord {
+            items: vec!["I1".into()],
+            files: vec!["src/refund.rs".into()],
+        }];
+        store.import_intent(&export).unwrap();
+        let again = store.import_intent(&export).unwrap();
+        assert!(again.removed.is_empty(), "{:?}", again.removed);
+        export.work.clear();
+        let fewer = store.import_intent(&export).unwrap();
+        assert!(fewer.removed.is_empty(), "{:?}", fewer.removed);
     }
 }
