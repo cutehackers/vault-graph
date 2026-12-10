@@ -1,0 +1,162 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use vg_store::{IntentLayer, Store};
+
+use crate::file_index::Fingerprint;
+
+pub const INTENT_LINKS: &str = "intent-links";
+
+pub const INTENT_PLACES: &str = "intent-places";
+
+pub const INTENT_PLACES_FORMAT: u32 = 1;
+
+const OBSERVED_KINDS: [&str; 2] = ["I", "D"];
+
+#[must_use]
+pub fn list_place_sources(store: &Store) -> Vec<PathBuf> {
+    let mut paths = store.list_intent_files().unwrap_or_default();
+    paths.push(store.locate_cache_file(INTENT_LINKS));
+    paths
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IntentShown {
+    pub iri: String,
+    pub spec: String,
+    pub block: String,
+    pub kind: String,
+    pub title: String,
+}
+
+impl IntentShown {
+    fn rank(&self) -> (usize, &str, u32, &str) {
+        let kind = match self.kind.as_str() {
+            "I" => 0,
+            "D" => 1,
+            "M" => 2,
+            _ => 3,
+        };
+        let number = self
+            .block
+            .get(1..)
+            .and_then(|digits| digits.parse().ok())
+            .unwrap_or(0);
+        (kind, &self.spec, number, &self.block)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct IntentPlaces {
+    table: BTreeMap<String, Vec<IntentShown>>,
+}
+
+#[must_use]
+pub fn normalize_place(place: &str) -> Option<String> {
+    let path = place.split('#').next().unwrap_or("");
+    let path = path.split(':').next().unwrap_or("");
+    let mut path = path.trim();
+    while let Some(rest) = path.strip_prefix("./") {
+        path = rest;
+    }
+    (!path.is_empty()).then(|| path.to_owned())
+}
+
+#[must_use]
+pub fn parse_observed_links(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| line.split_once('\t'))
+        .filter(|(iri, path)| !iri.is_empty() && !path.is_empty())
+        .map(|(iri, path)| (iri.to_owned(), path.to_owned()))
+        .collect()
+}
+
+impl IntentPlaces {
+    #[must_use]
+    pub fn build(layer: &IntentLayer, observed: &[(String, String)]) -> Self {
+        let replaced: BTreeSet<&str> = layer
+            .items
+            .iter()
+            .flat_map(|item| item.supersedes.iter().map(String::as_str))
+            .collect();
+        let mut table: BTreeMap<String, Vec<IntentShown>> = BTreeMap::new();
+        let mut add = |path: String, shown: IntentShown| {
+            let list = table.entry(path).or_default();
+            if !list.iter().any(|have| have.iri == shown.iri) {
+                list.push(shown);
+            }
+        };
+        let mut known: BTreeMap<&str, IntentShown> = BTreeMap::new();
+        for item in &layer.items {
+            if replaced.contains(item.iri.as_str()) {
+                continue;
+            }
+            let shown = IntentShown {
+                iri: item.iri.clone(),
+                spec: item.spec.clone(),
+                block: item.block.clone(),
+                kind: item.kind.clone(),
+                title: item.title.clone(),
+            };
+            for place in item
+                .places
+                .iter()
+                .filter_map(|place| normalize_place(place))
+            {
+                add(place, shown.clone());
+            }
+            known.insert(item.iri.as_str(), shown);
+        }
+        for (iri, path) in observed {
+            let Some(shown) = known.get(iri.as_str()) else {
+                continue;
+            };
+            if !OBSERVED_KINDS.contains(&shown.kind.as_str()) {
+                continue;
+            }
+            if let Some(path) = normalize_place(path) {
+                add(path, shown.clone());
+            }
+        }
+        for list in table.values_mut() {
+            list.sort_by(|left, right| left.rank().cmp(&right.rank()));
+        }
+        Self { table }
+    }
+
+    #[must_use]
+    pub fn find(&self, path: &str) -> &[IntentShown] {
+        self.table.get(path).map_or(&[], Vec::as_slice)
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.table.is_empty()
+    }
+}
+
+impl IntentPlaces {
+    pub fn format(&self, fingerprint: &Fingerprint) -> Result<String, serde_json::Error> {
+        let mut out = format!("vg-intent-places {INTENT_PLACES_FORMAT}\n");
+        out.push_str(&serde_json::to_string(&fingerprint.text)?);
+        out.push('\n');
+        out.push_str(&serde_json::to_string(&self.table)?);
+        out.push('\n');
+        Ok(out)
+    }
+
+    #[must_use]
+    pub fn parse_fresh(text: &str, fingerprint: &Fingerprint) -> Option<Self> {
+        let mut lines = text.lines();
+        if lines.next()? != format!("vg-intent-places {INTENT_PLACES_FORMAT}") {
+            return None;
+        }
+        let measured: String = serde_json::from_str(lines.next()?).ok()?;
+        if measured != fingerprint.text {
+            return None;
+        }
+        let table = serde_json::from_str(lines.next()?).ok()?;
+        Some(Self { table })
+    }
+}

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -70,6 +71,7 @@ impl StoredIntentItem {
 
 fn parse_intent_items(file: &Path, text: &str) -> Result<Vec<StoredIntentItem>, StoreError> {
     let mut items: Vec<StoredIntentItem> = Vec::new();
+    let mut positions: HashMap<String, usize> = HashMap::new();
     for triple in TurtleParser::new().for_reader(text.as_bytes()) {
         let triple = triple.map_err(|err| StoreError::Turtle {
             file: file.display().to_string(),
@@ -79,13 +81,14 @@ fn parse_intent_items(file: &Path, text: &str) -> Result<Vec<StoredIntentItem>, 
             continue;
         };
         let predicate = triple.predicate.as_str();
-        let at = match items.iter().position(|item| item.iri == subject.as_str()) {
-            Some(at) => at,
+        let at = match positions.get(subject.as_str()) {
+            Some(at) => *at,
             None => {
                 items.push(StoredIntentItem {
                     iri: subject.as_str().to_owned(),
                     ..StoredIntentItem::default()
                 });
+                positions.insert(subject.as_str().to_owned(), items.len() - 1);
                 items.len() - 1
             }
         };

@@ -6,8 +6,8 @@ use serde_json::json;
 use vg_model::{ToolCall, Verdict};
 use vg_store::{ChangeRecord, Ontology, PromptRecord, Store, read_clock};
 use vg_verify::{
-    FILE_INDEX, FileIndex, Fingerprint, INTENT_LINKS, IndexedConflict, IntentPlaces, IntentShown,
-    build_file_index, look_up_for_a_path, look_up_for_a_prompt, parse_observed_links,
+    FILE_INDEX, FileIndex, Fingerprint, INTENT_LINKS, INTENT_PLACES, IndexedConflict, IntentPlaces,
+    IntentShown, build_file_index, look_up_for_a_path, look_up_for_a_prompt, parse_observed_links,
 };
 
 use crate::commands::check_and_log;
@@ -307,14 +307,45 @@ fn handle_session_start(store: &Store) -> anyhow::Result<Option<Answer>> {
     }
     crate::links::refresh_links(store);
     refresh_the_file_index(store);
+    find_the_places(store);
     Ok(None)
 }
 
 fn measure_the_originals(store: &Store) -> Fingerprint {
-    let mut paths =
-        vg_verify::list_fingerprint_sources(store, project::find_personal_dir().as_deref());
+    Fingerprint::measure_store(store, project::find_personal_dir().as_deref())
+}
+
+fn measure_the_place_sources(store: &Store) -> Fingerprint {
+    let mut paths = vg_verify::list_place_sources(store);
     paths.extend(crate::links::list_ref_files(store));
     Fingerprint::measure(&paths)
+}
+
+fn find_the_places(store: &Store) -> IntentPlaces {
+    let fingerprint = measure_the_place_sources(store);
+    if let Some(places) = store
+        .read_cache(INTENT_PLACES)
+        .ok()
+        .flatten()
+        .and_then(|text| IntentPlaces::parse_fresh(&text, &fingerprint))
+    {
+        return places;
+    }
+    crate::links::refresh_links(store);
+    let fingerprint = measure_the_place_sources(store);
+    let places = load_intent_places(store);
+    let written = places
+        .format(&fingerprint)
+        .map_err(|err| err.to_string())
+        .and_then(|text| {
+            store
+                .write_cache(INTENT_PLACES, &text)
+                .map_err(|err| err.to_string())
+        });
+    if let Err(err) = written {
+        eprintln!("vg hook: the spec item places were not written: {err}");
+    }
+    places
 }
 
 fn read_a_fresh_index(store: &Store, fingerprint: &Fingerprint) -> Option<FileIndex> {
@@ -371,11 +402,10 @@ fn write_the_file_index(
     ontology: &Ontology,
     pages: &[vg_model::VaultPage],
     conflicts: &[vg_build::Conflict],
-    places: &IntentPlaces,
     fingerprint: &Fingerprint,
 ) {
     let indexed: Vec<IndexedConflict> = conflicts.iter().map(convert_to_indexed).collect();
-    let written = build_file_index(ontology, pages, &indexed, places, fingerprint)
+    let written = build_file_index(ontology, pages, &indexed, fingerprint)
         .map_err(|err| err.to_string())
         .and_then(|text| {
             store
@@ -401,8 +431,7 @@ fn refresh_the_file_index(store: &Store) {
     };
     let pages = store.read_vault_pages().unwrap_or_default();
     let conflicts = vg_build::list_conflicts_in(store, &ontology).unwrap_or_default();
-    let places = load_intent_places(store);
-    write_the_file_index(store, &ontology, &pages, &conflicts, &places, &fingerprint);
+    write_the_file_index(store, &ontology, &pages, &conflicts, &fingerprint);
 }
 
 fn format_context(
@@ -582,33 +611,14 @@ fn tell_about_the_file(
         .iter()
         .find_map(|field| call.input.get(*field).and_then(serde_json::Value::as_str))
         .or_else(|| find_path_in_a_patch(call))?;
-    let relative = make_project_relative(store, cwd, path);
     let fingerprint = measure_the_originals(store);
-    let (facts, items) = match read_a_fresh_index(store, &fingerprint) {
-        Some(index) => {
-            let items = relative
-                .as_deref()
-                .map(|relative| index.find_intent(relative).to_vec())
-                .unwrap_or_default();
-            (
-                tell_from_the_index(store, session_id, &index, path, &fingerprint),
-                items,
-            )
-        }
-        None => {
-            crate::links::refresh_links(store);
-            let fingerprint = measure_the_originals(store);
-            let places = load_intent_places(store);
-            let items = relative
-                .as_deref()
-                .map(|relative| places.find(relative).to_vec())
-                .unwrap_or_default();
-            (
-                tell_from_the_ontology(store, session_id, path, &fingerprint, false, &places),
-                items,
-            )
-        }
+    let facts = match read_a_fresh_index(store, &fingerprint) {
+        Some(index) => tell_from_the_index(store, session_id, &index, path, &fingerprint),
+        None => tell_from_the_ontology(store, session_id, path, &fingerprint, false),
     };
+    let items = make_project_relative(store, cwd, path)
+        .map(|relative| find_the_places(store).find(&relative).to_vec())
+        .unwrap_or_default();
     let parts: Vec<String> = [facts, tell_the_intent(store, session_id, &items)]
         .into_iter()
         .flatten()
@@ -649,8 +659,7 @@ fn tell_from_the_index(
         }
         Err(err) => {
             eprintln!("vg hook: the file index is read again from the ontology: {err}");
-            let places = load_intent_places(store);
-            tell_from_the_ontology(store, session_id, path, fingerprint, true, &places)
+            tell_from_the_ontology(store, session_id, path, fingerprint, true)
         }
     }
 }
@@ -701,18 +710,25 @@ fn describe_kind(kind: &str) -> &'static str {
 }
 
 fn tell_the_intent(store: &Store, session_id: &str, items: &[IntentShown]) -> Option<String> {
-    if items.is_empty() {
-        return None;
+    let mut shown: Vec<&IntentShown> = Vec::new();
+    let mut checked = 0;
+    for item in items {
+        if shown.len() == MAX_ITEMS {
+            break;
+        }
+        checked += 1;
+        let key = format!("intent-{}", vg_build::hash_content(&item.iri));
+        if store.mark_once(session_id, &key).unwrap_or(false) {
+            shown.push(item);
+        }
     }
-    let iris: Vec<&str> = items.iter().map(|item| item.iri.as_str()).collect();
-    let key = format!("intent-{}", vg_build::hash_content(&iris.join("\n")));
-    if !store.mark_once(session_id, &key).unwrap_or(false) {
+    if shown.is_empty() {
         return None;
     }
     let mut out = String::from(
         "[vg] Approved spec items that this file implements. Keep them true when you change it:",
     );
-    for item in items.iter().take(MAX_ITEMS) {
+    for item in shown {
         out.push_str(&format!(
             "\n- {} {} ({}): {}",
             describe_kind(&item.kind),
@@ -721,9 +737,11 @@ fn tell_the_intent(store: &Store, session_id: &str, items: &[IntentShown]) -> Op
             item.title
         ));
     }
-    let left = items.len().saturating_sub(MAX_ITEMS);
+    let left = items.len() - checked;
     if left > 0 {
-        out.push_str(&format!("\n- and {left} more."));
+        out.push_str(&format!(
+            "\n- up to {left} more come at the next open of this file."
+        ));
     }
     if out.chars().count() > MAX_CHARS {
         out = out.chars().take(MAX_CHARS).collect();
@@ -765,19 +783,11 @@ fn tell_from_the_ontology(
     path: &str,
     fingerprint: &Fingerprint,
     is_marked: bool,
-    places: &IntentPlaces,
 ) -> Option<String> {
     let ontology = store.load().ok()?;
     let pages = store.read_vault_pages().unwrap_or_default();
     let every_conflict = vg_build::list_conflicts_in(store, &ontology).unwrap_or_default();
-    write_the_file_index(
-        store,
-        &ontology,
-        &pages,
-        &every_conflict,
-        places,
-        fingerprint,
-    );
+    write_the_file_index(store, &ontology, &pages, &every_conflict, fingerprint);
     if ontology.terms.is_empty() {
         return None;
     }

@@ -4,12 +4,12 @@ Status: Asked for by the user on 2026-12-10 (step 4 of the plan "vg 스펙 연�
 
 ## Decision
 
-- The file hook tells Claude the Intent layer items on the file it opens, once per session for the same items, and blocks nothing.
+- The file hook tells Claude the Intent layer items on the file it opens, each item once per session, and blocks nothing.
 - An item is on a file when its `at` names the file, for any kind, or when the engine saw it implemented in the file on the default branch. The second way gives invariants and decisions only.
 - Two sources give the second way. One is the optional `work` field of the spec JSON: block ids and files, which bake fills from its tasks. The other is a commit message line `Implements: <spec-id>:<block id>`, which needs no tool. A work record links to the files that the first-parent commit that brought it in also changed. A commit line links to the files of its own commit.
 - Renames on the default branch move a link, and a deletion drops it. A person never edits a link.
 - The links are rebuilt from git history and the committed intent files and kept in `cache/intent-links`, never committed. Only new commits are read each time.
-- The file index holds a table from a path to its items, and its fingerprint includes the intent files, the links cache and the default branch refs. That keeps a file open under 10 ms.
+- A table from a path to its items lives in `cache/intent-places`, apart from the memory index. Its fingerprint covers the intent files, the links cache and the default branch refs. A new commit or import rebuilds only this table, and a memory change rebuilds only the memory index. A fresh file open stays under 10 ms.
 
 ## Why
 
