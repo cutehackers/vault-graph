@@ -186,7 +186,7 @@ table.compare th { background: var(--panel); }
 <tr><td>D13</td><td>기본 브랜치는 origin/HEAD, origin/main, origin/master, main, master 순서로 찾는다</td><td>decided</td><td>basis D6</td><td>A5</td><td></td><td>5a4316fe</td><td>3-observed-links.md</td></tr>
 <tr><td>A1</td><td>at이 걸린 파일을 열면 그 항목이 한 번 건네진다</td><td></td><td>covers D2, D3, D5</td><td></td><td></td><td>309dc865</td><td>2-file-index-and-hook.md</td></tr>
 <tr><td>A2</td><td>걸린 것이 없는 파일과 대체된 항목은 아무것도 건네지 않는다</td><td></td><td>covers D2, D4</td><td></td><td></td><td>2f074169</td><td>2-file-index-and-hook.md</td></tr>
-<tr><td>A3</td><td>새 import와 새 commit 뒤 색인이 다시 만들어지고, cache를 지워도 같은 답이다</td><td></td><td>covers D1, D8</td><td></td><td></td><td>21f45e73</td><td>3-observed-links.md</td></tr>
+<tr><td>A3</td><td>새 import와 새 commit 뒤 경로표가 다시 만들어지고, cache를 지워도 같은 답이다</td><td></td><td>covers D1, D8</td><td></td><td></td><td>a48ea6c4</td><td>3-observed-links.md</td></tr>
 <tr><td>A4</td><td>1단계의 10ms 기준을 지킨다</td><td></td><td>covers D1, D3</td><td></td><td></td><td>1eaea6bf</td><td>3-observed-links.md</td></tr>
 <tr><td>A5</td><td>작업 기록은 실제로 바뀐 파일에만 불변 조건을 잇는다</td><td></td><td>covers D6, D7, D9, D12, D13</td><td></td><td></td><td>1183211e</td><td>3-observed-links.md</td></tr>
 <tr><td>A6</td><td>Implements 줄은 그 commit이 바꾼 파일에 잇는다</td><td></td><td>covers D7, D10</td><td></td><td></td><td>2af7d9a7</td><td>3-observed-links.md</td></tr>
@@ -421,7 +421,7 @@ table.compare th { background: var(--panel); }
   data-covers="D1, D8"
   data-check="engine/crates/vg-cli/tests/hooks.rs"
   data-evidence="engine/crates/vg-cli/tests/hooks.rs an_import_makes_the_index_stale_and_a_missing_index_gives_the_same_answer, a_new_commit_on_the_default_branch_is_told_at_the_next_file_open; engine/crates/vg-cli/tests/links.rs a_work_record_links_its_invariants_and_decisions_to_the_files_that_changed">
-<h3>A3. 새 import와 새 commit 뒤 색인이 다시 만들어지고, cache를 지워도 같은 답이다</h3>
+<h3>A3. 새 import와 새 commit 뒤 경로표가 다시 만들어지고, cache를 지워도 같은 답이다</h3>
 <p>session-start로 색인을 만든 뒤 intent를 import하거나 기본 브랜치에 commit을 더하면 다음 파일 열기가 새 항목을 건넨다. <code>.vg/cache</code>를 지운 뒤에도 같은 출력이 나온다. 관찰 뒤 <code>git status --short</code>는 아무것도 보여 주지 않는다.</p>
 </article>
 <article class="block" id="A4"
