@@ -9,10 +9,33 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = [
+    "lang-rust",
+    "lang-typescript",
+    "lang-javascript",
+    "lang-python",
+    "lang-go",
+    "lang-java",
+    "lang-yaml",
+    "lang-dart",
+]
+lang-rust = ["ast-grep-language/tree-sitter-rust"]
+lang-typescript = ["ast-grep-language/tree-sitter-typescript"]
+lang-javascript = ["ast-grep-language/tree-sitter-javascript"]
+lang-python = ["ast-grep-language/tree-sitter-python"]
+lang-go = ["ast-grep-language/tree-sitter-go"]
+lang-java = ["ast-grep-language/tree-sitter-java"]
+lang-yaml = ["ast-grep-language/tree-sitter-yaml"]
+lang-dart = ["ast-grep-language/tree-sitter-dart"]
+
 [dependencies]
 vg-model.workspace = true
 vg-store.workspace = true
 regex.workspace = true
+ast-grep-core.workspace = true
+ast-grep-language.workspace = true
+ast-grep-outline.workspace = true
 rudof_rdf.workspace = true
 serde.workspace = true
 serde_json.workspace = true

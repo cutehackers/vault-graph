@@ -1,0 +1,42 @@
+package shop.refund;
+
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+// import shop.archive.Archive;
+
+import org.junit.jupiter.api.Test;
+
+/** class OldRefund was removed */
+public class Order implements Refundable {
+    public static final int LIMIT = 10;
+    private final int amount;
+
+    public Order(int amount) {
+        this.amount = amount;
+    }
+
+    @Override
+    public int refund() {
+        System.out.println("refund requested via requestRefund");
+        String template = "class Validate {}";
+        String schema = "see src/main/java/shop/refund/Refund.java";
+        return RefundService.requestRefund(this, List.of(amount));
+    }
+
+    @Test
+    void i3RefundNeverExceedsPayment() {
+        assertTrue(new Order(1).refund() <= LIMIT);
+    }
+
+    @org.junit.jupiter.api.Test
+    public void refundRunsTwice() {
+        assertTrue(new Order(2).refund() >= 0);
+    }
+
+    void buildOrder() {
+    }
+}
+
+interface Refundable {
+    int refund();
+}

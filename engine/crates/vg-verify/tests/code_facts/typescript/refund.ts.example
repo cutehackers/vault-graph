@@ -1,0 +1,42 @@
+import { RefundRequest, requestRefund } from "./refund";
+import type { Money } from "../money/money.ts";
+// import { Archive } from "./archive";
+
+declare module "billing" {
+  import { Ledger } from "./ledger";
+  export function settle(ledger: Ledger): void;
+}
+
+/** class OldRefund was removed */
+export interface Refundable {
+  refund(): Money;
+}
+
+export type Amount = number;
+
+export class Order implements Refundable {
+  constructor(private readonly amount: Amount) {}
+
+  refund(): Money {
+    console.info("refund requested via requestRefund");
+    const template = "function validate() {}";
+    const schema = "see src/refund.ts";
+    return requestRefund(this, this.amount);
+  }
+}
+
+export function createOrder(amount: Amount): Order {
+  return new Order(amount);
+}
+
+export const LIMIT = 10;
+
+describe("Order", () => {
+  it("A3: refund never exceeds payment", () => {
+    expect(createOrder(1).refund()).toBeLessThanOrEqual(LIMIT);
+  });
+});
+
+test(`refund runs async`, async () => {
+  await Promise.resolve(createOrder(2));
+});

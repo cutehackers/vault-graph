@@ -1,0 +1,62 @@
+definition L13 struct Order
+definition L14 field Amount
+definition L17 interface Refundable
+definition L18 method Refund
+definition L21 constant Limit
+definition L23 method Refund
+definition L31 function NewOrder
+definition L35 function TestI3RefundNeverExceedsPayment
+definition L41 function BenchmarkRefund
+import L3 import ( "fmt" "testing" "example.com/shop/ledger" )
+string_path L26 internal/refund/refund.go
+name L1 refund
+name L13 Order
+name L14 Amount
+name L14 int
+name L17 Refundable
+name L18 Refund
+name L18 int
+name L21 Limit
+name L23 Order
+name L23 Refund
+name L23 int
+name L23 o
+name L24 Println
+name L24 fmt
+name L25 template
+name L26 schema
+name L27 _
+name L27 schema
+name L27 template
+name L28 Amount
+name L28 Record
+name L28 ledger
+name L28 o
+name L31 NewOrder
+name L31 Order
+name L31 amount
+name L31 int
+name L32 Amount
+name L32 Order
+name L32 amount
+name L35 T
+name L35 TestI3RefundNeverExceedsPayment
+name L35 t
+name L35 testing
+name L36 Limit
+name L36 NewOrder
+name L36 Refund
+name L37 Fail
+name L37 t
+name L41 B
+name L41 BenchmarkRefund
+name L41 b
+name L41 testing
+name L42 N
+name L42 b
+name L42 i
+name L43 NewOrder
+name L43 Refund
+name L43 i
+test L35 TestI3RefundNeverExceedsPayment
+syntax_error false

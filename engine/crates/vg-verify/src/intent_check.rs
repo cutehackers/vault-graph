@@ -1,0 +1,346 @@
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Component, Path};
+
+use vg_store::{ConceptMap, IntentEntry, IntentLayer};
+
+use crate::code_facts::{CodeReader, FileFacts, LanguageSupport};
+use crate::intent_places::normalize_place;
+use crate::invariant_check::check_invariants;
+use crate::relation_check::{DesignRelation, check_design_relations};
+use crate::test_report::{TestReportError, read_junit_report};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum IntentVerdict {
+    Absence,
+    InvariantViolation,
+    Convergence,
+    Unchecked,
+}
+
+impl IntentVerdict {
+    #[must_use]
+    pub fn read_name(self) -> &'static str {
+        match self {
+            Self::Absence => "Absence",
+            Self::InvariantViolation => "Invariant violation",
+            Self::Convergence => "Convergence",
+            Self::Unchecked => "Unchecked",
+        }
+    }
+
+    #[must_use]
+    pub fn is_failure(self) -> bool {
+        matches!(self, Self::Absence | Self::InvariantViolation)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IntentFinding {
+    pub verdict: IntentVerdict,
+    pub spec: String,
+    pub block: String,
+    pub place: String,
+    pub file: String,
+    pub evidence: String,
+    pub commit: String,
+}
+
+impl IntentFinding {
+    fn rank(&self) -> (IntentVerdict, &str, (&str, u64), &str, &str, &str) {
+        (
+            self.verdict,
+            &self.spec,
+            split_block_number(&self.block),
+            &self.block,
+            &self.place,
+            &self.evidence,
+        )
+    }
+}
+
+fn split_block_number(block: &str) -> (&str, u64) {
+    let digits_at = block
+        .find(|c: char| c.is_ascii_digit())
+        .unwrap_or(block.len());
+    let (letters, digits) = block.split_at(digits_at);
+    (letters, digits.parse().unwrap_or(0))
+}
+
+pub(crate) enum FileText {
+    Missing,
+    Failed(String),
+    Read(String),
+}
+
+pub(crate) struct ProjectReading<'a, R, F> {
+    pub(crate) reader: &'a R,
+    read_file: F,
+    texts: BTreeMap<String, FileText>,
+    facts: BTreeMap<String, Result<FileFacts, String>>,
+}
+
+impl<'a, R, F> ProjectReading<'a, R, F>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    pub(crate) fn new(reader: &'a R, read_file: F) -> Self {
+        Self {
+            reader,
+            read_file,
+            texts: BTreeMap::new(),
+            facts: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn read_text(&mut self, path: &str) -> &FileText {
+        let read_file = &self.read_file;
+        self.texts
+            .entry(path.to_owned())
+            .or_insert_with(|| match read_file(Path::new(path)) {
+                Ok(bytes) => FileText::Read(String::from_utf8_lossy(&bytes).into_owned()),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => FileText::Missing,
+                Err(error) => FileText::Failed(error.to_string()),
+            })
+    }
+
+    pub(crate) fn read_facts(&mut self, path: &str, source: &str) -> &Result<FileFacts, String> {
+        let reader = self.reader;
+        self.facts.entry(path.to_owned()).or_insert_with(|| {
+            reader
+                .read_facts(Path::new(path), source)
+                .map_err(|error| error.to_string())
+        })
+    }
+}
+
+struct Judgment {
+    verdict: IntentVerdict,
+    file: String,
+    evidence: String,
+}
+
+impl Judgment {
+    fn new(verdict: IntentVerdict, file: &str, evidence: String) -> Self {
+        Self {
+            verdict,
+            file: file.to_owned(),
+            evidence,
+        }
+    }
+}
+
+fn split_place(place: &str) -> (&str, Option<&str>) {
+    match place.split_once('#') {
+        Some((path, symbol)) if !symbol.trim().is_empty() => (path, Some(symbol.trim())),
+        Some((path, _)) => (path, None),
+        None => (place, None),
+    }
+}
+
+pub(crate) fn is_outside_project(place: &str) -> bool {
+    let path = place.trim();
+    let path = Path::new(path);
+    path.is_absolute()
+        || place.trim().starts_with('/')
+        || path
+            .components()
+            .any(|component| matches!(component, Component::ParentDir | Component::Prefix(_)))
+}
+
+fn read_last_segment(symbol: &str) -> &str {
+    symbol
+        .rsplit(['.', ':'])
+        .find(|segment| !segment.is_empty())
+        .unwrap_or(symbol)
+}
+
+pub(crate) fn describe_language(path: &str, support: LanguageSupport) -> Option<String> {
+    match support {
+        LanguageSupport::Compiled(_) => None,
+        LanguageSupport::NotCompiled(language) => Some(format!(
+            "{path} is {language}, which this build does not read"
+        )),
+        LanguageSupport::Unknown => Some(
+            Path::new(path)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .map_or_else(
+                    || format!("{path} has no extension that a reader knows"),
+                    |extension| {
+                        format!("{path} has the extension .{extension}, which no reader knows")
+                    },
+                ),
+        ),
+    }
+}
+
+fn judge_place<R, F>(reading: &mut ProjectReading<'_, R, F>, place: &str) -> Judgment
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let (path_part, symbol) = split_place(place);
+    let Some(path) = normalize_place(path_part) else {
+        return Judgment::new(
+            IntentVerdict::Unchecked,
+            "",
+            format!("{place} names no file"),
+        );
+    };
+    if is_outside_project(path_part) {
+        return Judgment::new(
+            IntentVerdict::Unchecked,
+            &path,
+            format!("{path} is outside the project"),
+        );
+    }
+    let source = match reading.read_text(&path) {
+        FileText::Missing => {
+            return Judgment::new(
+                IntentVerdict::Absence,
+                &path,
+                format!("{path} does not exist"),
+            );
+        }
+        FileText::Failed(error) => {
+            return Judgment::new(
+                IntentVerdict::Absence,
+                &path,
+                format!("cannot read {path}: {error}"),
+            );
+        }
+        FileText::Read(source) => source.clone(),
+    };
+    let Some(symbol) = symbol else {
+        return Judgment::new(IntentVerdict::Convergence, &path, path.clone());
+    };
+    if let Some(reason) = describe_language(&path, reading.reader.find_language(Path::new(&path))) {
+        return Judgment::new(IntentVerdict::Unchecked, &path, reason);
+    }
+    let name = read_last_segment(symbol);
+    let facts = match reading.read_facts(&path, &source) {
+        Ok(facts) => facts,
+        Err(error) => return Judgment::new(IntentVerdict::Unchecked, &path, error.clone()),
+    };
+    let found = facts
+        .definitions
+        .iter()
+        .filter(|definition| definition.name == name)
+        .min_by_key(|definition| definition.line);
+    if let Some(definition) = found {
+        let text = source
+            .lines()
+            .nth(definition.line)
+            .map_or("", str::trim)
+            .to_owned();
+        return Judgment::new(IntentVerdict::Convergence, &path, text);
+    }
+    let mut evidence = format!("{path} defines no {name}");
+    if facts.has_syntax_error {
+        evidence.push_str(&format!("; {path} has a syntax error"));
+    }
+    Judgment::new(IntentVerdict::Absence, &path, evidence)
+}
+
+pub fn check_intent_items<R, F>(
+    layer: &IntentLayer,
+    reader: &R,
+    read_file: F,
+    commit: &str,
+) -> Vec<IntentFinding>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let replaced: Vec<&str> = layer
+        .items
+        .iter()
+        .flat_map(|item| item.supersedes.iter().map(String::as_str))
+        .collect();
+    let mut reading = ProjectReading::new(reader, read_file);
+    let mut findings = Vec::new();
+    for item in layer
+        .items
+        .iter()
+        .filter(|item| !replaced.contains(&item.iri.as_str()))
+    {
+        for place in &item.places {
+            let judgment = judge_place(&mut reading, place);
+            findings.push(IntentFinding {
+                verdict: judgment.verdict,
+                spec: item.spec.clone(),
+                block: item.block.clone(),
+                place: place.clone(),
+                file: judgment.file,
+                evidence: judgment.evidence,
+                commit: commit.to_owned(),
+            });
+        }
+    }
+    sort_findings(&mut findings);
+    findings
+}
+
+pub(crate) fn sort_findings(findings: &mut Vec<IntentFinding>) {
+    findings.sort_by(|left, right| left.rank().cmp(&right.rank()));
+    findings.dedup();
+}
+
+fn read_field<'a>(item: &'a IntentEntry, name: &str) -> &'a str {
+    item.fields
+        .iter()
+        .find(|(field, _)| field == name)
+        .map_or("", |(_, value)| value.trim())
+}
+
+fn list_design_relations(layer: &IntentLayer) -> Vec<DesignRelation> {
+    let replaced: Vec<&str> = layer
+        .items
+        .iter()
+        .flat_map(|item| item.supersedes.iter().map(String::as_str))
+        .collect();
+    layer
+        .items
+        .iter()
+        .filter(|item| item.kind == "M" && !replaced.contains(&item.iri.as_str()))
+        .filter(|item| !read_field(item, "from").is_empty() && !read_field(item, "to").is_empty())
+        .map(|item| DesignRelation {
+            spec: item.spec.clone(),
+            block: item.block.clone(),
+            from: read_field(item, "from").to_owned(),
+            rel: read_field(item, "rel").to_owned(),
+            to: read_field(item, "to").to_owned(),
+            places: item.places.clone(),
+        })
+        .collect()
+}
+
+pub fn check_intent<R, F>(
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    project_files: Option<&[String]>,
+    reader: &R,
+    read_file: F,
+    report_text: Option<&str>,
+    commit: &str,
+) -> Result<Vec<IntentFinding>, TestReportError>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let report = report_text.map(read_junit_report).transpose()?;
+    let mut findings = check_intent_items(layer, reader, &read_file, commit);
+    findings.extend(check_design_relations(
+        &list_design_relations(layer),
+        map,
+        project_files,
+        reader,
+        &read_file,
+        commit,
+    ));
+    findings.extend(check_invariants(layer, &read_file, report.as_ref(), commit));
+    sort_findings(&mut findings);
+    Ok(findings)
+}

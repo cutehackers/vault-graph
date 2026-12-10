@@ -80,6 +80,11 @@ enum Command {
         #[arg(long)]
         #[arg(help = "Git revision to compare with for the summary of changed rules")]
         base: Option<String>,
+        #[arg(long)]
+        #[arg(
+            help = "JUnit XML report of a test run. A failed test named after an invariant fails the check. vg runs no tests"
+        )]
+        test_report: Option<PathBuf>,
     },
     #[command(hide = true)]
     #[command(about = "Install this binary as `vg`. The install script runs this")]
@@ -447,7 +452,11 @@ fn main() -> ExitCode {
         } => setup::set_up(cli.project.as_deref(), absolute, codex, cursor),
         Command::Share => share::share(cli.project.as_deref()),
         Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),
-        Command::Verify { base } => gitflow::verify(cli.project.as_deref(), base.as_deref()),
+        Command::Verify { base, test_report } => gitflow::verify(
+            cli.project.as_deref(),
+            base.as_deref(),
+            test_report.as_deref(),
+        ),
         Command::Install { bin_dir } => install::install(bin_dir),
         Command::Doctor => setup::run_doctor(cli.project.as_deref()),
         Command::Build { paths, force } => commands::build(cli.project.as_deref(), &paths, force),

@@ -1,0 +1,739 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::{Value, json};
+use vg_store::{Sharing, Store};
+
+const VG: &str = env!("CARGO_BIN_EXE_vg");
+const SPEC: &str = "2026-12-09-refund";
+
+struct Run {
+    out: String,
+    err: String,
+    code: Option<i32>,
+}
+
+fn run_vg_with_path(project: &Path, args: &[&str], path: Option<&Path>) -> Run {
+    let mut command = Command::new(VG);
+    command
+        .args(args)
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .env("VG_NO_UPDATE_CHECK", "1");
+    if let Some(path) = path {
+        command.env("PATH", path);
+    }
+    let output = command.output().unwrap();
+    Run {
+        out: String::from_utf8(output.stdout).unwrap(),
+        err: String::from_utf8(output.stderr).unwrap(),
+        code: output.status.code(),
+    }
+}
+
+fn run_vg(project: &Path, args: &[&str]) -> Run {
+    run_vg_with_path(project, args, None)
+}
+
+fn run_git(project: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(project)
+        .args(["-c", "user.name=vg", "-c", "user.email=vg@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn commit_all(project: &Path) {
+    run_git(project, &["add", "-A"]);
+    run_git(project, &["commit", "-q", "--allow-empty", "-m", "change"]);
+}
+
+fn make_project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    commit_all(dir.path());
+    dir
+}
+
+fn write_file(project: &Path, path: &str, text: &str) {
+    let path = project.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn make_block(id: &str, fields: &[(&str, &str)]) -> Value {
+    json!({
+        "id": id,
+        "kind": &id[..1],
+        "title": format!("title of {id}"),
+        "text": format!("body of {id}"),
+        "file": "docs/specs/spec.html",
+        "line": 5,
+        "hash": "0a1b2c3d",
+        "fields": fields
+            .iter()
+            .map(|(name, value)| json!({ "name": name, "value": value, "line": 6 }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+fn import(project: &Path, blocks: Vec<Value>) {
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": blocks,
+    });
+    let input = project.join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let run = run_vg(project, &["intent", "import", &input.display().to_string()]);
+    fs::remove_file(&input).unwrap();
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+}
+
+fn import_place(project: &Path, place: &str) {
+    import(project, vec![make_block("M1", &[("at", place)])]);
+}
+
+fn read_section(out: &str) -> Vec<&str> {
+    out.split("## Intent layer")
+        .nth(1)
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| line.contains('\t'))
+        .collect()
+}
+
+fn find_last_line(out: &str) -> &str {
+    out.lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default()
+}
+
+#[test]
+fn a1_defined_function_converges_and_a_renamed_one_is_absence_with_exit_one() {
+    let dir = make_project();
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn validate() -> bool {\n    true\n}\n",
+    );
+    import_place(dir.path(), "src/refund.rs#validate");
+    commit_all(dir.path());
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        read_section(&run.out),
+        vec![format!(
+            "Convergence\t{SPEC}:M1\tsrc/refund.rs\tpub fn validate() -> bool {{"
+        )]
+    );
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn check() -> bool {\n    true\n}\n",
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert_eq!(
+        read_section(&run.out),
+        vec![format!(
+            "Absence\t{SPEC}:M1\tsrc/refund.rs\tsrc/refund.rs defines no validate"
+        )]
+    );
+    assert_eq!(
+        find_last_line(&run.out),
+        "Intent layer: 1 failed, 0 unchecked"
+    );
+}
+
+#[test]
+fn a1_impl_line_alone_converges_for_the_type() {
+    let dir = make_project();
+    write_file(
+        dir.path(),
+        "src/store.rs",
+        "impl Store {\n    fn open() {}\n}\n",
+    );
+    import_place(dir.path(), "src/store.rs#Store");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        read_section(&run.out),
+        vec![format!(
+            "Convergence\t{SPEC}:M1\tsrc/store.rs\timpl Store {{"
+        )]
+    );
+}
+
+#[test]
+fn a2_missing_file_is_absence_and_a_place_outside_is_unchecked_and_counted() {
+    let dir = make_project();
+    import_place(dir.path(), "src/refund.rs#validate");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert_eq!(
+        read_section(&run.out),
+        vec![format!(
+            "Absence\t{SPEC}:M1\tsrc/refund.rs\tsrc/refund.rs does not exist"
+        )]
+    );
+    import_place(dir.path(), "../other/x.rs");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let section = read_section(&run.out);
+    assert_eq!(section.len(), 1, "{}", run.out);
+    assert!(
+        section[0].starts_with(&format!("Unchecked\t{SPEC}:M1\t")),
+        "{}",
+        run.out
+    );
+    assert!(section[0].contains("outside the project"), "{}", run.out);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Intent layer: 0 failed, 1 unchecked"
+    );
+}
+
+#[test]
+fn a7_without_intent_the_output_has_no_intent_section() {
+    let dir = make_project();
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(!run.out.contains("Intent layer"), "{}", run.out);
+    fs::create_dir_all(dir.path().join(".vg/ontology/intent")).unwrap();
+    let empty = run_vg(dir.path(), &["verify"]);
+    assert_eq!(empty.code, Some(0), "{}{}", empty.out, empty.err);
+    assert_eq!(empty.out, run.out);
+}
+
+#[test]
+fn a7_broken_intent_file_is_a_failure_naming_it_and_others_are_still_checked() {
+    let dir = make_project();
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    import_place(dir.path(), "src/refund.rs#validate");
+    write_file(
+        dir.path(),
+        ".vg/ontology/intent/2026-12-01-bad.ttl",
+        "this is not turtle\n",
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let section = read_section(&run.out);
+    assert_eq!(section.len(), 2, "{}", run.out);
+    assert!(
+        section[0].starts_with(
+            "Broken intent\t2026-12-01-bad:\t.vg/ontology/intent/2026-12-01-bad.ttl\t"
+        ),
+        "{}",
+        run.out
+    );
+    assert_eq!(
+        section[1],
+        format!("Convergence\t{SPEC}:M1\tsrc/refund.rs\tpub fn validate() {{}}")
+    );
+    assert_eq!(
+        find_last_line(&run.out),
+        "Intent layer: 1 failed, 0 unchecked"
+    );
+}
+
+#[test]
+fn a7_superseded_block_gives_no_finding() {
+    let dir = make_project();
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    import(
+        dir.path(),
+        vec![
+            make_block("M1", &[("at", "src/gone.rs#vanished")]),
+            make_block(
+                "M2",
+                &[("at", "src/refund.rs#validate"), ("replaces", "M1")],
+            ),
+        ],
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        read_section(&run.out),
+        vec![format!(
+            "Convergence\t{SPEC}:M2\tsrc/refund.rs\tpub fn validate() {{}}"
+        )]
+    );
+}
+
+fn has_line_number(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes
+        .windows(2)
+        .any(|pair| pair[0] == b':' && pair[1].is_ascii_digit())
+}
+
+#[test]
+fn a8_lines_have_four_tab_fields_no_line_numbers_same_bytes_and_write_nothing() {
+    let dir = make_project();
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "\n\n    pub fn validate() {}  \n",
+    );
+    import(
+        dir.path(),
+        vec![
+            make_block("M1", &[("at", "src/refund.rs#validate")]),
+            make_block("M2", &[("at", "src/refund.rs#missing, src/refund.rs:3-4")]),
+            make_block("M10", &[("at", "../other/x.rs")]),
+        ],
+    );
+    commit_all(dir.path());
+    let first = run_vg(dir.path(), &["verify"]);
+    let second = run_vg(dir.path(), &["verify"]);
+    assert_eq!(first.code, Some(1), "{}{}", first.out, first.err);
+    assert_eq!(first.out, second.out);
+    assert_eq!(run_git(dir.path(), &["status", "--short"]), "");
+    let section = read_section(&first.out);
+    assert_eq!(
+        section,
+        vec![
+            format!("Absence\t{SPEC}:M2\tsrc/refund.rs\tsrc/refund.rs defines no missing"),
+            format!("Convergence\t{SPEC}:M1\tsrc/refund.rs\tpub fn validate() {{}}"),
+            format!("Convergence\t{SPEC}:M2\tsrc/refund.rs\tsrc/refund.rs"),
+            format!("Unchecked\t{SPEC}:M10\t../other/x.rs\t../other/x.rs is outside the project"),
+        ]
+    );
+    for line in &section {
+        let fields: Vec<&str> = line.split('\t').collect();
+        assert_eq!(fields.len(), 4, "{line}");
+        assert!(!has_line_number(fields[2]), "{line}");
+        assert!(!has_line_number(fields[3]), "{line}");
+    }
+    let intent_part = first.out.split("## Intent layer").nth(1).unwrap();
+    assert!(!has_line_number(intent_part), "{intent_part}");
+}
+
+fn find_git() -> PathBuf {
+    let path = std::env::var_os("PATH").unwrap();
+    std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|candidate| candidate.is_file())
+        .unwrap()
+}
+
+#[test]
+fn a10_only_git_on_path_and_untracked_files_are_evidence() {
+    let dir = make_project();
+    let bin = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(find_git(), bin.path().join("git")).unwrap();
+    import(
+        dir.path(),
+        vec![make_block(
+            "M1",
+            &[
+                ("from", "주문"),
+                ("rel", "has"),
+                ("to", "환불 요청"),
+                ("at", "src/refund.rs#validate"),
+            ],
+        )],
+    );
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "주문: src/order.rs\n환불 요청: src/refund.rs\n",
+    );
+    commit_all(dir.path());
+    write_file(dir.path(), "src/order.rs", "use crate::refund::validate;\n");
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    let run = run_vg_with_path(dir.path(), &["verify"], Some(bin.path()));
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let section = read_section(&run.out);
+    assert!(
+        section.contains(
+            &format!("Convergence\t{SPEC}:M1\tsrc/refund.rs\tpub fn validate() {{}}").as_str()
+        ),
+        "{}",
+        run.out
+    );
+    assert!(
+        section
+            .iter()
+            .any(|line| line.starts_with(&format!("Convergence\t{SPEC}:M1\tsrc/order.rs\t"))),
+        "{}",
+        run.out
+    );
+    assert!(
+        section.iter().all(|line| line.starts_with("Convergence\t")),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
+fn a3_map_line_without_files_is_printed_with_the_concept_name() {
+    let dir = make_project();
+    import_place(dir.path(), "src/refund.rs");
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    write_file(dir.path(), ".vg/ontology/concepts", "결제: src/pay/\n");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert!(
+        read_section(&run.out)
+            .contains(&"Absence\tconcepts:결제\t.vg/ontology/concepts\t결제: src/pay/"),
+        "{}",
+        run.out
+    );
+}
+
+fn make_branch_with_new_link(dir: &Path) {
+    write_file(
+        dir,
+        ".vg/ontology/concepts",
+        "환불 요청: src/refund.rs\n결제: src/payment.rs\n",
+    );
+    write_file(dir, "src/refund.rs", "pub fn validate() {}\n");
+    write_file(dir, "src/payment.rs", "pub struct Payment;\n");
+    write_file(dir, "src/report.rs", "pub fn print() {}\n");
+    import_place(dir, "src/refund.rs");
+    commit_all(dir);
+    run_git(dir, &["checkout", "-q", "-b", "feature"]);
+    write_file(
+        dir,
+        "src/refund.rs",
+        "use crate::payment::Payment;\n\npub fn validate() {}\n",
+    );
+    write_file(
+        dir,
+        "src/report.rs",
+        "use crate::payment::Payment;\n\npub fn print() {}\n",
+    );
+    commit_all(dir);
+}
+
+#[test]
+fn a6_added_link_between_concepts_without_a_relation_is_divergence_and_exit_zero() {
+    let dir = make_project();
+    make_branch_with_new_link(dir.path());
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let divergences: Vec<&str> = read_section(&run.out)
+        .into_iter()
+        .filter(|line| line.starts_with("Divergence\t"))
+        .collect();
+    assert_eq!(
+        divergences,
+        vec!["Divergence\tconcepts:환불 요청 -> 결제\tsrc/refund.rs\tuse crate::payment::Payment;"],
+        "{}",
+        run.out
+    );
+    assert!(!run.out.contains("src/report.rs"), "{}", run.out);
+    assert!(!run.out.contains("New links not checked"), "{}", run.out);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Intent layer: 0 failed, 0 unchecked"
+    );
+}
+
+#[test]
+fn a6_relation_in_a_spec_or_an_explicit_base_at_head_gives_no_divergence() {
+    let dir = make_project();
+    make_branch_with_new_link(dir.path());
+    let at_head = run_vg(dir.path(), &["verify", "--base", "HEAD"]);
+    assert_eq!(at_head.code, Some(0), "{}{}", at_head.out, at_head.err);
+    assert!(!at_head.out.contains("Divergence"), "{}", at_head.out);
+    import(
+        dir.path(),
+        vec![
+            make_block("M1", &[("at", "src/refund.rs")]),
+            make_block(
+                "M2",
+                &[("from", "결제"), ("rel", "is used by"), ("to", "환불 요청")],
+            ),
+        ],
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert!(!run.out.contains("Divergence"), "{}", run.out);
+}
+
+#[test]
+fn a6_unknown_base_prints_one_reason_line_and_checks_the_rest() {
+    let dir = make_project();
+    make_branch_with_new_link(dir.path());
+    let run = run_vg(dir.path(), &["verify", "--base", "no-such-branch"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let reasons: Vec<&str> = run
+        .out
+        .lines()
+        .filter(|line| line.starts_with("New links not checked: "))
+        .collect();
+    assert_eq!(reasons.len(), 1, "{}", run.out);
+    assert!(reasons[0].contains("no-such-branch"), "{}", run.out);
+    assert!(
+        read_section(&run.out)
+            .contains(&format!("Convergence\t{SPEC}:M1\tsrc/refund.rs\tsrc/refund.rs").as_str()),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
+fn f4_outside_git_prints_a_reason_and_map_checks_are_unchecked() {
+    let dir = tempfile::tempdir().unwrap();
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "결제: src/pay/\n환불 요청: src/refund.rs\n",
+    );
+    import(
+        dir.path(),
+        vec![
+            make_block("M1", &[("at", "src/refund.rs#validate")]),
+            make_block(
+                "M2",
+                &[("from", "환불 요청"), ("rel", "uses"), ("to", "결제")],
+            ),
+        ],
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let section = read_section(&run.out);
+    assert!(
+        section.contains(
+            &format!("Convergence\t{SPEC}:M1\tsrc/refund.rs\tpub fn validate() {{}}").as_str()
+        ),
+        "{}",
+        run.out
+    );
+    assert!(
+        section.iter().any(|line| line
+            .starts_with("Unchecked\tconcepts:결제\t.vg/ontology/concepts\tgit cannot list")),
+        "{}",
+        run.out
+    );
+    assert!(
+        section.iter().any(|line| line.starts_with(&format!(
+            "Unchecked\t{SPEC}:M2\t.vg/ontology/concepts\tgit cannot list"
+        ))),
+        "{}",
+        run.out
+    );
+    assert!(
+        !section.iter().any(|line| line.starts_with("Absence")),
+        "{}",
+        run.out
+    );
+    let reasons = run
+        .out
+        .lines()
+        .filter(|line| line.starts_with("New links not checked: "))
+        .count();
+    assert_eq!(reasons, 1, "{}", run.out);
+}
+
+fn import_invariant(project: &Path) {
+    import(
+        project,
+        vec![
+            make_block("I3", &[]),
+            make_block("A4", &[("covers", "I3"), ("check", "tests/refund.rs")]),
+        ],
+    );
+    write_file(
+        project,
+        "tests/refund.rs",
+        "mod tests {\n    fn i3_refund_caps() {}\n}\n",
+    );
+}
+
+fn write_report(project: &Path, cases: &str) -> String {
+    let path = project.join("junit.xml");
+    fs::write(
+        &path,
+        format!("<?xml version=\"1.0\"?>\n<testsuites>\n<testsuite name=\"vg\">\n{cases}</testsuite>\n</testsuites>\n"),
+    )
+    .unwrap();
+    path.display().to_string()
+}
+
+fn find_invariant_line(out: &str) -> String {
+    let lines: Vec<&str> = read_section(out)
+        .into_iter()
+        .filter(|line| line.contains(&format!("\t{SPEC}:I3\t")))
+        .collect();
+    assert_eq!(lines.len(), 1, "{out}");
+    lines[0].to_owned()
+}
+
+#[test]
+fn a14_failed_report_case_is_an_invariant_violation_naming_it_with_exit_one() {
+    let dir = make_project();
+    import_invariant(dir.path());
+    let report = write_report(
+        dir.path(),
+        "<testcase name=\"refund::tests::i3_refund_caps\"><failure message=\"x\"/></testcase>\n",
+    );
+    let run = run_vg(dir.path(), &["verify", "--test-report", &report]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let line = find_invariant_line(&run.out);
+    assert!(
+        line.starts_with(&format!(
+            "Invariant violation\t{SPEC}:I3\ttests/refund.rs\t"
+        )),
+        "{line}"
+    );
+    assert!(line.contains("refund::tests::i3_refund_caps"), "{line}");
+    assert_eq!(
+        find_last_line(&run.out),
+        "Intent layer: 1 failed, 0 unchecked"
+    );
+}
+
+#[test]
+fn a14_passed_report_case_converges_and_a_missing_name_is_absence() {
+    let dir = make_project();
+    import_invariant(dir.path());
+    let passed = write_report(
+        dir.path(),
+        "<testcase name=\"refund::tests::i3_refund_caps\"/>\n",
+    );
+    let run = run_vg(dir.path(), &["verify", "--test-report", &passed]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let line = find_invariant_line(&run.out);
+    assert!(line.starts_with("Convergence\t"), "{line}");
+    assert!(line.contains("보고서 통과"), "{line}");
+    let other = write_report(dir.path(), "<testcase name=\"ledger::tests::balance\"/>\n");
+    let run = run_vg(dir.path(), &["verify", "--test-report", &other]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let line = find_invariant_line(&run.out);
+    assert!(line.starts_with("Absence\t"), "{line}");
+    assert!(line.contains("보고서에 없음"), "{line}");
+}
+
+#[test]
+fn f11_missing_or_unreadable_report_prints_one_failure_line_and_exits_one() {
+    let dir = make_project();
+    import_invariant(dir.path());
+    let missing = dir.path().join("no-such-report.xml").display().to_string();
+    let run = run_vg(dir.path(), &["verify", "--test-report", &missing]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert_eq!(run.err.lines().count(), 1, "{}", run.err);
+    assert!(run.err.contains("no-such-report.xml"), "{}", run.err);
+    let broken = dir.path().join("broken.xml");
+    fs::write(&broken, "this is not xml").unwrap();
+    let broken = broken.display().to_string();
+    let run = run_vg(dir.path(), &["verify", "--test-report", &broken]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert_eq!(run.err.lines().count(), 1, "{}", run.err);
+    assert!(run.err.contains("JUnit XML"), "{}", run.err);
+    assert!(!run.out.contains("## Intent layer"), "{}", run.out);
+}
+
+#[test]
+fn a4_test_name_with_the_id_converges_without_starting_a_test_process() {
+    let dir = make_project();
+    import_invariant(dir.path());
+    commit_all(dir.path());
+    let bin = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(find_git(), bin.path().join("git")).unwrap();
+    let marker = dir.path().join("test-process-started");
+    for tool in ["cargo", "npm", "pytest", "go"] {
+        let script = bin.path().join(tool);
+        fs::write(
+            &script,
+            format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+        )
+        .unwrap();
+        let mut permissions = fs::metadata(&script).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+        fs::set_permissions(&script, permissions).unwrap();
+    }
+    let run = run_vg_with_path(dir.path(), &["verify"], Some(bin.path()));
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        find_invariant_line(&run.out),
+        format!("Convergence\t{SPEC}:I3\ttests/refund.rs\tfn i3_refund_caps() {{}}")
+    );
+    assert!(!marker.exists());
+}
+
+#[test]
+fn a3_relation_converges_on_a_link_line_and_an_unmapped_concept_is_unchecked_with_a_candidate() {
+    let dir = make_project();
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "주문: src/order.rs\n환불 요청: src/refund.rs\n",
+    );
+    write_file(
+        dir.path(),
+        "src/order.rs",
+        "use crate::refund::RefundRequest;\n\npub fn order() {}\n",
+    );
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub struct RefundRequest {\n    pub amount: u64,\n}\n",
+    );
+    write_file(dir.path(), "src/ledger.rs", "pub struct Ledger;\n");
+    import(
+        dir.path(),
+        vec![
+            make_block(
+                "M1",
+                &[("from", "주문"), ("rel", "has"), ("to", "환불 요청")],
+            ),
+            make_block(
+                "M2",
+                &[
+                    ("from", "장부"),
+                    ("rel", "records"),
+                    ("to", "환불 요청"),
+                    ("at", "src/ledger.rs#Ledger"),
+                ],
+            ),
+        ],
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let section = read_section(&run.out);
+    assert!(
+        section.contains(
+            &format!("Convergence\t{SPEC}:M1\tsrc/order.rs\tuse crate::refund::RefundRequest;")
+                .as_str()
+        ),
+        "{}",
+        run.out
+    );
+    assert!(
+        section.contains(
+            &format!("Unchecked\t{SPEC}:M2\t.vg/ontology/concepts\t장부 is not in .vg/ontology/concepts; add a line like 장부: src/ledger.rs ({SPEC})")
+                .as_str()
+        ),
+        "{}",
+        run.out
+    );
+    write_file(dir.path(), "src/order.rs", "pub fn order() {}\n");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert!(
+        read_section(&run.out)
+            .iter()
+            .any(|line| line.starts_with(&format!("Absence\t{SPEC}:M1\tsrc/order.rs\t"))),
+        "{}",
+        run.out
+    );
+}

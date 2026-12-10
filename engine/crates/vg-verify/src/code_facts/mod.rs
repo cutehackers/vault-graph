@@ -1,0 +1,188 @@
+mod ast_grep;
+mod kinds;
+
+mod lang {
+    pub(super) mod dart;
+    pub(super) mod go;
+    pub(super) mod java;
+    pub(super) mod js;
+    pub(super) mod python;
+    pub(super) mod rust;
+    pub(super) mod ts;
+    pub(super) mod yaml;
+}
+
+use std::path::Path;
+
+use thiserror::Error;
+
+pub use ast_grep::AstGrepReader;
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Definition {
+    pub line: usize,
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LinkKind {
+    Import,
+    StringPath,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Link {
+    pub line: usize,
+    pub kind: LinkKind,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NameAt {
+    pub line: usize,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileFacts {
+    pub definitions: Vec<Definition>,
+    pub links: Vec<Link>,
+    pub code_names: Vec<NameAt>,
+    pub tests: Vec<NameAt>,
+    pub has_syntax_error: bool,
+}
+
+impl FileFacts {
+    fn sort(&mut self) {
+        self.definitions.sort();
+        self.definitions.dedup();
+        self.links.sort();
+        self.links.dedup();
+        self.code_names.sort();
+        self.code_names.dedup();
+        self.tests.sort();
+        self.tests.dedup();
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LanguageSupport {
+    Compiled(&'static str),
+    NotCompiled(&'static str),
+    Unknown,
+}
+
+#[derive(Debug, Error)]
+pub enum CodeReadError {
+    #[error("{path} is {language}, which this build does not read")]
+    NotCompiled {
+        path: String,
+        language: &'static str,
+    },
+    #[error("{path} has an extension that no reader knows")]
+    UnknownLanguage { path: String },
+    #[error("cannot parse {path} as {language}: {message}")]
+    Parse {
+        path: String,
+        language: &'static str,
+        message: String,
+    },
+}
+
+#[derive(Debug, Error)]
+pub enum OutlineRulesError {
+    #[error("cannot read an outline rule of ast-grep: {0}")]
+    Rule(String),
+    #[error("ast-grep in this build has no parser for {0}")]
+    Parser(&'static str),
+    #[error("no outline rule of ast-grep was read for {0}")]
+    Missing(&'static str),
+}
+
+pub trait CodeReader {
+    fn find_language(&self, path: &Path) -> LanguageSupport;
+    fn read_facts(&self, path: &Path, source: &str) -> Result<FileFacts, CodeReadError>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TestNameRule {
+    None,
+    MarkedFunction {
+        function_kinds: &'static [&'static str],
+        marker_kinds: &'static [&'static str],
+        marker_name: &'static str,
+    },
+    PrefixedFunction {
+        function_kinds: &'static [&'static str],
+        prefix: &'static str,
+    },
+    TitledCall {
+        call_kinds: &'static [&'static str],
+        callees: &'static [&'static str],
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LanguageTable {
+    pub name: &'static str,
+    pub extensions: &'static [&'static str],
+    pub is_compiled: bool,
+    pub has_outline_rules: bool,
+    pub definition_kinds: &'static [&'static str],
+    pub test_names: TestNameRule,
+}
+
+const LANGUAGE_TABLES: &[&LanguageTable] = &[
+    &lang::rust::RUST,
+    &lang::ts::TYPESCRIPT,
+    &lang::ts::TSX,
+    &lang::js::JAVASCRIPT,
+    &lang::python::PYTHON,
+    &lang::go::GO,
+    &lang::java::JAVA,
+    &lang::yaml::YAML,
+    &lang::dart::DART,
+];
+
+const LANGUAGES_NOT_BUILT: &[(&str, &[&str])] = &[
+    ("Kotlin", &["kt", "kts", "ktm"]),
+    ("Swift", &["swift"]),
+    ("C#", &["cs"]),
+    ("C", &["c", "h"]),
+    ("C++", &["cc", "cpp", "cxx", "hpp", "hh"]),
+    ("Ruby", &["rb"]),
+    ("PHP", &["php"]),
+    ("Scala", &["scala"]),
+];
+
+fn read_extension(path: &Path) -> Option<&str> {
+    path.extension().and_then(|extension| extension.to_str())
+}
+
+fn find_language_table(path: &Path) -> Option<&'static LanguageTable> {
+    let extension = read_extension(path)?;
+    LANGUAGE_TABLES
+        .iter()
+        .copied()
+        .find(|table| table.extensions.contains(&extension))
+}
+
+fn find_language_support(path: &Path) -> LanguageSupport {
+    if let Some(table) = find_language_table(path) {
+        return if table.is_compiled {
+            LanguageSupport::Compiled(table.name)
+        } else {
+            LanguageSupport::NotCompiled(table.name)
+        };
+    }
+    read_extension(path)
+        .and_then(|extension| {
+            LANGUAGES_NOT_BUILT
+                .iter()
+                .find(|(_, extensions)| extensions.contains(&extension))
+        })
+        .map_or(LanguageSupport::Unknown, |(name, _)| {
+            LanguageSupport::NotCompiled(name)
+        })
+}

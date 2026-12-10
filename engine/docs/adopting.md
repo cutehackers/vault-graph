@@ -94,7 +94,11 @@ A rule the model wrote blocks nothing until a person approves it. When rules wai
 
 `vg diff` prints which rules a branch adds, changes or retires, as sentences with the examples each rule blocks and allows. It also lists the facts the branch adds, changes or removes, each with the sentence of its document. Reviewers read that instead of Turtle.
 
-`vg verify` is the check for CI. It fails when the rule files do not load, when a merge left something broken, or when a rule no longer passes its own examples. It warns when the sentence a rule quotes is gone from its document. Then it prints the same summary as `vg diff`.
+`vg verify` is the check to run when the work of a branch is implemented, and CI can run the same command. It fails when the rule files do not load, when a merge left something broken, or when a rule no longer passes its own examples. It warns when the sentence a rule quotes is gone from its document. Then it prints the same summary as `vg diff`.
+
+When `.vg/ontology/intent/` holds an approved spec, `vg verify` also prints an Intent layer section: one line per promise of the spec, with the file and the evidence, usually the line of code it judged. It fails when a place named in `at` or a test named after an invariant is gone, and it says `Unchecked` where it cannot judge. Write one line per concept in `.vg/ontology/concepts`, such as `refund: src/refund/`, so that design relations are checked too. `--test-report <file>` takes the JUnit XML of a test run you made, and a failed test named after an invariant then fails the check. vg runs no tests. [ARCHITECTURE.md](../ARCHITECTURE.md) has the details.
+
+A repository that already runs `vg verify` in CI and commits intent files can see new failures from the next run on, as an `Absence` for a place or a test that is not in the code. Read the line, then fix the code or import the corrected spec. The workflow below runs only when `.vg/` changes, so it does not check code changes against the specs. Remove `paths` to check every pull request.
 
 ```yaml
 name: vg
@@ -181,5 +185,6 @@ Run `vg doctor` first. It checks the installed binary, the rule files, every rul
 - The numbers that decide how terms are grouped into kinds, and when a term gets a kind without asking, are not tuned. Expect to correct some kinds by hand.
 - A fact whose terms have no kind is published without a check. The viewer is where a wrong one is corrected.
 - The viewer page is in Korean.
+- The Intent layer section of `vg verify` reads Rust, TypeScript, JavaScript, Python, Go, Java, YAML and Dart. A place in another language is `Unchecked`. It does not tell apart two symbols with the same name.
 
 How the engine works inside is in [ARCHITECTURE.md](../ARCHITECTURE.md).

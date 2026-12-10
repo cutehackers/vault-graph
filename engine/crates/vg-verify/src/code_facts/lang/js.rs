@@ -1,0 +1,13 @@
+use crate::code_facts::{LanguageTable, TestNameRule};
+
+pub(crate) const JAVASCRIPT: LanguageTable = LanguageTable {
+    name: "JavaScript",
+    extensions: &["js", "cjs", "mjs", "jsx"],
+    is_compiled: cfg!(feature = "lang-javascript"),
+    has_outline_rules: true,
+    definition_kinds: &[],
+    test_names: TestNameRule::TitledCall {
+        call_kinds: &["call_expression"],
+        callees: &["test", "it"],
+    },
+};

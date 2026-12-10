@@ -1,3 +1,4 @@
+mod concepts;
 mod config;
 mod error;
 mod intent;
@@ -5,6 +6,7 @@ mod ontology;
 mod records;
 mod store;
 
+pub use concepts::{ConceptLine, ConceptMap, is_pattern_match, read_concept_text};
 pub use config::{
     BuildConfig, Config, FrameConfig, HooksConfig, LocalConfig, ModelConfig, ModelsConfig, VaultRef,
 };

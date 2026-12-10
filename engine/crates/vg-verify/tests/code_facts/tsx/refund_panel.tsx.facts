@@ -1,0 +1,40 @@
+definition L6 function RefundPanel
+definition L11 class RefundPage
+definition L12 method open
+definition L17 method render
+import L1 import React from "react";
+import L2 import { RefundButton } from "./RefundButton";
+string_path L2 ./RefundButton
+string_path L8 docs/refund.md
+string_path L13 ./ledger
+name L1 React
+name L2 RefundButton
+name L6 RefundPanel
+name L6 amount
+name L7 label
+name L8 RefundButton
+name L8 amount
+name L8 href
+name L8 label
+name L11 Component
+name L11 React
+name L11 RefundPage
+name L11 amount
+name L12 open
+name L13 Ledger
+name L14 Ledger
+name L17 render
+name L18 RefundPanel
+name L18 amount
+name L18 props
+name L22 it
+name L23 RefundPanel
+name L23 amount
+name L23 render
+name L26 test
+name L27 RefundPage
+name L27 amount
+name L27 open
+test L22 A16: panel renders
+test L26 page opens
+syntax_error false

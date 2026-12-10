@@ -1,0 +1,402 @@
+use std::collections::HashMap;
+use std::path::Path;
+use std::str::FromStr;
+
+use ast_grep_core::tree_sitter::StrDoc;
+use ast_grep_core::{AstGrep, Node};
+use ast_grep_language::SupportLang;
+use ast_grep_outline::DEFAULT_OUTLINE_RULES;
+use ast_grep_outline::combined_extractor::CombinedExtractors;
+use ast_grep_outline::extractor::{SerializableOutlineRule, parse_outline_rules};
+use ast_grep_outline::model::OutlineEntry;
+use ast_grep_outline::options::{
+    OutlineEntryDetail, OutlineExtractorOptions, OutlineFlagFilter, OutlineMemberOptions,
+};
+
+use super::kinds;
+use super::{
+    CodeReadError, CodeReader, Definition, FileFacts, LANGUAGE_TABLES, LanguageSupport,
+    LanguageTable, Link, LinkKind, NameAt, OutlineRulesError, TestNameRule,
+};
+
+type SyntaxNode<'tree> = Node<'tree, StrDoc<SupportLang>>;
+
+const IMPL_KIND: &str = "impl_item";
+const RULE_SEPARATOR: &str = "---";
+const BODY_KIND: &str = "block";
+
+struct ParserLanguage {
+    table: &'static LanguageTable,
+    language: SupportLang,
+    outline: CombinedExtractors<SupportLang>,
+}
+
+pub struct AstGrepReader {
+    languages: Vec<ParserLanguage>,
+}
+
+struct PendingRules {
+    table: &'static LanguageTable,
+    language: SupportLang,
+    rules: Vec<SerializableOutlineRule<SupportLang>>,
+}
+
+fn split_rule_documents(rules: &str) -> Vec<String> {
+    let mut documents = vec![String::new()];
+    for line in rules.lines() {
+        if line.trim_end() == RULE_SEPARATOR {
+            documents.push(String::new());
+            continue;
+        }
+        if let Some(document) = documents.last_mut() {
+            document.push_str(line);
+            document.push('\n');
+        }
+    }
+    documents.retain(|document| !document.trim().is_empty());
+    documents
+}
+
+fn build_outline_options() -> OutlineExtractorOptions {
+    OutlineExtractorOptions {
+        imports: OutlineFlagFilter::No,
+        detail: OutlineEntryDetail::Name,
+        members: Some(OutlineMemberOptions {
+            public: OutlineFlagFilter::Any,
+            detail: OutlineEntryDetail::Name,
+        }),
+        ..OutlineExtractorOptions::default()
+    }
+}
+
+fn find_rule_language(document: &str) -> Result<Option<SupportLang>, OutlineRulesError> {
+    let named = parse_outline_rules::<String>(document)
+        .map_err(|error| OutlineRulesError::Rule(error.to_string()))?;
+    Ok(named
+        .first()
+        .and_then(|rule| SupportLang::from_str(&rule.common().language).ok()))
+}
+
+impl AstGrepReader {
+    pub fn load() -> Result<Self, OutlineRulesError> {
+        let mut pending = Vec::new();
+        for table in LANGUAGE_TABLES
+            .iter()
+            .copied()
+            .filter(|table| table.is_compiled)
+        {
+            let language = SupportLang::from_str(table.name)
+                .map_err(|_| OutlineRulesError::Parser(table.name))?;
+            pending.push(PendingRules {
+                table,
+                language,
+                rules: Vec::new(),
+            });
+        }
+        for document in split_rule_documents(DEFAULT_OUTLINE_RULES) {
+            let Some(language) = find_rule_language(&document)? else {
+                continue;
+            };
+            let Some(entry) = pending.iter_mut().find(|entry| entry.language == language) else {
+                continue;
+            };
+            let rules = parse_outline_rules::<SupportLang>(&document)
+                .map_err(|error| OutlineRulesError::Rule(error.to_string()))?;
+            entry.rules.extend(rules);
+        }
+        let mut languages = Vec::new();
+        for entry in pending {
+            if entry.table.has_outline_rules && entry.rules.is_empty() {
+                return Err(OutlineRulesError::Missing(entry.table.name));
+            }
+            let outline = CombinedExtractors::try_from_rules(
+                entry.rules,
+                build_outline_options(),
+                &Default::default(),
+            )
+            .map_err(|error| OutlineRulesError::Rule(error.to_string()))?;
+            languages.push(ParserLanguage {
+                table: entry.table,
+                language: entry.language,
+                outline,
+            });
+        }
+        Ok(Self { languages })
+    }
+
+    fn find_parser_language(&self, path: &Path) -> Result<&ParserLanguage, CodeReadError> {
+        let shown = path.display().to_string();
+        match super::find_language_support(path) {
+            LanguageSupport::Compiled(name) => self
+                .languages
+                .iter()
+                .find(|language| language.table.name == name)
+                .ok_or(CodeReadError::NotCompiled {
+                    path: shown,
+                    language: name,
+                }),
+            LanguageSupport::NotCompiled(name) => Err(CodeReadError::NotCompiled {
+                path: shown,
+                language: name,
+            }),
+            LanguageSupport::Unknown => Err(CodeReadError::UnknownLanguage { path: shown }),
+        }
+    }
+}
+
+impl CodeReader for AstGrepReader {
+    fn find_language(&self, path: &Path) -> LanguageSupport {
+        super::find_language_support(path)
+    }
+
+    fn read_facts(&self, path: &Path, source: &str) -> Result<FileFacts, CodeReadError> {
+        let parser_language = self.find_parser_language(path)?;
+        let root = AstGrep::<StrDoc<SupportLang>>::try_new(source, parser_language.language)
+            .map_err(|message| CodeReadError::Parse {
+                path: path.display().to_string(),
+                language: parser_language.table.name,
+                message,
+            })?;
+        let top = root.root();
+        let mut facts = FileFacts {
+            has_syntax_error: top.get_inner_node().has_error(),
+            ..FileFacts::default()
+        };
+        let name_lines = collect_tree_facts(&top, parser_language.table, &mut facts);
+        for item in parser_language.outline.extract(top.clone()) {
+            if item.is_import {
+                continue;
+            }
+            push_outline_definition(&item.entry, &name_lines, &mut facts);
+            for member in &item.members {
+                push_outline_definition(&member.entry, &name_lines, &mut facts);
+            }
+        }
+        facts.sort();
+        Ok(facts)
+    }
+}
+
+fn normalize_definition_name(name: &str) -> String {
+    let without_generics = name.split('<').next().unwrap_or_default();
+    without_generics
+        .rsplit("::")
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+fn push_outline_definition(
+    entry: &OutlineEntry<'_>,
+    name_lines: &NameLines,
+    facts: &mut FileFacts,
+) {
+    let kind = if entry.ast_kind == IMPL_KIND {
+        "impl".to_string()
+    } else {
+        format!("{:?}", entry.symbol_type).to_lowercase()
+    };
+    facts.definitions.push(Definition {
+        line: name_lines
+            .get(&(entry.range.byte_offset.start, entry.range.byte_offset.end))
+            .copied()
+            .unwrap_or(entry.range.start.line),
+        name: normalize_definition_name(&entry.name),
+        kind,
+    });
+}
+
+fn is_import_node(node: &SyntaxNode<'_>, kind: &str) -> bool {
+    kinds::is_import_kind(kind, node.field(kinds::SOURCE_FIELD).is_some())
+}
+
+type NameLines = HashMap<(usize, usize), usize>;
+
+fn read_text_without_comments(node: &SyntaxNode<'_>) -> String {
+    let start = node.range().start;
+    let text = node.text();
+    let mut comments = Vec::new();
+    let mut pending = vec![node.clone()];
+    while let Some(current) = pending.pop() {
+        if kinds::is_comment(&current.kind()) {
+            comments.push(current.range());
+            continue;
+        }
+        pending.extend(current.children());
+    }
+    comments.sort_by_key(|range| range.start);
+    let mut kept = String::new();
+    let mut cursor = 0;
+    for range in comments {
+        let from = range.start.saturating_sub(start);
+        let to = range.end.saturating_sub(start);
+        if from < cursor {
+            continue;
+        }
+        kept.push_str(text.get(cursor..from).unwrap_or_default());
+        kept.push(' ');
+        cursor = to;
+    }
+    kept.push_str(text.get(cursor..).unwrap_or_default());
+    kinds::join_words(&kept)
+}
+
+fn collect_tree_facts(
+    top: &SyntaxNode<'_>,
+    table: &LanguageTable,
+    facts: &mut FileFacts,
+) -> NameLines {
+    let mut name_lines = NameLines::new();
+    let mut pending = vec![(top.clone(), false)];
+    while let Some((node, is_in_import)) = pending.pop() {
+        let kind = node.kind();
+        let line = node.start_pos().line();
+        if kinds::is_masked(&kind) {
+            if kinds::is_string(&kind) {
+                for text in kinds::list_path_tokens(&node.text()) {
+                    facts.links.push(Link {
+                        line,
+                        kind: LinkKind::StringPath,
+                        text,
+                    });
+                }
+            }
+            continue;
+        }
+        let starts_import = !is_in_import && is_import_node(&node, &kind);
+        if starts_import {
+            facts.links.push(Link {
+                line,
+                kind: LinkKind::Import,
+                text: read_text_without_comments(&node),
+            });
+        }
+        if table.definition_kinds.contains(&kind.as_ref())
+            && let Some(name) = node.field("name")
+        {
+            facts.definitions.push(Definition {
+                line,
+                name: name.text().to_string(),
+                kind: kind.to_string(),
+            });
+        }
+        if node.is_leaf() && kinds::is_code_name(&kind) {
+            facts.code_names.push(NameAt {
+                line,
+                name: node.text().to_string(),
+            });
+        }
+        let name_line = node.field("name").map(|name| name.start_pos().line());
+        if let Some(name_line) = name_line {
+            let range = node.range();
+            name_lines.insert((range.start, range.end), name_line);
+        }
+        if let Some(name) = find_test_name(&node, &kind, table.test_names) {
+            facts.tests.push(NameAt {
+                line: name_line.unwrap_or(line),
+                name,
+            });
+        }
+        pending.extend(
+            node.children()
+                .map(|child| (child, is_in_import || starts_import)),
+        );
+    }
+    name_lines
+}
+
+fn read_name(node: &SyntaxNode<'_>) -> Option<String> {
+    node.field("name").map(|name| name.text().to_string())
+}
+
+fn read_marker_name(text: &str) -> &str {
+    let inner = text.trim_start_matches(['#', '!', '[', '@']).trim_start();
+    let path = inner
+        .split(|c: char| c == '(' || c == ']' || c.is_whitespace())
+        .next()
+        .unwrap_or_default();
+    path.rsplit([':', '.']).next().unwrap_or_default()
+}
+
+fn list_markers<'tree>(node: &SyntaxNode<'tree>, marker_kinds: &[&str]) -> Vec<SyntaxNode<'tree>> {
+    let mut markers = Vec::new();
+    let mut previous = node.prev();
+    while let Some(sibling) = previous {
+        let kind = sibling.kind();
+        if marker_kinds.contains(&kind.as_ref()) {
+            markers.push(sibling.clone());
+        } else if !kinds::is_comment(&kind) {
+            break;
+        }
+        previous = sibling.prev();
+    }
+    for child in node.children().filter(|child| child.kind() != BODY_KIND) {
+        if marker_kinds.contains(&child.kind().as_ref()) {
+            markers.push(child.clone());
+        }
+        markers.extend(
+            child
+                .children()
+                .filter(|grandchild| marker_kinds.contains(&grandchild.kind().as_ref())),
+        );
+    }
+    markers
+}
+
+fn trim_title(title: &SyntaxNode<'_>) -> String {
+    title
+        .text()
+        .trim_matches(|c: char| c == '"' || c == '\'' || c == '`')
+        .to_string()
+}
+
+fn read_call_title(node: &SyntaxNode<'_>) -> Option<String> {
+    let arguments = node
+        .field("arguments")
+        .or_else(|| node.children().find(|child| child.kind() == "arguments"))?;
+    let title = arguments
+        .children()
+        .find(|argument| kinds::is_string(&argument.kind()))?;
+    Some(trim_title(&title))
+}
+fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Option<String> {
+    match rule {
+        TestNameRule::None => None,
+        TestNameRule::MarkedFunction {
+            function_kinds,
+            marker_kinds,
+            marker_name,
+        } => {
+            if !function_kinds.contains(&kind) {
+                return None;
+            }
+            let is_marked = list_markers(node, marker_kinds)
+                .iter()
+                .any(|marker| read_marker_name(&marker.text()) == marker_name);
+            if is_marked { read_name(node) } else { None }
+        }
+        TestNameRule::PrefixedFunction {
+            function_kinds,
+            prefix,
+        } => {
+            if !function_kinds.contains(&kind) {
+                return None;
+            }
+            read_name(node).filter(|name| name.starts_with(prefix))
+        }
+        TestNameRule::TitledCall {
+            call_kinds,
+            callees,
+        } => {
+            if !call_kinds.contains(&kind) {
+                return None;
+            }
+            let callee = node.field("function").or_else(|| node.child(0))?;
+            if !callees.contains(&callee.text().as_ref()) {
+                return None;
+            }
+            read_call_title(node)
+        }
+    }
+}
