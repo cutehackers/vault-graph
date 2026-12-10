@@ -317,7 +317,7 @@ fn the_file_hook_answers_the_same_from_the_index_and_from_a_full_read() {
     assert_eq!(open_file(dir.path(), "c1", BILLING), changed);
     assert_eq!(read_index(dir.path()), rebuilt);
 
-    let other = rebuilt.replacen("vg-file-index 2\n", "vg-file-index 999\n", 1);
+    let other = rebuilt.replacen("vg-file-index 1\n", "vg-file-index 999\n", 1);
     assert_ne!(other, rebuilt);
     std::fs::write(locate_index(dir.path()), other).unwrap();
     assert_eq!(open_file(dir.path(), "d1", BILLING), changed);
@@ -514,6 +514,37 @@ fn a_file_with_spec_items_tells_them_once_by_any_path() {
 }
 
 #[test]
+fn each_spec_item_is_told_once_per_session_across_files() {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    let mut blocks = vec![make_spec_block(
+        "I3",
+        "Refund never exceeds the payment",
+        &[("at", "src/refund.rs, src/pay.rs")],
+    )];
+    for n in 1..=6 {
+        blocks.push(make_spec_block(
+            &format!("D{n}"),
+            &format!("Pay decision {n}"),
+            &[("at", "src/pay.rs")],
+        ));
+    }
+    import_spec(dir.path(), blocks, json!([]));
+    let refund = open_file(dir.path(), "e1", "src/refund.rs");
+    assert!(refund.contains("invariant I3"), "{refund}");
+    let pay = open_file(dir.path(), "e1", "src/pay.rs");
+    assert!(!pay.contains("invariant I3"), "{pay}");
+    for n in 1..=5 {
+        assert!(pay.contains(&format!("decision D{n} ")), "{pay}");
+    }
+    assert!(!pay.contains("decision D6 "), "{pay}");
+    let again = open_file(dir.path(), "e1", "src/pay.rs");
+    assert!(again.contains("decision D6 "), "{again}");
+    assert!(!again.contains("decision D1 "), "{again}");
+    assert!(!tell_intent(&open_file(dir.path(), "e1", "src/pay.rs")));
+}
+
+#[test]
 fn a_file_without_spec_items_and_a_replaced_item_tell_nothing() {
     let dir = make_refund_project();
     assert!(!tell_intent(&open_file(dir.path(), "n1", "src/other.rs")));
@@ -549,6 +580,7 @@ fn an_import_makes_the_index_stale_and_a_missing_index_gives_the_same_answer() {
     let start = json!({ "session_id": "s0", "cwd": dir.path() });
     run_hook(dir.path(), "session-start", &start);
     assert!(!tell_intent(&open_file(dir.path(), "i0", "src/refund.rs")));
+    let memory = read_index(dir.path());
     import_spec(
         dir.path(),
         vec![make_spec_block(
@@ -560,6 +592,7 @@ fn an_import_makes_the_index_stale_and_a_missing_index_gives_the_same_answer() {
     );
     let fresh = open_file(dir.path(), "i1", "src/refund.rs");
     assert!(tell_intent(&fresh), "{fresh}");
+    assert_eq!(read_index(dir.path()), memory);
     std::fs::remove_dir_all(dir.path().join(".vg/cache")).unwrap();
     assert_eq!(open_file(dir.path(), "i2", "src/refund.rs"), fresh);
 }
@@ -606,6 +639,7 @@ fn a_new_commit_on_the_default_branch_is_told_at_the_next_file_open() {
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     std::fs::write(dir.path().join("src/refund.rs"), "fn validate() {}\n").unwrap();
     assert!(!tell_intent(&open_file(dir.path(), "g1", "src/refund.rs")));
+    let memory = read_index(dir.path());
     run_git(dir.path(), &["add", "src/refund.rs"]);
     run_git(
         dir.path(),
@@ -618,6 +652,7 @@ fn a_new_commit_on_the_default_branch_is_told_at_the_next_file_open() {
     );
     let out = open_file(dir.path(), "g2", "src/refund.rs");
     assert!(out.contains("invariant I3"), "{out}");
+    assert_eq!(read_index(dir.path()), memory);
     assert_eq!(run_git(dir.path(), &["status", "--short"]), "");
 }
 

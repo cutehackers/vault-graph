@@ -3,10 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use vg_model::{Fact, FactId, KindId, RuleId, TermId, VaultPage};
-use vg_store::{IntentLayer, Ontology, Store, StoreError, StoredRule, StoredTerm};
+use vg_store::{Ontology, Store, StoreError, StoredRule, StoredTerm};
 
 use crate::lookup::{
     Lookup, find_named, fold_text, has_mention, is_a_name_of_its_own, is_one_plain_word,
@@ -15,11 +14,7 @@ use crate::lookup::{
 
 pub const FILE_INDEX: &str = "file-index";
 
-pub const FILE_INDEX_FORMAT: u32 = 2;
-
-pub const INTENT_LINKS: &str = "intent-links";
-
-const OBSERVED_KINDS: [&str; 2] = ["I", "D"];
+pub const FILE_INDEX_FORMAT: u32 = 1;
 
 const ORIGINALS: [&str; 5] = [
     "terms.ttl",
@@ -73,7 +68,7 @@ type SpanLine = (TermId, usize, usize, bool);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fingerprint {
-    text: String,
+    pub(crate) text: String,
 }
 
 impl Fingerprint {
@@ -114,124 +109,7 @@ pub fn list_fingerprint_sources(store: &Store, personal: Option<&Path>) -> Vec<P
     paths.push(ontology.join("judgments.jsonl"));
     paths.push(store.locate_inferred());
     paths.push(store.locate_cache_file("vault.json"));
-    paths.extend(store.list_intent_files().unwrap_or_default());
-    paths.push(store.locate_cache_file(INTENT_LINKS));
     paths
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct IntentShown {
-    pub iri: String,
-    pub spec: String,
-    pub block: String,
-    pub kind: String,
-    pub title: String,
-}
-
-impl IntentShown {
-    fn rank(&self) -> (usize, &str, u32, &str) {
-        let kind = match self.kind.as_str() {
-            "I" => 0,
-            "D" => 1,
-            "M" => 2,
-            _ => 3,
-        };
-        let number = self
-            .block
-            .get(1..)
-            .and_then(|digits| digits.parse().ok())
-            .unwrap_or(0);
-        (kind, &self.spec, number, &self.block)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct IntentPlaces {
-    table: BTreeMap<String, Vec<IntentShown>>,
-}
-
-#[must_use]
-pub fn normalize_place(place: &str) -> Option<String> {
-    let path = place.split('#').next().unwrap_or("");
-    let path = path.split(':').next().unwrap_or("");
-    let mut path = path.trim();
-    while let Some(rest) = path.strip_prefix("./") {
-        path = rest;
-    }
-    (!path.is_empty()).then(|| path.to_owned())
-}
-
-#[must_use]
-pub fn parse_observed_links(text: &str) -> Vec<(String, String)> {
-    text.lines()
-        .filter_map(|line| line.split_once('\t'))
-        .filter(|(iri, path)| !iri.is_empty() && !path.is_empty())
-        .map(|(iri, path)| (iri.to_owned(), path.to_owned()))
-        .collect()
-}
-
-impl IntentPlaces {
-    #[must_use]
-    pub fn build(layer: &IntentLayer, observed: &[(String, String)]) -> Self {
-        let replaced: BTreeSet<&str> = layer
-            .items
-            .iter()
-            .flat_map(|item| item.supersedes.iter().map(String::as_str))
-            .collect();
-        let mut table: BTreeMap<String, Vec<IntentShown>> = BTreeMap::new();
-        let mut add = |path: String, shown: IntentShown| {
-            let list = table.entry(path).or_default();
-            if !list.iter().any(|have| have.iri == shown.iri) {
-                list.push(shown);
-            }
-        };
-        let mut known: BTreeMap<&str, IntentShown> = BTreeMap::new();
-        for item in &layer.items {
-            if replaced.contains(item.iri.as_str()) {
-                continue;
-            }
-            let shown = IntentShown {
-                iri: item.iri.clone(),
-                spec: item.spec.clone(),
-                block: item.block.clone(),
-                kind: item.kind.clone(),
-                title: item.title.clone(),
-            };
-            for place in item
-                .places
-                .iter()
-                .filter_map(|place| normalize_place(place))
-            {
-                add(place, shown.clone());
-            }
-            known.insert(item.iri.as_str(), shown);
-        }
-        for (iri, path) in observed {
-            let Some(shown) = known.get(iri.as_str()) else {
-                continue;
-            };
-            if !OBSERVED_KINDS.contains(&shown.kind.as_str()) {
-                continue;
-            }
-            if let Some(path) = normalize_place(path) {
-                add(path, shown.clone());
-            }
-        }
-        for list in table.values_mut() {
-            list.sort_by(|left, right| left.rank().cmp(&right.rank()));
-        }
-        Self { table }
-    }
-
-    #[must_use]
-    pub fn find(&self, path: &str) -> &[IntentShown] {
-        self.table.get(path).map_or(&[], Vec::as_slice)
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.table.is_empty()
-    }
 }
 
 #[derive(Default)]
@@ -270,7 +148,6 @@ pub fn build_file_index(
     ontology: &Ontology,
     pages: &[VaultPage],
     conflicts: &[IndexedConflict],
-    intent: &IntentPlaces,
     fingerprint: &Fingerprint,
 ) -> Result<String, FileIndexError> {
     let mut places: BTreeMap<&TermId, usize> = BTreeMap::new();
@@ -428,8 +305,6 @@ pub fn build_file_index(
     out.push('\n');
     out.push_str(&serde_json::to_string(&spans)?);
     out.push('\n');
-    out.push_str(&serde_json::to_string(&intent.table)?);
-    out.push('\n');
     out.push_str(&body);
     Ok(out)
 }
@@ -473,7 +348,6 @@ pub struct FileIndex {
     fingerprint: String,
     names: Vec<NameLine>,
     spans: Vec<SpanLine>,
-    places: IntentPlaces,
     body_start: usize,
 }
 
@@ -508,9 +382,6 @@ impl FileIndex {
             .map_err(describe_broken("name table"))?;
         let spans: Vec<SpanLine> = serde_json::from_str(take_line(&text, &mut from)?)
             .map_err(describe_broken("term table"))?;
-        let table: BTreeMap<String, Vec<IntentShown>> =
-            serde_json::from_str(take_line(&text, &mut from)?)
-                .map_err(describe_broken("place table"))?;
         if names.iter().any(|(_, place, _)| *place >= spans.len()) {
             return Err(FileIndexError::Broken(
                 "a name points past the term table".to_owned(),
@@ -530,7 +401,6 @@ impl FileIndex {
             fingerprint,
             names,
             spans,
-            places: IntentPlaces { table },
             body_start: from,
         })
     }
@@ -540,11 +410,6 @@ impl FileIndex {
             Some(text) => Self::parse(text).map(Some),
             None => Ok(None),
         }
-    }
-
-    #[must_use]
-    pub fn find_intent(&self, path: &str) -> &[IntentShown] {
-        self.places.find(path)
     }
 
     #[must_use]

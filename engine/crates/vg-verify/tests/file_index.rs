@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime};
 use vg_model::{Evidence, Fact, FactId, KindId, RuleId, Source, TermId, Triple, VaultPage};
 use vg_store::{Ontology, Store, StoredRule, StoredTerm};
 use vg_verify::{
-    FILE_INDEX, FileIndex, FileIndexError, Fingerprint, IndexedConflict, IntentPlaces,
-    build_file_index, list_fingerprint_sources, look_up_for_a_path,
+    FILE_INDEX, FileIndex, FileIndexError, Fingerprint, IndexedConflict, build_file_index,
+    list_fingerprint_sources, look_up_for_a_path,
 };
 
 fn make_evidence() -> Evidence {
@@ -208,14 +208,7 @@ fn measure_one_path(text: &str) -> Fingerprint {
 #[test]
 fn the_index_answers_every_path_as_the_whole_lookup_does() {
     let (ontology, pages, conflicts) = make_memory();
-    let text = build_file_index(
-        &ontology,
-        &pages,
-        &conflicts,
-        &IntentPlaces::default(),
-        &measure_one_path("x"),
-    )
-    .unwrap();
+    let text = build_file_index(&ontology, &pages, &conflicts, &measure_one_path("x")).unwrap();
     let index = FileIndex::parse(text).unwrap();
     let mut shown = 0;
     for path in PATHS {
@@ -261,14 +254,7 @@ fn the_index_answers_every_path_as_the_whole_lookup_does() {
 fn the_memory_covers_every_case_the_index_must_keep() {
     let (ontology, pages, conflicts) = make_memory();
     let index = FileIndex::parse(
-        build_file_index(
-            &ontology,
-            &pages,
-            &conflicts,
-            &IntentPlaces::default(),
-            &measure_one_path("x"),
-        )
-        .unwrap(),
+        build_file_index(&ontology, &pages, &conflicts, &measure_one_path("x")).unwrap(),
     )
     .unwrap();
     let billing = index.look_up_path("src/billing-api/handler.rs").unwrap();
@@ -305,15 +291,8 @@ fn the_memory_covers_every_case_the_index_must_keep() {
 #[test]
 fn a_broken_or_foreign_index_is_reported_and_never_read() {
     let (ontology, pages, conflicts) = make_memory();
-    let text = build_file_index(
-        &ontology,
-        &pages,
-        &conflicts,
-        &IntentPlaces::default(),
-        &measure_one_path("x"),
-    )
-    .unwrap();
-    let other = text.replacen("vg-file-index 2", "vg-file-index 999", 1);
+    let text = build_file_index(&ontology, &pages, &conflicts, &measure_one_path("x")).unwrap();
+    let other = text.replacen("vg-file-index 1", "vg-file-index 999", 1);
     assert!(matches!(
         FileIndex::parse(other),
         Err(FileIndexError::Format(_))
@@ -355,14 +334,7 @@ fn an_index_written_to_the_cache_is_read_back_and_knows_its_fingerprint() {
     assert!(FileIndex::read(&store).unwrap().is_none());
     let (ontology, pages, conflicts) = make_memory();
     let fingerprint = Fingerprint::measure_store(&store, None);
-    let text = build_file_index(
-        &ontology,
-        &pages,
-        &conflicts,
-        &IntentPlaces::default(),
-        &fingerprint,
-    )
-    .unwrap();
+    let text = build_file_index(&ontology, &pages, &conflicts, &fingerprint).unwrap();
     store.write_cache(FILE_INDEX, &text).unwrap();
     assert!(
         store
@@ -398,8 +370,7 @@ fn every_source_changed_in_size_or_time_makes_the_index_stale_and_a_restore_does
     let store = Store::open(dir.path());
     fs::create_dir_all(dir.path().join(".vg/cache")).unwrap();
     let sources = list_fingerprint_sources(&store, Some(personal.path()));
-    assert_eq!(sources.len(), 14);
-    assert!(sources.contains(&dir.path().join(".vg/cache/intent-links")));
+    assert_eq!(sources.len(), 13);
     for name in [
         "terms.ttl",
         "actions.ttl",
@@ -413,12 +384,6 @@ fn every_source_changed_in_size_or_time_makes_the_index_stale_and_a_restore_does
     assert!(sources.contains(&dir.path().join(".vg/ontology/judgments.jsonl")));
     assert!(sources.contains(&dir.path().join(".vg/cache/inferred.ttl")));
     assert!(sources.contains(&dir.path().join(".vg/cache/vault.json")));
-    let intent = dir.path().join(".vg/ontology/intent/2026-12-10-refund.ttl");
-    fs::create_dir_all(intent.parent().unwrap()).unwrap();
-    fs::write(&intent, "original\n").unwrap();
-    let sources = list_fingerprint_sources(&store, Some(personal.path()));
-    assert_eq!(sources.len(), 15);
-    assert!(sources.contains(&intent));
     for path in &sources {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, "original\n").unwrap();
@@ -428,7 +393,6 @@ fn every_source_changed_in_size_or_time_makes_the_index_stale_and_a_restore_does
             &Ontology::default(),
             &[],
             &[],
-            &IntentPlaces::default(),
             &Fingerprint::measure_store(&store, Some(personal.path())),
         )
         .unwrap(),
@@ -465,17 +429,9 @@ fn every_source_changed_in_size_or_time_makes_the_index_stale_and_a_restore_does
     for path in &sources {
         fs::remove_file(path).unwrap();
     }
-    let empty = FileIndex::parse(
-        build_file_index(
-            &Ontology::default(),
-            &[],
-            &[],
-            &IntentPlaces::default(),
-            &measure(),
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let empty =
+        FileIndex::parse(build_file_index(&Ontology::default(), &[], &[], &measure()).unwrap())
+            .unwrap();
     for path in &sources {
         fs::write(path, "new\n").unwrap();
         assert!(empty.is_stale(&measure()), "creation of {}", path.display());
@@ -491,7 +447,6 @@ fn every_source_changed_in_size_or_time_makes_the_index_stale_and_a_restore_does
             &Ontology::default(),
             &[],
             &[],
-            &IntentPlaces::default(),
             &Fingerprint::measure_store(&store, None),
         )
         .unwrap(),
