@@ -639,7 +639,7 @@ fn list_test_names(path: &str, source: &str) -> Vec<String> {
 fn java_parameterized_repeated_and_factory_methods_are_tests() {
     let tests = list_test_names(
         "src/test/java/OrderTest.java",
-        "class OrderTest {\n    @ParameterizedTest\n    @ValueSource(ints = {1, 2})\n    void i3Cases(int amount) {}\n\n    @RepeatedTest(3)\n    void i4Repeated() {}\n\n    @TestFactory\n    Stream<DynamicTest> i5Factory() { return null; }\n\n    @TestTemplate\n    void i6Template() {}\n\n    @BeforeEach\n    void setUp() {}\n\n    @Testing\n    void notATest() {}\n}\n",
+        "class OrderTest {\n    @ParameterizedTest\n    @ValueSource(ints = {1, 2})\n    void i3Cases(int amount) {}\n\n    @RepeatedTest(3)\n    void i4Repeated() {}\n\n    @TestFactory\n    Stream<DynamicTest> i5Factory() { return null; }\n\n    @TestTemplate\n    void i6Template() {}\n\n    @BeforeEach\n    void setUp() {}\n\n    @Testing\n    void notATest() {}\n\n    @BeforeTest\n    void i7Before() {}\n\n    @AfterTest\n    void i8After() {}\n}\n",
     );
     assert_eq!(
         tests,

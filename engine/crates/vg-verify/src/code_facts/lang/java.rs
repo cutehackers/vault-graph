@@ -10,7 +10,13 @@ pub(crate) const JAVA: LanguageTable = LanguageTable {
     test_names: &[TestNameRule::MarkedFunction {
         function_kinds: &["method_declaration"],
         marker_kinds: &["marker_annotation", "annotation"],
-        marker_names: &["TestFactory", "TestTemplate"],
-        marker_suffixes: &["Test"],
+        marker_names: &[
+            "Test",
+            "ParameterizedTest",
+            "RepeatedTest",
+            "TestFactory",
+            "TestTemplate",
+        ],
+        marker_suffixes: &[],
     }],
 };

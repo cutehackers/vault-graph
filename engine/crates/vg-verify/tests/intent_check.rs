@@ -1752,6 +1752,21 @@ fn a3_relative_import_to_another_folder_index_is_absence() {
 }
 
 #[test]
+fn a3_package_named_like_a_target_folder_is_absence_outside_go() {
+    let reader = AstGrepReader::load().expect("the outline rules of every built language load");
+    let files = HandFiles::default()
+        .with("web/screen.ts", "import x from '@acme/refund';\n")
+        .with("refund/index.ts", "export const o = 1;\n");
+    let finding = run_one_relation(
+        make_relation("M3", "화면", "uses", "환불", &[]),
+        "화면: web/screen.ts\n환불: refund/\n",
+        &files,
+        &reader,
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+}
+
+#[test]
 fn a3_relative_import_to_the_target_index_converges() {
     let reader = AstGrepReader::load().expect("the outline rules of every built language load");
     let finding = run_one_relation(

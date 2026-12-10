@@ -257,7 +257,8 @@ impl TargetNames {
         }
         let written = strip_import_prefix(text);
         self.paths.iter().any(|path| {
-            is_same_path(path, written) || (allows_folder && is_folder_path(path, written))
+            is_same_path(path, written)
+                || (allows_folder && source_file.ends_with(".go") && is_folder_path(path, written))
         })
     }
 
