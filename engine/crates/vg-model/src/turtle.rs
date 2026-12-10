@@ -258,7 +258,7 @@ fn find_intent_link(name: &str) -> Option<&'static str> {
 pub fn write_intent_item(export: &SpecExport, block: &SpecBlock) -> Option<String> {
     let id = IntentId::make(&export.spec, &block.id).ok()?;
     let mut out = format!(
-        "<{}> a vg:IntentItem ;\n    vg:spec {} ;\n    vg:blockId {} ;\n    vg:blockKind {} ;\n    rdfs:label {} ;\n    vg:specFile {} ;\n    vg:line {} ;\n    vg:hash {} ;\n    vg:text {}",
+        "<{}> a vg:IntentItem ;\n    vg:spec {} ;\n    vg:blockId {} ;\n    vg:blockKind {} ;\n    rdfs:label {} ;\n    vg:sourceFile {} ;\n    vg:line {} ;\n    vg:hash {} ;\n    vg:text {}",
         id.format_iri(),
         write_literal(&export.spec),
         write_literal(&block.id),
@@ -360,7 +360,7 @@ mod tests {
         assert!(text.contains("vg:blockId \"M12\""));
         assert!(text.contains("vg:blockKind \"M\""));
         assert!(text.contains("rdfs:label \"Refund runs on \\\"queue\\\"\""));
-        assert!(text.contains("vg:specFile \"docs/specs/2026-12-09-refund/research/today.md\""));
+        assert!(text.contains("vg:sourceFile \"docs/specs/2026-12-09-refund/research/today.md\""));
         assert!(text.contains("vg:line 40 ;"));
         assert!(text.contains("vg:hash \"0a1b2c3d\""));
         assert!(text.contains("vg:text \"line one\\nline two\""));
