@@ -1,9 +1,9 @@
 use crate::code_facts::{LanguageTable, TestNameRule};
 
-const TEST_TITLE_RULE: TestNameRule = TestNameRule::TitledCall {
+const TEST_TITLE_RULES: &[TestNameRule] = &[TestNameRule::TitledCall {
     call_kinds: &["call_expression"],
     callees: &["test", "it"],
-};
+}];
 
 pub(crate) const TYPESCRIPT: LanguageTable = LanguageTable {
     name: "TypeScript",
@@ -11,7 +11,8 @@ pub(crate) const TYPESCRIPT: LanguageTable = LanguageTable {
     is_compiled: cfg!(feature = "lang-typescript"),
     has_outline_rules: true,
     definition_kinds: &[],
-    test_names: TEST_TITLE_RULE,
+    member_body_kinds: &[],
+    test_names: TEST_TITLE_RULES,
 };
 
 pub(crate) const TSX: LanguageTable = LanguageTable {
@@ -20,5 +21,6 @@ pub(crate) const TSX: LanguageTable = LanguageTable {
     is_compiled: cfg!(feature = "lang-typescript"),
     has_outline_rules: true,
     definition_kinds: &[],
-    test_names: TEST_TITLE_RULE,
+    member_body_kinds: &[],
+    test_names: TEST_TITLE_RULES,
 };

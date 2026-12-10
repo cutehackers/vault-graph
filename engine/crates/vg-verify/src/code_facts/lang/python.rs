@@ -6,8 +6,9 @@ pub(crate) const PYTHON: LanguageTable = LanguageTable {
     is_compiled: cfg!(feature = "lang-python"),
     has_outline_rules: true,
     definition_kinds: &[],
-    test_names: TestNameRule::PrefixedFunction {
+    member_body_kinds: &[],
+    test_names: &[TestNameRule::PrefixedFunction {
         function_kinds: &["function_definition"],
         prefix: "test",
-    },
+    }],
 };

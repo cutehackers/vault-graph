@@ -15,8 +15,8 @@ use ast_grep_outline::options::{
 
 use super::kinds;
 use super::{
-    CodeReadError, CodeReader, Definition, FileFacts, LANGUAGE_TABLES, LanguageSupport,
-    LanguageTable, Link, LinkKind, NameAt, OutlineRulesError, TestNameRule,
+    CodeReadError, CodeReader, Definition, DefinitionScope, FileFacts, LANGUAGE_TABLES,
+    LanguageSupport, LanguageTable, Link, LinkKind, NameAt, OutlineRulesError, TestNameRule,
 };
 
 type SyntaxNode<'tree> = Node<'tree, StrDoc<SupportLang>>;
@@ -167,9 +167,19 @@ impl CodeReader for AstGrepReader {
             if item.is_import {
                 continue;
             }
-            push_outline_definition(&item.entry, &name_lines, &mut facts);
+            push_outline_definition(
+                &item.entry,
+                DefinitionScope::TopLevel,
+                &name_lines,
+                &mut facts,
+            );
             for member in &item.members {
-                push_outline_definition(&member.entry, &name_lines, &mut facts);
+                push_outline_definition(
+                    &member.entry,
+                    DefinitionScope::Member,
+                    &name_lines,
+                    &mut facts,
+                );
             }
         }
         facts.sort();
@@ -189,6 +199,7 @@ fn normalize_definition_name(name: &str) -> String {
 
 fn push_outline_definition(
     entry: &OutlineEntry<'_>,
+    scope: DefinitionScope,
     name_lines: &NameLines,
     facts: &mut FileFacts,
 ) {
@@ -204,6 +215,7 @@ fn push_outline_definition(
             .unwrap_or(entry.range.start.line),
         name: normalize_definition_name(&entry.name),
         kind,
+        scope,
     });
 }
 
@@ -248,8 +260,8 @@ fn collect_tree_facts(
     facts: &mut FileFacts,
 ) -> NameLines {
     let mut name_lines = NameLines::new();
-    let mut pending = vec![(top.clone(), false)];
-    while let Some((node, is_in_import)) = pending.pop() {
+    let mut pending = vec![(top.clone(), false, false)];
+    while let Some((node, is_in_import, is_in_member_body)) = pending.pop() {
         let kind = node.kind();
         let line = node.start_pos().line();
         if kinds::is_masked(&kind) {
@@ -279,6 +291,11 @@ fn collect_tree_facts(
                 line,
                 name: name.text().to_string(),
                 kind: kind.to_string(),
+                scope: if is_in_member_body {
+                    DefinitionScope::Member
+                } else {
+                    DefinitionScope::TopLevel
+                },
             });
         }
         if node.is_leaf() && kinds::is_code_name(&kind) {
@@ -292,16 +309,24 @@ fn collect_tree_facts(
             let range = node.range();
             name_lines.insert((range.start, range.end), name_line);
         }
-        if let Some(name) = find_test_name(&node, &kind, table.test_names) {
+        if let Some(name) = table
+            .test_names
+            .iter()
+            .find_map(|rule| find_test_name(&node, &kind, *rule))
+        {
             facts.tests.push(NameAt {
                 line: name_line.unwrap_or(line),
                 name,
             });
         }
-        pending.extend(
-            node.children()
-                .map(|child| (child, is_in_import || starts_import)),
-        );
+        let starts_member_body = table.member_body_kinds.contains(&kind.as_ref());
+        pending.extend(node.children().map(|child| {
+            (
+                child,
+                is_in_import || starts_import,
+                is_in_member_body || starts_member_body,
+            )
+        }));
     }
     name_lines
 }
@@ -362,7 +387,6 @@ fn read_call_title(node: &SyntaxNode<'_>) -> Option<String> {
 }
 fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Option<String> {
     match rule {
-        TestNameRule::None => None,
         TestNameRule::MarkedFunction {
             function_kinds,
             marker_kinds,
@@ -397,6 +421,26 @@ fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Opti
                 return None;
             }
             read_call_title(node)
+        }
+        TestNameRule::SubtestCall {
+            call_kinds,
+            callee_suffix,
+            function_kinds,
+            function_prefix,
+        } => {
+            if !call_kinds.contains(&kind) {
+                return None;
+            }
+            let callee = node.field("function").or_else(|| node.child(0))?;
+            let is_in_test = node.ancestors().any(|ancestor| {
+                function_kinds.contains(&ancestor.kind().as_ref())
+                    && read_name(&ancestor).is_some_and(|name| name.starts_with(function_prefix))
+            });
+            if callee.text().ends_with(callee_suffix) && is_in_test {
+                read_call_title(node)
+            } else {
+                None
+            }
         }
     }
 }

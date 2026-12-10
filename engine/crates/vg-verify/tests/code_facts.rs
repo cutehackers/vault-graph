@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use vg_verify::code_facts::{
-    AstGrepReader, CodeReadError, CodeReader, FileFacts, LanguageSupport, LinkKind,
+    AstGrepReader, CodeReadError, CodeReader, DefinitionScope, FileFacts, LanguageSupport, LinkKind,
 };
 
 const EXAMPLE_SUFFIX: &str = ".example";
@@ -16,8 +16,12 @@ fn load_reader() -> AstGrepReader {
 fn render_facts(facts: &FileFacts) -> String {
     let mut lines = Vec::new();
     for definition in &facts.definitions {
+        let scope = match definition.scope {
+            DefinitionScope::TopLevel => "top",
+            DefinitionScope::Member => "member",
+        };
         lines.push(format!(
-            "definition L{} {} {}",
+            "definition L{} {scope} {} {}",
             definition.line + 1,
             definition.kind,
             definition.name
@@ -356,9 +360,22 @@ fn go_example_reads_grouped_import_and_test_functions() {
         string_paths: &["internal/refund/refund.go"],
         names: &["ledger", "Record"],
         unwanted_names: &["OldRefund", "archive", "Validate", "RequestRefund"],
-        definitions: &["Order", "Refundable", "Refund", "NewOrder", "Limit"],
+        definitions: &[
+            "Order",
+            "Refundable",
+            "Refund",
+            "NewOrder",
+            "Limit",
+            "RefundID",
+            "RefundNote",
+            "StartWorker",
+        ],
         unwanted_definitions: &["Validate", "OldRefund"],
-        tests: &["TestI3RefundNeverExceedsPayment"],
+        tests: &[
+            "TestI3RefundNeverExceedsPayment",
+            "TestRefund",
+            "I-3 refund never exceeds payment",
+        ],
     });
 }
 
@@ -431,6 +448,73 @@ fn dart_example_reads_imports_and_definitions() {
         unwanted_definitions: &["validate", "OldRefund", "local", "template"],
         tests: &["A18: refund never exceeds payment"],
     });
+}
+
+fn list_scopes(example: &str, name: &str) -> Vec<DefinitionScope> {
+    let reader = load_reader();
+    let facts = read_example_facts(&reader, &locate_golden_root().join(example));
+    facts
+        .definitions
+        .iter()
+        .filter(|definition| definition.name == name)
+        .map(|definition| definition.scope)
+        .collect()
+}
+
+#[test]
+fn definition_scope_tells_top_level_items_from_members() {
+    let go = "go/refund_test.go.example";
+    for top_level in ["RefundID", "RefundNote", "Order"] {
+        let scopes = list_scopes(go, top_level);
+        assert!(
+            !scopes.is_empty()
+                && scopes
+                    .iter()
+                    .all(|scope| *scope == DefinitionScope::TopLevel),
+            "{top_level} is top level: {scopes:?}"
+        );
+    }
+    assert_eq!(
+        list_scopes(go, "workerState"),
+        vec![DefinitionScope::Member]
+    );
+    assert_eq!(list_scopes(go, "Amount"), vec![DefinitionScope::Member]);
+    let dart = "dart/order.dart.example";
+    assert_eq!(
+        list_scopes(dart, "maxRefund"),
+        vec![DefinitionScope::TopLevel]
+    );
+    assert_eq!(
+        list_scopes(dart, "buildOrder"),
+        vec![DefinitionScope::TopLevel]
+    );
+    assert_eq!(
+        list_scopes(dart, "Auditable"),
+        vec![DefinitionScope::TopLevel]
+    );
+    for member in ["limit", "total", "request", "audit", "label"] {
+        assert!(
+            list_scopes(dart, member)
+                .iter()
+                .all(|scope| *scope == DefinitionScope::Member),
+            "{member} is a member"
+        );
+    }
+    let rust = "rust/refund.rs.example";
+    assert!(list_scopes(rust, "Order").contains(&DefinitionScope::TopLevel));
+}
+
+#[test]
+fn go_run_call_outside_a_test_function_is_not_a_test_name() {
+    let reader = load_reader();
+    let facts = reader
+        .read_facts(
+            Path::new("worker.go"),
+            "package worker\n\nfunc Start(w *Worker) {\n\tw.Run(\"I-3 worker\")\n}\n\nfunc TestStart(t *testing.T) {\n\tt.Run(\"I-3 starts\", func(t *testing.T) {})\n}\n",
+        )
+        .expect("the Go file is read");
+    let tests: Vec<&str> = facts.tests.iter().map(|test| test.name.as_str()).collect();
+    assert_eq!(tests, vec!["TestStart", "I-3 starts"]);
 }
 
 #[test]

@@ -139,6 +139,12 @@ fn split_place(place: &str) -> (&str, Option<&str>) {
     }
 }
 
+const INTENT_FOLDER: &str = ".vg/ontology/intent";
+
+pub(crate) fn describe_intent_file(spec: &str) -> String {
+    format!("{INTENT_FOLDER}/{spec}.ttl")
+}
+
 pub(crate) fn is_outside_project(place: &str) -> bool {
     let path = place.trim();
     let path = Path::new(path);
@@ -228,7 +234,13 @@ where
         .definitions
         .iter()
         .filter(|definition| definition.name == name)
-        .min_by_key(|definition| definition.line);
+        .min_by_key(|definition| {
+            let names_it = source
+                .lines()
+                .nth(definition.line)
+                .is_some_and(|line| line.contains(name));
+            (!names_it, definition.line)
+        });
     if let Some(definition) = found {
         let text = source
             .lines()
@@ -268,12 +280,17 @@ where
     {
         for place in &item.places {
             let judgment = judge_place(&mut reading, place);
+            let file = if judgment.file.is_empty() {
+                describe_intent_file(&item.spec)
+            } else {
+                judgment.file
+            };
             findings.push(IntentFinding {
                 verdict: judgment.verdict,
                 spec: item.spec.clone(),
                 block: item.block.clone(),
                 place: place.clone(),
-                file: judgment.file,
+                file,
                 evidence: judgment.evidence,
                 commit: commit.to_owned(),
             });
@@ -340,7 +357,13 @@ where
         &read_file,
         commit,
     ));
-    findings.extend(check_invariants(layer, &read_file, report.as_ref(), commit));
+    findings.extend(check_invariants(
+        layer,
+        reader,
+        &read_file,
+        report.as_ref(),
+        commit,
+    ));
     sort_findings(&mut findings);
     Ok(findings)
 }

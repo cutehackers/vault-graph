@@ -5,7 +5,7 @@ use std::path::Path;
 use vg_store::{ConceptMap, IntentEntry, IntentLayer};
 
 use crate::code_facts::{CodeReader, FileFacts, LanguageSupport};
-use crate::relation_check::{TargetNames, group_concept_files};
+use crate::relation_check::{TargetNames, group_concept_files, list_top_level_names};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AddedLines {
@@ -55,13 +55,7 @@ where
     fn collect_names(&mut self, files: &[&str]) -> TargetNames {
         TargetNames::build(files, |path| {
             self.read_facts(path)
-                .map(|(_, facts)| {
-                    facts
-                        .definitions
-                        .iter()
-                        .map(|definition| definition.name.clone())
-                        .collect()
-                })
+                .map(|(_, facts)| list_top_level_names(facts))
                 .unwrap_or_default()
         })
     }

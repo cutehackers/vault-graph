@@ -6,9 +6,10 @@ pub(crate) const RUST: LanguageTable = LanguageTable {
     is_compiled: cfg!(feature = "lang-rust"),
     has_outline_rules: true,
     definition_kinds: &[],
-    test_names: TestNameRule::MarkedFunction {
+    member_body_kinds: &[],
+    test_names: &[TestNameRule::MarkedFunction {
         function_kinds: &["function_item"],
         marker_kinds: &["attribute_item"],
         marker_name: "test",
-    },
+    }],
 };

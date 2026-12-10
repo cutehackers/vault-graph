@@ -1,18 +1,18 @@
-definition L8 class_declaration Order
-definition L11 constructor_signature Order
-definition L13 constructor_signature Order
-definition L15 getter_signature total
-definition L17 setter_signature total
-definition L19 function_signature request
-definition L26 static_final_declaration limit
-definition L29 mixin_declaration Auditable
-definition L30 function_signature audit
-definition L33 enum_declaration Status
-definition L35 extension_declaration OrderLabel
-definition L36 function_signature label
-definition L41 static_final_declaration maxRefund
-definition L43 function_signature buildOrder
-definition L48 function_signature main
+definition L8 top class_declaration Order
+definition L11 member constructor_signature Order
+definition L13 member constructor_signature Order
+definition L15 member getter_signature total
+definition L17 member setter_signature total
+definition L19 member function_signature request
+definition L26 member static_final_declaration limit
+definition L29 top mixin_declaration Auditable
+definition L30 member function_signature audit
+definition L33 top enum_declaration Status
+definition L35 top extension_declaration OrderLabel
+definition L36 member function_signature label
+definition L41 top static_final_declaration maxRefund
+definition L43 top function_signature buildOrder
+definition L48 top function_signature main
 import L1 import 'package:shop/refund.dart';
 string_path L1 shop/refund.dart
 import L2 import 'money.dart' as money show Money;

@@ -1,7 +1,7 @@
-definition L6 function RefundPanel
-definition L11 class RefundPage
-definition L12 method open
-definition L17 method render
+definition L6 top function RefundPanel
+definition L11 top class RefundPage
+definition L12 member method open
+definition L17 member method render
 import L1 import React from "react";
 import L2 import { RefundButton } from "./RefundButton";
 string_path L2 ./RefundButton

@@ -20,8 +20,9 @@ pub(crate) const DART: LanguageTable = LanguageTable {
         "redirecting_factory_constructor_signature",
         "static_final_declaration",
     ],
-    test_names: TestNameRule::TitledCall {
+    member_body_kinds: &["class_body", "enum_body", "extension_body"],
+    test_names: &[TestNameRule::TitledCall {
         call_kinds: &["call_expression"],
         callees: &["test", "testWidgets"],
-    },
+    }],
 };

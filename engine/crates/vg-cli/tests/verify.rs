@@ -234,6 +234,9 @@ fn a7_broken_intent_file_is_a_failure_naming_it_and_others_are_still_checked() {
     assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
     let section = read_section(&run.out);
     assert_eq!(section.len(), 2, "{}", run.out);
+    assert!(!section[0].contains("line 1"), "{}", section[0]);
+    assert!(!section[0].contains("column"), "{}", section[0]);
+    assert!(section[0].contains("Parser error"), "{}", section[0]);
     assert!(
         section[0].starts_with(
             "Broken intent\t2026-12-01-bad:\t.vg/ontology/intent/2026-12-01-bad.ttl\t"
@@ -397,6 +400,31 @@ fn a3_map_line_without_files_is_printed_with_the_concept_name() {
     );
 }
 
+#[test]
+fn d19_bad_map_line_is_printed_and_counted_as_a_failure() {
+    let dir = make_project();
+    import_place(dir.path(), "src/refund.rs");
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "주문: src/[o]rder.rs\n",
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert!(
+        read_section(&run.out)
+            .iter()
+            .any(|line| line.starts_with("Bad map line\t")),
+        "{}",
+        run.out
+    );
+    assert_eq!(
+        find_last_line(&run.out),
+        "Intent layer: 1 failed, 0 unchecked"
+    );
+}
+
 fn make_branch_with_new_link(dir: &Path) {
     write_file(
         dir,
@@ -555,7 +583,7 @@ fn import_invariant(project: &Path) {
     write_file(
         project,
         "tests/refund.rs",
-        "mod tests {\n    fn i3_refund_caps() {}\n}\n",
+        "mod tests {\n    #[test]\n    fn i3_refund_caps() {}\n}\n",
     );
 }
 

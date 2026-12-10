@@ -1,12 +1,20 @@
-definition L13 struct Order
-definition L14 field Amount
-definition L17 interface Refundable
-definition L18 method Refund
-definition L21 constant Limit
-definition L23 method Refund
-definition L31 function NewOrder
-definition L35 function TestI3RefundNeverExceedsPayment
-definition L41 function BenchmarkRefund
+definition L13 top struct Order
+definition L13 top type_spec Order
+definition L14 member field Amount
+definition L17 top interface Refundable
+definition L17 top type_spec Refundable
+definition L18 member method Refund
+definition L21 top constant Limit
+definition L23 top method Refund
+definition L31 top function NewOrder
+definition L35 top function TestI3RefundNeverExceedsPayment
+definition L41 top function BenchmarkRefund
+definition L47 top typeparameter RefundID
+definition L48 top type_spec RefundID
+definition L49 top type_alias RefundNote
+definition L52 top function TestRefund
+definition L60 top function StartWorker
+definition L61 member type_spec workerState
 import L3 import ( "fmt" "testing" "example.com/shop/ledger" )
 string_path L26 internal/refund/refund.go
 name L1 refund
@@ -58,5 +66,30 @@ name L42 i
 name L43 NewOrder
 name L43 Refund
 name L43 i
+name L48 RefundID
+name L48 string
+name L49 RefundNote
+name L49 string
+name L52 T
+name L52 TestRefund
+name L52 t
+name L52 testing
+name L53 Run
+name L53 T
+name L53 t
+name L53 testing
+name L54 Limit
+name L54 NewOrder
+name L54 Refund
+name L55 Fail
+name L55 t
+name L60 StartWorker
+name L60 Worker
+name L60 w
+name L61 workerState
+name L62 Run
+name L62 w
 test L35 TestI3RefundNeverExceedsPayment
+test L52 TestRefund
+test L53 I-3 refund never exceeds payment
 syntax_error false

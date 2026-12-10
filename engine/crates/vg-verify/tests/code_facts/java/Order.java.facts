@@ -1,13 +1,13 @@
-definition L10 class Order
-definition L11 field LIMIT
-definition L12 field amount
-definition L14 constructor Order
-definition L19 method refund
-definition L27 method i3RefundNeverExceedsPayment
-definition L32 method refundRunsTwice
-definition L36 method buildOrder
-definition L40 interface Refundable
-definition L41 method refund
+definition L10 top class Order
+definition L11 member field LIMIT
+definition L12 member field amount
+definition L14 member constructor Order
+definition L19 member method refund
+definition L27 member method i3RefundNeverExceedsPayment
+definition L32 member method refundRunsTwice
+definition L36 member method buildOrder
+definition L40 top interface Refundable
+definition L41 member method refund
 import L3 import java.util.List;
 import L4 import static org.junit.jupiter.api.Assertions.assertTrue;
 import L7 import org.junit.jupiter.api.Test;

@@ -6,9 +6,10 @@ pub(crate) const JAVA: LanguageTable = LanguageTable {
     is_compiled: cfg!(feature = "lang-java"),
     has_outline_rules: true,
     definition_kinds: &[],
-    test_names: TestNameRule::MarkedFunction {
+    member_body_kinds: &[],
+    test_names: &[TestNameRule::MarkedFunction {
         function_kinds: &["method_declaration"],
         marker_kinds: &["marker_annotation", "annotation"],
         marker_name: "Test",
-    },
+    }],
 };

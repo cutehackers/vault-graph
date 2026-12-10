@@ -90,6 +90,22 @@ fn import(explicit: Option<&Path>, input: &str) -> anyhow::Result<()> {
 const BROKEN_INTENT: &str = "Broken intent";
 const BAD_MAP_LINE: &str = "Bad map line";
 const NEWLINE_MARK: &str = " | ";
+const POSITION_STARTS: &[&str] = &[" at line ", " between line ", " on line ", " line "];
+
+fn drop_positions(error: &str) -> String {
+    error
+        .split(": ")
+        .map(|part| {
+            let cut = POSITION_STARTS
+                .iter()
+                .filter_map(|start| part.find(start))
+                .min()
+                .unwrap_or(part.len());
+            &part[..cut]
+        })
+        .collect::<Vec<_>>()
+        .join(": ")
+}
 
 pub(crate) struct IntentSection {
     pub(crate) lines: Vec<String>,
@@ -160,7 +176,7 @@ fn read_intent_files(store: &Store, dir: &Path) -> anyhow::Result<(IntentLayer, 
                 BROKEN_INTENT,
                 &format!("{spec}:"),
                 &shown,
-                &error,
+                &drop_positions(&error),
             )),
         }
     }
@@ -190,6 +206,7 @@ pub(crate) fn check_intent_section(
         commit,
     )?;
     let failed = broken.len()
+        + map.broken.len()
         + findings
             .iter()
             .filter(|finding| finding.verdict.is_failure())

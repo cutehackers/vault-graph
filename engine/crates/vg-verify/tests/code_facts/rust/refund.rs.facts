@@ -1,17 +1,17 @@
-definition L5 struct Order
-definition L6 field amount
-definition L9 interface Refundable
-definition L10 method refund
-definition L13 impl Order
-definition L14 method request
-definition L22 impl Wrapper
-definition L23 method refund
-definition L28 struct Wrapper
-definition L30 constant LIMIT
-definition L33 module tests
-definition L37 function i3_refund_never_exceeds_payment
-definition L43 function refund_runs_async
-definition L45 function build_order
+definition L5 top struct Order
+definition L6 member field amount
+definition L9 top interface Refundable
+definition L10 member method refund
+definition L13 top impl Order
+definition L14 member method request
+definition L22 top impl Wrapper
+definition L23 member method refund
+definition L28 top struct Wrapper
+definition L30 top constant LIMIT
+definition L33 top module tests
+definition L37 member function i3_refund_never_exceeds_payment
+definition L43 member function refund_runs_async
+definition L45 member function build_order
 import L1 use crate::refund::{RefundRequest, request_refund};
 string_path L17 src/refund.rs
 import L34 use super::*;
