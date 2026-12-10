@@ -126,6 +126,7 @@ fn make_block(id: &str, fields: &[(&str, &str)]) -> Value {
         "kind": &id[..1],
         "title": format!("title of {id}"),
         "text": format!("body of {id}"),
+        "file": "docs/specs/spec.html",
         "line": 5,
         "hash": "0a1b2c3d",
         "fields": fields
@@ -255,6 +256,17 @@ fn a_block_id_finds_the_source_place_and_at_and_two_specs_keep_their_own_items()
         assert!(item.contains(expected), "{expected} is not in {item}");
     }
     assert!(text.contains("vg:at \"src/refund.rs#pay_once\""));
+    let research = &text[text
+        .find("# vg:begin <urn:vg:intent:2026-12-09-refund-x1>")
+        .unwrap()
+        ..text
+            .find("# vg:end <urn:vg:intent:2026-12-09-refund-x1>")
+            .unwrap()];
+    assert!(
+        research.contains("vg:specFile \"docs/specs/2026-12-09-refund/research/today.md\""),
+        "{research}"
+    );
+    assert!(text.contains("vg:basedOn <urn:vg:intent:2026-12-09-refund-x1>"));
     let later = read_intent(dir.path(), "2026-12-10-later");
     assert!(later.contains("<urn:vg:intent:2026-12-10-later-m12> a vg:IntentItem"));
     assert!(text.contains("<urn:vg:intent:2026-12-09-refund-m12> a vg:IntentItem"));

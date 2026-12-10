@@ -5,6 +5,7 @@ Status: Asked for by the user on 2026-12-09 (step 3 of the plan "vg 스펙 연�
 ## Decision
 
 - The engine reads a spec only as the JSON that `bake spec export` prints. Its shape is `SpecExport` in `vg-model` with format number 1, and `docs/schema/spec-export.schema.json` is generated from it.
+- The JSON holds the blocks of the spec file and then the blocks of its research files. Each block names the file that holds it, and its line is a line of that file. A decision's `basis` often names a fact kept in a research file, so leaving those blocks out would break the link and lose the fact's place.
 - `vg intent check` reports and writes nothing. `vg intent import` reports and writes `.vg/ontology/intent/<spec-id>.ttl`. bake calls check at its spec gate and import after approval. The engine never reads bake's folders, and bake never writes `.vg`.
 - One spec is one file. Import writes it whole, sorted by kind and number, with no time in it, so the same JSON gives the same bytes. Item names carry the spec id, so two specs may use the same block id.
 - Design relations are checked against the frame by the function that checks facts. A mismatch is a report line and blocks nothing. A name that matches no term is reported as `unchecked`, and no term is made.
@@ -17,5 +18,4 @@ Decisions made at a spec gate were kept only in the spec. Later steps of the pla
 ## Limits
 
 - Names are matched only when they are equal after folding. A spec that names its concepts in another language than the terms gets `unchecked` lines.
-- bake exports only the blocks of the spec file. Facts kept in the research files of a spec are not in the JSON, so a link to one of them points to no item.
 - The commands of bake are in its repository and reach users with its next release.

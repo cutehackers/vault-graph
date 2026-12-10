@@ -91,7 +91,7 @@ pub struct SpecField {
     pub name: String,
     #[schemars(description = "Field value as written.")]
     pub value: String,
-    #[schemars(description = "Line of the field in the spec file, from 1.")]
+    #[schemars(description = "Line of the field in the file of its block, from 1.")]
     pub line: u32,
 }
 
@@ -106,7 +106,11 @@ pub struct SpecBlock {
     pub title: String,
     #[schemars(description = "Body of the block as plain text.")]
     pub text: String,
-    #[schemars(description = "Line of the block title in the spec file, from 1.")]
+    #[schemars(
+        description = "Path in the repository of the file that holds the block: the spec file, or a research file of the spec."
+    )]
+    pub file: String,
+    #[schemars(description = "Line of the block title in its file, from 1.")]
     pub line: u32,
     #[schemars(description = "Block hash from the bake spec index.")]
     pub hash: String,
@@ -135,7 +139,9 @@ pub struct SpecExport {
     pub spec: String,
     #[schemars(description = "Path of the spec file in the repository.")]
     pub file: String,
-    #[schemars(description = "Blocks of the spec in file order.")]
+    #[schemars(
+        description = "Blocks of the spec file in file order, then the blocks of its research files."
+    )]
     pub blocks: Vec<SpecBlock>,
 }
 
@@ -291,6 +297,7 @@ fn read_block(value: &Value, path: &str) -> Result<SpecBlock, SpecExportError> {
         kind,
         title: read_text(object, &format!("{path}.title"))?,
         text: read_text(object, &format!("{path}.text"))?,
+        file: read_text(object, &format!("{path}.file"))?,
         line: read_line(object, &format!("{path}.line"))?,
         hash: read_text(object, &format!("{path}.hash"))?,
         fields,
@@ -348,6 +355,7 @@ mod tests {
             "kind": kind,
             "title": format!("block {id}"),
             "text": "body",
+            "file": "docs/specs/2026-12-09-refund/spec.html",
             "line": 10,
             "hash": "0a1b2c3d",
             "fields": [{ "name": "by", "value": "사람", "line": 11 }],
@@ -398,6 +406,15 @@ mod tests {
             export.blocks[1].fields[0].value,
             "src/refund.rs#refund, missing/file.rs"
         );
+    }
+
+    #[test]
+    fn names_a_missing_block_file() {
+        let mut value = make_export();
+        if let Some(block) = value["blocks"][5].as_object_mut() {
+            block.remove("file");
+        }
+        assert_eq!(read_error(&value), "blocks[5].file: missing");
     }
 
     #[test]
@@ -511,7 +528,9 @@ mod tests {
         );
         assert_eq!(
             list_properties(&schema["$defs"]["SpecBlock"]),
-            ["id", "kind", "title", "text", "line", "hash", "fields"]
+            [
+                "id", "kind", "title", "text", "file", "line", "hash", "fields"
+            ]
         );
         assert_eq!(
             list_properties(&schema["$defs"]["SpecField"]),

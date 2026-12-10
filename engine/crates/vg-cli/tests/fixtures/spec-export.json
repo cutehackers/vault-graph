@@ -8,6 +8,7 @@
       "kind": "D",
       "title": "Refunds run on the main host",
       "text": "The payment service runs refunds.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 20,
       "hash": "1a2b3c4d",
       "fields": [
@@ -28,6 +29,7 @@
       "kind": "D",
       "title": "Refunds are queued",
       "text": "A refund waits in the queue.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 28,
       "hash": "2b3c4d5e",
       "fields": [
@@ -48,6 +50,7 @@
       "kind": "I",
       "title": "A refund is paid once",
       "text": "No refund is paid twice.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 36,
       "hash": "3c4d5e6f",
       "fields": [
@@ -68,6 +71,7 @@
       "kind": "A",
       "title": "Paying twice fails",
       "text": "The second payment is refused.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 44,
       "hash": "4d5e6f70",
       "fields": [
@@ -88,6 +92,7 @@
       "kind": "F",
       "title": "The host is down",
       "text": "The refund waits.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 52,
       "hash": "5e6f7081",
       "fields": [
@@ -103,30 +108,17 @@
       "kind": "R",
       "title": "The queue grows",
       "text": "Too many refunds wait.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 58,
       "hash": "6f708192",
       "fields": []
-    },
-    {
-      "id": "X1",
-      "kind": "X",
-      "title": "Refunds run today on the main host",
-      "text": "The deploy script starts them there.",
-      "line": 64,
-      "hash": "708192a3",
-      "fields": [
-        {
-          "name": "source",
-          "value": "deploy/refund.sh:1-4 @abc1234",
-          "line": 65
-        }
-      ]
     },
     {
       "id": "O1",
       "kind": "O",
       "title": "Who approves a large refund?",
       "text": "Nobody has said.",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 70,
       "hash": "8192a3b4",
       "fields": []
@@ -136,6 +128,7 @@
       "kind": "M",
       "title": "The payment service runs on the main host",
       "text": "",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 76,
       "hash": "92a3b4c5",
       "fields": [
@@ -166,6 +159,7 @@
       "kind": "M",
       "title": "The main host runs on the payment service",
       "text": "",
+      "file": "docs/specs/2026-12-09-refund/spec.html",
       "line": 84,
       "hash": "a3b4c5d6",
       "fields": [
@@ -183,6 +177,22 @@
           "name": "to",
           "value": "payment service",
           "line": 87
+        }
+      ]
+    },
+    {
+      "id": "X1",
+      "kind": "X",
+      "title": "Refunds run today on the main host",
+      "text": "The deploy script starts them there.",
+      "file": "docs/specs/2026-12-09-refund/research/today.md",
+      "line": 64,
+      "hash": "708192a3",
+      "fields": [
+        {
+          "name": "source",
+          "value": "deploy/refund.sh:1-4 @abc1234",
+          "line": 65
         }
       ]
     }
