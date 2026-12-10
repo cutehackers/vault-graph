@@ -43,3 +43,21 @@ func BenchmarkRefund(b *testing.B) {
 		NewOrder(i).Refund()
 	}
 }
+
+type (
+	RefundID   string
+	RefundNote = string
+)
+
+func TestRefund(t *testing.T) {
+	t.Run("I-3 refund never exceeds payment", func(t *testing.T) {
+		if NewOrder(2).Refund() > Limit {
+			t.Fail()
+		}
+	})
+}
+
+func StartWorker(w *Worker) {
+	type workerState struct{}
+	w.Run("refund worker")
+}

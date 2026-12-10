@@ -1,12 +1,12 @@
-definition L5 module billing
-definition L11 interface Refundable
-definition L12 method refund
-definition L15 struct Amount
-definition L17 class Order
-definition L18 constructor constructor
-definition L20 method refund
-definition L28 function createOrder
-definition L32 constant LIMIT
+definition L5 top module billing
+definition L11 top interface Refundable
+definition L12 member method refund
+definition L15 top struct Amount
+definition L17 top class Order
+definition L18 member constructor constructor
+definition L20 member method refund
+definition L28 top function createOrder
+definition L32 top constant LIMIT
 import L1 import { RefundRequest, requestRefund } from "./refund";
 string_path L1 ./refund
 import L2 import type { Money } from "../money/money.ts";

@@ -1,4 +1,4 @@
-use crate::code_facts::{LanguageTable, TestNameRule};
+use crate::code_facts::LanguageTable;
 
 pub(crate) const YAML: LanguageTable = LanguageTable {
     name: "YAML",
@@ -6,5 +6,6 @@ pub(crate) const YAML: LanguageTable = LanguageTable {
     is_compiled: cfg!(feature = "lang-yaml"),
     has_outline_rules: false,
     definition_kinds: &[],
-    test_names: TestNameRule::None,
+    member_body_kinds: &[],
+    test_names: &[],
 };

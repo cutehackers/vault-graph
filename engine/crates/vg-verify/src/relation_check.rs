@@ -4,7 +4,7 @@ use std::path::Path;
 
 use vg_store::{ConceptLine, ConceptMap, is_pattern_match};
 
-use crate::code_facts::{CodeReader, FileFacts, LinkKind};
+use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, LinkKind};
 use crate::intent_check::{
     FileText, IntentFinding, IntentVerdict, ProjectReading, describe_language, sort_findings,
 };
@@ -116,6 +116,15 @@ fn describe_missing_concept(concept: &str, relations: &[DesignRelation]) -> Stri
     }
 }
 
+pub(crate) fn list_top_level_names(facts: &FileFacts) -> Vec<String> {
+    facts
+        .definitions
+        .iter()
+        .filter(|definition| definition.scope == DefinitionScope::TopLevel)
+        .map(|definition| definition.name.clone())
+        .collect()
+}
+
 pub(crate) struct TargetNames {
     names: BTreeSet<String>,
     paths: Vec<String>,
@@ -192,14 +201,7 @@ impl TargetNames {
             LinkKind::Import => self.is_import_named(source_file, &link.text),
             LinkKind::StringPath => self.is_path_named(source_file, &link.text),
         });
-        let names = facts
-            .code_names
-            .iter()
-            .filter(|name| self.names.contains(&name.name));
-        links
-            .map(|link| link.line)
-            .chain(names.map(|name| name.line))
-            .collect()
+        links.map(|link| link.line).collect()
     }
 
     fn is_path_named(&self, source_file: &str, text: &str) -> bool {
@@ -260,13 +262,7 @@ where
     fn collect_target_names(&mut self, files: &[&str]) -> TargetNames {
         TargetNames::build(files, |path| {
             self.read_file_facts(path)
-                .map(|(_, facts)| {
-                    facts
-                        .definitions
-                        .into_iter()
-                        .map(|definition| definition.name)
-                        .collect()
-                })
+                .map(|(_, facts)| list_top_level_names(&facts))
                 .unwrap_or_default()
         })
     }
@@ -279,6 +275,7 @@ where
     ) -> RelationJudgment {
         let target = self.collect_target_names(to_files);
         let mut problems = Vec::new();
+        let mut read_files = Vec::new();
         let mut syntax_errors = Vec::new();
         for path in from_files {
             let (source, facts) = match self.read_file_facts(path) {
@@ -288,6 +285,7 @@ where
                     continue;
                 }
             };
+            read_files.push(*path);
             if let Some(&line) = target.find_named_lines(&facts, path).first() {
                 return RelationJudgment {
                     verdict: IntentVerdict::Convergence,
@@ -299,17 +297,16 @@ where
                 syntax_errors.push(format!("{path} has a syntax error"));
             }
         }
-        let first = from_files.first().map_or("", |path| *path).to_owned();
-        if !problems.is_empty() {
+        let Some(first) = read_files.first().map(|path| (*path).to_owned()) else {
             return RelationJudgment {
                 verdict: IntentVerdict::Unchecked,
-                file: first,
+                file: from_files.first().map_or("", |path| *path).to_owned(),
                 evidence: problems.join("; "),
             };
-        }
+        };
         let mut evidence = format!(
             "no line in {} links to {} ({})",
-            from_files.join(", "),
+            read_files.join(", "),
             relation.to,
             to_files.join(", ")
         );

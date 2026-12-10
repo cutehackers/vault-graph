@@ -18,11 +18,18 @@ use thiserror::Error;
 
 pub use ast_grep::AstGrepReader;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DefinitionScope {
+    TopLevel,
+    Member,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Definition {
     pub line: usize,
     pub name: String,
     pub kind: String,
+    pub scope: DefinitionScope,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -107,7 +114,6 @@ pub trait CodeReader {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TestNameRule {
-    None,
     MarkedFunction {
         function_kinds: &'static [&'static str],
         marker_kinds: &'static [&'static str],
@@ -121,6 +127,12 @@ pub enum TestNameRule {
         call_kinds: &'static [&'static str],
         callees: &'static [&'static str],
     },
+    SubtestCall {
+        call_kinds: &'static [&'static str],
+        callee_suffix: &'static str,
+        function_kinds: &'static [&'static str],
+        function_prefix: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -130,7 +142,8 @@ pub struct LanguageTable {
     pub is_compiled: bool,
     pub has_outline_rules: bool,
     pub definition_kinds: &'static [&'static str],
-    pub test_names: TestNameRule,
+    pub member_body_kinds: &'static [&'static str],
+    pub test_names: &'static [TestNameRule],
 }
 
 const LANGUAGE_TABLES: &[&LanguageTable] = &[

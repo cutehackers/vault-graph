@@ -6,8 +6,9 @@ pub(crate) const JAVASCRIPT: LanguageTable = LanguageTable {
     is_compiled: cfg!(feature = "lang-javascript"),
     has_outline_rules: true,
     definition_kinds: &[],
-    test_names: TestNameRule::TitledCall {
+    member_body_kinds: &[],
+    test_names: &[TestNameRule::TitledCall {
         call_kinds: &["call_expression"],
         callees: &["test", "it"],
-    },
+    }],
 };

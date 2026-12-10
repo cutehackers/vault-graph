@@ -403,7 +403,9 @@ fn print_intent_section(
         dir,
         project_files.as_deref(),
         report_text,
-        &read_head(dir),
+        &find_base_commit(dir, base)
+            .map(|_| read_head(dir))
+            .unwrap_or_default(),
     )?
     else {
         return Ok(0);
