@@ -12,12 +12,12 @@ use serde_json::{Value, json};
 use vg_build::{Correction, Recorded};
 use vg_model::{Approver, Evidence, Fact, HeldFact, KindId, Source};
 use vg_store::{FrameVerdict, Ontology, Snapshot, Store};
-use vg_verify::{FrameFit, NewLinkReview};
+use vg_verify::{FrameFit, NewLinkReview, ReviewLine};
 
 use vg_build::NewLinkAnswer;
 
 use crate::new_links::{
-    ShownLink, draft_spec_block, format_pair, reopen_new_link, review_new_links, scan_new_links,
+    draft_spec_blocks, format_pair, reopen_new_link, review_new_links, scan_new_links,
 };
 use crate::project;
 
@@ -231,22 +231,31 @@ fn describe_new_links(
             });
         }
     };
+    let describe_line = |line: &ReviewLine| {
+        let mut shown = describe_pair(&line.link.from, &line.link.to);
+        shown["file"] = json!(line.link.file);
+        shown["evidence"] = json!(line.link.evidence);
+        shown["reasons"] = json!(line.reasons);
+        shown
+    };
     let groups: Vec<Value> = review
         .groups
         .iter()
         .map(|group| {
-            let lines: Vec<Value> = group
-                .lines
-                .iter()
-                .map(|line| {
-                    let mut shown = describe_pair(&line.link.from, &line.link.to);
-                    shown["file"] = json!(line.link.file);
-                    shown["evidence"] = json!(line.link.evidence);
-                    shown["reasons"] = json!(line.reasons);
-                    shown
+            let lines: Vec<Value> = group.lines.iter().map(describe_line).collect();
+            let concepts: Vec<Value> = group
+                .list_concepts()
+                .into_iter()
+                .map(|(from, lines)| {
+                    let lines: Vec<Value> = lines.iter().map(describe_line).collect();
+                    json!({ "from": from, "lines": lines })
                 })
                 .collect();
-            json!({ "frame": read_frame_key(group.frame), "lines": lines })
+            json!({
+                "frame": read_frame_key(group.frame),
+                "lines": lines,
+                "concepts": concepts,
+            })
         })
         .collect();
     let describe_all = |pairs: &mut dyn Iterator<Item = (&String, &String)>| -> Vec<Value> {
@@ -530,10 +539,11 @@ impl Session<'_> {
             &link.to,
             &link.file,
             &link.evidence,
+            "vg review open",
         )?;
         if answer == NewLinkAnswer::ToSpec {
             let pair = format_pair(&link.from, &link.to);
-            let text = draft_spec_block(&self.store.load()?, &ShownLink::wrap(link));
+            let text = serde_json::to_string_pretty(&draft_spec_blocks(self.store, Some(&pair))?)?;
             self.drafts.retain(|draft| draft["pair"] != json!(pair));
             self.drafts.push(json!({ "pair": pair, "text": text }));
         }

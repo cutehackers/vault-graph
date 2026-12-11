@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +8,8 @@ use vg_model::{
 };
 use vg_store::{ChangeRecord, Store, format_date, read_clock};
 
-use crate::frame::{propose_definitions, settle_facts};
+use crate::correct::{ConceptTarget, Correction, correct};
+use crate::frame::{list_judgments_in_force, propose_definitions, settle_facts};
 use crate::{BuildError, FrameOptions, RuleTester, test_rule_on_examples, validate_rule};
 
 pub(crate) fn log(
@@ -233,7 +234,7 @@ fn rank_in_batch(item: &ProposalItem) -> u8 {
     }
 }
 
-pub fn list_batch(store: &Store) -> Result<Vec<Proposal>, BuildError> {
+fn list_batch(store: &Store) -> Result<Vec<Proposal>, BuildError> {
     let mut entries: Vec<Proposal> = store
         .list_proposals()?
         .into_iter()
@@ -249,10 +250,85 @@ pub fn list_batch(store: &Store) -> Result<Vec<Proposal>, BuildError> {
     Ok(entries)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnboundConcept {
+    pub concept: String,
+    pub patterns: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BatchEntry {
+    Proposal(Box<Proposal>),
+    Concept(UnboundConcept),
+}
+
+const CONCEPT_KEY: &str = "concept:";
+
+impl BatchEntry {
+    #[must_use]
+    pub fn summarize(&self) -> String {
+        match self {
+            Self::Proposal(proposal) => proposal.summarize(),
+            Self::Concept(line) => format!(
+                "concept {}: no term matches, files {}",
+                line.concept,
+                line.patterns.join(" ")
+            ),
+        }
+    }
+
+    fn read_key(&self) -> String {
+        match self {
+            Self::Proposal(proposal) => proposal.id.read_text().to_owned(),
+            Self::Concept(line) => format!("{CONCEPT_KEY}{}", line.concept),
+        }
+    }
+}
+
+fn list_unbound_concepts(store: &Store) -> Result<Vec<UnboundConcept>, BuildError> {
+    let map = store.read_concept_map()?;
+    let ontology = store.load()?;
+    let rejected: BTreeSet<String> = list_judgments_in_force(store)?
+        .into_iter()
+        .filter(|judgment| judgment.action == CONCEPT_REJECTED)
+        .map(|judgment| judgment.target)
+        .collect();
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    Ok(map
+        .lines
+        .iter()
+        .map(|line| line.concept.as_str())
+        .filter(|concept| seen.insert(concept))
+        .filter(|concept| !rejected.contains(*concept))
+        .filter(|concept| ontology.find_named_term(concept).is_none())
+        .map(|concept| UnboundConcept {
+            concept: concept.to_owned(),
+            patterns: map
+                .find_patterns(concept)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        })
+        .collect())
+}
+
+pub fn list_batch_entries(store: &Store) -> Result<Vec<BatchEntry>, BuildError> {
+    let mut entries: Vec<BatchEntry> = list_batch(store)?
+        .into_iter()
+        .map(|proposal| BatchEntry::Proposal(Box::new(proposal)))
+        .collect();
+    entries.extend(
+        list_unbound_concepts(store)?
+            .into_iter()
+            .map(BatchEntry::Concept),
+    );
+    Ok(entries)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 struct ShownBatch {
     shown_at: u64,
-    ids: Vec<ProposalId>,
+    ids: Vec<String>,
 }
 
 fn read_shown_batch(store: &Store) -> Result<ShownBatch, BuildError> {
@@ -270,9 +346,9 @@ fn remember_batch(store: &Store, shown: &ShownBatch) -> Result<(), BuildError> {
     Ok(())
 }
 
-pub fn show_batch(store: &Store) -> Result<Vec<Proposal>, BuildError> {
-    let entries = list_batch(store)?;
-    let ids: Vec<ProposalId> = entries.iter().map(|proposal| proposal.id.clone()).collect();
+pub fn show_batch_entries(store: &Store) -> Result<Vec<BatchEntry>, BuildError> {
+    let entries = list_batch_entries(store)?;
+    let ids: Vec<String> = entries.iter().map(BatchEntry::read_key).collect();
     let earlier = read_shown_batch(store)?;
     if earlier.ids != ids {
         remember_batch(
@@ -291,10 +367,41 @@ pub fn read_batch_shown_at(store: &Store) -> Result<Option<u64>, BuildError> {
     Ok((!shown.ids.is_empty()).then_some(shown.shown_at))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BatchChoice {
+    Kind(Option<KindId>),
+    Concept(ConceptTarget),
+}
+
+impl BatchChoice {
+    pub fn parse(text: &str) -> Result<Self, BuildError> {
+        let text = text.trim();
+        let named = |rest: &str, what: &str| {
+            let rest = rest.trim();
+            if rest.is_empty() {
+                Err(BuildError::Invalid(format!("`{text}` names no {what}")))
+            } else {
+                Ok(rest.to_owned())
+            }
+        };
+        if let Some(rest) = text.strip_prefix("term:") {
+            return Ok(Self::Concept(ConceptTarget::Term(named(rest, "term")?)));
+        }
+        if let Some(rest) = text.strip_prefix("new:") {
+            return Ok(Self::Concept(ConceptTarget::NewTerm(named(rest, "kind")?)));
+        }
+        if text.eq_ignore_ascii_case("none") {
+            return Ok(Self::Kind(None));
+        }
+        Ok(Self::Kind(Some(KindId::make(text)?)))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct BatchDecision {
+pub struct BatchAnswer {
     pub except: Vec<usize>,
-    pub choose: Vec<(usize, Option<KindId>)>,
+    pub choose: Vec<(usize, BatchChoice)>,
+    pub words: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -304,10 +411,101 @@ pub struct BatchOutcome {
     pub failed: Vec<String>,
 }
 
-pub fn approve_batch(
+const CONCEPT_REJECTED: &str = "concept_rejected";
+
+struct Answering<'a> {
+    store: &'a Store,
+    approval: Approval,
+    words: &'a str,
+    outcome: BatchOutcome,
+}
+
+impl Answering<'_> {
+    fn answer_proposal(
+        &mut self,
+        proposal: &Proposal,
+        rejected: bool,
+        chosen: Option<&BatchChoice>,
+    ) -> Result<(), BuildError> {
+        if rejected {
+            reject(self.store, &proposal.id, self.approval.by)?;
+            self.outcome.rejected.push(proposal.summarize());
+            return Ok(());
+        }
+        let kind = match chosen {
+            Some(BatchChoice::Concept(_)) => {
+                self.outcome.failed.push(format!(
+                    "{}: term: and new: answer a concept line, and this is not one",
+                    proposal.summarize()
+                ));
+                return Ok(());
+            }
+            Some(BatchChoice::Kind(kind)) => Some(kind),
+            None => None,
+        };
+        match approve_with(self.store, &proposal.id, self.approval, kind) {
+            Ok(done) => self.outcome.approved.push(done.summarize()),
+            Err(err) => self
+                .outcome
+                .failed
+                .push(format!("{}: {err}", proposal.summarize())),
+        }
+        Ok(())
+    }
+
+    fn answer_concept(
+        &mut self,
+        line: &UnboundConcept,
+        rejected: bool,
+        chosen: Option<&BatchChoice>,
+    ) -> Result<(), BuildError> {
+        let summary = BatchEntry::Concept(line.clone()).summarize();
+        let by = self.approval.by;
+        if rejected {
+            write_judgment(
+                self.store,
+                by,
+                CONCEPT_REJECTED,
+                &line.concept,
+                &[("words", self.words.trim().to_owned())],
+            )?;
+            log(
+                self.store,
+                "rejected",
+                "concept",
+                &line.concept,
+                by.read_text(),
+            )?;
+            self.outcome.rejected.push(summary);
+            return Ok(());
+        }
+        let target = match chosen {
+            None => return Ok(()),
+            Some(BatchChoice::Concept(target)) => target,
+            Some(BatchChoice::Kind(_)) => {
+                self.outcome.failed.push(format!(
+                    "{summary}: a concept line takes term:<name> or new:<kind>"
+                ));
+                return Ok(());
+            }
+        };
+        let correction = Correction::BindConcept {
+            concept: line.concept.clone(),
+            to: target.clone(),
+            words: self.words.to_owned(),
+        };
+        match correct(self.store, &correction, by) {
+            Ok(_) => self.outcome.approved.push(summary),
+            Err(err) => self.outcome.failed.push(format!("{summary}: {err}")),
+        }
+        Ok(())
+    }
+}
+
+pub fn answer_batch(
     store: &Store,
     approval: Approval,
-    decision: &BatchDecision,
+    answer: &BatchAnswer,
 ) -> Result<BatchOutcome, BuildError> {
     let shown = read_shown_batch(store)?.ids;
     if shown.is_empty() {
@@ -315,10 +513,10 @@ pub fn approve_batch(
             "no list was shown yet, so the numbers mean nothing. Show the list first".into(),
         ));
     }
-    let named = decision
+    let named = answer
         .except
         .iter()
-        .chain(decision.choose.iter().map(|(number, _)| number));
+        .chain(answer.choose.iter().map(|(number, _)| number));
     if let Some(wrong) = named
         .clone()
         .find(|number| **number == 0 || **number > shown.len())
@@ -328,31 +526,37 @@ pub fn approve_batch(
             shown.len()
         )));
     }
-    let mut outcome = BatchOutcome::default();
-    for (index, id) in shown.iter().enumerate() {
+    let concepts = list_unbound_concepts(store)?;
+    let mut answering = Answering {
+        store,
+        approval,
+        words: &answer.words,
+        outcome: BatchOutcome::default(),
+    };
+    for (index, key) in shown.iter().enumerate() {
         let number = index + 1;
-        let Ok(proposal) = store.read_proposal(id) else {
-            continue;
-        };
-        if decision.except.contains(&number) {
-            reject(store, id, approval.by)?;
-            outcome.rejected.push(proposal.summarize());
-            continue;
-        }
-        let chosen = decision
+        let rejected = answer.except.contains(&number);
+        let chosen = answer
             .choose
             .iter()
             .find(|(wanted, _)| *wanted == number)
-            .map(|(_, kind)| kind);
-        match approve_with(store, id, approval, chosen) {
-            Ok(done) => outcome.approved.push(done.summarize()),
-            Err(err) => outcome
-                .failed
-                .push(format!("{}: {err}", proposal.summarize())),
+            .map(|(_, choice)| choice);
+        if let Some(concept) = key.strip_prefix(CONCEPT_KEY) {
+            if let Some(line) = concepts.iter().find(|line| line.concept == concept) {
+                answering.answer_concept(line, rejected, chosen)?;
+            }
+            continue;
         }
+        let Some(proposal) = ProposalId::make(key)
+            .ok()
+            .and_then(|id| store.read_proposal(&id).ok())
+        else {
+            continue;
+        };
+        answering.answer_proposal(&proposal, rejected, chosen)?;
     }
     remember_batch(store, &ShownBatch::default())?;
-    Ok(outcome)
+    Ok(answering.outcome)
 }
 
 pub fn list_pending_to_ask(store: &Store, session_id: &str) -> Result<Vec<Proposal>, BuildError> {

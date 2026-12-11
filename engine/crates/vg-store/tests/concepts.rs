@@ -114,3 +114,40 @@ fn the_first_matching_line_owns_a_file() {
     assert_eq!(map.find_concept("src/refund/mod.rs"), Some("환불"));
     assert_eq!(map.find_concept("src/order.rs"), None);
 }
+
+fn make_named_term(id: &str, label: &str, aliases: &[&str]) -> vg_store::StoredTerm {
+    vg_store::StoredTerm {
+        id: vg_model::TermId::make(id).unwrap(),
+        label: label.into(),
+        aliases: aliases.iter().map(|alias| (*alias).into()).collect(),
+        parent: None,
+        kind: None,
+        evidence: None,
+    }
+}
+
+#[test]
+fn a_concept_name_finds_the_term_whose_folded_name_is_the_same() {
+    let ontology = vg_store::Ontology {
+        terms: vec![
+            make_named_term("payment", "결제", &["Billing_API"]),
+            make_named_term("order", "Order Service", &[]),
+        ],
+        ..vg_store::Ontology::default()
+    };
+    let found = |name: &str| {
+        ontology
+            .find_named_term(name)
+            .map(|term| term.label.as_str())
+    };
+    assert_eq!(found("결제"), Some("결제"));
+    assert_eq!(found("  billing-api "), Some("결제"));
+    assert_eq!(found("order_service"), Some("Order Service"));
+    assert_eq!(found("ORDER-SERVICE"), Some("Order Service"));
+    assert_eq!(found("billing"), None);
+    assert_eq!(found("주문"), None);
+    assert_eq!(
+        vg_store::Ontology::fold_name("Billing_API-v2"),
+        "billing api v2"
+    );
+}

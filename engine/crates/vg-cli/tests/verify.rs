@@ -1071,20 +1071,103 @@ fn a13_settled_pair_outside_the_concept_map_gets_its_own_line() {
     }
 }
 
-#[test]
-fn a13_verify_writes_nothing_under_vg_and_leaves_git_status_alone() {
+fn locate_verified_commit(project: &Path) -> PathBuf {
+    project.join(".vg/cache/verified-commit")
+}
+
+fn read_verified_commit(project: &Path) -> Option<String> {
+    fs::read_to_string(locate_verified_commit(project)).ok()
+}
+
+fn read_head(project: &Path) -> String {
+    run_git(project, &["rev-parse", "HEAD"]).trim().to_owned()
+}
+
+fn list_vg_files_but_verified_commit(project: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let verified = locate_verified_commit(project);
+    read_vg_files(project)
+        .into_iter()
+        .filter(|(path, _)| *path != verified)
+        .collect()
+}
+
+fn make_clean_passing_project() -> tempfile::TempDir {
     let dir = make_project();
     make_branch_with_three_new_links(dir.path());
     settle_first_to_spec_and_second_as_detail(dir.path());
     commit_all(dir.path());
+    dir
+}
+
+#[test]
+fn a5_clean_passing_verify_writes_head_and_nothing_else() {
+    let dir = make_clean_passing_project();
+    let files = list_vg_files_but_verified_commit(dir.path());
+    let status = run_git(dir.path(), &["status", "--short"]);
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        read_verified_commit(dir.path()).as_deref().map(str::trim),
+        Some(read_head(dir.path()).as_str())
+    );
+    assert_eq!(list_vg_files_but_verified_commit(dir.path()), files);
+    assert_eq!(run_git(dir.path(), &["status", "--short"]), status);
+}
+
+#[test]
+fn a5_failed_verify_leaves_the_verified_commit_alone() {
+    let dir = make_project();
+    import_place(dir.path(), "src/refund.rs#validate");
+    commit_all(dir.path());
     let files = read_vg_files(dir.path());
     let status = run_git(dir.path(), &["status", "--short", "--ignored"]);
     let run = run_vg(dir.path(), &["verify"]);
-    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert_eq!(read_verified_commit(dir.path()), None);
     assert_eq!(read_vg_files(dir.path()), files);
     assert_eq!(
         run_git(dir.path(), &["status", "--short", "--ignored"]),
         status
+    );
+}
+
+#[test]
+fn a5_edited_or_new_code_file_leaves_the_verified_commit_alone() {
+    let dir = make_clean_passing_project();
+    let first = run_vg(dir.path(), &["verify"]);
+    assert_eq!(first.code, Some(0), "{}{}", first.out, first.err);
+    let verified = read_verified_commit(dir.path()).unwrap();
+    write_file(dir.path(), "src/payment.rs", "pub struct Payment(u8);\n");
+    commit_all(dir.path());
+    write_file(dir.path(), "src/payment.rs", "pub struct Payment(u16);\n");
+    let files = read_vg_files(dir.path());
+    let edited = run_vg(dir.path(), &["verify"]);
+    assert_eq!(edited.code, Some(0), "{}{}", edited.out, edited.err);
+    assert_eq!(read_verified_commit(dir.path()), Some(verified.clone()));
+    assert_eq!(read_vg_files(dir.path()), files);
+    run_git(dir.path(), &["checkout", "-q", "--", "src/payment.rs"]);
+    write_file(dir.path(), "src/extra.rs", "pub struct Extra;\n");
+    let added = run_vg(dir.path(), &["verify"]);
+    assert_eq!(added.code, Some(0), "{}{}", added.out, added.err);
+    assert_eq!(read_verified_commit(dir.path()), Some(verified));
+}
+
+#[test]
+fn a5_ignored_files_and_changes_under_vg_do_not_count_as_changed_code() {
+    let dir = make_clean_passing_project();
+    write_file(dir.path(), ".gitignore", "build/\n");
+    commit_all(dir.path());
+    write_file(dir.path(), "build/out.txt", "output\n");
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "환불 요청: src/refund.rs\n결제: src/payment.rs\n보고: src/report.rs\n주문: src/order.rs\n검토: src/payment.rs\n",
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        read_verified_commit(dir.path()).as_deref().map(str::trim),
+        Some(read_head(dir.path()).as_str())
     );
 }
 
@@ -1110,6 +1193,7 @@ fn a10_diff_has_the_unnumbered_new_link_section_and_verify_summary_does_not() {
         vec![
             "(1)",
             "Frame not checked:",
+            "From 환불 요청",
             "- 환불 요청 -> 주문 in src/refund.rs: use crate::order::Order; (no term is named 환불 요청; no term is named 주문)",
             "Waiting for a spec change: 1. Hidden as implementation detail: 1.",
         ],

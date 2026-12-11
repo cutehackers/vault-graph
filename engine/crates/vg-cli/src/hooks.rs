@@ -1031,9 +1031,8 @@ fn handle_stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<Answer
     if let Some(reminder) = remind_to_record(store, &input.session_id)? {
         return Ok(Some(reminder));
     }
-    let pending = vg_build::list_pending_to_ask(store, &input.session_id)?;
     let new_links = tell_the_new_links(store, &input.session_id);
-    let reason = match (format_the_proposals(store, &pending)?, new_links) {
+    let reason = match (format_the_proposals(store, &input.session_id)?, new_links) {
         (None, Err(err)) => return Err(err),
         (None, Ok(None)) => return Ok(None),
         (None, Ok(Some(links))) => links,
@@ -1068,6 +1067,16 @@ pub(crate) fn format_new_links_for_claude(review: &vg_verify::NewLinkReview) -> 
         .to_owned()
 }
 
+fn is_at_the_verified_commit(store: &Store, dir: &Path) -> bool {
+    let Ok(Some(record)) = store.read_cache(crate::gitflow::VERIFIED_COMMIT_FILE) else {
+        return false;
+    };
+    let verified = record.trim();
+    !verified.is_empty()
+        && verified == crate::new_links::read_head(dir)
+        && !crate::gitflow::has_changed_code(dir)
+}
+
 fn tell_the_new_links(store: &Store, session_id: &str) -> anyhow::Result<Option<String>> {
     if has_shown_the_new_links(store, session_id) {
         return Ok(None);
@@ -1075,6 +1084,9 @@ fn tell_the_new_links(store: &Store, session_id: &str) -> anyhow::Result<Option<
     let Some(dir) = store.locate_root().parent() else {
         return Ok(None);
     };
+    if !is_at_the_verified_commit(store, dir) {
+        return Ok(None);
+    }
     let Ok(review) = crate::new_links::show_new_links(dir, store, None)? else {
         return Ok(None);
     };
@@ -1090,26 +1102,41 @@ fn tell_the_new_links(store: &Store, session_id: &str) -> anyhow::Result<Option<
     )))
 }
 
-fn format_the_proposals(
-    store: &Store,
-    pending: &[vg_model::Proposal],
-) -> anyhow::Result<Option<String>> {
-    if pending.is_empty() {
+fn has_a_concept_to_ask(store: &Store, session_id: &str) -> anyhow::Result<bool> {
+    Ok(
+        crate::graph::has_a_concept_line(&vg_build::list_batch_entries(store)?)
+            && store.mark_once(session_id, "asked")?,
+    )
+}
+
+fn format_the_proposals(store: &Store, session_id: &str) -> anyhow::Result<Option<String>> {
+    let pending = vg_build::list_pending_to_ask(store, session_id)?;
+    if pending.is_empty() && !has_a_concept_to_ask(store, session_id)? {
         return Ok(None);
     }
     let single: Vec<&vg_model::Proposal> = pending
         .iter()
         .filter(|proposal| !proposal.item.is_in_a_batch())
         .collect();
-    let batch = vg_build::show_batch(store)?;
     let mut reason = String::from(
         "[vg] Proposals wait for the user's decision. Show them in a few lines and ask once. If the user says later or does not answer, drop the subject. You will not be asked again in this session.",
     );
+    let batch = vg_build::show_batch_entries(store).unwrap_or_else(|err| {
+        eprintln!("vg hook: {err:#}");
+        reason.push_str(&format!(
+            "\n[vg] The numbered list of kinds and concepts was not read: {err:#}. Tell the user to run `vg doctor` in the project folder."
+        ));
+        Vec::new()
+    });
     if !batch.is_empty() {
         reason.push_str(
             "\nShow this numbered list as it is. Approving all of it is the default, and the user names only the numbers that are wrong, for example \"approve, but not 3\". After the user answered, call vg_review with action approve_batch, `words` set to the user's own words and `except` set to the numbers the user named. Nothing in this list can block a tool call.\n",
         );
         reason.push_str(crate::graph::format_batch(&batch).trim_end());
+        if crate::graph::has_a_concept_line(&batch) {
+            reason.push('\n');
+            reason.push_str(crate::graph::CONCEPT_ANSWER);
+        }
     }
     if !single.is_empty() {
         reason.push_str(&format!(

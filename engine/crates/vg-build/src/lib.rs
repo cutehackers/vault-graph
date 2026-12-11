@@ -18,7 +18,8 @@ pub use answers::SavedAnswers;
 pub use chunk::{ChunkOptions, chunk};
 pub use conflict::{Conflict, find_conflicts, keep_both, list_conflicts, list_conflicts_in};
 pub use correct::{
-    Correction, NamedDefinition, NamedTriple, Quote, Recorded, correct, replace_fact, replay, undo,
+    ConceptTarget, Correction, NamedDefinition, NamedTriple, Quote, Recorded, correct,
+    replace_fact, replay, unbind, undo,
 };
 pub use edit::{
     RuleEdit, edit_proposal, edit_rule, list_rules_sharing_action, preview_rule_edit, retire_rule,
@@ -41,7 +42,7 @@ pub use pipeline::{BuildReport, Builder, hash_content};
 pub use vg_model::SettledLinks;
 pub type DefaultReasoner = vg_reason::OwlRlReasoner;
 pub use review::{
-    BatchDecision, BatchOutcome, StateOutcome, Stated, approve, approve_batch, approve_with,
-    list_batch, list_pending_to_ask, read_batch_shown_at, reject, show_batch, state,
-    write_judgment,
+    BatchAnswer, BatchChoice, BatchEntry, BatchOutcome, StateOutcome, Stated, UnboundConcept,
+    answer_batch, approve, approve_with, list_batch_entries, list_pending_to_ask,
+    read_batch_shown_at, reject, show_batch_entries, state, write_judgment,
 };

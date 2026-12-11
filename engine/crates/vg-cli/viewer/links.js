@@ -60,6 +60,27 @@ function buildDraftBox(draft) {
   );
 }
 
+function buildFrameGroup(group, columns, editable) {
+  const buildLineRow = (line) =>
+    buildElement(
+      "tr",
+      {},
+      [line.pair, line.file, line.evidence, line.reasons.join("; "), editable && buildNewLinkActions(line)]
+        .slice(0, columns.length)
+        .map((cell) => buildElement("td", { class: "q" }, cell)),
+    );
+  const concepts = group.concepts || [{ from: "", lines: group.lines }];
+  const body = concepts.flatMap((concept) => [
+    ...(concept.from ? [buildElement("tr", {}, buildElement("th", { colspan: columns.length }, concept.from))] : []),
+    ...concept.lines.map(buildLineRow),
+  ]);
+  const head = buildElement("tr", {}, columns.map((column) => buildElement("th", {}, column)));
+  return [
+    buildElement("h4", { class: "frameTitle" }, FRAME_NAMES[group.frame] || group.frame, buildElement("em", {}, group.lines.length)),
+    buildElement("table", {}, buildElement("thead", {}, head), buildElement("tbody", {}, body)),
+  ];
+}
+
 function renderNewLinks() {
   const found = GRAPH_INPUT.new_links || { checked: false, reason: "이 자료에는 새 연결이 없습니다." };
   const box = findElement("tLinks");
@@ -75,16 +96,7 @@ function renderNewLinks() {
   }
   const groups = found.groups || [];
   if (!groups.length) parts.push(buildElement("h4", { class: "frameTitle" }, "새 연결"), buildElement("div", { class: "more" }, "정리할 새 연결이 없습니다."));
-  for (const group of groups) {
-    const rows = group.lines.map((line) => [
-      line.pair,
-      line.file,
-      line.evidence,
-      line.reasons.join("; "),
-      editable && buildNewLinkActions(line),
-    ]);
-    parts.push(...buildPlainTable(FRAME_NAMES[group.frame] || group.frame, withActions(["연결", "파일", "근거 줄", "까닭"]), rows, ""));
-  }
+  for (const group of groups) parts.push(...buildFrameGroup(group, withActions(["연결", "파일", "근거 줄", "까닭"]), editable));
   const pairRows = (pairs) => pairs.map((pair) => [pair.pair, editable && buildReopenAction(pair)]);
   const reopenColumns = (columns) => (editable ? [...columns, "되돌리기"] : columns);
   parts.push(

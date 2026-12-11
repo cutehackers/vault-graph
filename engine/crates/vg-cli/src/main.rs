@@ -209,7 +209,7 @@ enum ReviewAction {
     #[command(about = "List pending proposals")]
     List,
     #[command(
-        about = "Approve a pending proposal, or with --all the whole list of kinds and relation definitions"
+        about = "Approve a pending proposal, or with --all the whole list of kinds, relation definitions and concepts"
     )]
     Approve {
         #[arg(help = "Proposal id")]
@@ -228,9 +228,16 @@ enum ReviewAction {
         #[arg(
             long,
             value_delimiter = ',',
-            help = "With --all: the kind for an entry the two models judged differently, as <number>=<kind> or <number>=none"
+            help = "With --all: the kind for an entry the two models judged differently, as <number>=<kind> or <number>=none, and for a concept line <number>=term:<term> (another spelling of that term) or <number>=new:<kind> (a new term of that kind)"
         )]
         choose: Vec<String>,
+    },
+    #[command(
+        about = "Take back the binding of a concept: remove its alias from the term, or the term made for it"
+    )]
+    Unbind {
+        #[arg(help = "Concept name as the concept map writes it")]
+        concept: String,
     },
     #[command(about = "Reject a pending proposal")]
     Reject {
@@ -273,7 +280,7 @@ enum NewLinksAction {
         #[arg(
             long,
             value_delimiter = ',',
-            help = "Numbers that belong in the spec. Each gets an M block draft and waits until an imported spec has the pair. `rest` means every number not named"
+            help = "Numbers that belong in the spec. Each waits until an imported spec has the pair. `vg new-links draft` prints their M block drafts. `rest` means every number not named"
         )]
         spec: Vec<String>,
         #[arg(
@@ -282,6 +289,13 @@ enum NewLinksAction {
             help = "Numbers that are implementation details. They are not asked again. `rest` means every number not named"
         )]
         detail: Vec<String>,
+    },
+    #[command(
+        about = "Print the M block drafts of the pairs that wait for a spec change, as a JSON array of SpecBlock for `bake spec amend`"
+    )]
+    Draft {
+        #[arg(help = "Only this pair, as `<from> -> <to>`, in either direction")]
+        pair: Option<String>,
     },
     #[command(about = "Take back the answer for a pair so that it is asked again")]
     Reopen {
