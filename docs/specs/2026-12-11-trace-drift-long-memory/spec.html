@@ -194,7 +194,7 @@ table.compare th { background: var(--panel); }
 <tr><td>D6</td><td>같은 항목과 자리의 다른 파일 연결이 살아 있으면 근거가 옮겨 간 것으로 보고 지난 기록으로 센다</td><td>decided</td><td>basis X3, X11, D5</td><td>A6</td><td></td><td>583a72e6</td><td>1-trace-drift-judge.md</td></tr>
 <tr><td>D7</td><td>연결의 commit이 지금 브랜치에 들어와 있지 않으면 판정하지 않는다</td><td>proposed</td><td>basis X5, X9</td><td>A7</td><td></td><td>1ae5d030</td><td>1-trace-drift-judge.md, 3-verify-doctor-drift-output.md</td></tr>
 <tr><td>D8</td><td>경로표에 Trace 길을 더하고, 항목을 건넬 때 근거 줄을 붙인다</td><td>proposed</td><td>basis X13, X14, D5, I5</td><td>A9</td><td>global</td><td>81682775</td><td>2-places-table-trace-path.md</td></tr>
-<tr><td>D9</td><td>hook은 근거 줄을 실제로 건넬 때만 열린 파일을 한 번 읽어 줄이 있는지 본다</td><td>proposed</td><td>basis X14, D2, D6, D7, D8, I5</td><td>A9</td><td></td><td>ab9c0e7e</td><td>4-hook-evidence-line.md</td></tr>
+<tr><td>D9</td><td>hook은 근거 줄을 실제로 건넬 때만 열린 파일을 한 번 읽어 줄이 있는지 본다</td><td>proposed</td><td>basis X14, D2, D6, D7, D8, I5</td><td>A9</td><td></td><td>e422a06d</td><td>4-hook-evidence-line.md</td></tr>
 <tr><td>D10</td><td>새 읽기 명령 vg trace show가 파일이나 항목의 연결과 대체된 이전 항목의 연결을 찍는다</td><td>proposed</td><td>basis X4, X8, D3, D12, I1</td><td>A10</td><td></td><td>c6258050</td><td>5-trace-show-places.md</td></tr>
 <tr><td>D11</td><td>새 읽기 명령 vg trace places가 개념마다 근거 줄이 살아 있는 코드 자리를 찍는다</td><td>proposed</td><td>basis X21, D12, I1</td><td>A11</td><td></td><td>c748dd49</td><td>5-trace-show-places.md</td></tr>
 <tr><td>D12</td><td>상태 판정은 vg-verify의 함수 하나이고, verify와 doctor와 두 명령이 함께 쓴다</td><td>proposed</td><td>basis X10, X17, D2, D5, D6, D7, I4</td><td>A3</td><td>global</td><td>a30f31e7</td><td>1-trace-drift-judge.md</td></tr>
@@ -532,7 +532,7 @@ table.compare th { background: var(--panel); }
   data-status="proposed"
   data-basis="X14, D2, D6, D7, D8, I5">
 <h3>D9. hook은 근거 줄을 실제로 건넬 때만 열린 파일을 한 번 읽어 줄이 있는지 본다</h3>
-<p>D8(근거 줄 붙이기)로 건넬 항목이 세션당 한 번 거르기를 지난 뒤에만 열린 파일을 한 번 읽는다. D2(Drift의 뜻)와 같은 비교로 줄이 없으면 <code>recorded line is no longer in this file</code>을 붙인다. 파일이 1 MB를 넘으면 읽지 않고 이 표시도 붙이지 않는다. 줄이 없을 때만 D7(받지 않은 commit)과 D6(옮겨 감)을 확인해 verify가 Drift로 보지 않는 연결에는 표시를 붙이지 않는다. 연결이 없는 파일과 이미 건넨 파일에서는 읽기가 0번이라 I5(파일 열기 10 ms)를 지킨다.</p>
+<p>D8(근거 줄 붙이기)로 건넬 항목이 세션당 한 번 거르기를 지난 뒤에만 열린 파일을 한 번 읽는다. D2(Drift의 뜻)와 같은 비교로 줄이 없으면 <code>recorded line is no longer in this file</code>을 붙인다. 파일이 1 MB를 넘으면 읽지 않고 이 표시도 붙이지 않는다. 줄이 없을 때만 D7(받지 않은 commit)과 D6(옮겨 감)을 확인해 그 연결에는 표시를 붙이지 않는다. 옮겨 간 파일을 읽지 못해도 붙이지 않는다. 연결이 없거나 이미 건넨 파일은 읽지 않아 I5(10 ms)를 지킨다.</p>
 </article>
 <article class="block" id="D10"
   data-by="가정 (사람이 위임함 2026-12-11: 이전 설계 따라가기)"
