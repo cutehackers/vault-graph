@@ -658,98 +658,98 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A1"
   data-covers="I2, I3, D1, D2, D3"
   data-check="engine/crates/vg-cli/tests/verify.rs, engine/crates/vg-cli/tests/commands.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-cli/tests/verify.rs` `a1_three_changed_lines_of_five_links_are_three_drift_lines_and_exit_zero`; `engine/crates/vg-cli/tests/commands.rs` `doctor_tells_drift_in_one_warning_with_the_first_three_and_fails_nothing_more` (cargo xtask ci exit 0)">
 <h3>A1. 근거 줄이 바뀐 연결은 모두 Drift 줄로 나오고 exit code는 그대로다</h3>
 <p>연결 다섯 가운데 셋의 정의 줄을 고치면 <code>vg verify</code>는 Drift 줄 셋과 <code>Trace layer: 5 links, 3 drift, 0 past, 0 unchecked</code>를 찍는다. 줄에는 기록된 줄과 commit 앞 7자리가 있다. 다른 실패가 없으면 exit 0이다. 파일을 지운 연결의 줄은 <code>does not exist</code>로 끝난다. <code>vg doctor</code>는 건수와 앞의 3개를 경고 하나로 찍고 failed 수는 그대로다.</p>
 </article>
 <article class="block" id="A2"
   data-covers="I1"
   data-check="engine/crates/vg-cli/tests/verify.rs, engine/crates/vg-cli/tests/trace.rs, engine/crates/vg-cli/tests/hooks.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-cli/tests/trace.rs` `a2_no_command_or_hook_changes_a_byte_of_the_trace_folder`; also the folder comparisons in verify.rs a1/a5/a8 and hooks.rs `a_file_with_only_a_trace_link_tells_the_item_with_its_recorded_line_once">
 <h3>A2. 어떤 명령과 hook을 돌려도 Trace 파일은 바이트까지 그대로다</h3>
 <p>Drift, past, unchecked 연결이 섞인 Trace에서 <code>vg verify</code>, <code>vg doctor</code>, <code>vg trace show</code>, <code>vg trace places</code>, pre-tool hook을 돌린 뒤 Trace 폴더의 파일 목록과 내용이 같다.</p>
 </article>
 <article class="block" id="A3"
   data-covers="D2, D12, I4, F5, F9"
   data-check="engine/crates/vg-verify/tests/trace_drift.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-verify/tests/trace_drift.rs` `keeps_a_link_alive_when_only_the_indent_changed`, `reports_drift_when_one_character_changed`, `reports_drift_for_a_missing_file_and_says_so`, `reports_drift_for_a_file_that_cannot_be_read`, `keeps_a_link_alive_until_the_last_copy_of_the_line_goes`, `does_not_read_a_file_outside_the_project`, `promises_the_places_the_checks_report">
 <h3>A3. 판정 함수는 줄 글만 비교하고, 약속된 자리 목록은 검사 결과의 자리와 같다</h3>
 <p>들여쓰기만 바뀐 줄은 살아 있다. 한 글자가 바뀐 줄, 없는 파일, 읽기 오류는 Drift다. 같은 줄 둘 가운데 하나만 지우면 살아 있고 둘 다 지우면 Drift다. <code>../x.rs</code>와 절대 경로는 unchecked이고 읽기 함수가 불리지 않는다. 함수는 코드 reader 없이 돈다. 코드 위치, 설계 관계, 불변 조건을 가진 Intent layer에서 만든 목록이 같은 layer의 검사 결과에 나온 항목과 자리와 같다.</p>
 </article>
 <article class="block" id="A4"
   data-covers="D4"
   data-check="engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-cli/tests/verify.rs` `a4_a_changed_signature_shows_the_current_line_and_a_removed_definition_does_not`; unit test `a4_the_current_line_follows_a_drift_line_only_for_the_same_place_converging_on_another_line` in `engine/crates/vg-cli/src/trace.rs">
 <h3>A4. 서명만 바뀐 정의는 Drift 줄 끝에 지금 줄이 붙는다</h3>
 <p><code>fn refund(a)</code>로 기록된 자리가 지금 <code>fn refund(a, b)</code>로 Convergence이면 Drift 줄이 <code> | now: fn refund(a, b)</code>로 끝난다. 정의가 사라져 Absence이면 붙지 않는다.</p>
 </article>
 <article class="block" id="A5"
   data-covers="D5, F6"
   data-check="engine/crates/vg-verify/tests/trace_drift.rs, engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-cli/tests/verify.rs` `a5_replaced_removed_and_moved_links_are_past_and_the_old_place_drifts_until_at_changes`; `engine/crates/vg-verify/tests/trace_drift.rs` `counts_links_the_spec_no_longer_promises_as_past`, `reports_the_old_place_as_drift_until_the_spec_changes">
 <h3>A5. 대체된 항목, 사라진 항목, 자리가 바뀐 연결은 Drift 줄 없이 past로 세어진다</h3>
 <p>근거 줄이 없는 연결 셋을 둔다. 하나는 다른 항목이 <code>supersedes</code>로 대체한 항목의 것이다. 하나는 intent 파일이 지워진 스펙의 것이다. 하나는 <code>at</code>이 <code>src/a.rs#Foo</code>에서 <code>src/b.rs#Foo</code>로 바뀐 항목의 옛 자리 것이다. 요약은 <code>0 drift, 3 past</code>다. <code>at</code>을 고치기 전에는 셋째가 Drift 줄로 나온다.</p>
 </article>
 <article class="block" id="A6"
   data-covers="D6"
   data-check="engine/crates/vg-verify/tests/trace_drift.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-verify/tests/trace_drift.rs` `counts_a_moved_link_as_past_while_the_new_one_lives">
 <h3>A6. import가 다른 파일로 옮겨 간 설계 관계의 옛 연결은 past이고, 새 연결도 죽으면 둘 다 Drift다</h3>
 <p>같은 항목과 자리에 <code>a.rs</code> 연결과 <code>b.rs</code> 연결이 있다. <code>a.rs</code>의 줄만 없으면 Drift 0, past 1이다. <code>b.rs</code>의 줄도 없애면 Drift 2다.</p>
 </article>
 <article class="block" id="A7"
   data-covers="D7, F4"
   data-check="engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-cli/tests/verify.rs` `a7_a_link_of_a_commit_not_yet_received_is_unchecked_until_main_is_merged`, `f4_outside_git_every_link_is_judged_by_its_line">
 <h3>A7. 아직 받지 않은 commit의 연결은 unchecked이고, git이 없으면 모두 판정한다</h3>
 <p>main의 새 commit으로 기록된 연결을 그 commit 전에 갈라진 브랜치에서 보면 Drift 줄 없이 <code>1 unchecked</code>다. main을 merge하면 판정된다. 저장소에 없는 commit hash의 연결도 unchecked다. git 저장소가 아닌 폴더에서는 같은 연결이 줄에 따라 살아 있음이나 Drift가 된다.</p>
 </article>
 <article class="block" id="A8"
   data-covers="F1, F2, F3, I6"
   data-check="engine/crates/vg-cli/tests/verify.rs, engine/crates/vg-cli/tests/commands.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-cli/tests/verify.rs` `a8_without_a_trace_file_verify_and_doctor_say_nothing_of_trace_or_drift`, `a8_one_broken_trace_file_leaves_the_drift_of_the_other_spec`, `a8_links_of_a_spec_with_a_broken_intent_file_are_unchecked_not_past`; `engine/crates/vg-cli/tests/commands.rs` `doctor_tells_drift_in_one_warning_...` (doctor output without a trace has no &quot;Trace&quot; or &quot;Drift&quot;)">
 <h3>A8. Trace가 없으면 출력이 변경 전과 같고, 깨진 파일은 그 스펙만 판정에서 빠진다</h3>
 <p>Trace 파일이 없는 프로젝트의 <code>vg verify</code>와 <code>vg doctor</code> 출력에 "Trace"와 "Drift"가 없다. Trace가 있어도 <code>Intent layer: &lt;n&gt; failed, &lt;m&gt; unchecked</code> 줄은 그대로다. 스펙 둘 가운데 하나의 Trace 파일이 깨지면 다른 스펙의 Drift는 그대로 나온다. intent 파일이 깨진 스펙의 연결은 past가 아니라 unchecked로 세어진다.</p>
 </article>
 <article class="block" id="A9"
   data-covers="D8, D9, F7, I5"
   data-check="engine/crates/vg-cli/tests/hooks.rs, engine/crates/vg-verify/tests/intent_places.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-cli/tests/hooks.rs` `a_file_with_only_a_trace_link_tells_the_item_with_its_recorded_line_once`, `a_recorded_line_that_left_the_file_is_said_to_be_gone`, `a_file_the_hook_cannot_read_gets_the_recorded_line_without_the_gone_mark`, `a_replaced_item_with_a_trace_link_tells_nothing`, `trace_items_keep_the_limits_and_a_long_line_is_cut`, `a_changed_trace_file_remakes_the_table_and_a_broken_one_is_skipped`; `engine/crates/vg-verify/tests/intent_places.rs` `a_cache_text_of_format_1_is_discarded`, `the_place_sources_name_the_trace_files_so_a_trace_change_remakes_the_table">
 <h3>A9. 파일 hook은 Trace 길로 온 항목을 근거 줄과 함께 한도 안에서 건넨다</h3>
 <p><code>at</code>도 관찰한 연결도 없고 Trace 연결만 있는 파일을 Read하면 항목과 근거 줄이 additionalContext에 나온다. 줄이 파일에 없으면 <code>recorded line is no longer in this file</code>이 붙는다. 아직 없는 파일과 1 MB를 넘는 파일에는 그 표시가 없다. 대체된 항목은 나오지 않는다. 항목은 5개, 글은 1200자를 넘지 않고, 같은 세션의 둘째 Read에는 나오지 않는다. Trace 파일을 바꾸면 경로표가 다시 만들어진다. 형식 번호 1인 옛 cache는 버려진다.</p>
 </article>
 <article class="block" id="A10"
   data-covers="D10, F8"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-cli/tests/trace.rs` `a10_show_prints_the_links_of_a_file_with_their_states`, `a10_show_follows_replaced_items_back_to_their_recorded_lines`, `f8_show_ends_on_items_that_replace_each_other_and_fails_without_a_store">
 <h3>A10. vg trace show는 파일의 연결과, 항목의 연결과 이전 항목의 연결을 찍는다</h3>
 <p>파일을 주면 그 파일의 연결이 상태와 함께 나온다. 두 번 대체된 항목을 주면 지금 항목의 연결 뒤에 이전 두 항목의 연결이 그때의 근거 줄과 commit으로 나온다. 이전 스펙의 intent 파일을 지워도 그 연결은 나온다. 대체된 항목을 주면 대체한 항목이 한 줄로 나온다. 연결이 없는 인자는 한 줄과 exit 0이다. 서로 대체하는 두 항목에서도 끝난다.</p>
 </article>
 <article class="block" id="A11"
   data-covers="D11"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="`engine/crates/vg-cli/tests/trace.rs` `a11_places_lists_only_living_places_by_concept_and_json_says_the_same">
 <h3>A11. vg trace places는 개념마다 살아 있는 자리만 찍고, --json은 같은 내용을 낸다</h3>
 <p>concept map에 <code>refund: src/refund/</code>가 있으면 <code>src/refund/a.rs#Refund</code>의 살아 있는 연결이 <code>refund</code> 줄로 나온다. Drift와 past 연결은 나오지 않는다. 어느 개념에도 들지 않는 파일은 <code>unmapped</code>로 나온다. 두 번 돌린 출력은 같다. <code>--json</code> 출력은 JSON 배열이고 줄 수가 같다.</p>
 </article>
 <article class="block" id="A12"
   data-covers="D14, I5"
   data-check="수동: cargo xtask measure를 돌려 Trace 연결 5,000개가 든 측정 저장소에서 파일 열기 세 경우의 중앙값이 10 ms 이하, 최악이 300 ms 미만인지 본다"
-  data-evidence="">
+  data-evidence="수동. I also ran `cargo xtask measure` in `engine/` (exit 0): `file open, first told: median 7.1ms, worst 7.4ms of 30 runs ... 10000 spec items (5000 observed links, 5000 trace links)`; nothing named 6.9 ms / 7.1 ms, already told 6.9 ms / 7.2 ms. The person can rerun `cargo xtask measure` and compare with `engine/docs/verification.md`.">
 <h3>A12. Trace 연결이 많은 저장소에서도 파일 열기는 중앙값 10 ms 안이다</h3>
 <p>"first told"의 글에 근거 줄이 들어 있다. 한도를 넘으면 measure가 실패한다. 잰 값은 <code>engine/docs/verification.md</code>에 적는다.</p>
 </article>
 <article class="block" id="A13"
   data-covers="D13, I4"
   data-check="수동: cargo xtask ci를 돌리고, 새 vg-verify 모듈이 모델 crate와 코드 reader와 파일 쓰기를 쓰지 않는지, engine/ARCHITECTURE.md와 결정 기록 0072와 결정 0068 한계 절이 이 스펙과 맞는지 읽어 본다"
-  data-evidence="">
+  data-evidence="수동. I also ran `cargo xtask ci` in `engine/` (exit 0, every `test result: ok`) and read `engine/crates/vg-verify/src/trace_drift.rs` (no model crate, code reader or file write), `engine/ARCHITECTURE.md`, decision 0072, the 0068 limits line and backlog 0021: they match the spec. The person reads the same documents to confirm.">
 <h3>A13. 계층 규칙과 문서가 맞다</h3>
 <p>판정 모듈은 줄 글 비교만 한다. ARCHITECTURE의 여섯 절과 새 결정 기록이 상태 넷, 출력 줄, 두 명령, 경로표의 셋째 길을 적는다. backlog에 bake 쪽 일이 적혀 있다.</p>
 </article>
 <article class="block" id="A14"
   data-covers="I1, I2"
   data-check="수동: 7단계가 들어온 이 저장소에서 vg trace record 뒤에 기록된 정의 줄 하나를 고치고 vg verify를 돌려 그 연결이 Drift 줄로 나오는지, Trace 폴더의 shasum이 앞뒤로 같은지 본다"
-  data-evidence="">
+  data-evidence="수동. Done by the author in a made-up repository and recorded in `engine/docs/verification.md`, because this repository has no `.vg`. To check it as written, the person runs `vg trace record` in a repository with a `.vg` and a recorded trace, changes one recorded definition line, runs `vg verify`, and compares `shasum` of `.vg/ontology/trace` before and after.">
 <h3>A14. 실제 저장소에서 설계문서의 끝난 기준 둘을 확인한다</h3>
 <p>근거 줄이 바뀐 연결이 Drift로 보고된다. Drift 때문에 지워지거나 바뀐 연결이 0개다.</p>
 </article>
