@@ -686,3 +686,13 @@ Run on 2026-12-11 with the release binary in the same clone as above: ten concep
 - With `rel` filled in, the draft went through `bake spec amend` into an approved spec of a bake task. bake added it as M2, wrote one line in `amendments.jsonl`, and imported the spec into vg.
 - After the import, `vg new-links draft` printed `[]`, and `vg new-links` showed no link to settle. One of the four "implementation detail" pairs was no longer a new link, because M1 of the same spec already had it.
 - The first run showed that a draft with an empty `rel` carried the title "viewer links", which bake kept after `rel` was filled. The draft now leaves the title empty when `rel` is empty, and bake writes "from rel to".
+
+## Drift and the trace as long memory (decision 0072)
+
+Measured and checked on 2026-12-11 on the development Mac (Apple M5 Max, 36 GB) with the release build.
+
+- `cargo xtask measure` with 5,000 terms, 5,000 facts, 10,000 Intent layer items, 5,000 observed links and 5,000 trace links (one per file, in one trace file): a file open took 7.0 ms in the median and 7.2 ms at worst when nothing was named, 7.3 ms and 7.5 ms when items were told with their recorded line (the opened file is read once), and 7.0 ms and 7.2 ms when they were already told. The limits are 10 ms in the median and 300 ms at worst. The measure fails when the told text has no `recorded line:` of the opened file.
+- Not measured: the fingerprint of hundreds of trace files, and a file close to the 1 MB limit of the hook.
+- This repository has no `.vg` folder, so the done-when of the design was seen in a made-up repository: one spec item with `at` `src/refund.rs#validate`, one commit, `vg trace record` (`recorded 1 commits of main: 1 links changed`). `vg verify` then printed `Trace layer: 1 links, 0 drift, 0 past, 0 unchecked`. After `amount: u64` became `amount: u32` in the defined line, it printed `Drift\t2026-12-11-refund:D1\tsrc/refund.rs\tpub fn validate(amount: u64) -> bool { (commit 95ff060) | now: pub fn validate(amount: u32) -> bool {` and `Trace layer: 1 links, 1 drift, 0 past, 0 unchecked`. `vg doctor` printed one warning ending in "The links stay", `vg trace show src/refund.rs` printed the same link as `Drift`, and `vg trace places` printed nothing. `shasum` of the trace folder was the same before and after all four commands.
+- Read by hand: `trace_drift.rs` in `vg-verify` uses `vg-model` and `vg-store` types only, takes the file reader and the ancestor check as functions, and has no code reader, no model call and no file write.
+- Not yet seen: Drift in a real project with a recorded trace, and the hook text in a real Claude Code session.

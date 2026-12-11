@@ -597,6 +597,205 @@ fn an_import_makes_the_index_stale_and_a_missing_index_gives_the_same_answer() {
     assert_eq!(open_file(dir.path(), "i2", "src/refund.rs"), fresh);
 }
 
+const REFUND_SPEC: &str = "2026-12-10-refund";
+const TRACE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+const IMPORT_LINE: &str = "use crate::refund::Request;";
+const NO_LONGER: &str = "recorded line is no longer in this file";
+
+fn make_trace_link(block: &str, place: &str, file: &str, line: &str) -> vg_model::TraceLink {
+    vg_model::TraceLink {
+        item: vg_model::IntentId::make(REFUND_SPEC, block).unwrap(),
+        place: place.to_owned(),
+        file: file.to_owned(),
+        evidence_line: line.to_owned(),
+        commit: TRACE_COMMIT.to_owned(),
+    }
+}
+
+fn write_trace(project: &Path, links: &[vg_model::TraceLink]) {
+    let folder = project.join(".vg/ontology/trace");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join(format!("{REFUND_SPEC}.ttl")),
+        vg_model::trace::write_trace_file(links),
+    )
+    .unwrap();
+}
+
+fn read_trace_folder(project: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(project.join(".vg/ontology/trace"))
+        .unwrap()
+        .map(|entry| {
+            let path = entry.unwrap().path();
+            (
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                std::fs::read(&path).unwrap(),
+            )
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+fn make_order_project(order_text: &str) -> tempfile::TempDir {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(dir.path().join("src/order.rs"), order_text).unwrap();
+    import_spec(
+        dir.path(),
+        vec![make_spec_block(
+            "M12",
+            "Order has refund requests",
+            &[("from", "Order"), ("rel", "has"), ("to", "Refund request")],
+        )],
+        json!([]),
+    );
+    write_trace(
+        dir.path(),
+        &[make_trace_link(
+            "M12",
+            "Order has Refund request",
+            "src/order.rs",
+            IMPORT_LINE,
+        )],
+    );
+    dir
+}
+
+#[test]
+fn a_file_with_only_a_trace_link_tells_the_item_with_its_recorded_line_once() {
+    let dir = make_order_project("mod order {\n    use crate::refund::Request;\n}\n");
+    let before = read_trace_folder(dir.path());
+    let first = open_file(dir.path(), "t1", "src/order.rs");
+    assert!(
+        first.contains("design relation M12 (2026-12-10-refund): Order has refund requests"),
+        "{first}"
+    );
+    assert!(
+        first.contains(&format!("recorded line: {IMPORT_LINE}")),
+        "{first}"
+    );
+    assert!(!first.contains(NO_LONGER), "{first}");
+    assert!(!tell_intent(&open_file(dir.path(), "t1", "src/order.rs")));
+    assert_eq!(read_trace_folder(dir.path()), before);
+}
+
+#[test]
+fn a_recorded_line_that_left_the_file_is_said_to_be_gone() {
+    let dir = make_order_project("use crate::refund::Other;\n");
+    let before = read_trace_folder(dir.path());
+    let out = open_file(dir.path(), "t2", "src/order.rs");
+    assert!(
+        out.contains(&format!("recorded line: {IMPORT_LINE}")),
+        "{out}"
+    );
+    assert!(out.contains(NO_LONGER), "{out}");
+    assert_eq!(read_trace_folder(dir.path()), before);
+}
+
+#[test]
+fn a_file_the_hook_cannot_read_gets_the_recorded_line_without_the_gone_mark() {
+    let missing = make_order_project("");
+    std::fs::remove_file(missing.path().join("src/order.rs")).unwrap();
+    let out = open_file(missing.path(), "t3", "src/order.rs");
+    assert!(
+        out.contains(&format!("recorded line: {IMPORT_LINE}")),
+        "{out}"
+    );
+    assert!(!out.contains(NO_LONGER), "{out}");
+    let large = make_order_project(&"x".repeat(1024 * 1024 + 1));
+    let out = open_file(large.path(), "t3", "src/order.rs");
+    assert!(
+        out.contains(&format!("recorded line: {IMPORT_LINE}")),
+        "{out}"
+    );
+    assert!(!out.contains(NO_LONGER), "{out}");
+}
+
+#[test]
+fn a_replaced_item_with_a_trace_link_tells_nothing() {
+    let dir = make_order_project("use crate::refund::Request;\n");
+    import_spec(
+        dir.path(),
+        vec![
+            make_spec_block(
+                "M12",
+                "Order has refund requests",
+                &[("from", "Order"), ("rel", "has"), ("to", "Refund request")],
+            ),
+            make_spec_block(
+                "M13",
+                "Order owns refund requests",
+                &[
+                    ("from", "Order"),
+                    ("rel", "owns"),
+                    ("to", "Refund request"),
+                    ("replaces", "M12"),
+                ],
+            ),
+        ],
+        json!([]),
+    );
+    assert!(!tell_intent(&open_file(dir.path(), "t4", "src/order.rs")));
+}
+
+#[test]
+fn trace_items_keep_the_limits_and_a_long_line_is_cut() {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    let long_line = format!("fn decide() {{ {} }}", "a".repeat(400));
+    std::fs::write(dir.path().join("src/pay.rs"), format!("{long_line}\n")).unwrap();
+    let mut blocks = Vec::new();
+    let mut links = Vec::new();
+    for n in 1..=7 {
+        blocks.push(make_spec_block(
+            &format!("D{n}"),
+            &format!("Pay decision {n}"),
+            &[("at", "src/pay.rs#decide")],
+        ));
+        links.push(make_trace_link(
+            &format!("D{n}"),
+            "src/pay.rs#decide",
+            "src/pay.rs",
+            &long_line,
+        ));
+    }
+    import_spec(dir.path(), blocks, json!([]));
+    write_trace(dir.path(), &links);
+    let out = open_file(dir.path(), "t5", "src/pay.rs");
+    let context = out
+        .split("Approved spec items")
+        .nth(1)
+        .unwrap_or_default()
+        .to_owned();
+    assert_eq!(context.matches("recorded line: ").count(), 5, "{out}");
+    assert!(context.contains(&format!("{}…", "a".repeat(100))), "{out}");
+    assert!(!context.contains(&"a".repeat(121)), "{out}");
+    assert!(context.chars().count() <= 1300, "{out}");
+    assert!(!out.contains(NO_LONGER), "{out}");
+}
+
+#[test]
+fn a_changed_trace_file_remakes_the_table_and_a_broken_one_is_skipped() {
+    let dir = make_order_project("use crate::refund::Request;\n");
+    let trace = dir
+        .path()
+        .join(format!(".vg/ontology/trace/{REFUND_SPEC}.ttl"));
+    let written = std::fs::read(&trace).unwrap();
+    std::fs::write(&trace, "this is not turtle <").unwrap();
+    assert!(!tell_intent(&open_file(dir.path(), "t6", "src/order.rs")));
+    std::fs::write(&trace, &written).unwrap();
+    let out = open_file(dir.path(), "t6", "src/order.rs");
+    assert!(out.contains("design relation M12"), "{out}");
+    std::fs::write(
+        dir.path().join(".vg/cache/intent-places"),
+        "vg-intent-places 1\n\"\"\n{}\n",
+    )
+    .unwrap();
+    let out = open_file(dir.path(), "t7", "src/order.rs");
+    assert!(out.contains("design relation M12"), "{out}");
+}
+
 fn run_git(dir: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
         .arg("-C")

@@ -1,13 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
 
+use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
+use vg_model::trace::write_trace_file;
 use vg_model::{
-    ActionDefinition, ActionId, Basis, Constraint, Evidence, Proposal, ProposalId, ProposalItem,
-    Rule, RuleId, Source,
+    ActionDefinition, ActionId, Basis, Constraint, Evidence, IntentId, Proposal, ProposalId,
+    ProposalItem, Rule, RuleId, Source, TraceLink,
 };
 use vg_store::Store;
 
@@ -573,4 +575,148 @@ fn doctor_names_the_record_branch_and_shows_the_trace_status() {
         "{}",
         run.out
     );
+}
+
+fn read_head(dir: &Path) -> String {
+    let done = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    assert!(done.status.success());
+    String::from_utf8(done.stdout).unwrap().trim().to_owned()
+}
+
+fn import_places(project: &Path, spec: &str, names: &[&str]) {
+    let blocks: Vec<Value> = names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            json!({
+                "id": format!("M{}", index + 1),
+                "kind": "M",
+                "title": format!("title of {name}"),
+                "text": format!("body of {name}"),
+                "file": "docs/specs/spec.html",
+                "line": 5,
+                "hash": "0a1b2c3d",
+                "fields": [{ "name": "at", "value": format!("src/{name}.rs#{name}"), "line": 6 }],
+            })
+        })
+        .collect();
+    let export = json!({
+        "format": 1,
+        "spec": spec,
+        "file": format!("docs/specs/{spec}/spec.html"),
+        "blocks": blocks,
+    });
+    let input = project.join("export.json");
+    std::fs::write(&input, export.to_string()).unwrap();
+    let run = run_vg(
+        project,
+        &["intent", "import", &input.display().to_string()],
+        "",
+    );
+    std::fs::remove_file(&input).unwrap();
+    assert!(run.ok, "{}{}", run.out, run.err);
+}
+
+fn read_trace_folder(project: &Path) -> BTreeMap<String, Vec<u8>> {
+    std::fs::read_dir(project.join(".vg/ontology/trace"))
+        .unwrap()
+        .map(|entry| {
+            let path = entry.unwrap().path();
+            (
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                std::fs::read(&path).unwrap(),
+            )
+        })
+        .collect()
+}
+
+fn find_summary(out: &str) -> (String, String) {
+    let line = out
+        .lines()
+        .rev()
+        .find(|line| line.contains(" failed, ") && line.ends_with(" warning(s)"))
+        .unwrap();
+    let (failed, warned) = line.split_once(" failed, ").unwrap();
+    (failed.to_owned(), warned.to_owned())
+}
+
+#[test]
+fn doctor_tells_drift_in_one_warning_with_the_first_three_and_fails_nothing_more() {
+    let spec = "2026-12-09-refund";
+    let names = ["one", "two", "three", "four", "five"];
+    let dir = make_team_project();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    for name in names {
+        std::fs::write(
+            dir.path().join(format!("src/{name}.rs")),
+            format!("pub fn {name}() {{}}\n"),
+        )
+        .unwrap();
+    }
+    import_places(dir.path(), spec, &names);
+    let without = run_vg(dir.path(), &["doctor"], "");
+    assert!(!without.out.contains("Trace"), "{}", without.out);
+    assert!(!without.out.contains("Drift"), "{}", without.out);
+
+    let commit = read_head(dir.path());
+    let links: Vec<TraceLink> = names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| TraceLink {
+            item: IntentId::make(spec, &format!("M{}", index + 1)).unwrap(),
+            place: format!("src/{name}.rs#{name}"),
+            file: format!("src/{name}.rs"),
+            evidence_line: format!("pub fn {name}() {{}}"),
+            commit: commit.clone(),
+        })
+        .collect();
+    std::fs::create_dir_all(dir.path().join(".vg/ontology/trace")).unwrap();
+    std::fs::write(
+        dir.path().join(format!(".vg/ontology/trace/{spec}.ttl")),
+        write_trace_file(&links),
+    )
+    .unwrap();
+    let before = read_trace_folder(dir.path());
+    let alive = run_vg(dir.path(), &["doctor"], "");
+    assert_eq!(alive.out, without.out);
+
+    for name in ["one", "two", "three", "four"] {
+        std::fs::write(
+            dir.path().join(format!("src/{name}.rs")),
+            format!("pub fn {name}(amount: u64) {{}}\n"),
+        )
+        .unwrap();
+    }
+    let run = run_vg(dir.path(), &["doctor"], "");
+    assert_eq!(run.ok, without.ok, "{}{}", run.out, run.err);
+    let warnings: Vec<&str> = run
+        .out
+        .lines()
+        .filter(|line| line.contains("Drift"))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{}", run.out);
+    assert!(
+        warnings[0].starts_with("warn  4 trace link(s) are Drift"),
+        "{}",
+        warnings[0]
+    );
+    assert!(
+        warnings[0].contains(&format!(
+            ": {spec}:M1 src/one.rs; {spec}:M2 src/two.rs; {spec}:M3 src/three.rs and 1 more. The links stay"
+        )),
+        "{}",
+        warnings[0]
+    );
+    assert!(!warnings[0].contains("src/four.rs"), "{}", warnings[0]);
+    assert!(run.out.contains("`vg verify`"), "{}", run.out);
+    let (failed, warned) = find_summary(&run.out);
+    let (failed_before, warned_before) = find_summary(&without.out);
+    assert_eq!(failed, failed_before, "{}", run.out);
+    assert_ne!(warned, warned_before, "{}", run.out);
+    assert_eq!(read_trace_folder(dir.path()), before);
 }

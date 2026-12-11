@@ -243,7 +243,7 @@ where
         .map_err(|error| error.to_string())
 }
 
-fn describe_relation(relation: &DesignRelation) -> String {
+pub(crate) fn describe_relation(relation: &DesignRelation) -> String {
     format!("{} {} {}", relation.from, relation.rel, relation.to)
 }
 

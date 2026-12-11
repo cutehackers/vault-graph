@@ -848,3 +848,376 @@ fn a24_trace_status_and_doctor_show_done_failed_and_running() {
         ],
     );
 }
+
+fn make_hand_link(spec: &str, block: &str, place: &str, file: &str, line: &str) -> TraceLink {
+    TraceLink {
+        item: vg_model::IntentId::make(spec, block).unwrap(),
+        place: place.to_owned(),
+        file: file.to_owned(),
+        evidence_line: line.to_owned(),
+        commit: String::new(),
+    }
+}
+
+fn write_links(project: &Path, spec: &str, links: &[TraceLink]) {
+    let commit = git(project, &["rev-parse", "HEAD"]);
+    let links: Vec<TraceLink> = links
+        .iter()
+        .cloned()
+        .map(|link| TraceLink {
+            commit: commit.clone(),
+            ..link
+        })
+        .collect();
+    let path = locate_trace(project, spec);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, vg_model::trace::write_trace_file(&links)).unwrap();
+}
+
+fn read_trace_folder(project: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut files: Vec<(String, Vec<u8>)> = fs::read_dir(project.join(".vg/ontology/trace"))
+        .unwrap()
+        .map(|entry| {
+            let path = entry.unwrap().path();
+            (
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                fs::read(&path).unwrap(),
+            )
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+fn show(project: &Path, target: &str) -> String {
+    let run = run_vg(project, &["trace", "show", target]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    run.out
+}
+
+fn read_short_head(project: &Path) -> String {
+    git(project, &["rev-parse", "HEAD"])[..7].to_owned()
+}
+
+#[test]
+fn a10_show_prints_the_links_of_a_file_with_their_states() {
+    let dir = make_team_project();
+    write_file(dir.path(), "src/refund.rs", "    pub fn validate() {}\n");
+    import(
+        dir.path(),
+        SPEC,
+        vec![
+            at("D1", "src/refund.rs#validate"),
+            at("D2", "src/refund.rs#gone"),
+        ],
+    );
+    commit_all(dir.path(), "refund");
+    write_links(
+        dir.path(),
+        SPEC,
+        &[
+            make_hand_link(
+                SPEC,
+                "D1",
+                "src/refund.rs#validate",
+                "src/refund.rs",
+                "pub fn validate() {}",
+            ),
+            make_hand_link(
+                SPEC,
+                "D2",
+                "src/refund.rs#gone",
+                "src/refund.rs",
+                "pub fn gone() {}",
+            ),
+            make_hand_link(
+                SPEC,
+                "D2",
+                "src/other.rs#gone",
+                "src/other.rs",
+                "fn gone() {}",
+            ),
+        ],
+    );
+    let head = read_short_head(dir.path());
+    let expected = format!(
+        "Alive\t{SPEC}:D1\tsrc/refund.rs\tpub fn validate() {{}} (commit {head})\n\
+         Drift\t{SPEC}:D2\tsrc/refund.rs\tpub fn gone() {{}} (commit {head})\n"
+    );
+    assert_eq!(show(dir.path(), "src/refund.rs"), expected);
+    assert_eq!(show(dir.path(), "./src/refund.rs"), expected);
+    let full = dir.path().join("src/refund.rs").display().to_string();
+    assert_eq!(show(dir.path(), &full), expected);
+    assert_eq!(
+        show(dir.path(), "src/none.rs"),
+        "no trace links for src/none.rs\n"
+    );
+    assert_eq!(
+        show(dir.path(), &format!("{SPEC}:D9")),
+        format!("no trace links for {SPEC}:D9\n")
+    );
+}
+
+#[test]
+fn a10_show_follows_replaced_items_back_to_their_recorded_lines() {
+    let dir = make_team_project();
+    write_file(dir.path(), "src/new.rs", "fn c() {}\n");
+    import(dir.path(), OTHER, vec![at("D1", "src/old.rs#a")]);
+    import(
+        dir.path(),
+        SPEC,
+        vec![
+            make_block(
+                "D1",
+                &[("at", "src/mid.rs#b"), ("replaces", &format!("{OTHER}:D1"))],
+            ),
+            make_block("D2", &[("at", "src/new.rs#c"), ("replaces", "D1")]),
+        ],
+    );
+    commit_all(dir.path(), "specs");
+    write_links(
+        dir.path(),
+        OTHER,
+        &[make_hand_link(
+            OTHER,
+            "D1",
+            "src/old.rs#a",
+            "src/old.rs",
+            "fn a() {}",
+        )],
+    );
+    write_links(
+        dir.path(),
+        SPEC,
+        &[
+            make_hand_link(SPEC, "D1", "src/mid.rs#b", "src/mid.rs", "fn b() {}"),
+            make_hand_link(SPEC, "D2", "src/new.rs#c", "src/new.rs", "fn c() {}"),
+        ],
+    );
+    let head = read_short_head(dir.path());
+    let expected = format!(
+        "Alive\t{SPEC}:D2\tsrc/new.rs\tfn c() {{}} (commit {head})\n\
+         Past\t{SPEC}:D1\tsrc/mid.rs\tfn b() {{}} (commit {head})\n\
+         Past\t{OTHER}:D1\tsrc/old.rs\tfn a() {{}} (commit {head})\n"
+    );
+    assert_eq!(show(dir.path(), &format!("{SPEC}:D2")), expected);
+    fs::remove_file(
+        dir.path()
+            .join(".vg/ontology/intent")
+            .join(format!("{OTHER}.ttl")),
+    )
+    .unwrap();
+    assert_eq!(show(dir.path(), &format!("{SPEC}:D2")), expected);
+    let replaced = show(dir.path(), &format!("{SPEC}:d1"));
+    assert_eq!(
+        replaced,
+        format!(
+            "{SPEC}:D1 is replaced by {SPEC}:D2\n\
+             Past\t{SPEC}:D1\tsrc/mid.rs\tfn b() {{}} (commit {head})\n\
+             Past\t{OTHER}:D1\tsrc/old.rs\tfn a() {{}} (commit {head})\n"
+        )
+    );
+}
+
+#[test]
+fn f8_show_ends_on_items_that_replace_each_other_and_fails_without_a_store() {
+    let dir = make_team_project();
+    import(
+        dir.path(),
+        SPEC,
+        vec![
+            make_block("D5", &[("at", "src/a.rs#a"), ("replaces", "D6")]),
+            make_block("D6", &[("at", "src/b.rs#b"), ("replaces", "D5")]),
+        ],
+    );
+    commit_all(dir.path(), "specs");
+    write_links(
+        dir.path(),
+        SPEC,
+        &[
+            make_hand_link(SPEC, "D5", "src/a.rs#a", "src/a.rs", "fn a() {}"),
+            make_hand_link(SPEC, "D6", "src/b.rs#b", "src/b.rs", "fn b() {}"),
+        ],
+    );
+    let out = show(dir.path(), &format!("{SPEC}:D5"));
+    assert_eq!(out.matches("fn a() {}").count(), 1, "{out}");
+    assert_eq!(out.matches("fn b() {}").count(), 1, "{out}");
+    let empty = tempfile::tempdir().unwrap();
+    for args in [&["trace", "show", "src/a.rs"][..], &["trace", "places"][..]] {
+        let run = run_vg(empty.path(), args);
+        assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    }
+}
+
+fn make_places_project() -> tempfile::TempDir {
+    let dir = make_team_project();
+    write_file(
+        dir.path(),
+        "src/refund/a.rs",
+        "pub struct Refund;\nuse crate::pay::Pay;\n",
+    );
+    write_file(dir.path(), "src/refund/b.rs", "fn other() {}\n");
+    write_file(dir.path(), "src/other.rs", "fn loose() {}\n");
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "refund: src/refund/\npay: src/pay/\n",
+    );
+    import(
+        dir.path(),
+        SPEC,
+        vec![
+            at("D1", "src/refund/a.rs#Refund"),
+            at("D2", "src/refund/b.rs#lost"),
+            at("D3", "src/other.rs#loose"),
+            make_block("M1", &[("from", "refund"), ("rel", "uses"), ("to", "pay")]),
+        ],
+    );
+    commit_all(dir.path(), "places");
+    write_links(
+        dir.path(),
+        SPEC,
+        &[
+            make_hand_link(
+                SPEC,
+                "D1",
+                "src/refund/a.rs#Refund",
+                "src/refund/a.rs",
+                "pub struct Refund;",
+            ),
+            make_hand_link(
+                SPEC,
+                "D2",
+                "src/refund/b.rs#lost",
+                "src/refund/b.rs",
+                "fn lost() {}",
+            ),
+            make_hand_link(
+                SPEC,
+                "D3",
+                "src/other.rs#loose",
+                "src/other.rs",
+                "fn loose() {}",
+            ),
+            make_hand_link(
+                SPEC,
+                "D9",
+                "src/refund/a.rs#Past",
+                "src/refund/a.rs",
+                "pub struct Refund;",
+            ),
+            make_hand_link(
+                SPEC,
+                "M1",
+                "refund uses pay",
+                "src/refund/a.rs",
+                "use crate::pay::Pay;",
+            ),
+        ],
+    );
+    dir
+}
+
+#[test]
+fn a11_places_lists_only_living_places_by_concept_and_json_says_the_same() {
+    let dir = make_places_project();
+    let run = run_vg(dir.path(), &["trace", "places"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        run.out,
+        format!(
+            "refund\tsrc/refund/a.rs\t{SPEC}:M1\tuse crate::pay::Pay;\n\
+             refund\tsrc/refund/a.rs#Refund\t{SPEC}:D1\tpub struct Refund;\n\
+             unmapped\tsrc/other.rs#loose\t{SPEC}:D3\tfn loose() {{}}\n"
+        )
+    );
+    assert_eq!(run_vg(dir.path(), &["trace", "places"]).out, run.out);
+    let json = run_vg(dir.path(), &["trace", "places", "--json"]);
+    assert_eq!(json.code, Some(0), "{}{}", json.out, json.err);
+    let places: Value = serde_json::from_str(&json.out).unwrap();
+    let places = places.as_array().unwrap();
+    assert_eq!(places.len(), run.out.lines().count());
+    assert_eq!(
+        places[1],
+        json!({
+            "concept": "refund",
+            "place": "src/refund/a.rs#Refund",
+            "item": format!("{SPEC}:D1"),
+            "evidence_line": "pub struct Refund;",
+        })
+    );
+}
+
+fn run_hook(project: &Path, input: &Value) {
+    use std::io::Write as _;
+    let mut child = Command::new(VG)
+        .args(["hook", "pre-tool"])
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .env("VG_NO_UPDATE_CHECK", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("recorded line"),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
+
+#[test]
+fn a2_no_command_or_hook_changes_a_byte_of_the_trace_folder() {
+    let dir = make_places_project();
+    git(dir.path(), &["switch", "-q", "-c", "work"]);
+    let mut links = read_links(dir.path(), SPEC);
+    links.push(TraceLink {
+        commit: "f".repeat(40),
+        ..make_hand_link(
+            SPEC,
+            "D1",
+            "src/refund/a.rs#Refund",
+            "src/refund/c.rs",
+            "pub struct Refund;",
+        )
+    });
+    fs::write(
+        locate_trace(dir.path(), SPEC),
+        vg_model::trace::write_trace_file(&links),
+    )
+    .unwrap();
+    let before = read_trace_folder(dir.path());
+    let verify = run_vg(dir.path(), &["verify"]);
+    assert!(
+        verify
+            .out
+            .contains("Trace layer: 6 links, 1 drift, 1 past, 1 unchecked"),
+        "{}{}",
+        verify.out,
+        verify.err
+    );
+    run_vg(dir.path(), &["doctor"]);
+    show(dir.path(), "src/refund/a.rs");
+    show(dir.path(), &format!("{SPEC}:D2"));
+    run_vg(dir.path(), &["trace", "places"]);
+    run_vg(dir.path(), &["trace", "places", "--json"]);
+    run_hook(
+        dir.path(),
+        &json!({
+            "session_id": "a2",
+            "tool_name": "Read",
+            "tool_input": { "file_path": "src/refund/b.rs" },
+        }),
+    );
+    assert_eq!(read_trace_folder(dir.path()), before);
+}

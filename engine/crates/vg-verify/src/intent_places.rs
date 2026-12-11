@@ -2,15 +2,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use vg_model::TraceLink;
 use vg_store::{IntentLayer, Store};
 
 use crate::file_index::Fingerprint;
+use crate::trace_drift::list_promised_places;
 
 pub const INTENT_LINKS: &str = "intent-links";
 
 pub const INTENT_PLACES: &str = "intent-places";
 
-pub const INTENT_PLACES_FORMAT: u32 = 1;
+pub const INTENT_PLACES_FORMAT: u32 = 2;
 
 const OBSERVED_KINDS: [&str; 2] = ["I", "D"];
 
@@ -18,6 +20,7 @@ const OBSERVED_KINDS: [&str; 2] = ["I", "D"];
 pub fn list_place_sources(store: &Store) -> Vec<PathBuf> {
     let mut paths = store.list_intent_files().unwrap_or_default();
     paths.push(store.locate_cache_file(INTENT_LINKS));
+    paths.extend(store.list_trace_files().unwrap_or_default());
     paths
 }
 
@@ -28,6 +31,8 @@ pub struct IntentShown {
     pub block: String,
     pub kind: String,
     pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub evidence_line: String,
 }
 
 impl IntentShown {
@@ -72,21 +77,57 @@ pub fn parse_observed_links(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+fn add_shown(table: &mut BTreeMap<String, Vec<IntentShown>>, path: String, shown: &IntentShown) {
+    let list = table.entry(path).or_default();
+    match list.iter_mut().find(|have| have.iri == shown.iri) {
+        Some(have) if have.evidence_line.is_empty() => {
+            have.evidence_line.clone_from(&shown.evidence_line);
+        }
+        Some(_) => {}
+        None => list.push(shown.clone()),
+    }
+}
+
+fn list_promised_links<'a>(
+    layer: &IntentLayer,
+    traced: &'a [TraceLink],
+) -> Vec<(String, String, &'a TraceLink)> {
+    if traced.is_empty() {
+        return Vec::new();
+    }
+    let promised: BTreeSet<(String, String)> = list_promised_places(layer)
+        .into_iter()
+        .map(|place| (place.iri, place.place))
+        .collect();
+    let mut links: Vec<(String, String, &TraceLink)> = traced
+        .iter()
+        .filter_map(|link| {
+            let iri = link.item.format_iri();
+            let path = normalize_place(&link.file)?;
+            promised
+                .contains(&(iri.clone(), link.place.clone()))
+                .then_some((iri, path, link))
+        })
+        .collect();
+    links.sort_by(|left, right| {
+        (&left.2.place, &left.2.file, &left.2.evidence_line).cmp(&(
+            &right.2.place,
+            &right.2.file,
+            &right.2.evidence_line,
+        ))
+    });
+    links
+}
+
 impl IntentPlaces {
     #[must_use]
-    pub fn build(layer: &IntentLayer, observed: &[(String, String)]) -> Self {
+    pub fn build(layer: &IntentLayer, observed: &[(String, String)], traced: &[TraceLink]) -> Self {
         let replaced: BTreeSet<&str> = layer
             .items
             .iter()
             .flat_map(|item| item.supersedes.iter().map(String::as_str))
             .collect();
         let mut table: BTreeMap<String, Vec<IntentShown>> = BTreeMap::new();
-        let mut add = |path: String, shown: IntentShown| {
-            let list = table.entry(path).or_default();
-            if !list.iter().any(|have| have.iri == shown.iri) {
-                list.push(shown);
-            }
-        };
         let mut known: BTreeMap<&str, IntentShown> = BTreeMap::new();
         for item in &layer.items {
             if replaced.contains(item.iri.as_str()) {
@@ -98,13 +139,14 @@ impl IntentPlaces {
                 block: item.block.clone(),
                 kind: item.kind.clone(),
                 title: item.title.clone(),
+                evidence_line: String::new(),
             };
             for place in item
                 .places
                 .iter()
                 .filter_map(|place| normalize_place(place))
             {
-                add(place, shown.clone());
+                add_shown(&mut table, place, &shown);
             }
             known.insert(item.iri.as_str(), shown);
         }
@@ -116,8 +158,18 @@ impl IntentPlaces {
                 continue;
             }
             if let Some(path) = normalize_place(path) {
-                add(path, shown.clone());
+                add_shown(&mut table, path, shown);
             }
+        }
+        for (iri, path, link) in list_promised_links(layer, traced) {
+            let Some(shown) = known.get(iri.as_str()) else {
+                continue;
+            };
+            let shown = IntentShown {
+                evidence_line: link.evidence_line.clone(),
+                ..shown.clone()
+            };
+            add_shown(&mut table, path, &shown);
         }
         for list in table.values_mut() {
             list.sort_by(|left, right| left.rank().cmp(&right.rank()));

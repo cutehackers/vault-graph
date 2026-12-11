@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Component, Path};
 
@@ -268,6 +268,19 @@ where
     Judgment::new(IntentVerdict::Absence, &path, evidence)
 }
 
+pub(crate) fn list_live_items(layer: &IntentLayer) -> Vec<&IntentEntry> {
+    let replaced: BTreeSet<&str> = layer
+        .items
+        .iter()
+        .flat_map(|item| item.supersedes.iter().map(String::as_str))
+        .collect();
+    layer
+        .items
+        .iter()
+        .filter(|item| !replaced.contains(item.iri.as_str()))
+        .collect()
+}
+
 pub fn check_intent_items<R, F>(
     layer: &IntentLayer,
     reader: &R,
@@ -278,18 +291,9 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
-    let replaced: Vec<&str> = layer
-        .items
-        .iter()
-        .flat_map(|item| item.supersedes.iter().map(String::as_str))
-        .collect();
     let mut reading = ProjectReading::new(reader, read_file);
     let mut findings = Vec::new();
-    for item in layer
-        .items
-        .iter()
-        .filter(|item| !replaced.contains(&item.iri.as_str()))
-    {
+    for item in list_live_items(layer) {
         for place in &item.places {
             let judgment = judge_place(&mut reading, place);
             let file = if judgment.file.is_empty() {
@@ -325,16 +329,10 @@ fn read_field<'a>(item: &'a IntentEntry, name: &str) -> &'a str {
         .map_or("", |(_, value)| value.trim())
 }
 
-fn list_design_relations(layer: &IntentLayer) -> Vec<DesignRelation> {
-    let replaced: Vec<&str> = layer
-        .items
-        .iter()
-        .flat_map(|item| item.supersedes.iter().map(String::as_str))
-        .collect();
-    layer
-        .items
-        .iter()
-        .filter(|item| item.kind == "M" && !replaced.contains(&item.iri.as_str()))
+pub(crate) fn list_design_relations(layer: &IntentLayer) -> Vec<DesignRelation> {
+    list_live_items(layer)
+        .into_iter()
+        .filter(|item| item.kind == "M")
         .filter(|item| !read_field(item, "from").is_empty() && !read_field(item, "to").is_empty())
         .map(|item| DesignRelation {
             spec: item.spec.clone(),

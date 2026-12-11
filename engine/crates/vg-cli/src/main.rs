@@ -330,6 +330,21 @@ enum TraceCommand {
         about = "Show the state of the last trace record: running, done or failed, the last commit recorded, how many commits it recorded, and the error when it failed"
     )]
     Status,
+    #[command(
+        about = "Show the trace links of a file or of a spec item, each with its state: Alive, Drift, Past or Unchecked. For a spec item it also shows the links of the items it replaced, with the line and commit recorded then. Reads only"
+    )]
+    Show {
+        #[arg(help = "A file path, or a spec item as `<spec-id>:<block-id>`")]
+        target: String,
+    },
+    #[command(
+        about = "List, for each concept of the concept map, the code places whose recorded line is still in the code: concept, place, spec item, recorded line. Reads only"
+    )]
+    Places {
+        #[arg(long)]
+        #[arg(help = "Print the same places as a JSON array")]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -576,6 +591,12 @@ fn main() -> ExitCode {
         Command::Trace {
             action: TraceCommand::Status,
         } => setup::show_trace_status(cli.project.as_deref()),
+        Command::Trace {
+            action: TraceCommand::Show { target },
+        } => trace::show_trace(cli.project.as_deref(), &target),
+        Command::Trace {
+            action: TraceCommand::Places { json },
+        } => trace::show_trace_places(cli.project.as_deref(), json),
         Command::Check { tool, input } => commands::check(cli.project.as_deref(), tool, &input),
         Command::Models {
             action: ModelsAction::Start,

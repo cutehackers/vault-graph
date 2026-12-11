@@ -1,10 +1,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
+use vg_model::trace::write_trace_file;
+use vg_model::{IntentId, TraceLink};
 use vg_store::{Sharing, Store};
 
 const VG: &str = env!("CARGO_BIN_EXE_vg");
@@ -825,7 +828,13 @@ fn a8_a_trace_without_its_evidence_line_is_a_broken_trace_failure_without_line_n
     );
     fs::remove_dir_all(dir.path().join(".vg/ontology/trace")).unwrap();
     let without = run_vg(dir.path(), &["verify"]);
-    assert_eq!(without.out, good.out);
+    assert_eq!(
+        without.out,
+        good.out
+            .split("\n## Trace layer")
+            .next()
+            .unwrap_or_default()
+    );
 
     let broken: String = original
         .lines()
@@ -1215,5 +1224,483 @@ fn a10_diff_has_the_unnumbered_new_link_section_and_verify_summary_does_not() {
     assert_eq!(
         list_divergences(&verify.out),
         vec!["Divergence\tconcepts:환불 요청 -> 주문\tsrc/refund.rs\tuse crate::order::Order;"]
+    );
+}
+
+const OTHER_SPEC: &str = "2026-12-10-ledger";
+const UNKNOWN_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn import_spec(project: &Path, spec: &str, blocks: Vec<Value>) {
+    let export = json!({
+        "format": 1,
+        "spec": spec,
+        "file": format!("docs/specs/{spec}/spec.html"),
+        "blocks": blocks,
+    });
+    let input = project.join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let run = run_vg(project, &["intent", "import", &input.display().to_string()]);
+    fs::remove_file(&input).unwrap();
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+}
+
+fn make_link(spec: &str, block: &str, place: &str, line: &str, commit: &str) -> TraceLink {
+    TraceLink {
+        item: IntentId::make(spec, block).unwrap(),
+        place: place.to_owned(),
+        file: place.split('#').next().unwrap().to_owned(),
+        evidence_line: line.to_owned(),
+        commit: commit.to_owned(),
+    }
+}
+
+fn write_trace(project: &Path, spec: &str, links: &[TraceLink]) {
+    write_file(
+        project,
+        &format!(".vg/ontology/trace/{spec}.ttl"),
+        &write_trace_file(links),
+    );
+}
+
+fn read_trace_folder(project: &Path) -> BTreeMap<String, Vec<u8>> {
+    fs::read_dir(project.join(".vg/ontology/trace"))
+        .unwrap()
+        .map(|entry| {
+            let path = entry.unwrap().path();
+            (
+                path.file_name().unwrap().to_string_lossy().into_owned(),
+                fs::read(&path).unwrap(),
+            )
+        })
+        .collect()
+}
+
+fn read_trace_section(out: &str) -> Vec<&str> {
+    out.split("## Trace layer")
+        .nth(1)
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| line.contains('\t'))
+        .collect()
+}
+
+fn find_intent_summary(out: &str) -> &str {
+    out.lines()
+        .find(|line| line.starts_with("Intent layer: "))
+        .unwrap_or_default()
+}
+
+fn make_five_links(project: &Path) -> String {
+    let names = ["one", "two", "three", "four", "five"];
+    let mut blocks = Vec::new();
+    for (index, name) in names.iter().enumerate() {
+        write_file(
+            project,
+            &format!("src/{name}.rs"),
+            &format!("pub fn {name}() {{}}\n"),
+        );
+        blocks.push(make_block(
+            &format!("M{}", index + 1),
+            &[("at", &format!("src/{name}.rs#{name}"))],
+        ));
+    }
+    import(project, blocks);
+    commit_all(project);
+    record_trace(project);
+    run_git(project, &["rev-parse", "HEAD"]).trim()[..7].to_owned()
+}
+
+#[test]
+fn a1_three_changed_lines_of_five_links_are_three_drift_lines_and_exit_zero() {
+    let dir = make_project();
+    let commit = make_five_links(dir.path());
+    let alive = run_vg(dir.path(), &["verify"]);
+    assert_eq!(alive.code, Some(0), "{}{}", alive.out, alive.err);
+    assert!(read_trace_section(&alive.out).is_empty(), "{}", alive.out);
+    assert_eq!(
+        find_last_line(&alive.out),
+        "Trace layer: 5 links, 0 drift, 0 past, 0 unchecked"
+    );
+    let before = read_trace_folder(dir.path());
+    for name in ["five", "one", "three"] {
+        write_file(
+            dir.path(),
+            &format!("src/{name}.rs"),
+            &format!("pub fn {name}(amount: u64) {{}}\n"),
+        );
+    }
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let lines = read_trace_section(&run.out);
+    assert_eq!(lines.len(), 3, "{}", run.out);
+    for (line, (block, name)) in lines
+        .iter()
+        .zip([("M1", "one"), ("M3", "three"), ("M5", "five")])
+    {
+        let cells: Vec<&str> = line.split('\t').collect();
+        assert_eq!(cells.len(), 4, "{line}");
+        assert_eq!(cells[0], "Drift");
+        assert_eq!(cells[1], format!("{SPEC}:{block}"));
+        assert_eq!(cells[2], format!("src/{name}.rs"));
+        assert!(
+            cells[3].starts_with(&format!("pub fn {name}() {{}} (commit {commit})")),
+            "{line}"
+        );
+        assert!(!cells[3].contains("does not exist"), "{line}");
+    }
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 5 links, 3 drift, 0 past, 0 unchecked"
+    );
+    assert_eq!(
+        find_intent_summary(&run.out),
+        find_intent_summary(&alive.out)
+    );
+    assert_eq!(
+        find_intent_summary(&run.out),
+        "Intent layer: 0 failed, 0 unchecked"
+    );
+    assert!(
+        run.out.find("## Intent layer").unwrap() < run.out.find("## Trace layer").unwrap(),
+        "{}",
+        run.out
+    );
+
+    fs::remove_file(dir.path().join("src/one.rs")).unwrap();
+    let run = run_vg(dir.path(), &["verify"]);
+    let lines = read_trace_section(&run.out);
+    assert_eq!(lines.len(), 3, "{}", run.out);
+    assert_eq!(
+        lines[0],
+        format!(
+            "Drift\t{SPEC}:M1\tsrc/one.rs\tpub fn one() {{}} (commit {commit}); src/one.rs does not exist"
+        )
+    );
+    assert_eq!(
+        find_intent_summary(&run.out),
+        "Intent layer: 1 failed, 0 unchecked"
+    );
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert!(run.err.contains("1 check(s) failed"), "{}", run.err);
+    run_vg(dir.path(), &["doctor"]);
+    assert_eq!(read_trace_folder(dir.path()), before);
+}
+
+#[test]
+fn a4_a_changed_signature_shows_the_current_line_and_a_removed_definition_does_not() {
+    let dir = make_project();
+    write_file(dir.path(), "src/refund.rs", "fn refund(a: u8) {}\n");
+    import_place(dir.path(), "src/refund.rs#refund");
+    commit_all(dir.path());
+    record_trace(dir.path());
+    write_file(dir.path(), "src/refund.rs", "fn refund(a: u8, b: u8) {}\n");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let lines = read_trace_section(&run.out);
+    assert_eq!(lines.len(), 1, "{}", run.out);
+    assert!(
+        lines[0].starts_with(&format!(
+            "Drift\t{SPEC}:M1\tsrc/refund.rs\tfn refund(a: u8) {{}} (commit "
+        )),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        lines[0].ends_with(") | now: fn refund(a: u8, b: u8) {}"),
+        "{}",
+        lines[0]
+    );
+    assert_eq!(lines[0].split('\t').count(), 4, "{}", lines[0]);
+
+    write_file(dir.path(), "src/refund.rs", "fn other() {}\n");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let lines = read_trace_section(&run.out);
+    assert_eq!(lines.len(), 1, "{}", run.out);
+    assert!(!lines[0].contains("now:"), "{}", lines[0]);
+    assert!(lines[0].ends_with(')'), "{}", lines[0]);
+}
+
+#[test]
+fn a5_replaced_removed_and_moved_links_are_past_and_the_old_place_drifts_until_at_changes() {
+    let dir = make_project();
+    write_file(dir.path(), "src/one.rs", "pub fn one() {}\n");
+    write_file(dir.path(), "src/a.rs", "pub struct Foo;\n");
+    write_file(dir.path(), "src/other.rs", "pub fn other() {}\n");
+    import(
+        dir.path(),
+        vec![
+            make_block("M1", &[("at", "src/one.rs#one")]),
+            make_block("M3", &[("at", "src/a.rs#Foo")]),
+        ],
+    );
+    import_spec(
+        dir.path(),
+        OTHER_SPEC,
+        vec![make_block("M1", &[("at", "src/other.rs#other")])],
+    );
+    commit_all(dir.path());
+    record_trace(dir.path());
+    let before = read_trace_folder(dir.path());
+    assert_eq!(before.len(), 2);
+
+    write_file(dir.path(), "src/one.rs", "pub fn one(amount: u64) {}\n");
+    write_file(dir.path(), "src/other.rs", "pub fn other(amount: u64) {}\n");
+    fs::rename(dir.path().join("src/a.rs"), dir.path().join("src/b.rs")).unwrap();
+    let run = run_vg(dir.path(), &["verify"]);
+    let lines = read_trace_section(&run.out);
+    assert_eq!(lines.len(), 3, "{}", run.out);
+    assert!(
+        lines.iter().any(|line| line.starts_with(&format!(
+            "Drift\t{SPEC}:M3\tsrc/a.rs\tpub struct Foo; (commit "
+        )) && line.ends_with("; src/a.rs does not exist")),
+        "{}",
+        run.out
+    );
+    assert!(
+        run.out
+            .contains("Trace layer: 3 links, 3 drift, 0 past, 0 unchecked"),
+        "{}",
+        run.out
+    );
+
+    import(
+        dir.path(),
+        vec![
+            make_block("M1", &[("at", "src/one.rs#one")]),
+            make_block("M2", &[("at", "src/one.rs#one"), ("replaces", "M1")]),
+            make_block("M3", &[("at", "src/b.rs#Foo")]),
+        ],
+    );
+    fs::remove_file(
+        dir.path()
+            .join(format!(".vg/ontology/intent/{OTHER_SPEC}.ttl")),
+    )
+    .unwrap();
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(read_trace_section(&run.out).is_empty(), "{}", run.out);
+    assert!(!run.out.contains("Drift"), "{}", run.out);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 3 links, 0 drift, 3 past, 0 unchecked"
+    );
+    assert_eq!(read_trace_folder(dir.path()), before);
+}
+
+#[test]
+fn a7_a_link_of_a_commit_not_yet_received_is_unchecked_until_main_is_merged() {
+    let dir = make_project();
+    write_file(dir.path(), "src/refund.rs", "pub fn refund(a: u8) {}\n");
+    import_place(dir.path(), "src/refund.rs#refund");
+    commit_all(dir.path());
+    run_git(dir.path(), &["branch", "work"]);
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn refund(a: u8, b: u8) {}\n",
+    );
+    commit_all(dir.path());
+    let recorded = record_trace(dir.path());
+    assert!(
+        recorded.contains("pub fn refund(a: u8, b: u8) {}"),
+        "{recorded}"
+    );
+    run_git(dir.path(), &["checkout", "-q", "work"]);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("src/refund.rs")).unwrap(),
+        "pub fn refund(a: u8) {}\n"
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(!run.out.contains("Drift"), "{}", run.out);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 1 links, 0 drift, 0 past, 1 unchecked"
+    );
+
+    run_git(dir.path(), &["merge", "-q", "main"]);
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 1 links, 0 drift, 0 past, 0 unchecked"
+    );
+    write_file(dir.path(), "src/refund.rs", "pub fn refund() {}\n");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(read_trace_section(&run.out).len(), 1, "{}", run.out);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 1 links, 1 drift, 0 past, 0 unchecked"
+    );
+
+    write_trace(
+        dir.path(),
+        SPEC,
+        &[make_link(
+            SPEC,
+            "M1",
+            "src/refund.rs#refund",
+            "pub fn refund(a: u8, b: u8) {}",
+            UNKNOWN_COMMIT,
+        )],
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(!run.out.contains("Drift"), "{}", run.out);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 1 links, 0 drift, 0 past, 1 unchecked"
+    );
+}
+
+#[test]
+fn f4_outside_git_every_link_is_judged_by_its_line() {
+    let dir = tempfile::tempdir().unwrap();
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(dir.path(), "src/refund.rs", "pub fn refund(a: u8) {}\n");
+    import_place(dir.path(), "src/refund.rs#refund");
+    write_trace(
+        dir.path(),
+        SPEC,
+        &[make_link(
+            SPEC,
+            "M1",
+            "src/refund.rs#refund",
+            "pub fn refund(a: u8) {}",
+            UNKNOWN_COMMIT,
+        )],
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 1 links, 0 drift, 0 past, 0 unchecked"
+    );
+    write_file(dir.path(), "src/refund.rs", "pub fn refund(a: u16) {}\n");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    let lines = read_trace_section(&run.out);
+    assert_eq!(lines.len(), 1, "{}", run.out);
+    assert!(
+        lines[0].starts_with(&format!(
+            "Drift\t{SPEC}:M1\tsrc/refund.rs\tpub fn refund(a: u8) {{}} (commit 0123456)"
+        )),
+        "{}",
+        lines[0]
+    );
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 1 links, 1 drift, 0 past, 0 unchecked"
+    );
+}
+
+#[test]
+fn a8_without_a_trace_file_verify_and_doctor_say_nothing_of_trace_or_drift() {
+    let dir = make_project();
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    import_place(dir.path(), "src/refund.rs#validate");
+    commit_all(dir.path());
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(!run.out.contains("Trace"), "{}", run.out);
+    assert!(!run.out.contains("Drift"), "{}", run.out);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Intent layer: 0 failed, 0 unchecked"
+    );
+    let doctor = run_vg(dir.path(), &["doctor"]);
+    assert!(!doctor.out.contains("Trace"), "{}", doctor.out);
+    assert!(!doctor.out.contains("Drift"), "{}", doctor.out);
+
+    record_trace(dir.path());
+    let recorded = run_vg(dir.path(), &["verify"]);
+    assert_eq!(recorded.code, Some(0), "{}{}", recorded.out, recorded.err);
+    assert_eq!(
+        recorded.out,
+        format!(
+            "{}\n## Trace layer\n\nTrace layer: 1 links, 0 drift, 0 past, 0 unchecked\n",
+            run.out
+        )
+    );
+    let quiet = run_vg(dir.path(), &["doctor"]);
+    assert!(!quiet.out.contains("Drift"), "{}", quiet.out);
+}
+
+#[test]
+fn a8_one_broken_trace_file_leaves_the_drift_of_the_other_spec() {
+    let dir = make_project();
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    write_file(dir.path(), "src/ledger.rs", "pub fn post() {}\n");
+    import_place(dir.path(), "src/refund.rs#validate");
+    import_spec(
+        dir.path(),
+        OTHER_SPEC,
+        vec![make_block("M1", &[("at", "src/ledger.rs#post")])],
+    );
+    commit_all(dir.path());
+    record_trace(dir.path());
+    write_file(dir.path(), "src/refund.rs", "pub fn validate(a: u8) {}\n");
+    write_file(dir.path(), "src/ledger.rs", "pub fn post(a: u8) {}\n");
+    write_file(
+        dir.path(),
+        &format!(".vg/ontology/trace/{OTHER_SPEC}.ttl"),
+        "this is not turtle <\n",
+    );
+    let before = read_trace_folder(dir.path());
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert_eq!(find_broken_trace_lines(&run.out).len(), 1, "{}", run.out);
+    assert_eq!(
+        find_intent_summary(&run.out),
+        "Intent layer: 1 failed, 0 unchecked"
+    );
+    let lines = read_trace_section(&run.out);
+    assert_eq!(lines.len(), 1, "{}", run.out);
+    assert!(
+        lines[0].starts_with(&format!("Drift\t{SPEC}:M1\tsrc/refund.rs\t")),
+        "{}",
+        lines[0]
+    );
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 1 links, 1 drift, 0 past, 0 unchecked"
+    );
+    run_vg(dir.path(), &["doctor"]);
+    assert_eq!(read_trace_folder(dir.path()), before);
+}
+
+#[test]
+fn a8_links_of_a_spec_with_a_broken_intent_file_are_unchecked_not_past() {
+    let dir = make_project();
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    write_file(dir.path(), "src/ledger.rs", "pub fn post() {}\n");
+    import_place(dir.path(), "src/refund.rs#validate");
+    import_spec(
+        dir.path(),
+        OTHER_SPEC,
+        vec![make_block("M1", &[("at", "src/ledger.rs#post")])],
+    );
+    commit_all(dir.path());
+    record_trace(dir.path());
+    write_file(dir.path(), "src/refund.rs", "pub fn validate(a: u8) {}\n");
+    write_file(dir.path(), "src/ledger.rs", "pub fn post(a: u8) {}\n");
+    write_file(
+        dir.path(),
+        &format!(".vg/ontology/intent/{SPEC}.ttl"),
+        "this is not turtle\n",
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let lines = read_trace_section(&run.out);
+    assert_eq!(lines.len(), 1, "{}", run.out);
+    assert!(
+        lines[0].starts_with(&format!("Drift\t{OTHER_SPEC}:M1\tsrc/ledger.rs\t")),
+        "{}",
+        lines[0]
+    );
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 2 links, 1 drift, 0 past, 1 unchecked"
     );
 }
