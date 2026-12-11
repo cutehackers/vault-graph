@@ -85,6 +85,7 @@ fn find_empty_lines(
                 place: line.concept.clone(),
                 file: CONCEPT_MAP_FILE.to_owned(),
                 evidence,
+                line: String::new(),
                 commit: commit.to_owned(),
             })
         })
@@ -122,6 +123,18 @@ struct RelationJudgment {
     verdict: IntentVerdict,
     file: String,
     evidence: String,
+    line: String,
+}
+
+impl RelationJudgment {
+    fn new(verdict: IntentVerdict, file: String, evidence: String) -> Self {
+        Self {
+            verdict,
+            file,
+            evidence,
+            line: String::new(),
+        }
+    }
 }
 
 struct RelationContext<'r, 'a, R, F> {
@@ -182,6 +195,7 @@ where
                     verdict: IntentVerdict::Convergence,
                     file: (*path).to_owned(),
                     evidence: arrow.evidence.clone(),
+                    line: arrow.evidence.clone(),
                 };
             }
             unresolved.extend(
@@ -195,11 +209,11 @@ where
             }
         }
         let Some(first) = read_files.first().map(|path| (*path).to_owned()) else {
-            return RelationJudgment {
-                verdict: IntentVerdict::Unchecked,
-                file: from_files.first().map_or("", |path| *path).to_owned(),
-                evidence: problems.join("; "),
-            };
+            return RelationJudgment::new(
+                IntentVerdict::Unchecked,
+                from_files.first().map_or("", |path| *path).to_owned(),
+                problems.join("; "),
+            );
         };
         let mut evidence = format!(
             "no line in {} links to {} ({})",
@@ -214,17 +228,9 @@ where
         if !unresolved.is_empty() {
             evidence.push_str("; cannot resolve ");
             evidence.push_str(&unresolved.join(", "));
-            return RelationJudgment {
-                verdict: IntentVerdict::Unchecked,
-                file: first,
-                evidence,
-            };
+            return RelationJudgment::new(IntentVerdict::Unchecked, first, evidence);
         }
-        RelationJudgment {
-            verdict: IntentVerdict::Absence,
-            file: first,
-            evidence,
-        }
+        RelationJudgment::new(IntentVerdict::Absence, first, evidence)
     }
 }
 
@@ -270,11 +276,11 @@ where
             .map(|concept| describe_missing_concept(concept, relations))
             .collect();
         let judgment = if !missing.is_empty() {
-            RelationJudgment {
-                verdict: IntentVerdict::Unchecked,
-                file: CONCEPT_MAP_FILE.to_owned(),
-                evidence: missing.join("; "),
-            }
+            RelationJudgment::new(
+                IntentVerdict::Unchecked,
+                CONCEPT_MAP_FILE.to_owned(),
+                missing.join("; "),
+            )
         } else if let Some(owned) = &owned {
             let from_files = list_concept_files(owned, &relation.from);
             let to_files = list_concept_files(owned, &relation.to);
@@ -288,18 +294,18 @@ where
             if empty.is_empty() {
                 context.judge(relation, &from_files, &to_files)
             } else {
-                RelationJudgment {
-                    verdict: IntentVerdict::Unchecked,
-                    file: CONCEPT_MAP_FILE.to_owned(),
-                    evidence: empty.join("; "),
-                }
+                RelationJudgment::new(
+                    IntentVerdict::Unchecked,
+                    CONCEPT_MAP_FILE.to_owned(),
+                    empty.join("; "),
+                )
             }
         } else {
-            RelationJudgment {
-                verdict: IntentVerdict::Unchecked,
-                file: CONCEPT_MAP_FILE.to_owned(),
-                evidence: NOT_LISTED.to_owned(),
-            }
+            RelationJudgment::new(
+                IntentVerdict::Unchecked,
+                CONCEPT_MAP_FILE.to_owned(),
+                NOT_LISTED.to_owned(),
+            )
         };
         findings.push(IntentFinding {
             verdict: judgment.verdict,
@@ -308,6 +314,7 @@ where
             place: describe_relation(relation),
             file: judgment.file,
             evidence: judgment.evidence,
+            line: judgment.line,
             commit: commit.to_owned(),
         });
     }

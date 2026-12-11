@@ -672,3 +672,277 @@ fn a_new_file_in_a_new_folder_is_matched_by_its_code_location() {
     let out = open_file(dir.path(), "f1", &absolute);
     assert!(out.contains("invariant I7"), "{out}");
 }
+
+const TRACE_SPEC: &str = "2026-12-11-refund";
+
+fn run_vg_with_path(project: &Path, args: &[&str], stdin: &str, path: &str) -> (String, bool) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_vg"))
+        .args(args)
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .env("VG_NO_UPDATE_CHECK", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("PATH", path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stdin.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    (
+        String::from_utf8(output.stdout).unwrap(),
+        output.status.success(),
+    )
+}
+
+fn start_session(project: &Path, path: &str) -> String {
+    let input = json!({ "session_id": "t0", "cwd": project });
+    let (out, ok) = run_vg_with_path(
+        project,
+        &["hook", "session-start"],
+        &input.to_string(),
+        path,
+    );
+    assert!(ok, "a hook must always exit with 0");
+    out
+}
+
+fn read_trace_cache(project: &Path, name: &str) -> Option<String> {
+    std::fs::read_to_string(project.join(".vg/cache").join(name)).ok()
+}
+
+fn locate_trace_file(project: &Path) -> std::path::PathBuf {
+    project
+        .join(".vg/ontology/trace")
+        .join(format!("{TRACE_SPEC}.ttl"))
+}
+
+fn make_trace_project(branch: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", branch]);
+    Store::open(dir.path())
+        .init(vg_store::Sharing::Solo)
+        .unwrap();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(dir.path().join("src/a.rs"), "pub fn validate() {}\n").unwrap();
+    run_git(dir.path(), &["add", "-A"]);
+    run_git(dir.path(), &["commit", "-q", "-m", "first"]);
+    let export = json!({
+        "format": 1,
+        "spec": TRACE_SPEC,
+        "file": format!("docs/specs/{TRACE_SPEC}/spec.html"),
+        "blocks": [make_spec_block("M1", "Refund validates", &[("at", "src/a.rs#validate")])],
+    });
+    let (out, ok) = run_vg(dir.path(), &["intent", "import", "-"], &export.to_string());
+    assert!(ok, "{out}");
+    dir
+}
+
+fn find_real_git() -> String {
+    let output = Command::new("sh")
+        .args(["-c", "command -v git"])
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+fn make_slow_git(seconds: u32) -> (tempfile::TempDir, String) {
+    let bin = tempfile::tempdir().unwrap();
+    let script = format!(
+        "#!/bin/sh\ncase \"$*\" in *ls-tree*) sleep {seconds};; esac\nexec {} \"$@\"\n",
+        find_real_git()
+    );
+    let shim = bin.path().join("git");
+    std::fs::write(&shim, script).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let path = format!(
+        "{}:{}",
+        bin.path().display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    (bin, path)
+}
+
+fn wait_for_state(project: &Path, state: &str) -> String {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let status = read_trace_cache(project, "trace-status").unwrap_or_default();
+        if status.contains(&format!("state {state}\n")) {
+            return status;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "the status never became {state}: {status}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a22_a10_session_start_returns_before_a_slow_recording_that_then_writes_the_trace() {
+    let dir = make_trace_project("main");
+    let (_bin, path) = make_slow_git(3);
+    let started = std::time::Instant::now();
+    let out = start_session(dir.path(), &path);
+    let took = started.elapsed();
+    assert_eq!(out, "");
+    assert!(took < std::time::Duration::from_secs(3), "{took:?}");
+    let status = read_trace_cache(dir.path(), "trace-status").unwrap();
+    assert!(status.contains("state running\n"), "{status}");
+    assert!(!locate_trace_file(dir.path()).exists());
+    let status = wait_for_state(dir.path(), "done");
+    assert!(status.contains("count 1\n"), "{status}");
+    let trace = std::fs::read_to_string(locate_trace_file(dir.path())).unwrap();
+    assert!(trace.contains("pub fn validate() {}"), "{trace}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a22_an_unmoved_tip_starts_no_recorder_and_keeps_the_status() {
+    let dir = make_trace_project("main");
+    let path = std::env::var("PATH").unwrap_or_default();
+    assert_eq!(start_session(dir.path(), &path), "");
+    wait_for_state(dir.path(), "done");
+    let status = read_trace_cache(dir.path(), "trace-status").unwrap();
+    let tip = read_trace_cache(dir.path(), "trace-tip").unwrap();
+    let (_bin, slow) = make_slow_git(3);
+    assert_eq!(start_session(dir.path(), &slow), "");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(
+        read_trace_cache(dir.path(), "trace-status").unwrap(),
+        status
+    );
+    assert_eq!(read_trace_cache(dir.path(), "trace-tip").unwrap(), tip);
+
+    std::fs::write(dir.path().join("src/b.rs"), "pub fn check() {}\n").unwrap();
+    run_git(dir.path(), &["add", "-A"]);
+    run_git(dir.path(), &["commit", "-q", "-m", "second"]);
+    assert_eq!(start_session(dir.path(), &slow), "");
+    let moved = read_trace_cache(dir.path(), "trace-status").unwrap();
+    assert!(moved.contains("state running\n"), "{moved}");
+    let done = wait_for_state(dir.path(), "done");
+    assert!(done.contains("count 1\n"), "{done}");
+}
+
+#[test]
+fn f1_without_a_record_branch_session_start_starts_no_recorder() {
+    let dir = make_trace_project("work");
+    let path = std::env::var("PATH").unwrap_or_default();
+    assert_eq!(start_session(dir.path(), &path), "");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(read_trace_cache(dir.path(), "trace-status"), None);
+
+    let dir = make_trace_project("main");
+    let config = dir.path().join(".vg/config.toml");
+    let mut text = std::fs::read_to_string(&config).unwrap_or_default();
+    text.push_str("\n[trace]\nbranch = \"release\"\n");
+    std::fs::write(&config, text).unwrap();
+    assert_eq!(start_session(dir.path(), &path), "");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(read_trace_cache(dir.path(), "trace-status"), None);
+}
+
+fn write_trace_status(project: &Path, text: &str) {
+    std::fs::create_dir_all(project.join(".vg/cache")).unwrap();
+    std::fs::write(project.join(".vg/cache/trace-status"), text).unwrap();
+}
+
+fn find_additional_context(out: &str) -> String {
+    serde_json::from_str::<Value>(out)
+        .ok()
+        .and_then(|value| {
+            value["hookSpecificOutput"]["additionalContext"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn a23_a_finished_recording_is_told_once_at_the_next_prompt() {
+    let dir = make_project();
+    write_trace_status(
+        dir.path(),
+        "vg-trace-status 1\nstate done\ncommit 0123456789abcdef0123456789abcdef01234567\ncount 3\n",
+    );
+    let prompt = |session: &str| {
+        run_hook(
+            dir.path(),
+            "prompt",
+            &json!({ "session_id": session, "prompt": "hello", "cwd": dir.path() }),
+        )
+    };
+    let first = prompt("n1");
+    assert!(first.contains("trace recording finished"), "{first}");
+    assert!(first.contains("3 commits"), "{first}");
+    let second = prompt("n1");
+    assert!(!second.contains("trace recording"), "{second}");
+    assert!(!prompt("n2").contains("trace recording"));
+}
+
+#[test]
+fn a23_f15_a_failure_and_a_stopped_recorder_are_told_once_at_the_next_tool_call() {
+    let dir = make_project();
+    let call = |session: &str| {
+        let out = run_hook(
+            dir.path(),
+            "pre-tool",
+            &json!({
+                "session_id": session,
+                "tool_name": "Bash",
+                "tool_input": { "command": "ls" },
+                "cwd": dir.path(),
+            }),
+        );
+        find_additional_context(&out)
+    };
+    write_trace_status(
+        dir.path(),
+        "vg-trace-status 1\nstate failed\ncount 0\nerror the record branch release set in config.toml is not in this repository\n",
+    );
+    let first = call("p1");
+    assert!(first.contains("trace recording failed"), "{first}");
+    assert!(first.contains("release set in config.toml"), "{first}");
+    assert_eq!(call("p1"), "");
+
+    let mut ended = Command::new("true").spawn().unwrap();
+    let process = ended.id();
+    ended.wait().unwrap();
+    write_trace_status(
+        dir.path(),
+        &format!("vg-trace-status 1\nstate running\nprocess {process}\ncount 0\n"),
+    );
+    let stopped = call("p2");
+    assert!(stopped.contains("trace recording failed"), "{stopped}");
+    assert!(stopped.contains("stopped before it finished"), "{stopped}");
+    assert_eq!(call("p2"), "");
+}
+
+#[test]
+fn a23_a_running_recorder_is_not_told() {
+    let dir = make_project();
+    write_trace_status(
+        dir.path(),
+        &format!(
+            "vg-trace-status 1\nstate running\nprocess {}\ncount 0\n",
+            std::process::id()
+        ),
+    );
+    let out = run_hook(
+        dir.path(),
+        "prompt",
+        &json!({ "session_id": "r1", "prompt": "hello", "cwd": dir.path() }),
+    );
+    assert!(!out.contains("trace recording"), "{out}");
+}

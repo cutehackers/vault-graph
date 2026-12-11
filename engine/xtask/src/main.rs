@@ -359,11 +359,184 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+const SESSION_START_LIMIT: Duration = Duration::from_millis(50);
+const RECORDER_WAIT: Duration = Duration::from_secs(30);
+
+fn run_git(project: &Path, args: &[&str]) -> anyhow::Result<String> {
+    let output = Command::new("git")
+        .args([
+            "-c",
+            "user.name=measure",
+            "-c",
+            "user.email=measure@example.com",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(project)
+        .output()
+        .context("cannot run git")?;
+    ensure!(
+        output.status.success(),
+        "git {} failed: {}",
+        args.join(" "),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+fn run_vg(vg: &Path, project: &Path, args: &[&str]) -> anyhow::Result<()> {
+    let output = Command::new(vg)
+        .args(args)
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("none"))
+        .env("VG_NO_UPDATE_CHECK", "1")
+        .output()?;
+    ensure!(
+        output.status.success(),
+        "vg {} failed: {}",
+        args.join(" "),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(())
+}
+
+fn read_trace_cache(project: &Path, name: &str) -> String {
+    std::fs::read_to_string(project.join(".vg/cache").join(name)).unwrap_or_default()
+}
+
+fn has_recorded(project: &Path, commit: &str) -> bool {
+    read_trace_cache(project, "trace-status").contains("state done")
+        && read_trace_cache(project, "trace-tip").contains(&format!("commit {commit}"))
+}
+
+fn wait_for_recorder(project: &Path, commit: &str) -> anyhow::Result<()> {
+    let start = Instant::now();
+    while !has_recorded(project, commit) {
+        ensure!(
+            start.elapsed() < RECORDER_WAIT,
+            "the recorder did not record {commit} within {RECORDER_WAIT:?}: {}",
+            read_trace_cache(project, "trace-status")
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+fn write_trace_project(vg: &Path, project: &Path) -> anyhow::Result<()> {
+    std::fs::create_dir_all(project.join("src"))?;
+    run_git(project, &["init", "--quiet", "-b", "main"])?;
+    run_vg(vg, project, &["init"])?;
+    std::fs::write(project.join("src/refund.rs"), "pub fn validate() {}\n")?;
+    let export = serde_json::json!({
+        "format": 1, "spec": "2026-12-11-measure", "file": "docs/specs/measure/spec.html",
+        "blocks": [{
+            "id": "D1", "kind": "D", "title": "refunds are validated", "text": "body",
+            "file": "docs/specs/measure/spec.html", "line": 2, "hash": "aa",
+            "fields": [{ "name": "at", "value": "src/refund.rs#validate", "line": 3 }],
+        }],
+    });
+    let input = project.join("measure-export.json");
+    std::fs::write(&input, export.to_string())?;
+    run_vg(vg, project, &["intent", "import", "measure-export.json"])?;
+    std::fs::remove_file(&input)?;
+    run_git(project, &["add", "-A"])?;
+    run_git(project, &["commit", "--quiet", "-m", "start"])?;
+    run_vg(vg, project, &["setup", "--branch", "main"])?;
+    let config = std::fs::read_to_string(project.join(".vg/config.toml"))?;
+    ensure!(
+        config.contains("[trace]") && config.contains("branch = \"main\""),
+        "vg setup wrote no record branch: {config}"
+    );
+    run_vg(vg, project, &["trace", "record"])?;
+    let tip = run_git(project, &["rev-parse", "main"])?;
+    ensure!(
+        has_recorded(project, &tip),
+        "vg trace record left no trace-tip for {tip}"
+    );
+    Ok(())
+}
+
+fn measure_session_start(vg: &Path) -> anyhow::Result<()> {
+    let project = std::env::temp_dir().join(format!("vg-measure-trace-{}", std::process::id()));
+    std::fs::remove_dir_all(&project).ok();
+    write_trace_project(vg, &project)?;
+    let start = serde_json::json!({ "session_id": "measure-start", "cwd": project }).to_string();
+
+    let (first, median, worst) = time_runs(|_| {
+        let before = read_trace_cache(&project, "trace-status");
+        let (elapsed, _) = run_hook(vg, &project, "session-start", &start)?;
+        ensure!(
+            read_trace_cache(&project, "trace-status") == before,
+            "session-start started the recorder although the tip did not move"
+        );
+        Ok(elapsed)
+    })?;
+    report_session_start("tip unchanged", (first, median, worst));
+    check_session_start("tip unchanged", median)?;
+
+    let recorded_before = read_trace_cache(&project, "trace-tip");
+    run_git(
+        &project,
+        &["commit", "--quiet", "--allow-empty", "-m", "move"],
+    )?;
+    let tip = run_git(&project, &["rev-parse", "main"])?;
+    run_hook(vg, &project, "session-start", &start)?;
+    wait_for_recorder(&project, &tip)?;
+    let (first, median, worst) = time_runs(|_| {
+        std::fs::write(project.join(".vg/cache/trace-tip"), &recorded_before)?;
+        let (elapsed, _) = run_hook(vg, &project, "session-start", &start)?;
+        wait_for_recorder(&project, &tip)?;
+        Ok(elapsed)
+    })?;
+    report_session_start("tip moved", (first, median, worst));
+    check_session_start("tip moved", median)?;
+
+    let (first, median, worst) = time_runs(|run| {
+        run_git(
+            &project,
+            &[
+                "commit",
+                "--quiet",
+                "--allow-empty",
+                "-m",
+                &format!("move {run}"),
+            ],
+        )?;
+        let tip = run_git(&project, &["rev-parse", "main"])?;
+        let (elapsed, _) = run_hook(vg, &project, "session-start", &start)?;
+        wait_for_recorder(&project, &tip)?;
+        Ok(elapsed)
+    })?;
+    report_session_start(
+        "tip moved by a new commit, spec links read again",
+        (first, median, worst),
+    );
+    std::fs::remove_dir_all(&project).ok();
+    Ok(())
+}
+
+fn report_session_start(name: &str, (first, median, worst): (Duration, Duration, Duration)) {
+    println!(
+        "session start, {name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, whole hook, one intent item"
+    );
+}
+
+fn check_session_start(name: &str, median: Duration) -> anyhow::Result<()> {
+    if median > SESSION_START_LIMIT {
+        bail!(
+            "a session start ({name}) took {median:?} at the median, the limit is {SESSION_START_LIMIT:?}"
+        );
+    }
+    Ok(())
+}
+
 fn measure() -> anyhow::Result<()> {
     run("cargo", &["build", "--release", "--package", "vg-cli"])?;
     let vg = find_root().join("target/release/vg");
     measure_bash(&vg)?;
-    measure_file_open(&vg)
+    measure_file_open(&vg)?;
+    measure_session_start(&vg)
 }
 
 fn install() -> anyhow::Result<()> {

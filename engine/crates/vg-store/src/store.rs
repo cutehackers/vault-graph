@@ -26,7 +26,9 @@ const FRAME: &str = "frame.ttl";
 const JUDGMENTS: &str = "judgments.jsonl";
 const VAULT_FILE: &str = "vault.json";
 
-const IGNORED: [&str; 7] = [
+pub(crate) const TRACE_IGNORED: &str = "ontology/trace/";
+
+const IGNORED: [&str; 8] = [
     "sessions/",
     "cache/",
     ".lock",
@@ -34,6 +36,7 @@ const IGNORED: [&str; 7] = [
     "ontology/log/",
     "ontology/proposed/",
     "ontology/held/",
+    TRACE_IGNORED,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -405,6 +408,18 @@ impl Store {
         Config::load(&self.locate_config())
     }
 
+    pub fn write_record_branch(&self, branch: &str) -> Result<(), StoreError> {
+        let path = self.locate_config();
+        self.run_locked(|| {
+            let text = match fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+                Err(err) => return Err(StoreError::wrap_io(&path)(err)),
+            };
+            write_atomic(&path, &Config::put_record_branch(&path, &text, branch)?)
+        })
+    }
+
     pub(crate) fn run_locked<T>(
         &self,
         work: impl FnOnce() -> Result<T, StoreError>,
@@ -483,7 +498,7 @@ impl Store {
         Ok(())
     }
 
-    fn ensure_lines(path: &Path, lines: &[&str]) -> Result<(), StoreError> {
+    pub(crate) fn ensure_lines(path: &Path, lines: &[&str]) -> Result<bool, StoreError> {
         let mut text = match fs::read_to_string(path) {
             Ok(text) => text,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -499,10 +514,11 @@ impl Store {
                 text.push('\n');
             }
         }
-        if text.len() != before {
+        let added = text.len() != before;
+        if added {
             fs::write(path, text).map_err(StoreError::wrap_io(path))?;
         }
-        Ok(())
+        Ok(added)
     }
 
     fn read_original(&self, file: &str) -> Result<String, StoreError> {
@@ -1103,7 +1119,7 @@ mod tests {
         let (_dir, store) = make_store();
         assert_eq!(
             read_ignore(&store),
-            "sessions/\ncache/\n.lock\nlocal.toml\nontology/log/\nontology/proposed/\nontology/held/\n"
+            "sessions/\ncache/\n.lock\nlocal.toml\nontology/log/\nontology/proposed/\nontology/held/\nontology/trace/\n"
         );
         store.init(Sharing::Solo).unwrap();
         fs::write(

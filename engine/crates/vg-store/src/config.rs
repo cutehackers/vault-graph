@@ -118,6 +118,20 @@ impl Default for HooksConfig {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TraceConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+}
+
+impl TraceConfig {
+    #[must_use]
+    pub fn is_unset(&self) -> bool {
+        self.branch.is_none()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -127,6 +141,8 @@ pub struct Config {
     pub frame: FrameConfig,
     pub vault_pages: VaultPagesConfig,
     pub hooks: HooksConfig,
+    #[serde(skip_serializing_if = "TraceConfig::is_unset")]
+    pub trace: TraceConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,5 +193,23 @@ impl Config {
             path: "config.toml".into(),
             message: err.to_string(),
         })
+    }
+
+    pub fn put_record_branch(path: &Path, text: &str, branch: &str) -> Result<String, StoreError> {
+        let wrap = |message: String| StoreError::Config {
+            path: path.to_owned(),
+            message,
+        };
+        let mut table: toml::Table = toml::from_str(text).map_err(|err| wrap(err.to_string()))?;
+        let section = table
+            .entry("trace")
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        let toml::Value::Table(section) = section else {
+            return Err(wrap("trace must be a table".into()));
+        };
+        section.insert("branch".into(), toml::Value::String(branch.to_owned()));
+        let next = toml::to_string_pretty(&table).map_err(|err| wrap(err.to_string()))?;
+        toml::from_str::<Self>(&next).map_err(|err| wrap(err.to_string()))?;
+        Ok(next)
     }
 }

@@ -23,4 +23,5 @@ A spec is written before its code, so a code location in a spec is a guess that 
 - When intent files reach the default branch in a commit of their own, before the code, their work records link to nothing.
 - The first session in a repository with a long history reads it once, from the first commit that added an intent file.
 - bake does not fill `work` yet. That change is in bake's repository.
-- Step 7 adds evidence lines to these links, and step 8 warns when a link loses its file.
+- These links carry no evidence line. Step 7 records links with an evidence line and a commit in a trace of its own ([0071](0071-trace-layer-on-the-configured-branch.md)), and step 8 warns when a link loses its line.
+- Since [0071](0071-trace-layer-on-the-configured-branch.md) the default branch is the record branch `[trace] branch` of `.vg/config.toml` when it is set, and the order above only when it is not.

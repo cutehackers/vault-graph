@@ -12,6 +12,9 @@ mod setup;
 mod share;
 mod sharing;
 mod tester;
+mod trace;
+mod trace_git;
+mod trace_status;
 mod viewer;
 
 use std::path::PathBuf;
@@ -58,6 +61,11 @@ enum Command {
             help = "Also connect this project to Cursor: hooks in `.cursor/hooks.json` and the MCP server in `.cursor/mcp.json`"
         )]
         cursor: bool,
+        #[arg(long, value_name = "NAME")]
+        #[arg(
+            help = "Branch whose accepted commits vg records and links to spec items. Written to `.vg/config.toml` for the whole team. Default: the branch already set, else the first of origin/HEAD, origin/main, origin/master, main, master that exists"
+        )]
+        branch: Option<String>,
     },
     #[command(
         about = "Give vg to the team: hooks move to `.claude/settings.json`, the MCP server to `.mcp.json`, and `.vg/.gitignore` keeps only personal files out of git. The vg hooks in `.claude/settings.local.json` and the MCP server registered for this folder only are removed. Runs no git add or git commit"
@@ -152,6 +160,13 @@ enum Command {
     Intent {
         #[command(subcommand)]
         action: IntentAction,
+    },
+    #[command(
+        about = "Record which spec items the commits of the record branch keep, with the line and commit that show it, in `.vg/ontology/trace/`"
+    )]
+    Trace {
+        #[command(subcommand)]
+        action: TraceCommand,
     },
     #[command(about = "Check one tool call and print the verdict")]
     Check {
@@ -256,6 +271,30 @@ enum IntentAction {
     Import {
         #[arg(help = "Spec export JSON file, or - for standard input")]
         input: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum TraceCommand {
+    #[command(flatten)]
+    Record(TraceAction),
+    #[command(
+        about = "Show the state of the last trace record: running, done or failed, the last commit recorded, how many commits it recorded, and the error when it failed"
+    )]
+    Status,
+}
+
+#[derive(Subcommand)]
+enum TraceAction {
+    #[command(
+        about = "Check each new first-parent commit of the record branch, oldest first, and write the spec items it converges on with their line and commit. Prints the commits recorded, the links changed and the converged places without an evidence line. Fails when there is no record branch, the clone is shallow, or another recorder runs"
+    )]
+    Record {
+        #[arg(long)]
+        #[arg(
+            help = "Print nothing and leave the result in `.vg/cache/trace-status`. The session-start hook runs this"
+        )]
+        background: bool,
     },
 }
 
@@ -449,7 +488,14 @@ fn main() -> ExitCode {
             absolute,
             codex,
             cursor,
-        } => setup::set_up(cli.project.as_deref(), absolute, codex, cursor),
+            branch,
+        } => setup::set_up(
+            cli.project.as_deref(),
+            absolute,
+            codex,
+            cursor,
+            branch.as_deref(),
+        ),
         Command::Share => share::share(cli.project.as_deref()),
         Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),
         Command::Verify { base, test_report } => gitflow::verify(
@@ -475,6 +521,12 @@ fn main() -> ExitCode {
         }
         Command::Vault { action } => graph::run_vault(cli.project.as_deref(), action),
         Command::Intent { action } => intent::run_intent(cli.project.as_deref(), action),
+        Command::Trace {
+            action: TraceCommand::Record(action),
+        } => trace::run_trace(cli.project.as_deref(), action),
+        Command::Trace {
+            action: TraceCommand::Status,
+        } => setup::show_trace_status(cli.project.as_deref()),
         Command::Check { tool, input } => commands::check(cli.project.as_deref(), tool, &input),
         Command::Models {
             action: ModelsAction::Start,

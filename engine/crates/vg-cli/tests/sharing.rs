@@ -7,7 +7,7 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
-const PERSONAL: [&str; 7] = [
+const PERSONAL: [&str; 8] = [
     "sessions/",
     "cache/",
     ".lock",
@@ -15,6 +15,7 @@ const PERSONAL: [&str; 7] = [
     "ontology/log/",
     "ontology/proposed/",
     "ontology/held/",
+    "ontology/trace/",
 ];
 
 fn run_vg(project: &Path, args: &[&str]) {

@@ -40,6 +40,8 @@ Tell Claude the rule in your own words, for example "Team rule: never run terraf
 
 Besides rules, the repository holds facts taken from its documents, such as which service reads which database. When your prompt names one of the terms, Claude gets the facts around it. They never block anything. `vg view --open` shows them as a graph with the sentence behind each fact, and `vg review open` lets you correct a wrong one. Corrections are changes to the files in `.vg/ontology/`, so they go through a pull request too.
 
+If the project imports approved specs, `vg` also records in `.vg/ontology/trace/` which spec items the code on the team's record branch keeps, with the line and commit that show it. This trace is never committed. `vg` builds the same one on every machine from git history in the background when a session starts, so do not add it to a pull request. `vg trace status` says whether it has finished.
+
 Sometimes Claude shows a short numbered list of proposed kinds at the end of an answer. Say "approve", or "approve, but not 2". Saying nothing is fine.
 
 ## If something looks wrong
