@@ -704,119 +704,119 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A1"
   data-covers="D1, I1"
   data-check="engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/verify.rs a1_new_links_never_change_the_exit_code_or_the_tool_call_verdict, bake-verify.log ok">
 <h3>A1. 새 연결이 있고 답이 없어도 vg verify는 exit 0이다</h3>
 <p>스펙에 없는 연결 셋을 더한 branch에서 vg verify가 exit 0이다. 구현 세부와 스펙에 추가를 기록한 뒤에도 exit code와 도구 호출 판정이 같다.</p>
 </article>
 <article class="block" id="A2"
   data-covers="D2, D3, F8"
   data-check="engine/crates/vg-verify/tests/new_link_review.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-verify/tests/new_link_review.rs review_orders_groups_outside_unchecked_inside_with_running_numbers, review_explains_a_term_without_a_kind, review_matches_the_term_check_of_m_blocks, bake-verify.log ok">
 <h3>A2. 정리 목록은 틀에 없음, 틀 확인 못 함, 틀에 있음 순이고 번호가 이어진다</h3>
 <p>서비스와 저장소 종류 사이에 관계 정의가 있는 틀로 돌린다. "환불 -&gt; 결제"는 틀에 없음 1번이다. "주문 -&gt; 알림"은 "알림이라는 용어 없음"과 함께 2번이다. "주문 -&gt; 저장소"는 반대 방향 정의만 있어도 틀에 있음 3번이다. 이름이 대소문자와 밑줄만 다른 용어에도 맞는다.</p>
 </article>
 <article class="block" id="A3"
   data-covers="D6, I3, F1, F2"
   data-check="engine/crates/vg-cli/tests/new_links.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/new_links.rs a3_the_conversation_settles_only_with_words_said_after_the_list, bake-verify.log ok">
 <h3>A3. 대화 정리는 목록을 보인 뒤의 사용자 말이 있을 때만 받는다</h3>
 <p>목록을 보이기 전의 settle_new_links는 거절이다. 최근 프롬프트에 없는 말도 거절이다. 목록보다 앞의 프롬프트에 있는 말도 거절이다. 셋 다 판단 기록이 그대로다. 목록 뒤의 프롬프트에 있는 말이면 받는다.</p>
 </article>
 <article class="block" id="A4"
   data-covers="D4, D5, D10"
   data-check="engine/crates/vg-cli/tests/new_links.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/new_links.rs a4_one_sentence_settles_the_whole_list_and_the_details_stay_out_of_all_five_places, a4_numbers_left_out_of_the_sentence_are_not_recorded_and_come_back_next_session, bake-verify.log ok">
 <h3>A4. "1번은 스펙에 추가, 나머지는 구현 세부" 한 문장으로 목록 전체가 정리된다</h3>
 <p>세 줄 목록에 이 말과 to_spec 1, detail 2와 3을 넘긴다. 판단 기록에 줄 셋이 생긴다. 그 뒤 vg verify, Stop hook, vg new-links, vg diff, 뷰어 자료 어디에도 2와 3의 쌍이 줄로 나오지 않는다. 숨긴 수는 2다. 다른 목록에서 2번만 스펙에 추가로 답하면 1과 3은 기록되지 않고 다음 세션에 다시 나온다.</p>
 </article>
 <article class="block" id="A5"
   data-covers="D7, I5, F3, F4"
   data-check="engine/crates/vg-cli/tests/new_links.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/new_links.rs a5_missing_number_or_one_number_in_two_choices_writes_nothing, a5_settle_before_any_list_is_refused, a5_link_made_after_the_list_is_not_settled_and_a_gone_pair_is_recorded_with_a_note, bake-verify.log ok">
 <h3>A5. 번호는 보인 목록에만 맞고, 틀린 번호는 아무것도 쓰지 않는다</h3>
 <p>목록을 보인 뒤 새 연결을 하나 더 만들고 "모두 구현 세부"로 답하면 새 것은 기록되지 않는다. 번호 4가 없는 목록에 4를 넘기거나 한 번호를 두 선택에 넣으면 거절이다. 판단 기록은 그대로다. 보인 뒤 import를 지운 쌍도 기록되고, 결과에 "지금은 새 연결 아님"이 붙는다.</p>
 </article>
 <article class="block" id="A6"
   data-covers="D8, D20, F5"
   data-check="engine/crates/vg-verify/tests/new_link_review.rs, engine/crates/vg-cli/tests/new_links.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-verify/tests/new_link_review.rs review_hides_detail_pairs_in_any_direction_and_file, engine/crates/vg-cli/tests/new_links.rs a6_renamed_concept_asks_again_and_names_the_unmapped_answer, bake-verify.log ok">
 <h3>A6. 구현 세부로 정한 쌍은 다른 파일과 반대 방향에서도 숨고, 개념 이름을 바꾸면 다시 나온다</h3>
 <p>"환불 -&gt; 결제"를 정한 뒤 다른 환불 파일의 결제 import와 결제에서 환불로 가는 import가 나오지 않는다. 개념 지도에서 환불을 반환으로 바꾸면 "반환 -&gt; 결제"가 다시 나오고, "지도에 없는 정리 판단: 환불 -&gt; 결제" 한 줄이 나온다.</p>
 </article>
 <article class="block" id="A7"
   data-covers="D9, F9"
   data-check="engine/crates/vg-build/tests/new_links.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-build/tests/new_links.rs writes_a_detail_line_with_target_and_details, to_spec_after_detail_is_waiting, detail_after_to_spec_is_detail, later_time_wins_over_line_order, undone_judgment_is_absent, bake-verify.log ok">
 <h3>A7. 정리 판단은 judgments.jsonl의 줄이고, 늦은 판단과 undo가 이긴다</h3>
 <p>줄의 action, target, details 모양이 정한 대로다. 같은 쌍에 구현 세부 다음 스펙에 추가가 있으면 대기다. 순서가 반대면 구현 세부다. undo 줄이 있으면 그 판단은 없는 것이다.</p>
 </article>
 <article class="block" id="A8"
   data-covers="D11, F10"
   data-check="engine/crates/vg-cli/tests/new_links.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/new_links.rs a8_to_spec_gives_a_draft_waits_and_ends_when_the_same_spec_is_imported_again, a8_without_a_spec_the_draft_still_comes_and_reopen_numbers_the_pair_again, a8_rel_stays_empty_when_two_relation_definitions_join_the_kinds, bake-verify.log ok">
 <h3>A8. 스펙에 추가는 초안을 내고 대기 줄로 남다가, 같은 스펙에 M 블록을 더해 다시 import하면 사라진다</h3>
 <p>결과에 from, to, at이 든 초안이 나온다. 관계 정의가 하나뿐이면 rel에 그 이름이 있다. 다음 목록에서 그 쌍은 번호 없는 대기 줄이다. 이미 import된 스펙의 JSON에 그 쌍의 M 블록을 더해 같은 spec id로 vg intent import를 다시 하면, 대기 줄도 Divergence 줄도 없다. 스펙이 없는 변경에서도 초안과 대기 줄이 나온다. reopen 뒤에는 다시 번호 줄이다.</p>
 </article>
 <article class="block" id="A9"
   data-covers="D12, D13, F6, F7"
   data-check="engine/crates/vg-cli/tests/new_links.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/new_links.rs a9_the_first_stop_shows_the_list_once_and_a_second_session_uses_the_recorded_fingerprint, a9_proposals_and_new_links_come_in_one_text, a9_outside_git_the_stop_hook_says_nothing, a9_a_broken_judgment_record_blocks_nothing_and_names_vg_doctor_once, bake-verify.log ok">
 <h3>A9. Stop hook은 세션에 한 번 목록을 보이고, 지문이 같으면 다시 계산하지 않는다</h3>
 <p>새 연결이 있는 저장소에서 첫 Stop은 목록과 안내 글을 낸다. 같은 세션의 다음 Stop은 목록을 내지 않는다. 제안도 있으면 한 글에 둘 다 있다. 파일을 바꾸지 않은 두 번째 세션에서는 기록된 지문으로 계산을 건너뛴다. git 밖이면 아무것도 내지 않는다. 판단 기록이 깨졌으면 exit 0이고 아무것도 막지 않는다.</p>
 </article>
 <article class="block" id="A10"
   data-covers="D14"
   data-check="engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/verify.rs a10_diff_has_the_unnumbered_new_link_section_and_verify_summary_does_not, bake-verify.log ok">
 <h3>A10. vg diff에는 번호 없는 새 연결 절이 있고, vg verify의 요약에는 없다</h3>
 <p>vg diff 출력에 "New links outside the specs" 절과 무리 줄이 있다. 줄에 번호가 없고, 대기 수와 숨긴 수가 맞다. vg verify 출력에서 같은 쌍은 Intent layer 절에만 한 번 나온다.</p>
 </article>
 <article class="block" id="A11"
   data-covers="D15"
   data-check="engine/crates/vg-cli/tests/viewer.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/viewer.rs a11_the_view_lists_new_links_in_a_new_links_tab_and_writes_nothing_else, a11_review_buttons_settle_a_new_link_as_the_viewer_and_take_it_back, a11_adding_a_new_link_to_the_spec_shows_its_draft, bake-verify.log ok (40cff0a)">
 <h3>A11. 뷰어에 새 연결 탭이 있고, vg review open의 단추가 뷰어 판단을 쓴다</h3>
 <p>vg view의 자료 JSON에 정리 목록이 있고, 페이지에 새 연결 탭이 있다. vg review open에서 구현 세부 단추를 누르면 by가 viewer인 판단 줄이 생긴다. 되돌리기를 누르면 undo 줄이 생기고 다시 목록에 나온다.</p>
 </article>
 <article class="block" id="A12"
   data-covers="D16"
   data-check="engine/crates/vg-cli/tests/new_links.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/new_links.rs a12_list_shows_numbers_and_remembers_the_pairs_time_and_fingerprint, a12_settle_spec_and_detail_rest_writes_three_terminal_judgments, a12_reopen_undoes_the_answer_and_a_pair_without_one_writes_nothing, bake-verify.log ok">
 <h3>A12. 터미널에서 vg new-links, settle, reopen으로 같은 정리를 한다</h3>
 <p><code>vg new-links</code>가 번호 목록을 보인다. <code>settle --spec 1 --detail rest</code>가 판단 셋을 by terminal로 쓴다. <code>reopen "환불 -&gt; 결제"</code>가 그 쌍을 다시 목록에 낸다. 정할 판단이 없는 쌍의 reopen은 까닭을 말하고 아무것도 쓰지 않는다.</p>
 </article>
 <article class="block" id="A13"
   data-covers="D17, I4"
   data-check="engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/verify.rs a13_settled_and_waiting_pairs_leave_divergence_and_one_count_line_follows, a13_no_count_line_when_all_three_counts_are_zero, a13_verify_writes_nothing_under_vg_and_leaves_git_status_alone, bake-verify.log ok">
 <h3>A13. vg verify는 정한 쌍을 빼고 셈 줄을 찍으며, 아무 파일도 쓰지 않는다</h3>
 <p>남은 Divergence 줄은 네 칸 형식 그대로다. 셈 줄의 세 수가 맞고, 셋이 0이면 셈 줄이 없다. 돌리기 전과 뒤에 .vg 아래 파일과 git status가 같다.</p>
 </article>
 <article class="block" id="A14"
   data-covers="D18, I2"
   data-check="engine/crates/vg-verify/tests/new_link_review.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-verify/tests/new_link_review.rs review_is_the_same_for_the_same_and_shuffled_inputs, verify_crate_has_no_build_or_model_dependency, bake-verify.log ok">
 <h3>A14. 정리 목록은 같은 입력에서 같고, vg-verify는 vg-build 없이 목록을 만든다</h3>
 <p>같은 새 연결, 온톨로지, 정한 쌍으로 두 번 만들면 같다. 입력 순서를 섞어도 같다. vg-verify의 Cargo.toml에 vg-build와 모델 crate가 없다.</p>
 </article>
 <article class="block" id="A15"
   data-covers="D19"
   data-check="수동: engine에서 xtask ci를 돌려 모두 통과하는지 보고, ARCHITECTURE와 결정 파일 0071이 코드와 맞는지 읽는다"
-  data-evidence="">
+  data-evidence="bake-verify.log at 40cff0a: comment and name checks, fmt, clippy, cargo test all ok, last line &quot;advisories ok, bans ok, licenses ok, sources ok&quot;; I read ARCHITECTURE and 0071 against the code and they match">
 <h3>A15. 프로젝트 검사가 통과하고 문서가 코드와 맞는다</h3>
 <p>ARCHITECTURE의 파일 목록, hook 표, 명령 표, 대화 도구 표, 뷰어 절, 이름 표가 바뀐다. 결정 파일 0071이 생긴다.</p>
 </article>
 <article class="block" id="A16"
   data-covers="D2, D6, D13"
   data-check="수동: 새 연결 다섯 개가 있는 실제 Claude 세션에서 Stop hook 목록을 받고 한 문장으로 답해, 목록이 보인 때부터 정리 결과 줄까지 걸린 시간을 잰다"
-  data-evidence="">
+  data-evidence="수동: in a real Claude session with five new links, receive the Stop hook list, answer in one sentence, and time it from the list to the result line (not done yet)">
 <h3>A16. 실제 세션에서 다섯 줄 목록을 1분 안에 한 문장으로 정리한다</h3>
 <p>설계문서 6단계 제목의 한도다. 결과는 engine/docs/verification.md에 적는다.</p>
 </article>
 <article class="block" id="A17"
   data-covers="D12"
   data-check="수동: 이 저장소에서 개념 파일 다섯 개를 바꾼 뒤 Stop hook을 지문 없이 한 번, 지문이 같은 상태로 한 번 돌려 시간을 잰다"
-  data-evidence="">
+  data-evidence="수동 (done): engine/docs/verification.md &quot;New links settled by one sentence&quot; records 245/242/232 ms for the first computation, 83/89/87 ms on a fingerprint match, and 5/5/4 ms when already shown">
 <h3>A17. Stop hook의 처음 계산 시간과 건너뛴 시간을 재어 적는다</h3>
 <p>두 시간을 engine/docs/verification.md에 적는다. 처음 계산이 1초를 넘으면 그 값과 함께 알린다.</p>
 </article>
