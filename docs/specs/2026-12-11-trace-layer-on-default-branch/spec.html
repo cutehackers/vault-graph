@@ -791,7 +791,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A1"
   data-covers="I1, D16"
   data-check="engine/crates/vg-verify/tests/trace_shape.rs"
-  data-evidence="engine/crates/vg-verify/tests/trace_shape.rs: rejects_a_link_without_an_item, rejects_a_link_without_a_file, rejects_a_link_without_an_evidence_line, rejects_a_link_without_a_commit, rejects_a_link_with_two_evidence_lines, rejects_a_link_with_an_empty_evidence_line, rejects_a_commit_that_is_not_forty_lowercase_hex_digits, passes_a_link_with_each_field_once (bake-verify.log at 17ddffd: 36 test results ok, 0 FAILED)">
+  data-evidence="engine/crates/vg-verify/tests/trace_shape.rs: rejects_a_link_without_an_item, rejects_a_link_without_a_file, rejects_a_link_without_an_evidence_line, rejects_a_link_without_a_commit, rejects_a_link_with_two_evidence_lines, rejects_a_link_with_an_empty_evidence_line, rejects_a_commit_that_is_not_forty_lowercase_hex_digits, passes_a_link_with_each_field_once (bake-verify.log at 9d199e6: 36 test results ok, 0 FAILED)">
 <h3>A1. 모양 검사는 네 칸 가운데 하나가 없거나 둘이거나 commit 모양이 틀린 연결을 잡는다</h3>
 <p>항목, 파일, 근거 줄, commit을 하나씩 뺀 경우, 근거 줄이 둘인 경우, 근거 줄이 빈 글인 경우, commit이 40자리 16진수가 아닌 경우는 각각 위반이다. 넷이 하나씩 맞는 연결은 통과한다.</p>
 </article>
@@ -847,7 +847,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A9"
   data-covers="D6, D10, F12"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="engine/crates/vg-cli/tests/trace.rs: a9_team_judges_each_commit_with_its_own_intent, a9_solo_records_the_first_tip_with_the_folder_intent_and_sharing_rebuilds (bake-verify.log: ok)">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a9_team_judges_each_commit_with_its_own_intent, a9_solo_records_the_first_tip_with_the_folder_intent_and_sharing_rebuilds, d10_a_team_history_without_intent_checks_no_commit_until_intent_arrives (bake-verify.log: ok)">
 <h3>A9. team은 commit의 intent로 지난 기록부터, solo는 작업 폴더의 intent로 첫 실행 tip부터 기록한다</h3>
 <p>team 저장소에서 intent가 들어온 commit 뒤의 commit마다 그때의 intent로 판정한다. solo 저장소의 첫 실행은 tip 하나만 기록한다. <code>vg share</code>로 team이 되면 다음 기록이 처음부터 다시 만든다.</p>
 </article>
@@ -973,7 +973,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A27"
   data-covers="D21"
   data-check="수동: cargo xtask measure를 돌려 session-start Trace 확인 시간(tip 그대로, tip 움직임)의 중앙값이 한도 안인지 본다"
-  data-evidence="command `cargo xtask measure` (run by reviewer; the code is unchanged since): &quot;session start, tip unchanged: median 15.2ms&quot; and &quot;session start, tip moved: median 19.7ms&quot;, both under the 50 ms limit; the measure did not fail">
+  data-evidence="command `cargo xtask measure` (run by reviewer before this commit; 9d199e6 does not touch the session-start path): &quot;session start, tip unchanged: median 15.2ms&quot; and &quot;session start, tip moved: median 19.7ms&quot;, both under the 50 ms limit; the measure did not fail">
 <h3>A27. measure가 session-start의 Trace 확인 시간을 재고 한도를 넘으면 실패한다</h3>
 <p>두 경우 모두 중앙값 50 ms 이하다.</p>
 </article>
