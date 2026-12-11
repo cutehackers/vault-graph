@@ -1,0 +1,4 @@
+use crate::other::Error;
+use thiserror::Error as Failure;
+
+pub fn fail(_error: Error) {}

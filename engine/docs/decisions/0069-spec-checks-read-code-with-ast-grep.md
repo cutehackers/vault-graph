@@ -28,6 +28,6 @@ A check that reads text cannot tell code from a string or a comment without a qu
 ## Limits
 
 - ast-grep is at 0.x and released 11 versions between 2026-06-10 and 2026-12-10. Every move of the version needs a person to read the golden differences.
-- Two symbols with the same name are not told apart. Re-exports and dynamic calls are not followed.
+- Re-exports and dynamic calls are not followed. Design relations no longer compare names ([decision 0070](0070-relations-are-checked-on-a-graph-of-resolved-imports.md)).
 - Kotlin, Swift, C#, C, C++, Ruby, PHP and Scala are not read, and a place in them is Unchecked.
 - A repository that already runs `vg verify` in CI and commits intent files can fail from the next run with an Absence.

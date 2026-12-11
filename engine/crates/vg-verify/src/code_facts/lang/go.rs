@@ -1,4 +1,4 @@
-use crate::code_facts::{LanguageTable, TestNameRule};
+use crate::code_facts::{ImportSyntax, LanguageTable, TestNameRule};
 
 const TEST_FUNCTION_KINDS: &[&str] = &["function_declaration"];
 
@@ -23,4 +23,5 @@ pub(crate) const GO: LanguageTable = LanguageTable {
             function_prefix: TEST_PREFIX,
         },
     ],
+    import_syntax: ImportSyntax::Quoted,
 };

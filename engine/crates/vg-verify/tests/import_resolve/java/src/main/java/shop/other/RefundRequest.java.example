@@ -1,0 +1,3 @@
+package shop.other;
+
+public class RefundRequest {}

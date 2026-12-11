@@ -1,0 +1,7 @@
+{
+  // the alias of this project
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@/*": ["src/*"] },
+  },
+}

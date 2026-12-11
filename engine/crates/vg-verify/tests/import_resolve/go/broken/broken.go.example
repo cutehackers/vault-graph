@@ -1,0 +1,5 @@
+package broken
+
+import "example.com/shop/gone"
+
+var _ = gone.Thing

@@ -1,0 +1,3 @@
+use pay_core::Payment;
+
+pub fn pay(_payment: Payment) {}

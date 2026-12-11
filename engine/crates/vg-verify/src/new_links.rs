@@ -4,14 +4,10 @@ use std::path::Path;
 
 use vg_store::{ConceptMap, IntentEntry, IntentLayer};
 
-use crate::code_facts::{CodeReader, FileFacts, LanguageSupport, Link};
-use crate::relation_check::{TargetNames, group_concept_files, list_top_level_names};
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AddedLines {
-    pub file: String,
-    pub texts: BTreeSet<String>,
-}
+use crate::code_facts::{CodeReader, LanguageSupport};
+use crate::code_graph::{Arrow, draw_arrows};
+use crate::import_resolve::ImportResolver;
+use crate::relation_check::read_text_file;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NewLink {
@@ -21,44 +17,9 @@ pub struct NewLink {
     pub evidence: String,
 }
 
-struct SourceReading<'a, R, F> {
-    reader: &'a R,
-    read_file: F,
-    read: BTreeMap<String, Option<(String, FileFacts)>>,
-}
-
-impl<R, F> SourceReading<'_, R, F>
-where
-    R: CodeReader,
-    F: Fn(&Path) -> io::Result<Vec<u8>>,
-{
-    fn read_facts(&mut self, path: &str) -> Option<&(String, FileFacts)> {
-        let reader = self.reader;
-        let read_file = &self.read_file;
-        self.read
-            .entry(path.to_owned())
-            .or_insert_with(|| {
-                if !matches!(
-                    reader.find_language(Path::new(path)),
-                    LanguageSupport::Compiled(_)
-                ) {
-                    return None;
-                }
-                let bytes = read_file(Path::new(path)).ok()?;
-                let source = String::from_utf8_lossy(&bytes).into_owned();
-                let facts = reader.read_facts(Path::new(path), &source).ok()?;
-                Some((source, facts))
-            })
-            .as_ref()
-    }
-
-    fn collect_names(&mut self, files: &[&str]) -> TargetNames {
-        TargetNames::build(files, |path| {
-            self.read_facts(path)
-                .map(|(_, facts)| list_top_level_names(facts))
-                .unwrap_or_default()
-        })
-    }
+pub struct ProjectState<'a, F> {
+    pub files: &'a [String],
+    pub read_file: F,
 }
 
 fn read_field<'a>(item: &'a IntentEntry, name: &str) -> &'a str {
@@ -92,73 +53,80 @@ fn list_spec_pairs(layer: &IntentLayer) -> BTreeSet<(String, String)> {
         .collect()
 }
 
-fn find_added_line<'s>(
-    link: &Link,
-    lines: &[&'s str],
-    changed: &AddedLines,
-    names: &TargetNames,
-) -> Option<&'s str> {
-    let spans_lines = link.end_line > link.line;
-    lines
-        .iter()
-        .take(link.end_line.max(link.line) + 1)
-        .skip(link.line)
-        .copied()
-        .find(|text| {
-            changed.texts.contains(*text)
-                && (!spans_lines || names.is_import_named(&changed.file, text))
-        })
-}
-
-pub fn find_new_links<R, F>(
-    layer: &IntentLayer,
-    map: &ConceptMap,
-    project_files: &[String],
-    added: &[AddedLines],
+fn draw_file_arrows<R, F>(
     reader: &R,
-    read_file: F,
-) -> Vec<NewLink>
+    resolver: &ImportResolver,
+    read_file: &F,
+    path: &str,
+) -> Vec<Arrow>
 where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
-    let known = list_spec_pairs(layer);
-    let owned = group_concept_files(map, project_files);
-    let mut reading = SourceReading {
-        reader,
-        read_file,
-        read: BTreeMap::new(),
+    if !matches!(
+        reader.find_language(Path::new(path)),
+        LanguageSupport::Compiled(_)
+    ) {
+        return Vec::new();
+    }
+    let Ok(source) = read_text_file(read_file, path) else {
+        return Vec::new();
     };
-    let concepts: Vec<(&str, TargetNames)> = owned
-        .iter()
-        .map(|(concept, files)| (*concept, reading.collect_names(files)))
-        .collect();
+    reader
+        .read_facts(Path::new(path), &source)
+        .map(|facts| draw_arrows(resolver, path, &source, &facts).arrows)
+        .unwrap_or_default()
+}
+
+pub fn find_new_links<R, F, G>(
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    changed: &[String],
+    now: ProjectState<'_, F>,
+    base: ProjectState<'_, G>,
+    reader: &R,
+) -> Vec<NewLink>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+    G: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let known = list_spec_pairs(layer);
+    let now_resolver =
+        ImportResolver::load(now.files, |path: &str| read_text_file(&now.read_file, path));
+    let base_resolver = ImportResolver::load(base.files, |path: &str| {
+        read_text_file(&base.read_file, path)
+    });
+    let base_files: BTreeSet<&str> = base.files.iter().map(String::as_str).collect();
     let mut found: BTreeMap<(String, String), NewLink> = BTreeMap::new();
-    for changed in added {
-        let Some(from) = map.find_concept(&changed.file) else {
+    for path in changed {
+        let Some(from) = map.find_concept(path) else {
             continue;
         };
-        let Some((source, facts)) = reading.read_facts(&changed.file).cloned() else {
-            continue;
+        let concept_of = |arrow: &Arrow| map.find_concept(&arrow.to).filter(|to| *to != from);
+        let before: BTreeSet<&str> = if base_files.contains(path.as_str()) {
+            draw_file_arrows(reader, &base_resolver, &base.read_file, path)
+                .iter()
+                .filter_map(concept_of)
+                .collect()
+        } else {
+            BTreeSet::new()
         };
-        let lines: Vec<&str> = source.lines().map(str::trim).collect();
-        for (to, names) in concepts.iter().filter(|(to, _)| *to != from) {
-            if known.contains(&order_pair(from, to)) {
+        for arrow in draw_file_arrows(reader, &now_resolver, &now.read_file, path) {
+            let Some(to) = concept_of(&arrow) else {
+                continue;
+            };
+            if before.contains(to) || known.contains(&order_pair(from, to)) {
                 continue;
             }
-            let added_line = names
-                .find_named_links(&facts, &changed.file)
-                .find_map(|link| find_added_line(link, &lines, changed, names));
-            if let Some(text) = added_line {
-                found
-                    .entry((from.to_owned(), (*to).to_owned()))
-                    .or_insert_with(|| NewLink {
-                        from: from.to_owned(),
-                        to: (*to).to_owned(),
-                        file: changed.file.clone(),
-                        evidence: text.to_owned(),
-                    });
-            }
+            found
+                .entry((from.to_owned(), to.to_owned()))
+                .or_insert_with(|| NewLink {
+                    from: from.to_owned(),
+                    to: to.to_owned(),
+                    file: path.clone(),
+                    evidence: arrow.evidence.clone(),
+                });
         }
     }
     found.into_values().collect()

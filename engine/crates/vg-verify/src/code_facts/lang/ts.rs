@@ -1,4 +1,4 @@
-use crate::code_facts::{LanguageTable, TestNameRule};
+use crate::code_facts::{ImportSyntax, LanguageTable, TestNameRule};
 
 const TEST_TITLE_RULES: &[TestNameRule] = &[TestNameRule::TitledCall {
     call_kinds: &["call_expression"],
@@ -15,6 +15,7 @@ pub(crate) const TYPESCRIPT: LanguageTable = LanguageTable {
     definition_kinds: &[],
     member_body_kinds: &[],
     test_names: TEST_TITLE_RULES,
+    import_syntax: ImportSyntax::Quoted,
 };
 
 pub(crate) const TSX: LanguageTable = LanguageTable {
@@ -25,4 +26,5 @@ pub(crate) const TSX: LanguageTable = LanguageTable {
     definition_kinds: &[],
     member_body_kinds: &[],
     test_names: TEST_TITLE_RULES,
+    import_syntax: ImportSyntax::Quoted,
 };

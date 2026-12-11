@@ -4,7 +4,7 @@ Each engine release lists its user-visible changes, newest first. The tag of a r
 
 ## Unreleased
 
-- `vg verify` checks the promises of imported specs against the code and prints an Intent layer section: each line names the result, the spec block, the file and one line of code as evidence. A missing definition, a missing link between two concepts of `.vg/ontology/concepts`, a failed invariant test, or a map line that cannot be read fails the run, so a repository that already runs `vg verify` in CI can see new failures. `--test-report` reads a JUnit XML report. The code is read with ast-grep for Rust, TypeScript, JavaScript, Python, Go, Java, YAML and Dart.
+- `vg verify` checks the promises of imported specs against the code and prints an Intent layer section: each line names the result, the spec block, the file and one line of code as evidence. A missing definition, a missing link between two concepts of `.vg/ontology/concepts`, a failed invariant test, or a map line that cannot be read fails the run, so a repository that already runs `vg verify` in CI can see new failures. `--test-report` reads a JUnit XML report. The code is read with ast-grep for Rust, TypeScript, JavaScript, Python, Go, Java, YAML and Dart. A link between two concepts counts only when an import or a path in a string points to a file of the other concept, so a name that another module or a library also defines does not pass.
 - The Python tool was removed from the repository: its code, tests, settings and documents. The six packages in `packages/` stay, and five of them now share the uv workspace in `packages/pyproject.toml`. The tool remains in the git history at the tag `v0.8.2`.
 
 ## 0.1.0 (2026-12-08)

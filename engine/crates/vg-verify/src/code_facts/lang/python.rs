@@ -1,4 +1,4 @@
-use crate::code_facts::{LanguageTable, TestNameRule};
+use crate::code_facts::{ImportSyntax, LanguageTable, TestNameRule};
 
 pub(crate) const PYTHON: LanguageTable = LanguageTable {
     name: "Python",
@@ -11,4 +11,5 @@ pub(crate) const PYTHON: LanguageTable = LanguageTable {
         function_kinds: &["function_definition"],
         prefix: "test",
     }],
+    import_syntax: ImportSyntax::PythonImport,
 };

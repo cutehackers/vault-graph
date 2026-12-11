@@ -1,0 +1,3 @@
+import { RefundRequest } from 'refund-lib';
+
+export const outside = (request: RefundRequest) => request;

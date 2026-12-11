@@ -1,4 +1,4 @@
-use crate::code_facts::{LanguageTable, TestNameRule};
+use crate::code_facts::{ImportSyntax, LanguageTable, TestNameRule};
 
 pub(crate) const JAVASCRIPT: LanguageTable = LanguageTable {
     name: "JavaScript",
@@ -13,4 +13,5 @@ pub(crate) const JAVASCRIPT: LanguageTable = LanguageTable {
         modifiers: &["only", "concurrent"],
         table_modifier: Some("each"),
     }],
+    import_syntax: ImportSyntax::Quoted,
 };

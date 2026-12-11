@@ -1,4 +1,7 @@
 string_path L6 src/refund.rs
+target L6 src/refund.rs
 string_path L7 docs/specs/refund.md
+target L7 docs/specs/refund.md
 string_path L11 ./.github/actions/setup
+target L11 ./.github/actions/setup
 syntax_error false

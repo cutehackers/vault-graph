@@ -38,6 +38,9 @@ fn render_facts(facts: &FileFacts) -> String {
             format!("L{}", link.line + 1)
         };
         lines.push(format!("{kind} {range} {}", link.text));
+        for target in &link.targets {
+            lines.push(format!("target {range} {target}"));
+        }
     }
     for name in &facts.code_names {
         lines.push(format!("name L{} {}", name.line + 1, name.name));

@@ -5,9 +5,9 @@ use std::path::Path;
 use vg_store::{IntentEntry, IntentLayer, read_concept_text};
 use vg_verify::code_facts::DefinitionScope;
 use vg_verify::{
-    AddedLines, AstGrepReader, CONCEPT_MAP_FILE, CodeReadError, CodeReader, Definition,
-    DesignRelation, FileFacts, IntentFinding, IntentVerdict, LanguageSupport, Link, LinkKind,
-    NameAt, TestOutcome, TestReportError, check_design_relations, check_intent, check_intent_items,
+    AstGrepReader, CONCEPT_MAP_FILE, CodeReadError, CodeReader, Definition, DesignRelation,
+    FileFacts, IntentFinding, IntentVerdict, LanguageSupport, Link, LinkKind, NameAt, ProjectState,
+    TestOutcome, TestReportError, check_design_relations, check_intent, check_intent_items,
     check_invariants, find_new_links, read_junit_report,
 };
 
@@ -84,7 +84,7 @@ impl CodeReader for HandFacts {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct HandFiles {
     files: BTreeMap<String, Vec<u8>>,
     unreadable: Vec<String>,
@@ -512,6 +512,20 @@ const ORDER: &str = "use crate::refund::RefundRequest;\n\npub fn order() {}\n";
 
 const REFUND_TYPE: &str = "pub struct RefundRequest {\n    pub amount: u64,\n}\n";
 
+fn make_link(line: usize, kind: LinkKind, text: &str) -> Link {
+    let target = match kind {
+        LinkKind::Import => text.trim_start_matches("use ").trim_end_matches(';'),
+        LinkKind::StringPath => text,
+    };
+    Link {
+        line,
+        end_line: line,
+        kind,
+        text: text.to_owned(),
+        targets: vec![target.to_owned()],
+    }
+}
+
 fn make_order_reader(order_links: &[(usize, LinkKind, &str)]) -> HandFacts {
     let mut reader = HandFacts::default()
         .with("src/order.rs", &[(2, "function", "order")])
@@ -519,12 +533,7 @@ fn make_order_reader(order_links: &[(usize, LinkKind, &str)]) -> HandFacts {
     if let Some(facts) = reader.facts.get_mut("src/order.rs") {
         facts.links = order_links
             .iter()
-            .map(|(line, kind, text)| Link {
-                line: *line,
-                end_line: *line,
-                kind: *kind,
-                text: (*text).to_owned(),
-            })
+            .map(|(line, kind, text)| make_link(*line, *kind, text))
             .collect();
     }
     reader
@@ -532,6 +541,7 @@ fn make_order_reader(order_links: &[(usize, LinkKind, &str)]) -> HandFacts {
 
 fn make_order_files(order: &str) -> HandFiles {
     HandFiles::default()
+        .with("src/lib.rs", "pub mod order;\npub mod refund;\n")
         .with("src/order.rs", order)
         .with("src/refund.rs", REFUND_TYPE)
 }
@@ -560,6 +570,7 @@ fn a3_import_line_converges_whatever_the_rel() {
 fn a3_shared_method_name_new_is_absence() {
     let reader = AstGrepReader::load().expect("the outline rules of every built language load");
     let files = HandFiles::default()
+        .with("src/lib.rs", "pub mod order;\n")
         .with(
             "src/order.rs",
             "use crate::factory::new;\n\npub struct Order;\n\nimpl Order {\n    pub fn new() -> Self {\n        Order\n    }\n}\n",
@@ -581,39 +592,41 @@ fn a3_shared_method_name_new_is_no_new_link() {
     let reader = AstGrepReader::load().expect("the outline rules of every built language load");
     let order =
         "pub struct Order;\n\nimpl Order {\n    pub fn new() -> Self {\n        Order\n    }\n}\n";
-    let files = HandFiles::default()
-        .with("src/order.rs", order)
-        .with("src/refund.rs", SHARED_NEW_REFUND);
-    let paths: Vec<String> = files.files.keys().cloned().collect();
-    let added = [AddedLines {
-        file: String::from("src/order.rs"),
-        texts: order.lines().map(|line| line.trim().to_owned()).collect(),
-    }];
-    let links = find_new_links(
-        &make_layer(Vec::new()),
-        &read_concept_text(ORDER_MAP),
-        &paths,
-        &added,
-        &reader,
-        |path: &Path| files.read(path),
-    );
+    let base = HandFiles::default().with("src/refund.rs", SHARED_NEW_REFUND);
+    let files = base.clone().with("src/order.rs", order);
+    let links = find_links_since(&reader, ORDER_MAP, &files, &base, &["src/order.rs"]);
     assert!(links.is_empty(), "{links:?}");
     let importing = "use crate::refund::RefundRequest;\n";
     let files = files.with("src/order.rs", importing);
-    let added = [AddedLines {
-        file: String::from("src/order.rs"),
-        texts: [importing.trim().to_owned()].into_iter().collect(),
-    }];
-    let links = find_new_links(
-        &make_layer(Vec::new()),
-        &read_concept_text(ORDER_MAP),
-        &paths,
-        &added,
-        &reader,
-        |path: &Path| files.read(path),
-    );
+    let links = find_links_since(&reader, ORDER_MAP, &files, &base, &["src/order.rs"]);
     assert_eq!(links.len(), 1, "{links:?}");
     assert_eq!(links[0].evidence, importing.trim());
+}
+
+fn find_links_since<R: CodeReader>(
+    reader: &R,
+    map_text: &str,
+    now: &HandFiles,
+    base: &HandFiles,
+    changed: &[&str],
+) -> Vec<vg_verify::NewLink> {
+    let now_paths: Vec<String> = now.files.keys().cloned().collect();
+    let base_paths: Vec<String> = base.files.keys().cloned().collect();
+    let changed: Vec<String> = changed.iter().map(|path| (*path).to_owned()).collect();
+    find_new_links(
+        &make_layer(Vec::new()),
+        &read_concept_text(map_text),
+        &changed,
+        ProjectState {
+            files: &now_paths,
+            read_file: |path: &Path| now.read(path),
+        },
+        ProjectState {
+            files: &base_paths,
+            read_file: |path: &Path| base.read(path),
+        },
+        reader,
+    )
 }
 
 fn make_folder_files(order: &str) -> HandFiles {
@@ -621,6 +634,7 @@ fn make_folder_files(order: &str) -> HandFiles {
         .with("src/order/README.md", "# 주문\n")
         .with("src/order/logo.png", "png")
         .with("src/order/mod.rs", order)
+        .with("src/lib.rs", "pub mod order;\npub mod refund;\n")
         .with("src/refund.rs", REFUND_TYPE)
 }
 
@@ -631,12 +645,7 @@ fn make_folder_reader(order_links: &[(usize, LinkKind, &str)]) -> HandFacts {
     if let Some(facts) = reader.facts.get_mut("src/order/mod.rs") {
         facts.links = order_links
             .iter()
-            .map(|(line, kind, text)| Link {
-                line: *line,
-                end_line: *line,
-                kind: *kind,
-                text: (*text).to_owned(),
-            })
+            .map(|(line, kind, text)| make_link(*line, *kind, text))
             .collect();
     }
     reader
@@ -695,16 +704,11 @@ fn a3_relation_without_the_line_is_absence() {
 fn a3_relative_import_path_names_the_target_file() {
     let reader = HandFacts::default();
     let files = HandFiles::default()
-        .with("web/order.rs", "use x;\nconst P: &str = \"./refund\";\n")
+        .with("web/order.rs", "use x;\nconst P: &str = \"./refund.rs\";\n")
         .with("web/refund.rs", "");
     let mut reader = reader.with("web/order.rs", &[]);
     if let Some(facts) = reader.facts.get_mut("web/order.rs") {
-        facts.links = vec![Link {
-            line: 1,
-            end_line: 1,
-            kind: LinkKind::StringPath,
-            text: String::from("./refund"),
-        }];
+        facts.links = vec![make_link(1, LinkKind::StringPath, "./refund.rs")];
     }
     let finding = run_one_relation(
         make_relation("M1", "주문", "uses", "환불 요청", &[]),
@@ -713,7 +717,7 @@ fn a3_relative_import_path_names_the_target_file() {
         &reader,
     );
     assert_eq!(finding.verdict, IntentVerdict::Convergence);
-    assert_eq!(finding.evidence, "const P: &str = \"./refund\";");
+    assert_eq!(finding.evidence, "const P: &str = \"./refund.rs\";");
 }
 
 #[test]
@@ -1023,7 +1027,7 @@ func TestRefund(t *testing.T) {
 }
 
 #[test]
-fn a3_go_type_in_a_type_group_is_a_target_name() {
+fn a3_same_name_imported_from_a_package_is_absence() {
     let reader = AstGrepReader::load().expect("the outline rules of every built language load");
     let files = HandFiles::default()
         .with(
@@ -1040,11 +1044,7 @@ fn a3_go_type_in_a_type_group_is_a_target_name() {
         &files,
         &reader,
     );
-    assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
-    assert_eq!(
-        finding.evidence,
-        "import { RefundRequest } from \"@shop/api\";"
-    );
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
 }
 
 #[test]
@@ -1718,25 +1718,15 @@ const SCREEN_MAP: &str = "화면: web/screen.ts\n환불: web/refund/\n";
 
 fn make_screen_files(screen: &str) -> HandFiles {
     HandFiles::default()
+        .with("web/other/index.ts", "export const o = 1;\n")
         .with("web/screen.ts", screen)
         .with("web/refund/index.ts", "export const refund = 1;\n")
 }
 
 fn find_screen_links(reader: &AstGrepReader, screen: &str) -> Vec<vg_verify::NewLink> {
     let files = make_screen_files(screen);
-    let paths: Vec<String> = files.files.keys().cloned().collect();
-    let added = [AddedLines {
-        file: String::from("web/screen.ts"),
-        texts: screen.lines().map(|line| line.trim().to_owned()).collect(),
-    }];
-    find_new_links(
-        &make_layer(Vec::new()),
-        &read_concept_text(SCREEN_MAP),
-        &paths,
-        &added,
-        reader,
-        |path: &Path| files.read(path),
-    )
+    let base = HandFiles::default().with("web/refund/index.ts", "export const refund = 1;\n");
+    find_links_since(reader, SCREEN_MAP, &files, &base, &["web/screen.ts"])
 }
 
 #[test]
@@ -1749,6 +1739,26 @@ fn a3_relative_import_to_another_folder_index_is_absence() {
         &reader,
     );
     assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+}
+
+#[test]
+fn f18_import_of_a_missing_file_leaves_the_relation_unchecked() {
+    let reader = AstGrepReader::load().expect("the outline rules of every built language load");
+    let files = HandFiles::default()
+        .with("web/screen.ts", "import { o } from './gone';\n")
+        .with("web/refund/index.ts", "export const refund = 1;\n");
+    let finding = run_one_relation(
+        make_relation("M3", "화면", "uses", "환불", &[]),
+        SCREEN_MAP,
+        &files,
+        &reader,
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Unchecked, "{finding:?}");
+    assert!(
+        finding.evidence.contains("./gone points to no file"),
+        "{}",
+        finding.evidence
+    );
 }
 
 #[test]
@@ -1794,23 +1804,17 @@ const GROUPED_MAP: &str = "주문: src/order.rs\n결제: src/payment.rs\n";
 const GROUPED_ORDER: &str = "use crate::{\n    payment::Payment,\n    store::Store,\n};\n";
 
 fn find_grouped_links(reader: &AstGrepReader, added_text: &str) -> Vec<vg_verify::NewLink> {
-    let files = HandFiles::default()
-        .with("src/order.rs", GROUPED_ORDER)
+    let base_order: String = GROUPED_ORDER
+        .lines()
+        .filter(|line| line.trim() != added_text)
+        .map(|line| format!("{line}\n"))
+        .collect();
+    let base = HandFiles::default()
+        .with("src/order.rs", &base_order)
         .with("src/payment.rs", "pub struct Payment;\n")
         .with("src/store.rs", "pub struct Store;\n");
-    let paths: Vec<String> = files.files.keys().cloned().collect();
-    let added = [AddedLines {
-        file: String::from("src/order.rs"),
-        texts: [added_text.to_owned()].into_iter().collect(),
-    }];
-    find_new_links(
-        &make_layer(Vec::new()),
-        &read_concept_text(GROUPED_MAP),
-        &paths,
-        &added,
-        reader,
-        |path: &Path| files.read(path),
-    )
+    let files = base.clone().with("src/order.rs", GROUPED_ORDER);
+    find_links_since(reader, GROUPED_MAP, &files, &base, &["src/order.rs"])
 }
 
 #[test]

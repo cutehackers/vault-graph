@@ -14,9 +14,13 @@ definition L50 member method refundRepeats
 definition L54 member method refundFactory
 definition L59 member method setUp
 import L3 import java.util.List;
+target L3 java.util.List
 import L4 import static org.junit.jupiter.api.Assertions.assertTrue;
+target L4 org.junit.jupiter.api.Assertions.assertTrue
 import L7 import org.junit.jupiter.api.Test;
+target L7 org.junit.jupiter.api.Test
 string_path L22 src/main/java/shop/refund/Refund.java
+target L22 src/main/java/shop/refund/Refund.java
 name L1 refund
 name L1 shop
 name L3 List
