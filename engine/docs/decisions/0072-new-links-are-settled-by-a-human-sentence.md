@@ -14,7 +14,7 @@ Status: Asked for by the user on 2026-12-11 (step 6 of the plan, "스펙에 없�
 
   The action is `new_link_detail` or `new_link_to_spec`. `by` is `terminal`, `conversation` or `viewer`. An `undo` judgment takes an answer back, and for a pair with several answers the latest in force wins.
 - Numbers apply only to the list last shown, kept in `cache/new-links.json`. Numbers not named stay for later.
-- The user answers in the terminal (`vg new-links`, `settle`, `reopen`), in the conversation (`vg_review` `list` and `settle_new_links`, accepted only with the user's own words written after the list was shown, as in [decision 0040](0040-batch-review-by-the-users-words.md)), or in the viewer tab `새 연결`. The Stop hook shows the list once per session.
+- The user answers in the terminal (`vg new-links`, `settle`, `reopen`), in the conversation (`vg_review` `list` and `settle_new_links`, accepted only with the user's own words written after the list was shown, as in [decision 0040](0040-batch-review-by-the-users-words.md)), or in the viewer tab `새 연결`, which shows no numbers and settles each button by its pair so it never changes the numbered list the conversation answers. The Stop hook shows the list once per session.
 - An implementation detail is not listed again by `vg verify`, the Stop hook, `vg new-links`, `vg diff` or the viewer. Only its count shows.
 - "Add to the spec" records the answer and prints an `M` block draft (`from`, `rel`, `to`, `at`). Claude adds the draft to the approved spec of the current change and runs `bake spec intent <spec-id> import` again. Until an imported spec has the pair, it is a waiting line without a number and is not asked again. Importing again follows the new JSON, so the engine needs no new import path.
 

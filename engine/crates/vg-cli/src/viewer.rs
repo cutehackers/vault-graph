@@ -14,9 +14,10 @@ use vg_model::{Approver, Evidence, Fact, HeldFact, KindId, Source};
 use vg_store::{FrameVerdict, Ontology, Snapshot, Store};
 use vg_verify::{FrameFit, NewLinkReview};
 
+use vg_build::NewLinkAnswer;
+
 use crate::new_links::{
-    NewLinkChoice, draft_spec_block, format_pair, read_shown_new_links, reopen_new_link,
-    review_new_links, scan_new_links, settle_shown_new_links, show_new_links,
+    ShownLink, draft_spec_block, format_pair, reopen_new_link, review_new_links, scan_new_links,
 };
 use crate::project;
 
@@ -239,7 +240,6 @@ fn describe_new_links(
                 .iter()
                 .map(|line| {
                     let mut shown = describe_pair(&line.link.from, &line.link.to);
-                    shown["number"] = json!(line.number);
                     shown["file"] = json!(line.link.file);
                     shown["evidence"] = json!(line.link.evidence);
                     shown["reasons"] = json!(line.reasons);
@@ -349,7 +349,6 @@ fn read_saved_review(store: &Store) -> (Vec<Applied>, u64) {
 #[derive(Deserialize)]
 struct NewLinkAsked {
     answer: String,
-    number: usize,
     pair: String,
 }
 
@@ -480,8 +479,7 @@ impl Session<'_> {
             .collect();
         graph["edit"] = json!({ "token": self.token, "kinds": kinds });
         graph["corrections"] = Value::Array(corrections);
-        let mut new_links =
-            describe_new_links(self.store, show_new_links(&self.dir, self.store, None));
+        let mut new_links = find_new_links_to_view(&self.dir, self.store);
         new_links["edit"] = json!(true);
         new_links["drafts"] = Value::Array(self.drafts.clone());
         graph["new_links"] = new_links;
@@ -498,39 +496,44 @@ impl Session<'_> {
                 ));
             }
         };
-        let mut choice = NewLinkChoice::default();
-        match asked.answer.as_str() {
-            "spec" => choice.to_spec.push(asked.number),
-            "detail" => choice.detail.push(asked.number),
+        let answer = match asked.answer.as_str() {
+            "spec" => NewLinkAnswer::ToSpec,
+            "detail" => NewLinkAnswer::Detail,
             other => {
                 return Ok(Response::make_error(
                     400,
                     &format!("the answer is spec or detail, not {other}"),
                 ));
             }
-        }
-        let shown = read_shown_new_links(self.store)?;
-        let Some(link) = asked
-            .number
-            .checked_sub(1)
-            .and_then(|index| shown.shown.get(index))
-            .filter(|link| format_pair(&link.from, &link.to) == asked.pair.trim())
+        };
+        let listed = match scan_new_links(&self.dir, self.store, None)? {
+            Ok(scan) => review_new_links(self.store, &scan.links)?,
+            Err(reason) => return Ok(Response::make_error(409, &reason)),
+        };
+        let Some(link) = listed
+            .groups
+            .iter()
+            .flat_map(|group| &group.lines)
+            .map(|line| &line.link)
+            .find(|link| format_pair(&link.from, &link.to) == asked.pair.trim())
         else {
             return Ok(Response::make_error(
                 409,
-                "the new-link list changed. Open the review page again",
+                "this link is not a new link to settle now. Open the review page again",
             ));
         };
-        let draft = if choice.to_spec.is_empty() {
-            None
-        } else {
-            Some(draft_spec_block(&self.store.load()?, link))
-        };
-        let pair = format_pair(&link.from, &link.to);
-        if let Err(err) = settle_shown_new_links(&self.dir, self.store, Approver::Viewer, &choice) {
-            return Ok(Response::make_error(400, &err.to_string()));
-        }
-        if let Some(text) = draft {
+        vg_build::settle_new_link(
+            self.store,
+            Approver::Viewer,
+            answer,
+            &link.from,
+            &link.to,
+            &link.file,
+            &link.evidence,
+        )?;
+        if answer == NewLinkAnswer::ToSpec {
+            let pair = format_pair(&link.from, &link.to);
+            let text = draft_spec_block(&self.store.load()?, &ShownLink::wrap(link));
             self.drafts.retain(|draft| draft["pair"] != json!(pair));
             self.drafts.push(json!({ "pair": pair, "text": text }));
         }

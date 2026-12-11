@@ -997,22 +997,21 @@ fn list_pairs_in(new_links: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-fn find_number(new_links: &Value, pair: &str) -> u64 {
-    new_links["groups"]
+fn assert_unnumbered_listing(new_links: &Value, pair: &str) {
+    let lines: Vec<&Value> = new_links["groups"]
         .as_array()
         .unwrap()
         .iter()
         .flat_map(|group| group["lines"].as_array().unwrap())
-        .find(|line| {
-            format!(
-                "{} -> {}",
-                line["from"].as_str().unwrap(),
-                line["to"].as_str().unwrap()
-            ) == pair
-        })
-        .unwrap_or_else(|| panic!("{pair} is not listed: {new_links}"))["number"]
-        .as_u64()
-        .unwrap()
+        .collect();
+    assert!(
+        lines.iter().all(|line| line.get("number").is_none()),
+        "{new_links}"
+    );
+    assert!(
+        lines.iter().any(|line| line["pair"] == json!(pair)),
+        "{pair} is not listed: {new_links}"
+    );
 }
 
 fn read_judgment_lines(project: &Path) -> String {
@@ -1090,27 +1089,25 @@ fn a11_review_buttons_settle_a_new_link_as_the_viewer_and_take_it_back() {
     let new_links = review.read_new_links();
     assert_eq!(new_links["edit"], json!(true), "{new_links}");
     let pair = "환불 -> 결제";
-    let number = find_number(&new_links, pair);
+    assert_unnumbered_listing(&new_links, pair);
+    assert!(!dir.path().join(".vg/cache/new-links.json").exists());
 
     let refused = review.send(
         "POST",
         "/new-links",
         &review.format_host(),
         None,
-        &json!({ "answer": "detail", "number": number, "pair": pair }).to_string(),
+        &json!({ "answer": "detail", "pair": pair }).to_string(),
     );
     assert_eq!(refused.status, 403);
     let wrong = review.post(
         "/new-links",
-        &json!({ "answer": "detail", "number": number, "pair": "주문 -> 결제" }),
+        &json!({ "answer": "detail", "pair": "주문 -> 결제" }),
     );
     assert_eq!(wrong.status, 409, "{}", wrong.body);
     assert!(read_judgment_lines(dir.path()).is_empty());
 
-    let settled = review.post(
-        "/new-links",
-        &json!({ "answer": "detail", "number": number, "pair": pair }),
-    );
+    let settled = review.post("/new-links", &json!({ "answer": "detail", "pair": pair }));
     assert_eq!(settled.status, 200, "{}", settled.body);
     let after = &settled.parse_json()["new_links"];
     assert!(
@@ -1146,11 +1143,8 @@ fn a11_adding_a_new_link_to_the_spec_shows_its_draft() {
     let dir = make_linked_project();
     let review = Review::open(dir.path());
     let pair = "환불 -> 결제";
-    let number = find_number(&review.read_new_links(), pair);
-    let added = review.post(
-        "/new-links",
-        &json!({ "answer": "spec", "number": number, "pair": pair }),
-    );
+    assert_unnumbered_listing(&review.read_new_links(), pair);
+    let added = review.post("/new-links", &json!({ "answer": "spec", "pair": pair }));
     assert_eq!(added.status, 200, "{}", added.body);
     let after = &added.parse_json()["new_links"];
     assert!(
