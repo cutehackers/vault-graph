@@ -687,7 +687,7 @@ Run on 2026-12-11 with the release binary in the same clone as above: ten concep
 - After the import, `vg new-links draft` printed `[]`, and `vg new-links` showed no link to settle. One of the four "implementation detail" pairs was no longer a new link, because M1 of the same spec already had it.
 - The first run showed that a draft with an empty `rel` carried the title "viewer links", which bake kept after `rel` was filled. The draft now leaves the title empty when `rel` is empty, and bake writes "from rel to".
 
-## Drift and the trace as long memory (decision 0072)
+## Drift and the trace as long memory (decision 0074)
 
 Measured and checked on 2026-12-11 on the development Mac (Apple M5 Max, 36 GB) with the release build.
 

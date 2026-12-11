@@ -19,7 +19,7 @@ D13, A12, A13, A14, R1, R2, R3, R4, R5, R6
 ## files
 
 - engine/ARCHITECTURE.md
-- engine/docs/decisions/0072-trace-drift-and-long-memory.md
+- engine/docs/decisions/0074-trace-drift-and-long-memory.md
 - engine/docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md
 - engine/docs/decisions/README.md
 - engine/docs/verification.md

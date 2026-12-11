@@ -198,7 +198,7 @@ table.compare th { background: var(--panel); }
 <tr><td>D10</td><td>새 읽기 명령 vg trace show가 파일이나 항목의 연결과 대체된 이전 항목의 연결을 찍는다</td><td>proposed</td><td>basis X4, X8, D3, D12, I1</td><td>A10</td><td></td><td>c6258050</td><td>5-trace-show-places.md</td></tr>
 <tr><td>D11</td><td>새 읽기 명령 vg trace places가 개념마다 근거 줄이 살아 있는 코드 자리를 찍는다</td><td>proposed</td><td>basis X21, D12, I1</td><td>A11</td><td></td><td>c748dd49</td><td>5-trace-show-places.md</td></tr>
 <tr><td>D12</td><td>상태 판정은 vg-verify의 함수 하나이고, verify와 doctor와 두 명령이 함께 쓴다</td><td>proposed</td><td>basis X10, X17, D2, D5, D6, D7, I4</td><td>A3</td><td>global</td><td>a30f31e7</td><td>1-trace-drift-judge.md</td></tr>
-<tr><td>D13</td><td>결정 기록 0072를 쓰고 ARCHITECTURE를 고친다</td><td>proposed</td><td>basis X19, X20</td><td>A13</td><td></td><td>ab0accf5</td><td>7-docs-adr-0072-measure-record.md</td></tr>
+<tr><td>D13</td><td>결정 기록 0074를 쓰고 ARCHITECTURE를 고친다</td><td>proposed</td><td>basis X19, X20</td><td>A13</td><td></td><td>a1dcf3c2</td><td>7-docs-adr-0072-measure-record.md</td></tr>
 <tr><td>D14</td><td>cargo xtask measure의 파일 열기 측정에 Trace 연결을 더한다</td><td>proposed</td><td>basis X16, D8, D9, I5</td><td>A12</td><td></td><td>54a421fd</td><td>6-measure-trace-links.md</td></tr>
 <tr><td>F1</td><td>Trace 파일이 하나도 없으면 Trace 절도 요약 줄도 경고도 없다</td><td></td><td>basis D1, D3, I6</td><td>A8</td><td></td><td>18364d83</td><td>3-verify-doctor-drift-output.md</td></tr>
 <tr><td>F2</td><td>깨진 Trace 파일의 연결은 판정하지 않고, 다른 스펙의 연결은 그대로 본다</td><td></td><td>basis X6, D1, D8</td><td>A8</td><td></td><td>8c745ce3</td><td>3-verify-doctor-drift-output.md</td></tr>
@@ -560,8 +560,8 @@ table.compare th { background: var(--panel); }
   data-by="가정 (사람이 위임함 2026-12-11: 문서; 번호 0072는 7단계가 0071을 쓴다는 가정)"
   data-status="proposed"
   data-basis="X19, X20">
-<h3>D13. 결정 기록 0072를 쓰고 ARCHITECTURE를 고친다</h3>
-<p>X20(마지막 번호는 0070, 7단계가 0071)에 따라 0072로 쓴다. 둘 다 영어다. ARCHITECTURE의 Intent layer(상태 넷과 Drift 규칙), Spec items on a file(셋째 길과 근거 줄), verify 출력, CLI commands(<code>vg trace show</code>, <code>vg trace places</code>, <code>vg doctor</code>), Hooks, measure 절을 고친다. X19(결정 0068 한계 절의 8단계 문장)가 새 결정을 가리키게 한다. backlog에 "bake specifier가 <code>vg trace places</code>를 부른다"를 적는다.</p>
+<h3>D13. 결정 기록 0074를 쓰고 ARCHITECTURE를 고친다</h3>
+<p>X20(마지막 번호는 0070, 7단계가 0071)에 따라 0072로 잡았으나 main에 0072와 0073이 먼저 들어와 0074로 쓴다. 둘 다 영어다. ARCHITECTURE의 Intent layer(상태 넷과 Drift 규칙), Spec items on a file(셋째 길과 근거 줄), verify 출력, CLI commands(<code>vg trace show</code>, <code>vg trace places</code>, <code>vg doctor</code>), Hooks, measure 절을 고친다. X19(결정 0068 한계 절의 8단계 문장)가 새 결정을 가리키게 한다. backlog에 "bake specifier가 <code>vg trace places</code>를 부른다"를 적는다.</p>
 </article>
 <article class="block" id="D14"
   data-by="가정 (사람이 위임함 2026-12-11: 측정)"
