@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,7 @@ use crate::{HookKind, project};
 const MAX_ITEMS: usize = 5;
 const MAX_CHARS: usize = 1200;
 const MAX_SENTENCE_CHARS: usize = 120;
+const MAX_OPENED_BYTES: u64 = 1024 * 1024;
 const MAX_PROPOSALS: usize = 5;
 const MAX_CONFLICTS: usize = 2;
 const MAX_REMINDERS: usize = 3;
@@ -497,7 +499,30 @@ fn load_intent_places(store: &Store) -> IntentPlaces {
         .flatten()
         .map(|text| parse_observed_links(&text))
         .unwrap_or_default();
-    IntentPlaces::build(&layer, &observed)
+    IntentPlaces::build(&layer, &observed, &load_trace_links(store))
+}
+
+fn load_trace_links(store: &Store) -> Vec<vg_model::TraceLink> {
+    let paths = match store.list_trace_files() {
+        Ok(paths) => paths,
+        Err(err) => {
+            eprintln!("vg hook: the trace files were not listed: {err}");
+            return Vec::new();
+        }
+    };
+    let mut links = Vec::new();
+    for path in paths {
+        let read = std::fs::read_to_string(&path)
+            .map_err(|err| format!("{}: {err}", path.display()))
+            .and_then(|text| {
+                vg_store::read_trace_text(&path, &text).map_err(|err| err.to_string())
+            });
+        match read {
+            Ok(found) => links.extend(found),
+            Err(err) => eprintln!("vg hook: a trace file was skipped: {err}"),
+        }
+    }
+    links
 }
 
 fn write_the_file_index(
@@ -718,13 +743,16 @@ fn tell_about_the_file(
         Some(index) => tell_from_the_index(store, session_id, &index, path, &fingerprint),
         None => tell_from_the_ontology(store, session_id, path, &fingerprint, false),
     };
-    let items = make_project_relative(store, cwd, path)
-        .map(|relative| find_the_places(store).find(&relative).to_vec())
+    let relative = make_project_relative(store, cwd, path);
+    let items = relative
+        .as_deref()
+        .map(|relative| find_the_places(store).find(relative).to_vec())
         .unwrap_or_default();
-    let parts: Vec<String> = [facts, tell_the_intent(store, session_id, &items)]
-        .into_iter()
-        .flatten()
-        .collect();
+    let opened = relative
+        .as_deref()
+        .and_then(|relative| Some(store.locate_root().parent()?.join(relative)));
+    let intent = tell_the_intent(store, session_id, &items, opened.as_deref());
+    let parts: Vec<String> = [facts, intent].into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
@@ -811,7 +839,35 @@ fn describe_kind(kind: &str) -> &'static str {
     }
 }
 
-fn tell_the_intent(store: &Store, session_id: &str, items: &[IntentShown]) -> Option<String> {
+fn read_the_opened_lines(opened: &Path) -> Option<BTreeSet<String>> {
+    let size = std::fs::metadata(opened).ok()?.len();
+    if size > MAX_OPENED_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(opened).ok()?;
+    Some(
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(|line| line.trim().to_owned())
+            .collect(),
+    )
+}
+
+fn shorten_line(line: &str) -> String {
+    if line.chars().count() <= MAX_SENTENCE_CHARS {
+        return line.to_owned();
+    }
+    let mut cut: String = line.chars().take(MAX_SENTENCE_CHARS).collect();
+    cut.push('…');
+    cut
+}
+
+fn tell_the_intent(
+    store: &Store,
+    session_id: &str,
+    items: &[IntentShown],
+    opened: Option<&Path>,
+) -> Option<String> {
     let mut shown: Vec<&IntentShown> = Vec::new();
     let mut checked = 0;
     for item in items {
@@ -830,6 +886,11 @@ fn tell_the_intent(store: &Store, session_id: &str, items: &[IntentShown]) -> Op
     let mut out = String::from(
         "[vg] Approved spec items that this file implements. Keep them true when you change it:",
     );
+    let lines = shown
+        .iter()
+        .any(|item| !item.evidence_line.is_empty())
+        .then(|| opened.and_then(read_the_opened_lines))
+        .flatten();
     for item in shown {
         out.push_str(&format!(
             "\n- {} {} ({}): {}",
@@ -838,6 +899,19 @@ fn tell_the_intent(store: &Store, session_id: &str, items: &[IntentShown]) -> Op
             item.spec,
             item.title
         ));
+        if item.evidence_line.is_empty() {
+            continue;
+        }
+        out.push_str(&format!(
+            "\n  recorded line: {}",
+            shorten_line(&item.evidence_line)
+        ));
+        if lines
+            .as_ref()
+            .is_some_and(|lines| !lines.contains(&item.evidence_line))
+        {
+            out.push_str("\n  recorded line is no longer in this file");
+        }
     }
     let left = items.len() - checked;
     if left > 0 {

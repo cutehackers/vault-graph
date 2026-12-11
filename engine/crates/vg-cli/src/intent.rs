@@ -111,6 +111,7 @@ pub(crate) struct IntentSection {
     pub(crate) lines: Vec<String>,
     pub(crate) failed: usize,
     pub(crate) unchecked: usize,
+    pub(crate) findings: Vec<IntentFinding>,
 }
 
 fn clean_field(text: &str) -> String {
@@ -228,5 +229,6 @@ pub(crate) fn check_intent_section(
         lines,
         failed,
         unchecked,
+        findings,
     }))
 }

@@ -172,14 +172,14 @@ table.compare th { background: var(--panel); }
 <!-- bake: index -->
 <table>
 <tr><th>ID</th><th>title</th><th>status</th><th>relations</th><th>covered by</th><th>area</th><th>hash</th><th>tasks</th></tr>
-<tr><td>M1</td><td>Drift 검사는 Trace 연결의 근거 줄을 작업 폴더 파일에서 찾는다</td><td></td><td></td><td></td><td></td><td>67fcdb77</td><td></td></tr>
-<tr><td>M2</td><td>Drift 검사는 Intent layer에서 지금 약속된 항목과 자리를 읽는다</td><td></td><td></td><td></td><td></td><td>05c919b9</td><td></td></tr>
-<tr><td>M3</td><td>vg verify는 Trace 연결의 Drift를 경고 줄로 찍는다</td><td></td><td></td><td></td><td></td><td>1cc86fbe</td><td></td></tr>
-<tr><td>M4</td><td>vg doctor는 Trace 연결의 Drift를 경고 하나로 알린다</td><td></td><td></td><td></td><td></td><td>67679088</td><td></td></tr>
+<tr><td>M1</td><td>Drift 검사는 Trace 연결의 근거 줄을 작업 폴더 파일에서 찾는다</td><td></td><td></td><td></td><td></td><td>22a880d7</td><td></td></tr>
+<tr><td>M2</td><td>Drift 검사는 Intent layer에서 지금 약속된 항목과 자리를 읽는다</td><td></td><td></td><td></td><td></td><td>fc20bde0</td><td></td></tr>
+<tr><td>M3</td><td>vg verify는 Trace 연결의 Drift를 경고 줄로 찍는다</td><td></td><td></td><td></td><td></td><td>608b4133</td><td></td></tr>
+<tr><td>M4</td><td>vg doctor는 Trace 연결의 Drift를 경고 하나로 알린다</td><td></td><td></td><td></td><td></td><td>662cf2ad</td><td></td></tr>
 <tr><td>M5</td><td>경로표는 Trace 연결의 파일을 셋째 길로 가진다</td><td></td><td></td><td></td><td></td><td>138d180c</td><td></td></tr>
 <tr><td>M6</td><td>파일 hook은 Intent 항목과 함께 근거 줄을 건넨다</td><td></td><td></td><td></td><td></td><td>2521e7b0</td><td></td></tr>
-<tr><td>M7</td><td>vg trace show는 Intent 항목의 대체 관계를 거슬러 이전 연결을 찍는다</td><td></td><td></td><td></td><td></td><td>46035775</td><td></td></tr>
-<tr><td>M8</td><td>vg trace places는 개념마다 근거 줄이 살아 있는 코드 자리를 찍는다</td><td></td><td></td><td></td><td></td><td>e39f26ba</td><td></td></tr>
+<tr><td>M7</td><td>vg trace show는 Intent 항목의 대체 관계를 거슬러 이전 연결을 찍는다</td><td></td><td></td><td></td><td></td><td>a6c70a6b</td><td></td></tr>
+<tr><td>M8</td><td>vg trace places는 개념마다 근거 줄이 살아 있는 코드 자리를 찍는다</td><td></td><td></td><td></td><td></td><td>961f54a5</td><td></td></tr>
 <tr><td>I1</td><td>8단계 코드는 Trace 파일을 쓰지도 고치지도 지우지도 않는다</td><td></td><td>basis X3, X6</td><td>A2, A14</td><td>global</td><td>d3369287</td><td>5-trace-show-places.md</td></tr>
 <tr><td>I2</td><td>지금 약속된 연결 가운데 근거 줄을 찾지 못한 것은 하나도 빠짐없이 보고된다</td><td></td><td>basis D2, D5, D6, D7</td><td>A1, A14</td><td>global</td><td>053258b3</td><td>1-trace-drift-judge.md</td></tr>
 <tr><td>I3</td><td>Drift는 어떤 명령의 실패 수와 exit code도 바꾸지 않는다</td><td></td><td>basis X9, X15</td><td>A1</td><td>global</td><td>ade9953c</td><td>3-verify-doctor-drift-output.md</td></tr>
@@ -360,7 +360,7 @@ table.compare th { background: var(--panel); }
   data-from="Drift 검사"
   data-rel="findsEvidenceLineIn"
   data-to="작업 폴더 파일"
-  data-at="engine/crates/vg-verify/src/trace_drift.rs">
+  data-at="engine/crates/vg-verify/src/trace_drift.rs#judge_trace_links">
 <h3>M1. Drift 검사는 Trace 연결의 근거 줄을 작업 폴더 파일에서 찾는다</h3>
 <p>새 vg-verify 모듈이다. 파일 읽기는 함수로 받는다.</p>
 </article>
@@ -368,7 +368,7 @@ table.compare th { background: var(--panel); }
   data-from="Drift 검사"
   data-rel="readsPromisedPlacesFrom"
   data-to="Intent layer"
-  data-at="engine/crates/vg-verify/src/trace_drift.rs, engine/crates/vg-verify/src/intent_check.rs">
+  data-at="engine/crates/vg-verify/src/trace_drift.rs#list_promised_places, engine/crates/vg-verify/src/intent_check.rs#list_live_items">
 <h3>M2. Drift 검사는 Intent layer에서 지금 약속된 항목과 자리를 읽는다</h3>
 <p>약속되지 않은 자리의 연결은 지난 기록이다.</p>
 </article>
@@ -376,7 +376,7 @@ table.compare th { background: var(--panel); }
   data-from="vg verify"
   data-rel="reportsDriftOf"
   data-to="Trace 연결"
-  data-at="engine/crates/vg-cli/src/gitflow.rs#verify, engine/crates/vg-cli/src/trace.rs">
+  data-at="engine/crates/vg-cli/src/gitflow.rs#print_trace_section, engine/crates/vg-cli/src/trace.rs#judge_trace_folder">
 <h3>M3. vg verify는 Trace 연결의 Drift를 경고 줄로 찍는다</h3>
 <p>Trace 절과 요약 줄을 더한다. 실패 수에는 넣지 않는다.</p>
 </article>
@@ -384,7 +384,7 @@ table.compare th { background: var(--panel); }
   data-from="vg doctor"
   data-rel="warnsDriftOf"
   data-to="Trace 연결"
-  data-at="engine/crates/vg-cli/src/setup.rs#run_doctor">
+  data-at="engine/crates/vg-cli/src/setup.rs#check_drift">
 <h3>M4. vg doctor는 Trace 연결의 Drift를 경고 하나로 알린다</h3>
 <p>건수와 앞의 몇 개만 찍는다.</p>
 </article>
@@ -408,7 +408,7 @@ table.compare th { background: var(--panel); }
   data-from="vg trace show"
   data-rel="followsSupersedesOf"
   data-to="Intent 항목"
-  data-at="engine/crates/vg-cli/src/trace.rs">
+  data-at="engine/crates/vg-cli/src/trace.rs#show_trace">
 <h3>M7. vg trace show는 Intent 항목의 대체 관계를 거슬러 이전 연결을 찍는다</h3>
 <p>파일을 주면 그 파일의 연결을 찍는다.</p>
 </article>
@@ -416,7 +416,7 @@ table.compare th { background: var(--panel); }
   data-from="vg trace places"
   data-rel="listsLivePlacesOf"
   data-to="개념"
-  data-at="engine/crates/vg-cli/src/trace.rs, engine/crates/vg-store/src/concepts.rs#find_concept">
+  data-at="engine/crates/vg-cli/src/trace.rs#show_trace_places, engine/crates/vg-store/src/concepts.rs#find_concept">
 <h3>M8. vg trace places는 개념마다 근거 줄이 살아 있는 코드 자리를 찍는다</h3>
 <p>개념은 concept map의 이름이다.</p>
 </article>

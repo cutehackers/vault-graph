@@ -9,6 +9,7 @@ use vg_store::{OriginalProblem, Sharing, Store};
 
 use crate::project;
 use crate::tester::GateTester;
+use crate::trace::{TraceFolder, judge_trace_folder, list_drifts};
 use crate::trace_git::find_record_branch;
 use crate::trace_status::{State, TraceStatus, read_status};
 
@@ -1205,15 +1206,53 @@ fn check_record_branch(report: &mut Report, store: &Store, dir: &Path) {
     }
 }
 
+const DRIFTS_SHOWN: usize = 3;
+
+fn check_drift(report: &mut Report, store: &Store, dir: &Path, folder: &TraceFolder) {
+    if folder.links.is_empty() {
+        return;
+    }
+    let Ok(layer) = store.read_intent_layer() else {
+        return;
+    };
+    let Ok(judgments) = judge_trace_folder(store, dir, &layer, folder) else {
+        return;
+    };
+    let drifts = list_drifts(&layer, &judgments);
+    if drifts.is_empty() {
+        return;
+    }
+    let shown: Vec<String> = drifts
+        .iter()
+        .take(DRIFTS_SHOWN)
+        .map(|(name, judgment)| format!("{name} {}", judgment.link.file))
+        .collect();
+    let more = drifts.len().saturating_sub(DRIFTS_SHOWN);
+    report.warn(
+        &format!(
+            "{} trace link(s) are Drift, the recorded line is no longer in the code: {}{}. The links stay",
+            drifts.len(),
+            shown.join("; "),
+            if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            }
+        ),
+        "see each recorded line with `vg verify`. A link is renewed when the record branch holds the new line, and ends when its spec item is replaced",
+    );
+}
+
 fn check_trace(report: &mut Report, store: &Store, dir: &Path) {
-    match crate::gitflow::find_broken_traces(store, dir) {
-        Ok(broken) => {
-            for trace in broken {
+    match crate::trace::read_trace_folder(store, dir) {
+        Ok(folder) => {
+            for trace in &folder.broken {
                 report.fail(
                     &format!("{} is broken: {}", trace.file, trace.problems.join("; ")),
                     "rebuild it with `vg trace record`",
                 );
             }
+            check_drift(report, store, dir, &folder);
         }
         Err(err) => report.fail(
             &format!("the trace files cannot be listed: {err:#}"),

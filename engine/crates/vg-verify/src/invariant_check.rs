@@ -7,7 +7,7 @@ use vg_store::{IntentEntry, IntentLayer};
 use crate::code_facts::{CodeReader, FileFacts};
 use crate::intent_check::{
     IntentFinding, IntentVerdict, describe_intent_file, describe_language, is_outside_project,
-    sort_findings,
+    list_live_items, sort_findings,
 };
 use crate::intent_places::normalize_place;
 use crate::test_report::{TestOutcome, TestReport};
@@ -235,6 +235,18 @@ struct Line {
     names: Vec<String>,
 }
 
+pub(crate) fn describe_invariant_place(item: &IntentEntry) -> String {
+    if item.title.is_empty() {
+        item.block.clone()
+    } else {
+        format!("{} {}", item.block, item.title)
+    }
+}
+
+pub(crate) fn is_checked_invariant(item: &IntentEntry) -> bool {
+    item.kind == "I" && read_block_number(&item.block).is_some()
+}
+
 struct Invariant<'a> {
     item: &'a IntentEntry,
     number: u64,
@@ -250,11 +262,7 @@ struct Invariant<'a> {
 
 impl Invariant<'_> {
     fn read_place(&self) -> String {
-        if self.item.title.is_empty() {
-            self.item.block.clone()
-        } else {
-            format!("{} {}", self.item.block, self.item.title)
-        }
+        describe_invariant_place(self.item)
     }
 
     fn read_first_path(&self) -> String {
@@ -339,18 +347,9 @@ fn scan_tests(source: &str, facts: &FileFacts) -> ScannedFile {
 }
 
 fn build_invariants(layer: &IntentLayer) -> Vec<Invariant<'_>> {
-    let replaced: BTreeSet<&str> = layer
-        .items
-        .iter()
-        .flat_map(|item| item.supersedes.iter().map(String::as_str))
-        .collect();
-    let live: Vec<&IntentEntry> = layer
-        .items
-        .iter()
-        .filter(|item| !replaced.contains(item.iri.as_str()))
-        .collect();
+    let live = list_live_items(layer);
     live.iter()
-        .filter(|item| item.kind == "I")
+        .filter(|item| is_checked_invariant(item))
         .filter_map(|item| {
             let number = read_block_number(&item.block)?;
             let covering: Vec<&IntentEntry> = live

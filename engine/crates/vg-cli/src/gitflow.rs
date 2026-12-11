@@ -2,13 +2,16 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::Context as _;
-use vg_model::{is_spec_id, vocab};
-use vg_store::{Ontology, Store, Texts, read_trace_text};
-use vg_verify::{NewLinkReview, RuleChecker, ShaclChecker, check_trace_shape, read_junit_report};
+use vg_model::vocab;
+use vg_store::{Ontology, Store, Texts};
+use vg_verify::{IntentFinding, NewLinkReview, TraceState, read_junit_report};
 
 use crate::new_links;
 use crate::rules::{format_published, format_rule_lines};
 use crate::setup::{self, Report};
+use crate::trace::{
+    TraceFolder, count_state, format_trace_line, judge_trace_folder, list_drifts, read_trace_folder,
+};
 
 const FILES: [&str; 4] = ["terms.ttl", "actions.ttl", "rules.ttl", "facts.ttl"];
 const BROKEN_TRACE: &str = "Broken trace";
@@ -322,89 +325,56 @@ fn write_new_link_section(out: &mut String, review: &NewLinkReview) {
     ));
 }
 
-pub(crate) struct BrokenTrace {
-    pub(crate) spec: String,
-    pub(crate) file: String,
-    pub(crate) problems: Vec<String>,
-}
-
-fn read_violation_text(message: &str) -> &str {
-    match (message.find('"'), message.rfind('"')) {
-        (Some(start), Some(end)) if start < end => &message[start + 1..end],
-        _ => message,
-    }
-}
-
-fn find_trace_problems(checker: &impl RuleChecker, name: &Path, text: &str) -> Vec<String> {
-    match check_trace_shape(checker, text) {
-        Err(_) => vec!["the file is not valid Turtle".to_owned()],
-        Ok(violations) if !violations.is_empty() => {
-            let mut problems: Vec<String> = violations
-                .iter()
-                .map(|violation| {
-                    clean_field(&format!(
-                        "a trace link breaks the trace shape: {}",
-                        read_violation_text(&violation.message)
-                    ))
-                })
-                .collect();
-            problems.sort();
-            problems
-        }
-        Ok(_) => read_trace_text(name, text)
-            .err()
-            .map(|error| clean_field(&error.to_string()))
-            .into_iter()
-            .collect(),
-    }
-}
-
-pub(crate) fn find_broken_traces(store: &Store, dir: &Path) -> anyhow::Result<Vec<BrokenTrace>> {
-    let mut broken = Vec::new();
-    for path in store.list_trace_files()? {
-        let spec = path
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        if !is_spec_id(&spec) {
-            continue;
-        }
-        let file = path
-            .strip_prefix(dir)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .replace('\\', "/");
-        let problems = match std::fs::read_to_string(&path) {
-            Ok(text) => find_trace_problems(&ShaclChecker, Path::new(&file), &text),
-            Err(error) => vec![clean_field(&format!("cannot read the file: {error}"))],
-        };
-        if !problems.is_empty() {
-            broken.push(BrokenTrace {
-                spec,
-                file,
-                problems,
-            });
-        }
-    }
-    Ok(broken)
-}
-
-fn list_broken_trace_lines(dir: &Path) -> anyhow::Result<Vec<String>> {
-    Ok(find_broken_traces(&Store::open(dir), dir)?
+fn list_broken_trace_lines(folder: &TraceFolder) -> Vec<String> {
+    folder
+        .broken
         .iter()
         .flat_map(|trace| {
             trace.problems.iter().map(|problem| {
                 format!("{BROKEN_TRACE}\t{}:\t{}\t{problem}", trace.spec, trace.file)
             })
         })
-        .collect())
+        .collect()
+}
+
+struct IntentOutcome {
+    failed: usize,
+    findings: Vec<IntentFinding>,
+}
+
+fn print_trace_section(
+    store: &Store,
+    dir: &Path,
+    folder: &TraceFolder,
+    findings: &[IntentFinding],
+) -> anyhow::Result<()> {
+    if folder.files == 0 {
+        return Ok(());
+    }
+    let layer = store.read_intent_layer()?;
+    let judgments = judge_trace_folder(store, dir, &layer, folder)?;
+    println!("\n## Trace layer\n");
+    let drifts = list_drifts(&layer, &judgments);
+    for (name, judgment) in &drifts {
+        println!("{}", format_trace_line(name, judgment, findings));
+    }
+    println!(
+        "{}Trace layer: {} links, {} drift, {} past, {} unchecked",
+        if drifts.is_empty() { "" } else { "\n" },
+        judgments.len(),
+        drifts.len(),
+        count_state(&judgments, TraceState::Past),
+        count_state(&judgments, TraceState::Unchecked)
+    );
+    Ok(())
 }
 
 fn print_intent_section(
     dir: &Path,
     base: Option<&str>,
     report_text: Option<&str>,
-) -> anyhow::Result<usize> {
+    folder: &TraceFolder,
+) -> anyhow::Result<IntentOutcome> {
     let project_files = new_links::list_project_files(dir);
     let section = crate::intent::check_intent_section(
         dir,
@@ -414,9 +384,16 @@ fn print_intent_section(
             .map(|_| new_links::read_head(dir))
             .unwrap_or_default(),
     )?;
-    let trace_lines = list_broken_trace_lines(dir)?;
+    let trace_lines = list_broken_trace_lines(folder);
+    let findings = section
+        .as_ref()
+        .map(|section| section.findings.clone())
+        .unwrap_or_default();
     if section.is_none() && trace_lines.is_empty() {
-        return Ok(0);
+        return Ok(IntentOutcome {
+            failed: 0,
+            findings,
+        });
     }
     println!("\n## Intent layer\n");
     let mut failed = trace_lines.len();
@@ -442,7 +419,7 @@ fn print_intent_section(
         }
     }
     println!("\nIntent layer: {failed} failed, {unchecked} unchecked");
-    Ok(failed)
+    Ok(IntentOutcome { failed, findings })
 }
 
 fn read_test_report(path: &Path) -> anyhow::Result<String> {
@@ -469,7 +446,10 @@ pub(crate) fn verify(
     {
         println!("\n{text}");
     }
-    let failed = report.failed + print_intent_section(&dir, base, report_text.as_deref())?;
+    let folder = read_trace_folder(&store, &dir)?;
+    let intent = print_intent_section(&dir, base, report_text.as_deref(), &folder)?;
+    print_trace_section(&store, &dir, &folder, &intent.findings)?;
+    let failed = report.failed + intent.failed;
     anyhow::ensure!(failed == 0, "{failed} check(s) failed");
     record_verified_commit(&store, &dir)?;
     Ok(())

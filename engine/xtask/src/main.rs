@@ -241,6 +241,32 @@ fn write_intent(vg: &Path, project: &Path, count: usize) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn make_evidence_line(index: usize) -> String {
+    format!("pub fn bill_{index}() {{}}")
+}
+
+fn write_trace_links(project: &Path, count: usize) -> anyhow::Result<()> {
+    let spec = "2026-12-10-measure";
+    let mut links = Vec::with_capacity(count);
+    for i in 0..count {
+        let place = format!("services/billing-api-{i}/src/lib.rs");
+        links.push(vg_model::TraceLink {
+            item: vg_model::IntentId::make(spec, &format!("I{}", i + 1))?,
+            place: place.clone(),
+            file: place,
+            evidence_line: make_evidence_line(i),
+            commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+        });
+    }
+    let folder = project.join(".vg/ontology/trace");
+    std::fs::create_dir_all(&folder)?;
+    std::fs::write(
+        folder.join(format!("{spec}.ttl")),
+        vg_model::trace::write_trace_file(&links),
+    )?;
+    Ok(())
+}
+
 fn make_read_input(project: &Path, session: &str, path: &str) -> String {
     serde_json::json!({
         "session_id": session, "cwd": project, "tool_name": "Read",
@@ -286,6 +312,13 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
     ensure!(status.success(), "vg init failed");
     write_memories(&project.join(".vg/ontology"), TERMS)?;
     write_intent(vg, &project, TERMS)?;
+    write_trace_links(&project, TERMS)?;
+    let named = project.join(NAMED);
+    if let Some(folder) = named.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let recorded = format!("recorded line: {}", make_evidence_line(137));
+    std::fs::write(&named, format!("{}\n", make_evidence_line(137)))?;
 
     let start = serde_json::json!({ "session_id": "measure-start", "cwd": project }).to_string();
     run_hook(vg, &project, "session-start", &start)?;
@@ -305,6 +338,10 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
     ensure!(
         told.contains("invariant I138") && told.contains("decision D138"),
         "the first Read of {NAMED} told no spec items: {told}"
+    );
+    ensure!(
+        told.contains(&recorded) && !told.contains("no longer in this file"),
+        "the first Read of {NAMED} told no recorded line: {told}"
     );
 
     let cases: [(&str, &str, bool); 3] = [
@@ -333,10 +370,14 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
                 !expect_context || stdout.contains(TOLD),
                 "`{name}` told the wrong facts: {stdout}"
             );
+            ensure!(
+                !expect_context || stdout.contains(&recorded),
+                "`{name}` told no recorded line: {stdout}"
+            );
             Ok(elapsed)
         })?;
         println!(
-            "file open, {name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, {MEMORIES} memories ({TERMS} terms, {TERMS} facts), {SPEC_ITEMS} spec items ({TERMS} observed links)"
+            "file open, {name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, {MEMORIES} memories ({TERMS} terms, {TERMS} facts), {SPEC_ITEMS} spec items ({TERMS} observed links, {TERMS} trace links)"
         );
         if median > MEDIAN_LIMIT {
             bail!("a file open took {median:?} at the median, the limit is {MEDIAN_LIMIT:?}");
