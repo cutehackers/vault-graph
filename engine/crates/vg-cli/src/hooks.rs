@@ -853,6 +853,45 @@ fn read_the_opened_lines(opened: &Path) -> Option<BTreeSet<String>> {
     )
 }
 
+fn has_received_the_commit(project: &Path, commit: &str) -> bool {
+    if !project
+        .ancestors()
+        .any(|folder| folder.join(".git").exists())
+    {
+        return true;
+    }
+    let is_hash = !commit.is_empty() && commit.chars().all(|letter| letter.is_ascii_hexdigit());
+    is_hash
+        && crate::gitflow::run_git(project, &["merge-base", "--is-ancestor", commit, "HEAD"])
+            .is_some()
+}
+
+fn is_kept_in_another_file(project: &Path, item: &IntentShown) -> bool {
+    item.other_files.iter().any(|other| {
+        let path = Path::new(&other.file);
+        let is_inside = !path.is_absolute()
+            && !path
+                .components()
+                .any(|part| matches!(part, std::path::Component::ParentDir));
+        is_inside
+            && read_the_opened_lines(&project.join(path))
+                .is_some_and(|lines| lines.contains(&other.evidence_line))
+    })
+}
+
+fn is_line_gone(store: &Store, item: &IntentShown, lines: Option<&BTreeSet<String>>) -> bool {
+    let Some(lines) = lines else {
+        return false;
+    };
+    if lines.contains(&item.evidence_line) {
+        return false;
+    }
+    let Some(project) = store.locate_root().parent() else {
+        return false;
+    };
+    has_received_the_commit(project, &item.commit) && !is_kept_in_another_file(project, item)
+}
+
 fn shorten_line(line: &str) -> String {
     if line.chars().count() <= MAX_SENTENCE_CHARS {
         return line.to_owned();
@@ -906,10 +945,7 @@ fn tell_the_intent(
             "\n  recorded line: {}",
             shorten_line(&item.evidence_line)
         ));
-        if lines
-            .as_ref()
-            .is_some_and(|lines| !lines.contains(&item.evidence_line))
-        {
+        if is_line_gone(store, item, lines.as_ref()) {
             out.push_str("\n  recorded line is no longer in this file");
         }
     }

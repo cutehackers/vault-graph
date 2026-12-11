@@ -12,7 +12,7 @@ pub const INTENT_LINKS: &str = "intent-links";
 
 pub const INTENT_PLACES: &str = "intent-places";
 
-pub const INTENT_PLACES_FORMAT: u32 = 2;
+pub const INTENT_PLACES_FORMAT: u32 = 3;
 
 const OBSERVED_KINDS: [&str; 2] = ["I", "D"];
 
@@ -32,6 +32,16 @@ pub struct IntentShown {
     pub kind: String,
     pub title: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub evidence_line: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub commit: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_files: Vec<OtherEvidence>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtherEvidence {
+    pub file: String,
     pub evidence_line: String,
 }
 
@@ -82,6 +92,8 @@ fn add_shown(table: &mut BTreeMap<String, Vec<IntentShown>>, path: String, shown
     match list.iter_mut().find(|have| have.iri == shown.iri) {
         Some(have) if have.evidence_line.is_empty() => {
             have.evidence_line.clone_from(&shown.evidence_line);
+            have.commit.clone_from(&shown.commit);
+            have.other_files.clone_from(&shown.other_files);
         }
         Some(_) => {}
         None => list.push(shown.clone()),
@@ -140,6 +152,8 @@ impl IntentPlaces {
                 kind: item.kind.clone(),
                 title: item.title.clone(),
                 evidence_line: String::new(),
+                commit: String::new(),
+                other_files: Vec::new(),
             };
             for place in item
                 .places
@@ -161,14 +175,28 @@ impl IntentPlaces {
                 add_shown(&mut table, path, shown);
             }
         }
-        for (iri, path, link) in list_promised_links(layer, traced) {
+        let promised = list_promised_links(layer, traced);
+        for (iri, path, link) in &promised {
             let Some(shown) = known.get(iri.as_str()) else {
                 continue;
             };
+            let other_files = promised
+                .iter()
+                .filter(|(other_iri, other_path, other)| {
+                    other_iri == iri && other.place == link.place && other_path != path
+                })
+                .map(|(_, other_path, other)| OtherEvidence {
+                    file: other_path.clone(),
+                    evidence_line: other.evidence_line.clone(),
+                })
+                .collect();
             let shown = IntentShown {
                 evidence_line: link.evidence_line.clone(),
+                commit: link.commit.clone(),
+                other_files,
                 ..shown.clone()
             };
+            let path = path.clone();
             add_shown(&mut table, path, &shown);
         }
         for list in table.values_mut() {
