@@ -142,24 +142,17 @@ table.compare th { background: var(--panel); }
 <h1>기록 브랜치에 들어간 연결을 근거 줄과 함께 기록한다 (설계문서 7단계)</h1>
 <section data-role="tldr">
 <h2>요약 (TL;DR)</h2>
-<p>새 파일 <code>.vg/ontology/trace/&lt;spec-id&gt;.ttl</code>, 새 명령 <code>vg trace record</code>와 <code>vg trace status</code>, 새 설정 <code>vg setup --branch &lt;name&gt;</code>이 생긴다. 파일에는 "이 스펙 항목은 이 파일의 이 줄로, 기록 브랜치의 이 commit에서 지켜졌다"는 연결만 들어간다.</p>
-<p>기록 브랜치는 setup 때 사람이 정하고 <code>.vg/config.toml</code>에 남는다. 4단계 연결 관찰도 같은 설정을 쓴다.</p>
-<p>session-start는 tip이 움직였는지만 보고, 움직였으면 기록기를 백그라운드로 띄우고 바로 돌아간다. 기록이 끝나거나 실패하면 다음 hook이 Claude에게 한 번 알리고, <code>vg doctor</code>와 <code>vg trace status</code>가 상태를 보인다.</p>
-<p>Trace는 commit하지 않는다. 연결마다 따로 판정하고 시험 보고서는 쓰지 않는다. 새 first-parent commit을 모두 차례로 본다.</p>
-<p>근거 줄이 바뀌면 새 줄과 새 commit으로 바꾼다. 모양 검사는 쓰기 전과 verify와 doctor에서 하고, verify에서는 실패로 센다. 열린 결정은 없다(2026-12-11 spec gate에서 모두 정함).</p>
+<p>새 파일 <code>.vg/ontology/trace/&lt;spec-id&gt;.ttl</code>에 "이 항목은 이 파일의 이 줄로, 기록 브랜치의 이 commit에서 지켜졌다"는 연결만 들어간다. 새 명령은 <code>vg trace record</code>, <code>vg trace status</code>, <code>vg setup --branch</code>다.</p>
+<p>session-start는 tip 이동만 보고 기록기를 백그라운드로 띄운다. 끝남과 실패는 다음 hook이 한 번 알린다.</p>
+<p>Trace는 commit하지 않는다. 열린 결정은 없다.</p>
 </section>
 <section data-role="glossary">
 <h2>용어 풀이 (Glossary)</h2>
 <dl>
-<dt>Trace layer</dt><dd>스펙 항목과 그것을 지킨 코드 줄의 연결 기록. 이 스펙에서는 <code>.vg/ontology/trace/</code> 아래 Turtle 파일이다.</dd>
-<dt>근거 줄</dt><dd>연결을 증명하는 코드 한 줄. 정의 줄, 시험 줄, import 줄 가운데 하나이고, 줄 번호 없이 글로만 남긴다.</dd>
-<dt>기록 브랜치 (설정한 브랜치)</dt><dd>팀이 받아들인 코드가 모이는 브랜치. <code>vg setup --branch</code>로 정해 <code>.vg/config.toml</code>에 둔다. 설정이 없으면 origin/HEAD, origin/main, origin/master, main, master 순서로 찾는다.</dd>
-<dt>백그라운드 기록</dt><dd>hook이 띄우고 기다리지 않는 별도 <code>vg trace record</code> 프로세스. 끝나면 상태를 <code>cache/trace-status</code>에 남긴다.</dd>
-<dt>first-parent commit</dt><dd>기록 브랜치를 첫째 부모만 따라 거슬러 갈 때 만나는 commit. PR merge commit이나 직접 commit이 여기에 들고, PR 브랜치 안의 commit은 들지 않는다.</dd>
-<dt>기록 상태</dt><dd><code>cache/trace-status</code>. 기록이 도는 중인지, 끝났는지, 실패했는지와 마지막 commit, 건수, 오류 글을 담는다.</dd>
-<dt>얕은 clone</dt><dd><code>git clone --depth 1</code>처럼 기록 일부만 받은 저장소. CI가 자주 이렇게 받는다.</dd>
-<dt>결정적 출력</dt><dd>같은 입력이면 언제 누가 만들어도 바이트까지 같은 파일. 시각이나 사람 이름을 넣지 않는다.</dd>
-<dt>merge=union</dt><dd>두 브랜치가 같은 파일을 고쳤을 때 git이 양쪽 줄을 모두 남기는 merge 방식. vg는 <code>.ttl</code> 파일에 쓴다.</dd>
+<dt>근거 줄</dt><dd>연결을 증명하는 코드 한 줄(정의, 시험, import 줄). 줄 번호 없이 글로 남긴다.</dd>
+<dt>기록 브랜치</dt><dd>팀이 받아들인 코드가 모이는 브랜치. <code>vg setup --branch</code>로 정한다.</dd>
+<dt>first-parent commit</dt><dd>브랜치를 첫째 부모만 따라갈 때 만나는 commit. PR 브랜치 안의 commit은 들지 않는다.</dd>
+<dt>얕은 clone</dt><dd><code>--depth 1</code>처럼 기록 일부만 받은 저장소.</dd>
 </dl>
 </section>
 <details>
@@ -191,12 +184,12 @@ table.compare th { background: var(--panel); }
 <tr><td>D4</td><td>Trace는 스펙마다 .vg/ontology/trace/&lt;spec-id&gt;.ttl 하나에 둔다</td><td>proposed</td><td>basis X6, I4</td><td>A3, A13</td><td>global</td><td>d3711dbb</td><td>4-store-trace-config-ignore.md</td></tr>
 <tr><td>D5</td><td>연결의 열쇠는 Intent 항목, 자리, 파일 셋이다</td><td>decided</td><td>basis I1, X6</td><td>A3, A17</td><td></td><td>2611ea20</td><td>1-trace-model.md, 8-trace-recorder.md</td></tr>
 <tr><td>D6</td><td>commit C의 코드는 git에서 읽고, intent는 team이면 C에서 solo면 작업 폴더에서 읽는다</td><td>proposed</td><td>basis X2, X12, X13, X17, I2</td><td>A2, A9</td><td>global</td><td>4ec0aee0</td><td>6-trace-git-reader.md, 8-trace-recorder.md</td></tr>
-<tr><td>D7</td><td>기록기는 하나이고, vg trace record 명령과 session-start hook이 부른다</td><td>decided</td><td>basis X3, X14, I7, D19</td><td>A2, A10, A22</td><td>global</td><td>cafcf731</td><td>8-trace-recorder.md</td></tr>
-<tr><td>D8</td><td>Trace 파일은 commit하지 않고, 팀원마다 같은 기록을 git 기록에서 만든다</td><td>decided</td><td>basis X4, X11, X16, I4</td><td>A3, A14</td><td>global</td><td>53048547</td><td>4-store-trace-config-ignore.md</td></tr>
-<tr><td>D9</td><td>연결마다 따로 판정하고, commit 전체의 실패 수와 시험 보고서는 보지 않는다</td><td>decided</td><td>basis X15, I4</td><td>A15, A18</td><td>global</td><td>74050959</td><td>8-trace-recorder.md</td></tr>
-<tr><td>D10</td><td>새 first-parent commit은 하나도 건너뛰지 않고 오래된 순으로 검사한다</td><td>decided</td><td>basis X3, X12, I4, D6</td><td>A9, A20</td><td>global</td><td>3df522c7</td><td>6-trace-git-reader.md, 8-trace-recorder.md</td></tr>
-<tr><td>D11</td><td>같은 줄이면 처음 commit을 두고, 다른 줄로 다시 Convergence이면 줄과 commit을 바꾸고, Convergence가 아니면 그대로 둔다</td><td>decided</td><td>basis D5, I3</td><td>A6</td><td>global</td><td>4f59ccee</td><td>8-trace-recorder.md</td></tr>
-<tr><td>D12</td><td>모양 검사는 쓰기 전에 하고, vg verify와 vg doctor에서도 Trace 파일 전체에 한다</td><td>decided</td><td>basis X5, X7, I1, D16</td><td>A7, A8, A21</td><td>global</td><td>b40689d2</td><td>8-trace-recorder.md, 9-verify-doctor-status.md</td></tr>
+<tr><td>D7</td><td>기록기는 하나이고, vg trace record 명령과 session-start hook이 부른다</td><td>decided</td><td>basis X3, X14, I7, D19</td><td>A2, A10, A22</td><td>global</td><td>1c88a781</td><td>8-trace-recorder.md</td></tr>
+<tr><td>D8</td><td>Trace 파일은 commit하지 않고, 팀원마다 같은 기록을 git 기록에서 만든다</td><td>decided</td><td>basis X4, X11, X16, I4</td><td>A3, A14</td><td>global</td><td>f3057ea3</td><td>4-store-trace-config-ignore.md</td></tr>
+<tr><td>D9</td><td>연결마다 따로 판정하고, commit 전체의 실패 수와 시험 보고서는 보지 않는다</td><td>decided</td><td>basis X15, I4</td><td>A15, A18</td><td>global</td><td>0922ce97</td><td>8-trace-recorder.md</td></tr>
+<tr><td>D10</td><td>새 first-parent commit은 하나도 건너뛰지 않고 오래된 순으로 검사한다</td><td>decided</td><td>basis X3, X12, I4, D6</td><td>A9, A20</td><td>global</td><td>8236026a</td><td>6-trace-git-reader.md, 8-trace-recorder.md</td></tr>
+<tr><td>D11</td><td>같은 줄이면 처음 commit을 두고, 다른 줄로 다시 Convergence이면 줄과 commit을 바꾸고, Convergence가 아니면 그대로 둔다</td><td>decided</td><td>basis D5, I3</td><td>A6</td><td>global</td><td>9091f36c</td><td>8-trace-recorder.md</td></tr>
+<tr><td>D12</td><td>모양 검사는 쓰기 전에 하고, vg verify와 vg doctor에서도 Trace 파일 전체에 한다</td><td>decided</td><td>basis X5, X7, I1, D16</td><td>A7, A8, A21</td><td>global</td><td>23c2c0fa</td><td>8-trace-recorder.md, 9-verify-doctor-status.md</td></tr>
 <tr><td>D13</td><td>마지막으로 기록한 commit, 브랜치, 모드는 cache/trace-tip에 둔다</td><td>proposed</td><td>basis X3, I4, D10, D18</td><td>A3, A12</td><td></td><td>21e28a0c</td><td>7-trace-status-cache.md, 8-trace-recorder.md</td></tr>
 <tr><td>D14</td><td>백그라운드 기록은 화면에 찍지 않고, 명령은 이유를 찍고 실패로 끝낸다</td><td>proposed</td><td>basis X14, D7, D20</td><td>A10, A24</td><td></td><td>80f3186a</td><td>8-trace-recorder.md, 9-verify-doctor-status.md</td></tr>
 <tr><td>D15</td><td>결정 기록 0071을 쓰고 ARCHITECTURE를 고친다</td><td>proposed</td><td>basis X8</td><td>A19</td><td></td><td>246a47ef</td><td>12-docs-adr-measure-record.md</td></tr>
@@ -222,12 +215,12 @@ table.compare th { background: var(--panel); }
 <tr><td>F14</td><td>설정한 브랜치를 바꾸면 Trace와 4단계 연결을 처음부터 다시 만든다</td><td></td><td>basis D18, D13</td><td>A25</td><td></td><td>d73ac038</td><td>5-setup-branch-links.md, 8-trace-recorder.md</td></tr>
 <tr><td>F15</td><td>백그라운드 기록이 실패하거나 중간에 죽으면 다음 hook이 한 번 알린다</td><td></td><td>basis D19, D20</td><td>A23</td><td></td><td>a1d7e607</td><td>7-trace-status-cache.md, 10-session-start-background.md</td></tr>
 <tr><td>F16</td><td>기록기가 이미 돌고 있으면 새로 띄운 기록기는 바로 끝난다</td><td></td><td>basis D19</td><td>A26</td><td></td><td>d4e2d175</td><td>8-trace-recorder.md, 10-session-start-background.md</td></tr>
-<tr><td>R1</td><td>첫 기록은 길 수 있고, 그동안 Trace는 낡은 채로 있다</td><td></td><td>basis D10, D19</td><td></td><td></td><td>7db3326a</td><td>12-docs-adr-measure-record.md</td></tr>
-<tr><td>R7</td><td>떨어진 프로세스가 Claude Code 종료와 함께 끝날 수 있다</td><td></td><td>basis D19, D20</td><td></td><td></td><td>b9d13615</td><td>12-docs-adr-measure-record.md</td></tr>
-<tr><td>R8</td><td>measure 한도 50 ms는 잰 값이 아니다</td><td></td><td>basis D21</td><td></td><td></td><td>ab397005</td><td>11-measure-session-start.md</td></tr>
-<tr><td>R2</td><td>설계 관계의 근거 줄은 import를 증명하는 줄이 아닐 수 있다</td><td></td><td>basis X9, D2</td><td></td><td></td><td>ffe1ff0b</td><td>12-docs-adr-measure-record.md</td></tr>
+<tr><td>R1</td><td>첫 기록은 길 수 있고, 그동안 Trace는 낡은 채로 있다</td><td></td><td>basis D10, D19</td><td></td><td></td><td>381cc8ac</td><td>12-docs-adr-measure-record.md</td></tr>
+<tr><td>R7</td><td>떨어진 프로세스가 Claude Code 종료와 함께 끝날 수 있다</td><td></td><td>basis D19, D20</td><td></td><td></td><td>a192764e</td><td>12-docs-adr-measure-record.md</td></tr>
+<tr><td>R8</td><td>measure 한도 50 ms는 잰 값이 아니다</td><td></td><td>basis D21</td><td></td><td></td><td>a51108e5</td><td>11-measure-session-start.md</td></tr>
+<tr><td>R2</td><td>설계 관계의 근거 줄은 import를 증명하는 줄이 아닐 수 있다</td><td></td><td>basis X9, D2</td><td></td><td></td><td>5d8698b2</td><td>12-docs-adr-measure-record.md</td></tr>
 <tr><td>R3</td><td>보고서 없이 기록한 불변 조건 연결은 시험 통과를 뜻하지 않는다</td><td></td><td>basis X15, D9</td><td></td><td></td><td>e6700af8</td><td>12-docs-adr-measure-record.md</td></tr>
-<tr><td>R4</td><td>같은 글의 줄이 한 파일에 여러 번 있으면 근거 줄 하나가 어느 줄인지 모른다</td><td></td><td>basis D2, I3</td><td></td><td></td><td>272d0e31</td><td>12-docs-adr-measure-record.md</td></tr>
+<tr><td>R4</td><td>같은 글의 줄이 한 파일에 여러 번 있으면 근거 줄 하나가 어느 줄인지 모른다</td><td></td><td>basis D2, I3</td><td></td><td></td><td>54c4e049</td><td>12-docs-adr-measure-record.md</td></tr>
 <tr><td>R6</td><td>solo 모드에서 지금 intent로 지난 commit을 판정하면 그때와 다른 판정일 수 있다</td><td></td><td>basis D6, D10</td><td></td><td></td><td>0ac327d8</td><td>12-docs-adr-measure-record.md</td></tr>
 <tr><td>A1</td><td>모양 검사는 네 칸 가운데 하나가 없거나 둘이거나 commit 모양이 틀린 연결을 잡는다</td><td></td><td>covers I1, D16</td><td></td><td></td><td>452885f0</td><td>3-trace-shape-check.md</td></tr>
 <tr><td>A2</td><td>작업 브랜치의 구현은 기록되지 않고, main에 merge된 뒤에 merge commit으로 기록된다</td><td></td><td>covers I2, D1, D6, D7</td><td></td><td></td><td>fa0323f2</td><td>8-trace-recorder.md</td></tr>
@@ -273,46 +266,36 @@ table.compare th { background: var(--panel); }
 <tr><td>X15</td><td>시험 보고서가 없으면 불변 조건의 Convergence는 &quot;이름이 맞는 시험이 있다&quot;는 뜻이다</td><td></td><td></td><td></td><td></td><td>8dba7d33</td><td></td></tr>
 <tr><td>X16</td><td>team 모드의 무시 목록은 ontology 아래 log, proposed, held만 뺀다. 빠진 줄은 init과 setup이 더한다</td><td></td><td></td><td></td><td></td><td>0ba69b09</td><td></td></tr>
 <tr><td>X17</td><td>`vg verify`는 지금 작업 폴더 파일을 읽고, 비교 기준 commit만 git에서 읽는다</td><td></td><td></td><td></td><td></td><td>f2b85d8c</td><td></td></tr>
+<tr><td>X18</td><td>spec gate에서 버린 대안과 그 이유</td><td></td><td></td><td></td><td></td><td>fba370c3</td><td></td></tr>
 </table>
 <!-- bake: index end -->
 </details>
 <section data-section="1">
 <h2>1. Problem</h2>
-<p>설계문서("vg 스펙 연결 구현 계획") 7단계는 Trace layer를 바란다. Trace layer는 "이 스펙 항목은 이 파일의 이 줄로, 이 commit에서 지켜졌다"는 기록이다. 지금 vg에는 그런 기록이 없다.</p>
-<ul>
-<li><code>vg verify</code>는 스펙 항목마다 Convergence(코드가 스펙과 맞음)를 판정한다. 그러나 결과를 화면에 찍기만 하고 어디에도 남기지 않는다.</li>
-<li>판정은 지금 작업 폴더의 파일을 읽는다. 구현 중이거나 리뷰 중인 브랜치의 결과와 팀이 받아들인 브랜치에 들어간 결과를 가르지 않는다.</li>
-<li>4단계의 "관찰한 연결"은 항목과 파일만 잇는다. 근거 줄도, 판정도 없다. 그래서 8단계(근거 줄이 사라지면 Drift 경고)가 비교할 기준이 없다.</li>
-</ul>
-<p>근거 사실은 research 폴더에 있다. brief가 확인한 사실 X1~X8은 <code>research/brief-facts.md</code>, 코드에서 더 찾은 사실 X9~X17은 <code>research/code.md</code>에 있다. 모두 commit 213d93f에서 읽었다.</p>
+<p>설계문서 7단계는 Trace layer, 곧 "이 항목은 이 파일의 이 줄로, 이 commit에서 지켜졌다"는 기록을 바란다. 지금은 없다. <code>vg verify</code>는 판정을 찍기만 하고, 작업 폴더를 읽어 작업 브랜치와 받아들인 브랜치를 가르지 않는다. 4단계 연결에는 근거 줄이 없어 8단계 Drift가 비교할 기준이 없다.</p>
+<p>사실 X1~X8은 <code>research/brief-facts.md</code>, X9~X17은 <code>research/code.md</code>에 있다.</p>
 </section>
 <section data-section="2">
 <h2>2. Intent</h2>
-<p>사람은 "설계문서를 읽고 7단계를 시작하라"고 했다. 사람은 지난 단계에서 "그 단계의 본질적인 의도를 먼저 정하고 그 의도에 맞게 정하라"고 답했다(2026-12-10). 그래서 의도를 먼저 적는다.</p>
-<p><b>7단계의 의도: 팀이 받아들인 코드에서 실제로 지켜진 스펙 약속만, 그것을 증명하는 줄과 commit과 함께 남긴다. 나중에 그 줄이 사라지면 기계가 알아챌 수 있게 하려는 것이다.</b></p>
+<p><b>의도: 팀이 받아들인 코드에서 지켜진 스펙 약속만, 증명하는 줄과 commit과 함께 남겨, 그 줄이 사라지면 기계가 알아채게 한다.</b></p>
 <ul>
-<li>설계문서: 검증을 통과한 commit이 기본 브랜치에 들어갈 때만 기록한다(팀은 PR merge, 혼자면 직접 commit). 작업 중이거나 리뷰 중인 브랜치는 남기지 않는다. 사람은 spec gate에서 이 브랜치를 "기본 브랜치가 아니라 설정시 사용자가 지정한 브랜치"로 바꾸었다(2026-12-11). 이 스펙은 그것을 기록 브랜치라 부른다.</li>
-<li>Convergence가 나온 연결만 스펙 블록 ID, 파일, 근거 줄, commit과 함께 남긴다.</li>
-<li>끝난 기준: Trace 파일 전체가 SHACL 검사를 통과해 근거 줄이나 commit 없는 연결이 0개임을 기계가 보장한다.</li>
-<li>8단계는 이 기록을 기준선으로 쓴다(근거 줄이 사라지면 Drift 경고, 연결은 지우지 않음).</li>
-<li>설계문서는 기록이 모드에 따라 "팀 기억 또는 개인 기억"에 들어간다고 했다. 사람은 commit하지 않고 팀원마다 같은 기록을 만드는 쪽을 골랐다(2026-12-11).</li>
-<li>사람은 bake 같은 특정 도구에 묶이지 않기를 바랐다(2026-12-10). bake와 Claude Code 없이도 돌아야 한다.</li>
-<li>사람은 hook이 agent 안에서 돌므로 성능을 고려하고, 기록이 끝나는지 알 수 있어야 한다고 했다(2026-12-11).</li>
-<li>[가정] 모델을 부르지 않고, 5단계 검사(0069, 0070)를 그대로 쓴다. 6단계에는 기대지 않는다.</li>
+<li>검증을 통과한 commit이 "설정시 사용자가 지정한 브랜치"(기록 브랜치)에 들어갈 때만 기록한다(설계문서, 2026-12-11 gate).</li>
+<li>끝난 기준: Trace 전체가 SHACL 검사를 통과해 근거 줄이나 commit 없는 연결이 0개다. 8단계가 이것을 기준선으로 쓴다.</li>
+<li>bake와 Claude Code 없이 돈다(2026-12-10). hook은 성능을 고려하고, 기록이 끝나는지 알 수 있어야 한다(2026-12-11).</li>
+<li>[가정] 모델을 부르지 않고 5단계 검사를 그대로 쓴다.</li>
 </ul>
 </section>
 <section data-section="3">
 <h2>3. Non-goals</h2>
 <ul>
-<li>Drift 경고와 파일 hook이 Trace를 건네는 일은 8단계, Divergence 기록은 6단계 몫이다.</li>
-<li>시험을 돌리지 않고, GitHub나 CI 서비스 API를 부르지 않는다.</li>
-<li>bake 저장소와 다른 에이전트의 설정 파일은 바꾸지 않는다.</li>
-<li>Trace를 손으로 고치는 명령을 만들지 않고, 개인 폴더(<code>~/.vg/ontology</code>)에 두지 않는다.</li>
+<li>Drift와 hook의 Trace 전달(8단계), Divergence 기록(6단계).</li>
+<li>시험 실행, CI 서비스 API, bake와 다른 에이전트 설정 파일 변경.</li>
+<li>Trace 손 편집 명령, 개인 폴더의 Trace.</li>
 </ul>
 </section>
 <section data-section="4">
 <h2>4. Design</h2>
-<p>기록은 기록 브랜치(설정한 브랜치)에서만 일어난다. 작업 브랜치의 commit과 작업 폴더의 파일은 기록에 들어가지 않는다. 기록 브랜치에 새 first-parent commit이 생기면, 누가 기록을 부르든 같은 일을 한다. session-start hook은 tip이 움직였는지만 보고 기록기를 백그라운드로 띄운다. 기록기는 끝나면 상태를 남기고, 다음 hook이 그 결과를 Claude에게 한 번 알린다. 아래 그림은 이 흐름을 보여 준다.</p>
+<p>아래 그림은 기록이 언제 일어나는지 보여 준다. 규칙은 5절에 있다.</p>
 <figure class="viz">
 <svg role="img" viewBox="0 0 760 445" xmlns="http://www.w3.org/2000/svg">
 <title>작업 브랜치 commit은 기록하지 않고, 기록 브랜치 tip이 움직이면 hook이 백그라운드 기록기를 띄우고 돌아가며, 기록기는 commit마다 검사해 모양 검사를 통과한 연결을 쓰고 상태를 남긴다</title>
@@ -371,7 +354,7 @@ table.compare th { background: var(--panel); }
 </svg>
 <figcaption>hook은 기다리지 않고, 기록 브랜치에 들어간 commit만 백그라운드에서 검사해 쓰며, 끝나거나 실패한 결과는 상태 파일을 거쳐 사람과 Claude에게 보인다.</figcaption>
 </figure>
-<p>각 단계의 규칙은 5절 결정에 있다. 연결 하나의 칸은 아래와 같다.</p>
+<p>연결 하나의 칸:</p>
 <table class="compare">
 <tr><th>칸</th><th>값</th><th>개수</th></tr>
 <tr><td>종류</td><td><code>vg:TraceLink</code></td><td>1</td></tr>
@@ -381,7 +364,7 @@ table.compare th { background: var(--panel); }
 <tr><td><code>vg:evidenceLine</code></td><td>그 commit의 그 파일에 있는 한 줄 (앞뒤 공백만 뗌, 빈 글 안 됨)</td><td>정확히 1</td></tr>
 <tr><td><code>vg:atCommit</code></td><td>40자리 소문자 16진수 commit</td><td>정확히 1</td></tr>
 </table>
-<p>코드 자리: 연결 모양과 Turtle 렌더러와 SHACL 모양 글은 vg-model, 모양 검사 함수는 vg-verify, Trace 파일 읽기와 쓰기는 vg-store, 기록 순서와 명령과 hook 연결은 vg-cli에 둔다. 기록 브랜치 칸은 vg-store의 설정에 둔다. 근거 줄을 검사 결과에 따로 담기 위해 <code>IntentFinding</code>에 줄 칸 하나를 더한다.</p>
+<p>코드 자리: 모양과 렌더러는 vg-model, 모양 검사는 vg-verify, 파일과 설정은 vg-store, 기록 순서와 명령과 hook은 vg-cli.</p>
 <article class="block" id="M1"
   data-from="Trace 기록기"
   data-rel="readsCommitOf"
@@ -572,7 +555,7 @@ table.compare th { background: var(--panel); }
   data-area="global"
   data-basis="X3, X14, I7, D19">
 <h3>D7. 기록기는 하나이고, vg trace record 명령과 session-start hook이 부른다</h3>
-<p>X3(4단계의 이어 읽기)처럼 hook이 새 commit을 따라잡는다. hook은 D19(백그라운드로 띄우고 기다리지 않음)를 따른다. 명령이 있어 CI나 Claude Code 없는 사람도 돌린다. 이것이 I7(도구에 묶이지 않음)을 지킨다. hook은 X14(세션을 막지 않음)도 따른다. 검토한 대안: hook만, 명령만, git post-merge hook.</p>
+<p>X3(4단계의 이어 읽기)처럼 hook이 새 commit을 따라잡는다. hook은 D19(백그라운드로 띄우고 기다리지 않음)를 따른다. 명령이 있어 CI나 Claude Code 없는 사람도 돌린다. 이것이 I7(도구에 묶이지 않음)을 지킨다. hook은 X14(세션을 막지 않음)도 따른다.</p>
 </article>
 <article class="block" id="D8"
   data-by="사람 (spec gate 2026-12-11, 저장 질문에서 추천안 &quot;commit하지 않는다&quot;를 고름)"
@@ -580,7 +563,7 @@ table.compare th { background: var(--panel); }
   data-area="global"
   data-basis="X4, X11, X16, I4">
 <h3>D8. Trace 파일은 commit하지 않고, 팀원마다 같은 기록을 git 기록에서 만든다</h3>
-<p>I4(같은 입력이면 같은 바이트) 덕분에 team 모드의 팀원은 같은 기록 브랜치에서 같은 Trace를 얻는다. X11(4단계가 같은 이유로 cache에 둠)과 같은 판단이다. team 무시 목록(X16)에 <code>ontology/trace/</code>를 더한다. 기록기는 처음 쓰기 전에 그 줄이 없으면 더한다. solo는 <code>.vg/</code> 전체가 이미 무시된다. 버린 대안: 다음 PR에 싣기(기록이 늦고 <code>merge=union</code>이 근거 줄을 둘로 만든다), CI 봇 push(main 쓰기 권한과 CI 서비스에 묶임). 잃는 것은 GitHub 화면에서 Trace를 볼 수 없다는 점이다.</p>
+<p>I4(같은 입력이면 같은 바이트) 덕분에 team 모드의 팀원은 같은 기록 브랜치에서 같은 Trace를 얻는다. X11(4단계가 같은 이유로 cache에 둠)과 같은 판단이다. team 무시 목록(X16)에 <code>ontology/trace/</code>를 더한다. 기록기는 처음 쓰기 전에 그 줄이 없으면 더한다. solo는 <code>.vg/</code> 전체가 이미 무시된다.</p>
 </article>
 <article class="block" id="D9"
   data-by="사람 (spec gate 2026-12-11, 검증 통과의 뜻 질문에서 추천안을 고름)"
@@ -588,7 +571,7 @@ table.compare th { background: var(--panel); }
   data-area="global"
   data-basis="X15, I4">
 <h3>D9. 연결마다 따로 판정하고, commit 전체의 실패 수와 시험 보고서는 보지 않는다</h3>
-<p>한 commit에 다른 항목의 Absence가 있어도 Convergence인 연결은 기록한다. 기록기는 시험 보고서를 받지 않는다. 보고서는 git 기록에 없어서, 받으면 I4(같은 입력이면 같은 바이트)가 깨진다. 그래서 불변 조건의 연결은 X15(보고서 없이는 "이름이 맞는 시험이 있다")의 뜻으로 기록된다. 시험이 통과했는지는 기록 브랜치의 CI가 지킨다고 본다. 버린 대안: commit 전체의 실패 0 요구(관계없는 Absence 하나가 모든 기록을 막음), <code>--test-report</code> 받기(팀원마다 기록이 달라짐).</p>
+<p>한 commit에 다른 항목의 Absence가 있어도 Convergence인 연결은 기록한다. 기록기는 시험 보고서를 받지 않는다. 보고서는 git 기록에 없어서, 받으면 I4(같은 입력이면 같은 바이트)가 깨진다. 그래서 불변 조건의 연결은 X15(보고서 없이는 "이름이 맞는 시험이 있다")의 뜻으로 기록된다. 시험이 통과했는지는 기록 브랜치의 CI가 지킨다고 본다.</p>
 </article>
 <article class="block" id="D10"
   data-by="사람 (spec gate 2026-12-11, 검사 범위 질문에서 추천안을 고름)"
@@ -596,7 +579,7 @@ table.compare th { background: var(--panel); }
   data-area="global"
   data-basis="X3, X12, I4, D6">
 <h3>D10. 새 first-parent commit은 하나도 건너뛰지 않고 오래된 순으로 검사한다</h3>
-<p>매 commit을 보아야 "줄이 처음 확인된 commit"이 누가 돌려도 같아 I4를 지킨다. team의 첫 실행은 intent가 처음 들어온 commit부터다(X3의 범위 찾기). solo는 X12와 D6(작업 폴더의 intent) 때문에 첫 실행 때의 tip부터다. 같은 git blob은 한 번만 분석한다. 버린 대안: tip만 보기, 첫 실행을 최근 100개로 줄이기. 둘 다 commit이 "누가 vg를 돌린 때"가 되어 팀원끼리 기록이 다르다.</p>
+<p>매 commit을 보아야 "줄이 처음 확인된 commit"이 누가 돌려도 같아 I4를 지킨다. team의 첫 실행은 intent가 처음 들어온 commit부터다(X3의 범위 찾기). solo는 X12와 D6(작업 폴더의 intent) 때문에 첫 실행 때의 tip부터다. 같은 git blob은 한 번만 분석한다.</p>
 </article>
 <article class="block" id="D11"
   data-by="사람 (spec gate 2026-12-11, 같은 연결의 갱신 질문에서 &quot;새 줄로 바꾼다&quot;를 고름)"
@@ -604,7 +587,7 @@ table.compare th { background: var(--panel); }
   data-area="global"
   data-basis="D5, I3">
 <h3>D11. 같은 줄이면 처음 commit을 두고, 다른 줄로 다시 Convergence이면 줄과 commit을 바꾸고, Convergence가 아니면 그대로 둔다</h3>
-<p>열쇠는 D5(항목, 자리, 파일)다. 서명이 바뀌어 새 줄로 다시 맞으면 바꿔야 8단계가 옛 줄을 찾다 헛 경고를 내지 않는다. Absence가 되어도 연결은 남기고, 알리는 일은 8단계 Drift가 한다. 새 줄도 I3(실제로 있는 한 줄)을 지킨다. 버린 대안: 처음 기록을 끝까지 두기(리팩터링마다 헛 Drift), 이력을 모두 쌓기("근거 줄 하나" 모양과 맞지 않음).</p>
+<p>열쇠는 D5(항목, 자리, 파일)다. 서명이 바뀌어 새 줄로 다시 맞으면 바꿔야 8단계가 옛 줄을 찾다 헛 경고를 내지 않는다. Absence가 되어도 연결은 남기고, 알리는 일은 8단계 Drift가 한다. 새 줄도 I3(실제로 있는 한 줄)을 지킨다.</p>
 </article>
 <article class="block" id="D12"
   data-by="사람 (spec gate 2026-12-11, 모양 검사 시점 질문에서 추천안을 고름)"
@@ -612,7 +595,7 @@ table.compare th { background: var(--panel); }
   data-area="global"
   data-basis="X5, X7, I1, D16">
 <h3>D12. 모양 검사는 쓰기 전에 하고, vg verify와 vg doctor에서도 Trace 파일 전체에 한다</h3>
-<p>쓰기 전에 D16(모양 글)으로 검사해 위반한 연결은 버리고 알린다. 그래도 위반이 남으면 그 스펙 파일을 쓰지 않는다. verify와 doctor는 손으로 고쳤거나 깨진 파일까지 X5(SHACL 검사기)로 본다. verify는 X7 형식의 <code>Broken trace</code> 줄을 실패로 센다. 그래서 I1(넷이 하나씩)을 기계가 보장한다. 버린 대안: 쓰기 전에만 검사, verify에서 경고만.</p>
+<p>쓰기 전에 D16(모양 글)으로 검사해 위반한 연결은 버리고 알린다. 그래도 위반이 남으면 그 스펙 파일을 쓰지 않는다. verify와 doctor는 손으로 고쳤거나 깨진 파일까지 X5(SHACL 검사기)로 본다. verify는 X7 형식의 <code>Broken trace</code> 줄을 실패로 센다. 그래서 I1(넷이 하나씩)을 기계가 보장한다.</p>
 </article>
 <article class="block" id="D13"
   data-by="가정 (4단계 cache와 같은 방식)"
@@ -769,22 +752,22 @@ table.compare th { background: var(--panel); }
 <article class="block" id="R1"
   data-basis="D10, D19">
 <h3>R1. 첫 기록은 길 수 있고, 그동안 Trace는 낡은 채로 있다</h3>
-<p>재지 않았다. 첫 실행은 intent가 들어온 뒤의 모든 first-parent commit을 검사한다. hook은 기다리지 않으므로 세션은 느려지지 않지만, 기록이 끝날 때까지 Trace는 옛 내용이다. <code>git show</code> 호출 수는 commit과 파일 수에 비례한다.</p>
+<p>재지 않았다. 첫 실행은 intent 이후 모든 commit을 검사하므로, 끝날 때까지 Trace는 옛 내용이다.</p>
 </article>
 <article class="block" id="R7"
   data-basis="D19, D20">
 <h3>R7. 떨어진 프로세스가 Claude Code 종료와 함께 끝날 수 있다</h3>
-<p>macOS에서 hook이 띄운 자식 프로세스가 세션이 끝난 뒤에도 사는지 시험하지 않았다. 죽으면 상태가 running으로 남고, 다음 hook이 failed로 바꿔 알린다. 그러면 기록은 다음 세션에 다시 시작된다.</p>
+<p>macOS에서 시험하지 않았다. 죽으면 다음 hook이 failed로 알리고 다음 세션이 다시 시작한다.</p>
 </article>
 <article class="block" id="R8"
   data-basis="D21">
 <h3>R8. measure 한도 50 ms는 잰 값이 아니다</h3>
-<p>git 프로세스 하나를 띄우는 데 걸리는 시간을 이 기계들에서 재지 않았다. 한도가 너무 빡빡하면 CI가 흔들리고, 너무 느슨하면 성능 요구를 지키지 못한다.</p>
+<p>git 프로세스 하나의 시간을 재지 않았다.</p>
 </article>
 <article class="block" id="R2"
   data-basis="X9, D2">
 <h3>R2. 설계 관계의 근거 줄은 import를 증명하는 줄이 아닐 수 있다</h3>
-<p>X9에서 보듯 대상 이름이 든 줄이 없으면 import 범위의 첫 줄로 물러난다. 여러 줄 import에서는 그 첫 줄이 다른 import와 같을 수 있다. 실제 프로젝트에서 얼마나 자주 그런지 확인하지 못했다.</p>
+<p>X9처럼 대상 이름이 든 줄이 없으면 import 범위의 첫 줄로 물러난다. 빈도는 확인하지 못했다.</p>
 </article>
 <article class="block" id="R3"
   data-basis="X15, D9">
@@ -794,7 +777,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="R4"
   data-basis="D2, I3">
 <h3>R4. 같은 글의 줄이 한 파일에 여러 번 있으면 근거 줄 하나가 어느 줄인지 모른다</h3>
-<p>줄 번호를 남기지 않으므로 <code>}</code>나 <code>use super::*;</code> 같은 흔한 줄은 Drift가 사라짐을 놓칠 수 있다. 정의 줄과 시험 줄과 import 줄은 대개 하나뿐이라고 보았지만 재지 않았다.</p>
+<p>줄 번호가 없어 흔한 줄은 Drift가 사라짐을 놓칠 수 있다. 재지 않았다.</p>
 </article>
 <article class="block" id="R6"
   data-basis="D6, D10">
@@ -997,7 +980,7 @@ table.compare th { background: var(--panel); }
 </section>
 <section data-section="9">
 <h2>9. Open decisions</h2>
-<p>열린 결정 없음. spec gate(2026-12-11)의 여섯 질문은 모두 사람이 답했고, 답은 D5, D7, D8, D9, D10, D11, D12와 새 결정 D18~D21에 옮겼다.</p>
+<p>열린 결정 없음(2026-12-11 gate에서 모두 정함). 버린 대안은 <code>research/gate-alternatives.md</code>에 있다.</p>
 </section>
 </body>
 </html>
