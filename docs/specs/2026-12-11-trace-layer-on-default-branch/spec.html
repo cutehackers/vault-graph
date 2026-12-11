@@ -791,189 +791,189 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A1"
   data-covers="I1, D16"
   data-check="engine/crates/vg-verify/tests/trace_shape.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-verify/tests/trace_shape.rs: rejects_a_link_without_an_item, rejects_a_link_without_a_file, rejects_a_link_without_an_evidence_line, rejects_a_link_without_a_commit, rejects_a_link_with_two_evidence_lines, rejects_a_link_with_an_empty_evidence_line, rejects_a_commit_that_is_not_forty_lowercase_hex_digits, passes_a_link_with_each_field_once (bake-verify.log at 17ddffd: 36 test results ok, 0 FAILED)">
 <h3>A1. 모양 검사는 네 칸 가운데 하나가 없거나 둘이거나 commit 모양이 틀린 연결을 잡는다</h3>
 <p>항목, 파일, 근거 줄, commit을 하나씩 뺀 경우, 근거 줄이 둘인 경우, 근거 줄이 빈 글인 경우, commit이 40자리 16진수가 아닌 경우는 각각 위반이다. 넷이 하나씩 맞는 연결은 통과한다.</p>
 </article>
 <article class="block" id="A2"
   data-covers="I2, D1, D6, D7"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a2_work_branch_and_work_folder_are_not_recorded_until_the_merge_commit (bake-verify.log: ok)">
 <h3>A2. 작업 브랜치의 구현은 기록되지 않고, main에 merge된 뒤에 merge commit으로 기록된다</h3>
 <p>작업 브랜치에서 돌리면 Trace가 없고, 작업 폴더만의 변경도 기록되지 않는다. merge 뒤에는 merge commit hash와 근거 줄로 연결이 생긴다. Absence 항목과 concept map 줄은 없다.</p>
 </article>
 <article class="block" id="A3"
   data-covers="I4, D4, D5, D8, D13"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a3_two_clones_and_a_rebuild_write_the_same_bytes_and_keep_the_iri (bake-verify.log: ok)">
 <h3>A3. 두 clone에서 기록한 Trace가 바이트까지 같고, cache를 지우고 다시 만들어도 같다</h3>
 <p>team 저장소의 두 clone에서 기록한 Trace가 같고, cache와 Trace를 지우고 다시 기록해도 같다. 줄이 바뀐 연결의 IRI는 그대로다. <code>git status</code>에 Trace가 나오지 않는다.</p>
 </article>
 <article class="block" id="A4"
   data-covers="I3, D2"
   data-check="engine/crates/vg-cli/tests/trace.rs, engine/crates/vg-verify/tests/intent_check.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a2_… and a6_… (assert_lines_are_in_their_commits); engine/crates/vg-verify/tests/intent_check.rs: i3_first_test_line_carries_no_count_or_report_words, d2_definition_line_fills_the_line_and_a_file_place_leaves_it_empty, d2_import_line_fills_the_line_and_absence_leaves_it_empty; existing verify output tests unchanged (bake assertions: none)">
 <h3>A4. 근거 줄은 그 commit의 파일에 그대로 있는 한 줄이고 verify 출력은 그대로다</h3>
 <p>기록된 근거 줄마다 <code>git show &lt;commit&gt;:&lt;file&gt;</code>의 어떤 줄을 앞뒤 공백만 뗀 것과 같다. " 외 N개"나 " (보고서 통과)"가 붙지 않는다. <code>vg verify</code>의 결과 줄은 이 변경 전과 같다.</p>
 </article>
 <article class="block" id="A5"
   data-covers="D3, F4"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a5_a_place_naming_only_a_file_is_counted_and_not_recorded (bake-verify.log: ok)">
 <h3>A5. 파일만 가리킨 at은 기록되지 않고 요약에서 세어진다</h3>
 <p><code>at: src/a.rs</code>인 항목은 Trace에 없고, 명령 출력에 "근거 줄 없음 1"이 나온다. exit code는 0이다.</p>
 </article>
 <article class="block" id="A6"
   data-covers="D11, I5, F10"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a6_same_line_keeps_the_first_commit_a_new_line_moves_it_and_a_gone_line_stays (bake-verify.log: ok)">
 <h3>A6. 같은 줄은 처음 commit을 두고, 바뀐 줄은 새 commit으로 바뀌고, 사라진 구현은 연결을 남긴다</h3>
 <p>main의 commit 넷: 둘째가 다른 파일만 고치면 commit은 첫째 그대로, 셋째가 정의 줄을 바꾸면 셋째로, 넷째가 정의를 지워도 셋째 그대로다. 항목을 대체하는 스펙을 import해도 연결은 남는다.</p>
 </article>
 <article class="block" id="A7"
   data-covers="D12, F5"
   data-check="engine/crates/vg-cli/src/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/src/trace.rs: a7_a_link_that_breaks_the_shape_is_dropped_and_told_and_the_rest_is_written (bake-verify.log: ok)">
 <h3>A7. 쓰기 전 모양 검사에서 틀린 연결은 버려지고 나머지만 쓰인다</h3>
 <p>빈 근거 줄을 가진 연결을 섞어 쓰기 함수에 넘기면 그 연결만 빠지고, 버린 연결을 알리는 줄이 하나 나온다. 써진 파일은 모양 검사를 통과한다.</p>
 </article>
 <article class="block" id="A8"
   data-covers="D12, F6"
   data-check="engine/crates/vg-cli/tests/verify.rs, engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/verify.rs: a8_a_trace_without_its_evidence_line_is_a_broken_trace_failure_without_line_numbers; engine/crates/vg-cli/tests/trace.rs: a8_a_hand_removed_evidence_line_fails_verify_is_named_by_doctor_and_record_restores_it (bake-verify.log: ok)">
 <h3>A8. 손으로 근거 줄을 지운 Trace는 verify에서 실패하고 다음 기록이 다시 만든다</h3>
 <p><code>vg verify</code>가 <code>Broken trace</code> 줄을 찍고 exit 1이다. <code>vg doctor</code>도 그 파일을 알린다. 이어서 <code>vg trace record</code>를 돌리면 파일이 원래 바이트로 돌아온다.</p>
 </article>
 <article class="block" id="A9"
   data-covers="D6, D10, F12"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a9_team_judges_each_commit_with_its_own_intent, a9_solo_records_the_first_tip_with_the_folder_intent_and_sharing_rebuilds (bake-verify.log: ok)">
 <h3>A9. team은 commit의 intent로 지난 기록부터, solo는 작업 폴더의 intent로 첫 실행 tip부터 기록한다</h3>
 <p>team 저장소에서 intent가 들어온 commit 뒤의 commit마다 그때의 intent로 판정한다. solo 저장소의 첫 실행은 tip 하나만 기록한다. <code>vg share</code>로 team이 되면 다음 기록이 처음부터 다시 만든다.</p>
 </article>
 <article class="block" id="A10"
   data-covers="D7, D14, F1"
   data-check="engine/crates/vg-cli/tests/hooks.rs, engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/hooks.rs: a22_a10_session_start_returns_before_a_slow_recording_that_then_writes_the_trace, f1_without_a_record_branch_session_start_starts_no_recorder; engine/crates/vg-cli/tests/trace.rs: f1_without_a_record_branch_the_command_names_what_it_tried_and_fails (bake-verify.log: ok)">
 <h3>A10. session-start 뒤 백그라운드 기록이 끝나면 Trace가 생기고, 기록 브랜치가 없으면 명령만 실패한다</h3>
 <p>main에 새 commit이 있으면 session-start는 출력 없이 exit 0이고, 백그라운드 기록이 끝난 뒤 Trace가 생긴다. 기록 브랜치가 없으면 hook은 출력 없이 exit 0, 명령은 설정값이나 찾아본 이름을 찍고 exit 1이다.</p>
 </article>
 <article class="block" id="A11"
   data-covers="D17, F2"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a11_a_shallow_clone_records_nothing (bake-verify.log: ok)">
 <h3>A11. 얕은 clone에서는 기록하지 않는다</h3>
 <p><code>--depth 1</code>로 clone한 저장소에서 명령은 exit 1이고 Trace 파일이 생기지 않는다. 백그라운드 기록은 상태에 failed를 남긴다.</p>
 </article>
 <article class="block" id="A12"
   data-covers="F3, D13"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a12_rewritten_history_rebuilds_without_the_lost_commit (bake-verify.log: ok)">
 <h3>A12. main 기록이 다시 쓰이면 Trace를 처음부터 다시 만든다</h3>
 <p>기록 뒤 main을 앞 commit으로 되돌리고 다른 commit을 올리면, 다음 기록의 Trace에 사라진 commit의 hash가 없다.</p>
 </article>
 <article class="block" id="A13"
   data-covers="F7, D4"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a13_a_held_store_lock_writes_nothing_and_fails_after_two_seconds (bake-verify.log: ok)">
 <h3>A13. lock을 다른 쪽이 잡고 있으면 아무것도 쓰지 않는다</h3>
 <p><code>.vg/.lock</code>을 잡은 채 명령을 돌리면 2초 뒤 exit 1이다. Trace 파일과 <code>cache/trace-tip</code>은 그대로다.</p>
 </article>
 <article class="block" id="A14"
   data-covers="D8, F8"
   data-check="engine/crates/vg-cli/tests/sharing.rs, engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/sharing.rs: PERSONAL list with ontology/trace/; engine/crates/vg-cli/tests/trace.rs: a14_an_old_team_ignore_list_gets_only_the_trace_line (bake-verify.log: ok)">
 <h3>A14. team 무시 목록에 ontology/trace/가 있고, 없던 프로젝트에는 기록기가 더한다</h3>
 <p><code>vg init</code>과 <code>vg share</code>가 쓰는 team 목록에 줄이 있다. 줄이 없는 <code>.vg/.gitignore</code>에서 기록하면 줄 하나만 더해지고 사람이 적은 줄은 그대로다.</p>
 </article>
 <article class="block" id="A15"
   data-covers="F9, D9"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a15_a_broken_intent_file_skips_only_its_spec_and_names_it_with_the_commit (bake-verify.log: ok)">
 <h3>A15. 한 commit에서 깨진 intent 파일은 그 스펙만 건너뛴다</h3>
 <p>스펙 둘 가운데 하나의 intent 파일이 깨진 commit에서도 다른 스펙의 연결은 기록된다. 명령은 깨진 스펙과 commit을 한 줄로 알린다.</p>
 </article>
 <article class="block" id="A16"
   data-covers="F11, I2"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a16_squash_and_rebase_merges_record_only_hashes_of_the_record_branch (bake-verify.log: ok)">
 <h3>A16. squash merge와 rebase merge 뒤에도 기록 브랜치의 hash만 기록된다</h3>
 <p>squash merge 뒤 연결의 commit은 squash commit이다. rebase merge로 commit 둘이 들어오면 줄이 처음 나타난 commit이 기록된다. PR 브랜치에만 있던 hash는 Trace에 없다.</p>
 </article>
 <article class="block" id="A17"
   data-covers="F13, D5"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a17_a_renamed_file_gets_a_new_link_and_keeps_the_old_one (bake-verify.log: ok)">
 <h3>A17. 파일 이름이 바뀌면 새 연결이 생기고 옛 연결은 남는다</h3>
 <p><code>git mv src/a.rs src/b.rs</code>와 <code>at</code> 수정이 main에 들어가면 <code>src/b.rs</code> 연결이 생기고 <code>src/a.rs</code> 연결도 남는다.</p>
 </article>
 <article class="block" id="A18"
   data-covers="D9"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a18_a_commit_with_an_absent_item_still_records_the_converged_one (bake-verify.log: ok)">
 <h3>A18. 다른 항목이 Absence인 commit에서도 Convergence 연결은 기록된다</h3>
 <p>스펙의 항목 둘 가운데 하나만 구현한 commit이 main에 들어가면 구현한 항목의 연결 하나가 기록된다. 명령에 <code>--test-report</code> 칸은 없다.</p>
 </article>
 <article class="block" id="A19"
   data-covers="I6, I7, D15"
   data-check="수동: cargo xtask ci를 돌리고, vg-verify와 Trace 기록기가 파일 쓰기와 vg-build를 쓰지 않는지, engine/ARCHITECTURE.md와 결정 기록 0071이 이 스펙과 맞는지 읽어 본다"
-  data-evidence="">
+  data-evidence="수동: run `cargo xtask ci`, read that vg-verify/src/trace_shape.rs writes no files and the recorder (vg-cli trace.rs, trace_git.rs, trace_status.rs) uses no vg-build, and compare engine/ARCHITECTURE.md and decision 0071 with the spec (reviewer read: consistent)">
 <h3>A19. 계층 규칙과 문서가 맞다</h3>
 <p>vg-verify의 새 코드는 파일을 쓰지 않는다. 기록기는 모델 crate에 기대지 않는다. ARCHITECTURE의 Files, Intent layer, CLI commands, Hooks 절과 결정 0068의 한계 절이 새 결정을 가리킨다.</p>
 </article>
 <article class="block" id="A20"
   data-covers="D10"
   data-check="수동: first-parent commit이 1,000개쯤인 저장소에서 첫 vg trace record와 새 commit 하나 뒤 vg trace record의 시간을 재어 engine/docs/verification.md에 적는다"
-  data-evidence="">
+  data-evidence="수동: time the first `vg trace record` and the one after a new commit on a ~1,000-commit repo; engine/docs/verification.md records 16.41 s and 0.28 to 0.29 s">
 <h3>A20. 첫 기록과 이어 기록의 시간을 잰다</h3>
 <p>백그라운드 기록이 얼마나 걸리는지 남긴다. 이 시간에는 한도가 없다.</p>
 </article>
 <article class="block" id="A21"
   data-covers="I1, D12"
   data-check="수동: 이 저장소에서 vg trace record를 돌린 뒤 vg verify를 돌려 Broken trace 줄이 0개인지 본다"
-  data-evidence="">
+  data-evidence="수동: in a repository with a .vg folder, run `vg trace record` then `vg verify` and check for 0 `Broken trace` lines (this repo has no .vg)">
 <h3>A21. 실제 저장소의 Trace 전체가 모양 검사를 통과한다</h3>
 <p>설계문서의 끝난 기준이다. 근거 줄이나 commit 없이 들어간 연결이 0개임을 verify가 확인한다.</p>
 </article>
 <article class="block" id="A22"
   data-covers="D19, D7"
   data-check="engine/crates/vg-cli/tests/hooks.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/hooks.rs: a22_a10_session_start_returns_before_a_slow_recording_that_then_writes_the_trace, a22_an_unmoved_tip_starts_no_recorder_and_keeps_the_status (bake-verify.log: ok)">
 <h3>A22. session-start는 기록을 기다리지 않고 돌아간다</h3>
 <p>기록에 몇 초 걸리는 저장소에서 session-start는 기록이 끝나기 전에 exit 0으로 돌아오고, 그때 상태는 running이다. tip이 그대로면 기록기를 띄우지 않고 상태도 바꾸지 않는다.</p>
 </article>
 <article class="block" id="A23"
   data-covers="D20, F15"
   data-check="engine/crates/vg-cli/tests/hooks.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/hooks.rs: a23_a_finished_recording_is_told_once_at_the_next_prompt, a23_f15_a_failure_and_a_stopped_recorder_are_told_once_at_the_next_tool_call, a23_a_running_recorder_is_not_told (bake-verify.log: ok)">
 <h3>A23. 백그라운드 기록의 끝남과 실패는 다음 hook이 한 번만 알린다</h3>
 <p>기록이 done이 된 뒤 첫 prompt hook의 additionalContext에 끝남과 건수가 한 번 나오고, 둘째 hook에는 없다. failed와 running인데 프로세스가 없는 경우도 오류 글과 함께 한 번 나온다.</p>
 </article>
 <article class="block" id="A24"
   data-covers="D20, D14"
   data-check="engine/crates/vg-cli/tests/trace.rs, engine/crates/vg-cli/tests/commands.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a24_trace_status_and_doctor_show_done_failed_and_running; engine/crates/vg-cli/tests/commands.rs: doctor_names_the_record_branch_and_shows_the_trace_status (bake-verify.log: ok)">
 <h3>A24. vg trace status와 vg doctor가 기록 상태를 보인다</h3>
 <p>running, done, failed 각각에서 두 명령이 상태, 마지막 commit, 건수를 찍는다. failed면 오류 글도 찍는다.</p>
 </article>
 <article class="block" id="A25"
   data-covers="D18, F14"
   data-check="engine/crates/vg-cli/tests/trace.rs, engine/crates/vg-cli/tests/links.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a25_the_configured_branch_is_recorded_and_a_change_rebuilds; engine/crates/vg-cli/tests/links.rs: setup_writes_the_named_branch_and_a_later_setup_keeps_it, setup_without_a_branch_writes_the_branch_it_finds, a_commit_only_on_the_set_branch_is_linked_and_a_new_branch_rebuilds_the_links (bake-verify.log: ok)">
 <h3>A25. setup이 기록 브랜치를 쓰고, Trace와 4단계가 같은 브랜치를 따르며, 바뀌면 다시 만든다</h3>
 <p><code>vg setup --branch release</code>는 config.toml에 release를 쓰고, 없이 돌리면 찾은 브랜치를 쓰고 찍는다. 설정이 없으면 지금 순서로 찾는다. release에만 있는 commit이 Trace와 <code>cache/intent-links</code>에 함께 반영된다. 설정을 main으로 바꾸면 둘 다 main 기준으로 다시 만들어진다.</p>
 </article>
 <article class="block" id="A26"
   data-covers="F16"
   data-check="engine/crates/vg-cli/tests/trace.rs"
-  data-evidence="">
+  data-evidence="engine/crates/vg-cli/tests/trace.rs: a26_a_held_recorder_lock_ends_at_once_and_leaves_the_status (bake-verify.log: ok)">
 <h3>A26. 기록기가 돌고 있을 때 띄운 기록기는 바로 끝난다</h3>
 <p><code>cache/trace-lock</code>을 잡은 채 명령을 돌리면 "이미 기록 중"과 exit 1이고 상태는 바뀌지 않는다.</p>
 </article>
 <article class="block" id="A27"
   data-covers="D21"
   data-check="수동: cargo xtask measure를 돌려 session-start Trace 확인 시간(tip 그대로, tip 움직임)의 중앙값이 한도 안인지 본다"
-  data-evidence="">
+  data-evidence="command `cargo xtask measure` (run by reviewer; the code is unchanged since): &quot;session start, tip unchanged: median 15.2ms&quot; and &quot;session start, tip moved: median 19.7ms&quot;, both under the 50 ms limit; the measure did not fail">
 <h3>A27. measure가 session-start의 Trace 확인 시간을 재고 한도를 넘으면 실패한다</h3>
 <p>두 경우 모두 중앙값 50 ms 이하다.</p>
 </article>
