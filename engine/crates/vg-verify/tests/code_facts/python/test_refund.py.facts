@@ -8,9 +8,14 @@ definition L30 top function test_i3_refund_never_exceeds_payment
 definition L34 top class TestOrder
 definition L35 member method test_refund_runs
 import L1 from refund import RefundRequest, request_refund
+target L1 refund.RefundRequest
+target L1 refund.request_refund
 import L2 import os.path
+target L2 os.path
 string_path L15 src/refund.py
+target L15 src/refund.py
 import L19 from ledger import Ledger
+target L19 ledger.Ledger
 name L1 RefundRequest
 name L1 refund
 name L1 request_refund

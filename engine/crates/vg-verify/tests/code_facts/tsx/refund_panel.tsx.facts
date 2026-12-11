@@ -3,10 +3,15 @@ definition L11 top class RefundPage
 definition L12 member method open
 definition L17 member method render
 import L1 import React from "react";
+target L1 react
 import L2 import { RefundButton } from "./RefundButton";
+target L2 ./RefundButton
 string_path L2 ./RefundButton
+target L2 ./RefundButton
 string_path L8 docs/refund.md
+target L8 docs/refund.md
 string_path L13 ./ledger
+target L13 ./ledger
 name L1 React
 name L2 RefundButton
 name L6 RefundPanel

@@ -1,5 +1,6 @@
 mod ast_grep;
 mod kinds;
+mod targets;
 
 mod lang {
     pub(super) mod dart;
@@ -44,6 +45,7 @@ pub struct Link {
     pub end_line: usize,
     pub kind: LinkKind,
     pub text: String,
+    pub targets: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -140,6 +142,15 @@ pub enum TestNameRule {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportSyntax {
+    RustUse,
+    Quoted,
+    PythonImport,
+    JavaImport,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LanguageTable {
     pub name: &'static str,
     pub extensions: &'static [&'static str],
@@ -148,6 +159,7 @@ pub struct LanguageTable {
     pub definition_kinds: &'static [&'static str],
     pub member_body_kinds: &'static [&'static str],
     pub test_names: &'static [TestNameRule],
+    pub import_syntax: ImportSyntax,
 }
 
 const LANGUAGE_TABLES: &[&LanguageTable] = &[

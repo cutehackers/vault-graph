@@ -1,0 +1,3 @@
+import { pay } from '@shop/pay';
+
+export const usesPay = pay;

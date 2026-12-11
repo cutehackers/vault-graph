@@ -15,9 +15,15 @@ definition L45 member function build_order
 definition L56 top function i4_refund_cases
 definition L59 top function refund_logged
 import L1 use crate::refund::{RefundRequest, request_refund};
+target L1 crate::refund::RefundRequest
+target L1 crate::refund::request_refund
 string_path L17 src/refund.rs
+target L17 src/refund.rs
 import L34 use super::*;
+target L34 self::*
 import L50-L53 use crate::{ payment::Payment, store::Store, };
+target L50-L53 crate::payment::Payment
+target L50-L53 crate::store::Store
 name L1 RefundRequest
 name L1 refund
 name L1 request_refund

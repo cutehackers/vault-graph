@@ -1,0 +1,3 @@
+import { RefundRequest } from '@/refund';
+
+export const alias = (request: RefundRequest) => request;

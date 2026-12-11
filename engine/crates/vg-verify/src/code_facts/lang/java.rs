@@ -1,4 +1,4 @@
-use crate::code_facts::{LanguageTable, TestNameRule};
+use crate::code_facts::{ImportSyntax, LanguageTable, TestNameRule};
 
 pub(crate) const JAVA: LanguageTable = LanguageTable {
     name: "Java",
@@ -19,4 +19,5 @@ pub(crate) const JAVA: LanguageTable = LanguageTable {
         ],
         marker_suffixes: &[],
     }],
+    import_syntax: ImportSyntax::JavaImport,
 };

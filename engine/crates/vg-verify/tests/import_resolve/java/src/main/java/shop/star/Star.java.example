@@ -1,0 +1,5 @@
+package shop.star;
+
+import shop.refund.*;
+
+public class Star {}

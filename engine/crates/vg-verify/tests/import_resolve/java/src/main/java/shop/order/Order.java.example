@@ -1,0 +1,5 @@
+package shop.order;
+
+import shop.refund.RefundRequest;
+
+public class Order {}

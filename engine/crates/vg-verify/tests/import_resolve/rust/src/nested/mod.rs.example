@@ -1,0 +1,8 @@
+use super::refund::RefundRequest;
+
+pub fn nested(_request: RefundRequest) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+}

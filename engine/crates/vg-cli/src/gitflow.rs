@@ -4,7 +4,7 @@ use std::process::Command;
 use anyhow::Context as _;
 use vg_model::vocab;
 use vg_store::{Ontology, Store, Texts};
-use vg_verify::{AddedLines, AstGrepReader, find_new_links, read_junit_report};
+use vg_verify::{AstGrepReader, ProjectState, find_new_links, read_junit_report};
 
 use crate::rules::{format_published, format_rule_lines};
 use crate::setup::{self, Report};
@@ -278,74 +278,40 @@ fn find_base_commit(dir: &Path, base: Option<&str>) -> Result<String, String> {
         })
 }
 
-fn read_hunk_counts(header: &str) -> (usize, usize) {
-    let count = |range: &str| {
-        range
-            .split_once(',')
-            .map_or(Some(1), |(_, count)| count.parse().ok())
-            .unwrap_or(0)
-    };
-    let mut parts = header.split_whitespace().skip(1);
-    let old = parts
-        .next()
-        .and_then(|range| range.strip_prefix('-'))
-        .map_or(0, count);
-    let new = parts
-        .next()
-        .and_then(|range| range.strip_prefix('+'))
-        .map_or(0, count);
-    (old, new)
+fn split_names(listed: &str) -> Vec<String> {
+    listed
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
-fn read_added_lines(dir: &Path, base: &str) -> Option<Vec<AddedLines>> {
-    let diff = run_git(
+fn list_changed_files(dir: &Path, base: &str) -> Option<Vec<String>> {
+    run_git(
         dir,
         &[
             "-c",
             "core.quotepath=off",
             "diff",
-            "--no-color",
-            "--no-ext-diff",
+            "--name-only",
+            "-z",
             "--no-renames",
-            "--no-prefix",
             "--relative",
-            "--unified=0",
             base,
-            "HEAD",
             "--",
         ],
-    )?;
-    let mut added: Vec<AddedLines> = Vec::new();
-    let mut current: Option<usize> = None;
-    let (mut old_left, mut new_left) = (0, 0);
-    for line in diff.lines() {
-        if old_left > 0 || new_left > 0 {
-            if let Some(text) = line.strip_prefix('+') {
-                new_left -= 1;
-                if let Some(at) = current {
-                    added[at].texts.insert(text.trim().to_owned());
-                }
-            } else if line.starts_with('-') {
-                old_left -= 1;
-            }
-            continue;
-        }
-        if let Some(path) = line.strip_prefix("+++ ") {
-            current = (path != "/dev/null").then(|| {
-                added.push(AddedLines {
-                    file: path.to_owned(),
-                    ..AddedLines::default()
-                });
-                added.len() - 1
-            });
-        } else if line.starts_with("@@ ") {
-            (old_left, new_left) = read_hunk_counts(line);
-        } else if line.starts_with("diff --git ") {
-            current = None;
-        }
-    }
-    added.retain(|lines| !lines.texts.is_empty());
-    Some(added)
+    )
+    .map(|listed| split_names(&listed))
+}
+
+fn list_base_files(dir: &Path, base: &str) -> Option<Vec<String>> {
+    run_git(dir, &["ls-tree", "-r", "-z", "--name-only", base]).map(|listed| split_names(&listed))
+}
+
+fn read_base_file(dir: &Path, base: &str, path: &Path) -> std::io::Result<Vec<u8>> {
+    run_git(dir, &["show", &format!("{base}:./{}", path.display())])
+        .map(String::into_bytes)
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
 }
 
 fn clean_field(text: &str) -> String {
@@ -364,7 +330,9 @@ fn list_new_links(
         Ok(base) => base,
         Err(reason) => return Ok(Err(reason)),
     };
-    let Some(added) = read_added_lines(dir, &base) else {
+    let (Some(changed), Some(base_files)) =
+        (list_changed_files(dir, &base), list_base_files(dir, &base))
+    else {
         return Ok(Err(format!("git cannot read the changes since {base}")));
     };
     let store = Store::open(dir);
@@ -374,10 +342,16 @@ fn list_new_links(
     let links = find_new_links(
         &layer,
         &map,
-        project_files,
-        &added,
+        &changed,
+        ProjectState {
+            files: project_files,
+            read_file: |path: &Path| std::fs::read(dir.join(path)),
+        },
+        ProjectState {
+            files: &base_files,
+            read_file: |path: &Path| read_base_file(dir, &base, path),
+        },
         &reader,
-        |path: &Path| std::fs::read(dir.join(path)),
     );
     Ok(Ok(links
         .iter()

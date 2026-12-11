@@ -1,4 +1,4 @@
-use crate::code_facts::LanguageTable;
+use crate::code_facts::{ImportSyntax, LanguageTable};
 
 pub(crate) const YAML: LanguageTable = LanguageTable {
     name: "YAML",
@@ -8,4 +8,5 @@ pub(crate) const YAML: LanguageTable = LanguageTable {
     definition_kinds: &[],
     member_body_kinds: &[],
     test_names: &[],
+    import_syntax: ImportSyntax::None,
 };

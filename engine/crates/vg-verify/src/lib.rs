@@ -1,8 +1,10 @@
 mod checker;
 pub mod code_facts;
+mod code_graph;
 mod error;
 mod file_index;
 mod gate;
+mod import_resolve;
 mod intent;
 mod intent_check;
 mod intent_places;
@@ -34,6 +36,6 @@ pub use intent_places::{
 };
 pub use invariant_check::check_invariants;
 pub use lookup::{Lookup, look_up, look_up_for_a_path, look_up_for_a_prompt};
-pub use new_links::{AddedLines, NewLink, find_new_links};
+pub use new_links::{NewLink, ProjectState, find_new_links};
 pub use relation_check::{CONCEPT_MAP_FILE, DesignRelation, check_design_relations};
 pub use test_report::{TestCase, TestOutcome, TestReport, TestReportError, read_junit_report};

@@ -142,7 +142,7 @@ table.compare th { background: var(--panel); }
 <h1>스펙의 약속을 코드 한 줄로 확인한다 (설계문서 5단계)</h1>
 <section data-role="tldr">
 <h2>요약 (TL;DR)</h2>
-<p>구현을 마친 뒤 검증 단계에서 <code>vg verify</code>가 승인된 스펙을 코드와 맞대 본다. bake verify가 테스트 다음에 이 명령을 부른다. 개념마다 코드 자리를 <code>.vg/ontology/concepts</code>에 한 줄씩 적으면 설계 관계는 그 파일들의 import와 경로로 확인한다. 코드는 ast-grep 0.51.3으로 읽고 주석과 문자열 속 이름은 근거에서 뺀다. 약속이 깨지면 검증이 실패하고 파일과 근거 글이 나온다. 줄 번호는 없다.</p>
+<p>구현 뒤 검증 단계에서 bake verify가 테스트 다음에 <code>vg verify</code>를 불러, 승인된 스펙을 코드와 맞대 본다. 개념마다 코드 자리를 <code>.vg/ontology/concepts</code>에 한 줄씩 적으면, 설계 관계는 그 파일들의 import와 경로로 확인한다. 코드는 ast-grep 0.51.3으로 읽고 주석과 문자열 속 이름은 근거에서 뺀다. 기본 빌드는 Rust, TS, JS, Python, Go, Java, YAML, Dart를 읽는다. 약속이 깨지면 검증이 실패하고 파일과 근거 글이 나오며, 줄 번호는 없다.</p>
 <p>열린 결정은 없다.</p>
 </section>
 <section data-role="glossary">
@@ -150,12 +150,15 @@ table.compare th { background: var(--panel); }
 <dl>
 <dt>Intent layer</dt><dd>승인된 스펙 블록을 vg가 옮겨 담은 층이다. <code>.vg/ontology/intent/</code>에 commit된다.</dd>
 <dt>코드 위치 (at)와 자리</dt><dd>블록이 가리키는 코드 자리다. 쉼표로 나뉜 하나하나가 자리다.</dd>
-<dt>개념 지도</dt><dd>개념마다 그 개념이 사는 파일이나 폴더 패턴을 한 줄로 적은 파일이다.</dd>
-<dt>연결 줄</dt><dd>한 파일이 다른 코드를 가리키는 자리다. import 문과 문자열 속 다른 파일 경로다.</dd>
-<dt>ast-grep, outline</dt><dd>코드를 구문 트리로 읽는 Rust 라이브러리다. outline은 그 안의 정의 뽑기 실험 기능이다.</dd>
+<dt>개념 지도</dt><dd>개념마다 파일이나 폴더 패턴을 한 줄로 적은 파일이다.</dd>
+<dt>연결 줄</dt><dd>다른 코드를 가리키는 import 문과 문자열 속 파일 경로다.</dd>
+<dt>ast-grep, outline</dt><dd>코드를 구문 트리로 읽는 Rust 라이브러리다. outline은 정의를 뽑는 실험 기능이다.</dd>
+<dt>코드 그림</dt><dd>지도 속 파일 사이에 import가 실제로 가리키는 쪽으로 그은 화살표 모음이다. 확인할 때마다 그리고 버린다.</dd>
 <dt>파일 사실</dt><dd>vg verify가 파일 하나에서 뽑아 메모리에만 두는 정의, 연결, 이름, 테스트 이름이다.</dd>
 <dt>Convergence, Absence, Invariant violation, Divergence</dt><dd>찾았다(통과), 못 찾았다(실패), 불변 조건 테스트가 실패했다(실패), 스펙에 없는 새 연결이다(보고만).</dd>
 <dt>확인 못 함</dt><dd>판단할 재료가 없는 자리다. 실패시키지 않고 수를 센다.</dd>
+<dt>골든 테스트</dt><dd>예제에서 뽑은 사실을 미리 적은 기대 사실과 비교하는 테스트다.</dd>
+<dt>JUnit XML 보고서</dt><dd>테스트 도구 대부분이 쓰는 테스트 결과 파일이다.</dd>
 </dl>
 </section>
 <details>
@@ -164,96 +167,102 @@ table.compare th { background: var(--panel); }
 <table>
 <tr><th>ID</th><th>title</th><th>status</th><th>relations</th><th>covered by</th><th>area</th><th>hash</th><th>tasks</th></tr>
 <tr><td>X149</td><td>ast-grep-language 0.51.3은 tree-sitter-dart 0.3.0을 feature로 갖고, outline 기본 규칙 14개에는 Dart가 없다</td><td></td><td></td><td></td><td></td><td>0a0677d7</td><td></td></tr>
-<tr><td>M1</td><td>Intent 확인은 Intent 항목의 코드 위치를 확인한다</td><td></td><td></td><td></td><td></td><td>d4aa730f</td><td></td></tr>
-<tr><td>M2</td><td>확인 결과는 근거 줄을 가진다</td><td></td><td></td><td></td><td></td><td>233aa02c</td><td></td></tr>
+<tr><td>M1</td><td>Intent 확인은 Intent 항목의 코드 위치를 확인한다</td><td></td><td></td><td></td><td></td><td>930bc40b</td><td></td></tr>
+<tr><td>M2</td><td>확인 결과는 근거 줄을 가진다</td><td></td><td></td><td></td><td></td><td>67ee3983</td><td></td></tr>
 <tr><td>M3</td><td>검증 명령은 Intent 확인을 돌린다</td><td></td><td></td><td></td><td></td><td>9208f772</td><td></td></tr>
-<tr><td>M4</td><td>새 연결 찾기는 PR diff의 더한 줄을 읽는다</td><td></td><td></td><td></td><td></td><td>8284b331</td><td></td></tr>
+<tr><td>M4</td><td>새 연결 찾기는 기준 commit의 코드 그림과 지금 그림을 비교한다</td><td></td><td></td><td></td><td></td><td>f4e3f475</td><td></td></tr>
 <tr><td>M5</td><td>불변 조건은 수용 기준이 지킨다</td><td></td><td></td><td></td><td></td><td>871ffd03</td><td></td></tr>
 <tr><td>M6</td><td>개념 지도는 개념을 경로 패턴에 잇는다</td><td></td><td></td><td></td><td></td><td>cd73f57c</td><td></td></tr>
-<tr><td>M7</td><td>파일 사실은 그 파일의 연결을 가진다</td><td></td><td></td><td></td><td></td><td>37005902</td><td></td></tr>
+<tr><td>M7</td><td>파일 사실은 그 파일의 연결을 가진다</td><td></td><td></td><td></td><td></td><td>07d1e746</td><td></td></tr>
 <tr><td>M8</td><td>테스트 보고서는 불변 조건의 성패를 알린다</td><td></td><td></td><td></td><td></td><td>dfc46e56</td><td></td></tr>
-<tr><td>M9</td><td>bake 검증 단계는 검증 명령을 부른다</td><td></td><td></td><td></td><td></td><td>c50c3122</td><td></td></tr>
-<tr><td>M10</td><td>코드 읽기는 경로와 글에서 파일 사실을 만든다</td><td></td><td></td><td></td><td></td><td>6783b0d6</td><td></td></tr>
-<tr><td>M11</td><td>ast-grep 읽기는 코드 읽기를 구현한다</td><td></td><td></td><td></td><td></td><td>2b990a93</td><td></td></tr>
-<tr><td>I1</td><td>모든 결과는 블록과 파일과 근거를 가진다</td><td></td><td></td><td>A1</td><td></td><td>496f8572</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>I2</td><td>확인은 모델과 외부 검색 프로그램을 부르지 않는다</td><td></td><td></td><td>A10</td><td></td><td>c9bc701a</td><td>8-verify-intent-section.md</td></tr>
-<tr><td>I3</td><td>같은 저장소 상태는 같은 출력이다</td><td></td><td></td><td>A8, A17</td><td></td><td>9fee98eb</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>M9</td><td>bake 검증 단계는 검증 명령을 부른다</td><td></td><td></td><td></td><td></td><td>1e7960d0</td><td></td></tr>
+<tr><td>M10</td><td>코드 읽기는 경로와 글에서 파일 사실을 만든다</td><td></td><td></td><td></td><td></td><td>be29cd10</td><td></td></tr>
+<tr><td>M11</td><td>ast-grep 읽기는 코드 읽기를 구현한다</td><td></td><td></td><td></td><td></td><td>a57db53f</td><td></td></tr>
+<tr><td>M12</td><td>코드 그림은 import 풀이로 파일 사이 화살표를 얻는다</td><td></td><td></td><td></td><td></td><td>43923b7e</td><td></td></tr>
+<tr><td>M13</td><td>import 풀이는 공통 계산과 언어마다 표 하나로 이뤄진다</td><td></td><td></td><td></td><td></td><td>5ce01e88</td><td></td></tr>
+<tr><td>I1</td><td>모든 결과는 블록과 파일과 근거를 가진다</td><td></td><td></td><td>A1</td><td></td><td>efb2fffb</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>I2</td><td>확인은 모델과 외부 검색 프로그램을 부르지 않는다</td><td></td><td></td><td>A10</td><td></td><td>ca85dd04</td><td>8-verify-intent-section.md</td></tr>
+<tr><td>I3</td><td>같은 저장소 상태는 같은 출력이다</td><td></td><td></td><td>A8, A17</td><td></td><td>edc43133</td><td>5-intent-check-symbols.md</td></tr>
 <tr><td>I4</td><td>확인은 아무 파일도 쓰지 않는다</td><td></td><td></td><td>A8</td><td></td><td>3419b28d</td><td>8-verify-intent-section.md</td></tr>
-<tr><td>D1</td><td>코드 맵을 만들지 않고 코드 파일의 줄을 찾아 확인한다</td><td>decided</td><td>basis X7</td><td>A1</td><td></td><td>14b6e4dd</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>D2</td><td>근거는 코드 한 줄이고, 주석과 문자열 속 이름은 근거가 아니다</td><td>decided</td><td>basis X119, X137, X138</td><td>A9</td><td></td><td>b506f614</td><td>6-relation-check.md</td></tr>
-<tr><td>D3</td><td>Convergence는 통과, Absence와 Invariant violation은 실패, Divergence는 보고만 한다</td><td>decided</td><td></td><td>A1</td><td></td><td>7870b847</td><td>8-verify-intent-section.md</td></tr>
-<tr><td>D4</td><td>판단할 수 없는 자리는 확인 못 함으로 보고하고 실패시키지 않는다</td><td>proposed</td><td>basis D3</td><td>A2</td><td></td><td>9f5e630a</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>D5</td><td>확인할 항목은 commit된 intent 파일에서 읽고, 수용 기준의 check와 covers도 읽는다</td><td>proposed</td><td>basis X3, X4</td><td>A7</td><td></td><td>44c6c11b</td><td>1-concept-map-intent-fields.md</td></tr>
-<tr><td>D6</td><td>다른 항목이 대체한 항목은 확인하지 않는다</td><td>proposed</td><td>basis 2026-12-10-file-open-intent:D4</td><td>A7</td><td></td><td>cbf5300b</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>D7</td><td>찾기와 판정은 vg-verify에, git 호출과 출력은 vg-cli에 둔다</td><td>proposed</td><td>basis X1, X2</td><td>A10, A12</td><td></td><td>f0287ae9</td><td>8-verify-intent-section.md, 11-docs-adr-ci.md</td></tr>
-<tr><td>D8</td><td>at의 파일이 없으면 Absence다</td><td>proposed</td><td>basis D3, D4, X6</td><td>A2</td><td></td><td>a72f3c77</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>D9</td><td>새 연결의 기준 commit은 vg verify의 --base와 같다</td><td>proposed</td><td>basis X1, X2</td><td>A6</td><td></td><td>97735eef</td><td>10-new-links-divergence.md</td></tr>
-<tr><td>D10</td><td>Intent 확인은 vg verify의 한 절로 돈다</td><td>decided</td><td>basis X1, D3</td><td>A8, A12</td><td></td><td>3daadee4</td><td>8-verify-intent-section.md, 11-docs-adr-ci.md</td></tr>
-<tr><td>D11</td><td>설계 관계는 rel과 상관없이 A 개념 파일의 연결 줄에 B의 이름이나 경로가 있는지로 확인한다</td><td>decided</td><td>basis X20, X22, X29, D19; depends D21</td><td>A3</td><td></td><td>36eb3d9a</td><td>6-relation-check.md</td></tr>
-<tr><td>D12</td><td>불변 조건의 근거는 그 ID로 시작하는 테스트 이름 줄이고, JUnit XML 보고서가 주어지면 그 성패를 본다</td><td>decided</td><td>basis X40, X46, X47, X55, D4</td><td>A4</td><td></td><td>205f17aa</td><td>7-invariant-check.md, 9-verify-test-report-cli.md</td></tr>
-<tr><td>D13</td><td>정의는 ast-grep outline의 기본 규칙으로 뽑는다</td><td>decided</td><td>basis X121, X124, X132</td><td>A1, A16</td><td></td><td>16864368</td><td>2-code-facts-core.md, 3-code-facts-languages.md</td></tr>
-<tr><td>D14</td><td>파일만 적은 자리와 줄 범위 자리는 지금 파일이 있는지만 본다</td><td>decided</td><td>basis X6</td><td>A5</td><td></td><td>79be67cc</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>D15</td><td>새 연결은 지도에 든 파일에 더한 연결 줄 중, 어느 승인된 스펙 관계에도 없는 개념 쌍이다</td><td>decided</td><td>basis D9, D11, D19</td><td>A6</td><td></td><td>4865bd3d</td><td>10-new-links-divergence.md</td></tr>
-<tr><td>D16</td><td>ripgrep crate(ignore, grep)는 넣지 않는다</td><td>decided</td><td>basis X5</td><td>A10, A12</td><td></td><td>729e983b</td><td>2-code-facts-core.md, 11-docs-adr-ci.md</td></tr>
-<tr><td>D17</td><td>bake verify가 프로젝트 테스트 명령 다음에 vg verify를 부르고, vg verify가 실패하면 검증이 실패한다</td><td>decided</td><td>basis X12, X93, D3</td><td>A11</td><td></td><td>00b8d2af</td><td>12-bake-verify-calls-vg.md</td></tr>
-<tr><td>D18</td><td>출력 한 줄은 결과 이름, 블록, 파일, 근거 글이고 줄 번호는 없다</td><td>decided</td><td>basis D7</td><td>A8</td><td></td><td>112a865c</td><td>8-verify-intent-section.md</td></tr>
-<tr><td>D19</td><td>개념 지도는 .vg/ontology/concepts 한 파일이고, 한 줄은 개념 이름과 경로 패턴이다</td><td>decided</td><td>basis X20, X21, X23, X33</td><td>A3</td><td></td><td>aae9373a</td><td>1-concept-map-intent-fields.md, 6-relation-check.md</td></tr>
-<tr><td>D20</td><td>지도에 없는 개념의 관계는 확인 못 함이고, 스펙 at에서 지도 줄 후보를 보여 준다</td><td>decided</td><td>basis D4, D19</td><td>A3</td><td></td><td>4a17d428</td><td>6-relation-check.md</td></tr>
-<tr><td>D21</td><td>코드 사실은 CodeReader 뒤의 ast-grep 구문 트리에서 메모리로 뽑는다</td><td>decided</td><td>basis X121, X136, X137, X148, D16, I4</td><td>A10, A12, A17</td><td></td><td>be663339</td><td>2-code-facts-core.md, 11-docs-adr-ci.md</td></tr>
-<tr><td>D22</td><td>테스트 이름의 첫 낱말을 불변 조건 ID로 하고, vg는 ID 바로 뒤에 이름이 이어지는 토큰만 받는다</td><td>proposed</td><td>basis X45, X60, X61, X62, D12</td><td>A4</td><td></td><td>a6fded72</td><td>7-invariant-check.md</td></tr>
-<tr><td>D23</td><td>ID에는 스펙 이름을 붙이지 않고 check 파일로 범위를 좁히며, 두 스펙이 겹치면 slug 접두어를 붙인다</td><td>proposed</td><td>basis X57, X58, X59, D22</td><td>A13</td><td></td><td>6b65d5d3</td><td>7-invariant-check.md</td></tr>
-<tr><td>D24</td><td>보고서의 testcase는 접은 이름의 끝이 맞을 때 같은 테스트이고, 하나라도 실패면 Invariant violation이다</td><td>proposed</td><td>basis X46, X47, X50, D12, D22</td><td>A14</td><td></td><td>3aafe51a</td><td>7-invariant-check.md</td></tr>
+<tr><td>D1</td><td>코드 맵을 만들지 않고 코드 파일의 줄을 찾아 확인한다</td><td>decided</td><td>basis X7</td><td>A1</td><td></td><td>b2f0a30b</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>D2</td><td>근거는 코드 한 줄이고, 주석과 문자열 속 이름은 근거가 아니다</td><td>decided</td><td>basis X119, X137, X138</td><td>A9</td><td></td><td>82064ba3</td><td>6-relation-check.md</td></tr>
+<tr><td>D3</td><td>Convergence는 통과, Absence와 Invariant violation은 실패, Divergence는 보고만 한다</td><td>decided</td><td></td><td>A1</td><td></td><td>9f68cf37</td><td>8-verify-intent-section.md</td></tr>
+<tr><td>D4</td><td>판단할 수 없는 자리는 확인 못 함으로 보고하고 실패시키지 않는다</td><td>proposed</td><td>basis D3</td><td>A2</td><td></td><td>89589726</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>D5</td><td>확인할 항목은 commit된 intent 파일에서 읽고, 수용 기준의 check와 covers도 읽는다</td><td>proposed</td><td>basis X3, X4</td><td>A7</td><td></td><td>4618c017</td><td>1-concept-map-intent-fields.md</td></tr>
+<tr><td>D6</td><td>다른 항목이 대체한 항목은 확인하지 않는다</td><td>proposed</td><td>basis 2026-12-10-file-open-intent:D4</td><td>A7</td><td></td><td>76107f8f</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>D7</td><td>찾기와 판정은 vg-verify에, git 호출과 출력은 vg-cli에 둔다</td><td>proposed</td><td>basis X1, X2</td><td>A10, A12</td><td></td><td>7189af84</td><td>8-verify-intent-section.md, 11-docs-adr-ci.md, 14-code-graph.md</td></tr>
+<tr><td>D8</td><td>at의 파일이 없으면 Absence다</td><td>proposed</td><td>basis D3, D4, X6</td><td>A2</td><td></td><td>1a1c3cba</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>D9</td><td>새 연결의 기준 commit은 vg verify의 --base와 같다</td><td>proposed</td><td>basis X1, X2</td><td>A6</td><td></td><td>ef4d94b3</td><td>10-new-links-divergence.md</td></tr>
+<tr><td>D10</td><td>Intent 확인은 vg verify의 한 절로 돈다</td><td>decided</td><td>basis X1, D3</td><td>A8, A12</td><td></td><td>6232ead4</td><td>8-verify-intent-section.md, 11-docs-adr-ci.md</td></tr>
+<tr><td>D11</td><td>설계 관계는 코드 그림에 A 개념 파일에서 B 개념 파일로 가는 화살표가 있는지로 확인한다</td><td>decided</td><td>basis X20, X22, X29, D19, D29; depends D21</td><td>A3</td><td></td><td>f8977f24</td><td>6-relation-check.md, 14-code-graph.md</td></tr>
+<tr><td>D12</td><td>불변 조건의 근거는 그 ID로 시작하는 테스트 이름이고, JUnit 보고서가 있으면 성패를 본다</td><td>decided</td><td>basis X40, X46, X47, X55, D4</td><td>A4</td><td></td><td>64d73a22</td><td>7-invariant-check.md, 9-verify-test-report-cli.md</td></tr>
+<tr><td>D13</td><td>정의는 ast-grep outline의 기본 규칙으로 뽑는다</td><td>decided</td><td>basis X121, X124, X132</td><td>A1, A16</td><td></td><td>683ee88c</td><td>2-code-facts-core.md, 3-code-facts-languages.md</td></tr>
+<tr><td>D14</td><td>파일만 적은 자리와 줄 범위 자리는 지금 파일이 있는지만 본다</td><td>decided</td><td>basis X6</td><td>A5</td><td></td><td>32b6266e</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>D15</td><td>새 연결은 기준 commit에 없던 개념 사이 화살표 중 어느 승인된 관계에도 없는 것이다</td><td>decided</td><td>basis D9, D11, D19, D29</td><td>A6</td><td></td><td>71e48f5c</td><td>10-new-links-divergence.md, 14-code-graph.md</td></tr>
+<tr><td>D16</td><td>ripgrep crate(ignore, grep)는 넣지 않는다</td><td>decided</td><td>basis X5</td><td>A10, A12</td><td></td><td>cf73bcc3</td><td>2-code-facts-core.md, 11-docs-adr-ci.md</td></tr>
+<tr><td>D17</td><td>bake verify가 테스트 명령 다음에 vg verify를 부르고, 그것이 실패하면 검증도 실패한다</td><td>decided</td><td>basis X12, X93, D3</td><td>A11</td><td></td><td>d038682c</td><td>12-bake-verify-calls-vg.md</td></tr>
+<tr><td>D18</td><td>출력 한 줄은 결과 이름, 블록, 파일, 근거 글이고 줄 번호는 없다</td><td>decided</td><td>basis D7</td><td>A8</td><td></td><td>f66db89c</td><td>8-verify-intent-section.md</td></tr>
+<tr><td>D19</td><td>개념 지도는 .vg/ontology/concepts 한 파일이고, 한 줄은 개념 이름과 경로 패턴이다</td><td>decided</td><td>basis X20, X21, X23, X33</td><td>A3</td><td></td><td>4a7f73ca</td><td>1-concept-map-intent-fields.md, 6-relation-check.md</td></tr>
+<tr><td>D20</td><td>지도에 없는 개념의 관계는 확인 못 함이고, 스펙 at에서 지도 줄 후보를 보여 준다</td><td>decided</td><td>basis D4, D19</td><td>A3</td><td></td><td>104814da</td><td>6-relation-check.md</td></tr>
+<tr><td>D21</td><td>코드 사실은 CodeReader 뒤의 ast-grep 구문 트리에서 메모리로 뽑는다</td><td>decided</td><td>basis X121, X136, X137, X148, D16, I4</td><td>A10, A12, A17</td><td></td><td>7e6e0112</td><td>2-code-facts-core.md, 11-docs-adr-ci.md</td></tr>
+<tr><td>D22</td><td>테스트 이름 앞의 불변 조건 ID는 바로 뒤에 이름이 이어질 때만 받는다</td><td>proposed</td><td>basis X45, X60, X61, X62, D12</td><td>A4</td><td></td><td>e5b37d84</td><td>7-invariant-check.md</td></tr>
+<tr><td>D23</td><td>ID에 스펙 이름을 붙이지 않고 check 파일로 범위를 좁히며, 겹치면 slug를 앞에 붙인다</td><td>proposed</td><td>basis X57, X58, X59, D22</td><td>A13</td><td></td><td>5a0b3741</td><td>7-invariant-check.md</td></tr>
+<tr><td>D24</td><td>보고서 testcase는 접은 이름의 끝이 맞으면 같은 테스트이고, 하나라도 실패면 Invariant violation이다</td><td>proposed</td><td>basis X46, X47, X50, D12, D22</td><td>A14</td><td></td><td>c52eb13a</td><td>7-invariant-check.md</td></tr>
 <tr><td>D25</td><td>규격에 맞는 줄이 없을 때만 규격 밖 이름 후보를 세 줄까지 보여 준다</td><td>proposed</td><td>basis X55, D22</td><td>A15</td><td></td><td>8ff2b538</td><td>7-invariant-check.md</td></tr>
-<tr><td>D26</td><td>import, 문자열, 주석, 테스트 이름은 언어 공통 노드 종류 표 하나로 트리 전체를 걸어 뽑는다</td><td>decided</td><td>basis X123, X137, X139, X149, D2</td><td>A16, A18</td><td></td><td>92310a6b</td><td>2-code-facts-core.md, 3-code-facts-languages.md, 4-code-facts-dart.md</td></tr>
-<tr><td>D27</td><td>ast-grep은 =0.51.3으로 고정하고, AstGrep::try_new만 쓰고, 판 올림은 PR 하나로 한다</td><td>decided</td><td>basis X120, X122, X131</td><td>A12, A20</td><td></td><td>06a6b0a2</td><td>2-code-facts-core.md, 11-docs-adr-ci.md</td></tr>
-<tr><td>D28</td><td>기본 빌드는 Rust, TypeScript/TSX, JavaScript, Python, Go, Java, YAML, Dart를 켠다</td><td>decided</td><td>basis X128, X149, D4, D14</td><td>A16, A18, A19</td><td></td><td>8a621acd</td><td>2-code-facts-core.md, 3-code-facts-languages.md, 4-code-facts-dart.md</td></tr>
-<tr><td>F1</td><td>intent 폴더가 없거나 비었다</td><td></td><td>basis D5, D10</td><td>A7</td><td></td><td>934705cb</td><td>8-verify-intent-section.md</td></tr>
-<tr><td>F2</td><td>intent 파일 하나가 깨졌다</td><td></td><td>basis D5, D3</td><td>A7</td><td></td><td>09a9720b</td><td>8-verify-intent-section.md</td></tr>
+<tr><td>D26</td><td>import, 문자열, 주석, 테스트 이름은 공통 노드 종류 표로 트리 전체를 걸어 뽑는다</td><td>decided</td><td>basis X123, X137, X139, X149, D2</td><td>A16, A18</td><td></td><td>df374288</td><td>2-code-facts-core.md, 3-code-facts-languages.md, 4-code-facts-dart.md, 13-import-resolve.md</td></tr>
+<tr><td>D27</td><td>ast-grep은 =0.51.3으로 고정하고, AstGrep::try_new만 쓰고, 판 올림은 PR 하나로 한다</td><td>decided</td><td>basis X120, X122, X131</td><td>A12, A20</td><td></td><td>2779bed9</td><td>2-code-facts-core.md, 11-docs-adr-ci.md</td></tr>
+<tr><td>D28</td><td>기본 빌드는 Rust, TypeScript/TSX, JavaScript, Python, Go, Java, YAML, Dart를 켠다</td><td>decided</td><td>basis X128, X149, D4, D14</td><td>A16, A18, A19</td><td></td><td>d38b52d8</td><td>2-code-facts-core.md, 3-code-facts-languages.md, 4-code-facts-dart.md</td></tr>
+<tr><td>D29</td><td>관계 판정은 스펙 그림과 코드 그림을 개념 지도로 겹쳐 보는 일 하나다</td><td>decided</td><td>basis D11, D15, D19, D1</td><td>A3, A6</td><td></td><td>4372e4a5</td><td>14-code-graph.md</td></tr>
+<tr><td>D30</td><td>import 풀이는 세 가지 공통 꼴과 언어마다 표 하나로 한다</td><td>decided</td><td>basis D29, D21, D28</td><td>A21</td><td></td><td>5444fd17</td><td>13-import-resolve.md</td></tr>
+<tr><td>F1</td><td>intent 폴더가 없거나 비었다</td><td></td><td>basis D5, D10</td><td>A7</td><td></td><td>29f2605f</td><td>8-verify-intent-section.md</td></tr>
+<tr><td>F2</td><td>intent 파일 하나가 깨졌다</td><td></td><td>basis D5, D3</td><td>A7</td><td></td><td>f7c032e7</td><td>8-verify-intent-section.md</td></tr>
 <tr><td>F3</td><td>수용 기준의 check에 &quot;수동:&quot;만 있다</td><td></td><td>basis D12, D4</td><td>A4</td><td></td><td>9b079584</td><td>7-invariant-check.md</td></tr>
 <tr><td>F4</td><td>git 저장소가 아니거나 기준 commit을 찾지 못한다</td><td></td><td>basis D9, D15</td><td>A6</td><td></td><td>d5c9c9a4</td><td>10-new-links-divergence.md</td></tr>
-<tr><td>F5</td><td>이름이 주석이나 문자열에만 있다</td><td></td><td>basis D2, D26</td><td>A9</td><td></td><td>627a24f7</td><td>6-relation-check.md</td></tr>
-<tr><td>F6</td><td>읽은 파일이 UTF-8이 아니다</td><td></td><td>basis D1</td><td>A9</td><td></td><td>cdf4b452</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>F5</td><td>이름이 주석이나 문자열에만 있다</td><td></td><td>basis D2, D26</td><td>A9</td><td></td><td>fc6993ca</td><td>6-relation-check.md</td></tr>
+<tr><td>F6</td><td>읽은 파일이 UTF-8이 아니다</td><td></td><td>basis D1</td><td>A9</td><td></td><td>3479a250</td><td>5-intent-check-symbols.md</td></tr>
 <tr><td>F7</td><td>한 파일이 개념 지도의 두 줄에 맞는다</td><td></td><td>basis D19, D11</td><td>A3</td><td></td><td>c22344c2</td><td>6-relation-check.md</td></tr>
-<tr><td>F8</td><td>at이 프로젝트 밖을 가리킨다</td><td></td><td>basis D8, D4</td><td>A2</td><td></td><td>29df5c7f</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>F9</td><td>설계 관계의 개념이 개념 지도에 없다</td><td></td><td>basis D20</td><td>A3</td><td></td><td>9a468977</td><td>6-relation-check.md</td></tr>
+<tr><td>F8</td><td>at이 프로젝트 밖을 가리킨다</td><td></td><td>basis D8, D4</td><td>A2</td><td></td><td>680d4989</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>F9</td><td>설계 관계의 개념이 개념 지도에 없다</td><td></td><td>basis D20</td><td>A3</td><td></td><td>cef684ec</td><td>6-relation-check.md</td></tr>
 <tr><td>F10</td><td>개념 지도 줄의 패턴에 맞는 파일이 없다</td><td></td><td>basis D19</td><td>A3</td><td></td><td>6cf056f1</td><td>6-relation-check.md</td></tr>
-<tr><td>F11</td><td>--test-report 파일이 없거나 JUnit XML로 읽히지 않는다</td><td></td><td>basis D12, D24, D3</td><td>A14</td><td></td><td>801aae5f</td><td>9-verify-test-report-cli.md</td></tr>
-<tr><td>F12</td><td>한 테스트 이름이 두 스펙의 같은 불변 조건 ID에 맞는다</td><td></td><td>basis D23</td><td>A13</td><td></td><td>b4c15317</td><td>7-invariant-check.md</td></tr>
-<tr><td>F13</td><td>bake verify에서 vg가 없거나 intent 파일이 없거나 시간이 넘는다</td><td></td><td>basis D17</td><td>A11</td><td></td><td>86142bd6</td><td>12-bake-verify-calls-vg.md</td></tr>
-<tr><td>F14</td><td>파일에 구문 오류가 있다</td><td></td><td>basis D21, X148</td><td>A20</td><td></td><td>50c85a97</td><td>2-code-facts-core.md</td></tr>
+<tr><td>F11</td><td>--test-report 파일이 없거나 JUnit XML로 읽히지 않는다</td><td></td><td>basis D12, D24, D3</td><td>A14</td><td></td><td>3d00fd52</td><td>9-verify-test-report-cli.md</td></tr>
+<tr><td>F12</td><td>한 테스트 이름이 두 스펙의 같은 불변 조건 ID에 맞는다</td><td></td><td>basis D23</td><td>A13</td><td></td><td>ff330c86</td><td>7-invariant-check.md</td></tr>
+<tr><td>F13</td><td>bake verify에서 vg가 없거나 intent 파일이 없거나 시간이 넘는다</td><td></td><td>basis D17</td><td>A11</td><td></td><td>06770f0b</td><td>12-bake-verify-calls-vg.md</td></tr>
+<tr><td>F14</td><td>파일에 구문 오류가 있다</td><td></td><td>basis D21, X148</td><td>A20</td><td></td><td>4f89bd7b</td><td>2-code-facts-core.md</td></tr>
 <tr><td>F15</td><td>자리의 파일이 이 빌드에 없는 언어이거나 모르는 확장자다</td><td></td><td>basis D28, D4, D14</td><td>A19</td><td></td><td>b11d5d51</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>F16</td><td>켠 언어의 outline 규칙을 읽지 못한다</td><td></td><td>basis D13, D27</td><td>A16</td><td></td><td>2350fa98</td><td>4-code-facts-dart.md</td></tr>
-<tr><td>F17</td><td>파서를 만들지 못하거나 문법 판이 맞지 않는다</td><td></td><td>basis D27, D4</td><td>A20</td><td></td><td>b457c8e3</td><td>2-code-facts-core.md</td></tr>
+<tr><td>F16</td><td>켠 언어의 outline 규칙을 읽지 못한다</td><td></td><td>basis D13, D27</td><td>A16</td><td></td><td>ebe0b8d1</td><td>4-code-facts-dart.md</td></tr>
+<tr><td>F17</td><td>파서를 만들지 못하거나 문법 판이 맞지 않는다</td><td></td><td>basis D27, D4</td><td>A20</td><td></td><td>fbe57a79</td><td>2-code-facts-core.md</td></tr>
+<tr><td>F18</td><td>import가 가리키는 파일을 풀지 못한다</td><td></td><td>basis D11, D30, D4</td><td>A21</td><td></td><td>44529780</td><td>13-import-resolve.md</td></tr>
 <tr><td>R1</td><td>다른 저장소를 가리키는 at은 Absence로 실패한다</td><td></td><td>basis X6, D8</td><td></td><td></td><td>d36e6c5d</td><td></td></tr>
-<tr><td>R2</td><td>outline은 실험 기능이고 ast-grep은 판을 자주 낸다</td><td></td><td>basis X120, X122, D27</td><td></td><td></td><td>91739dda</td><td>11-docs-adr-ci.md</td></tr>
+<tr><td>R2</td><td>outline은 실험 기능이고 ast-grep은 판을 자주 낸다</td><td></td><td>basis X120, X122, D27</td><td></td><td></td><td>e2b5382a</td><td>11-docs-adr-ci.md</td></tr>
 <tr><td>R3</td><td>개념 지도를 고쳐 위반을 감출 수 있다</td><td></td><td>basis X26, D19</td><td></td><td></td><td>02563cd2</td><td></td></tr>
-<tr><td>R4</td><td>노드 종류 표 밖의 연결은 Absence가 된다</td><td></td><td>basis X84, X85, D26</td><td></td><td></td><td>8fea17d5</td><td></td></tr>
-<tr><td>R5</td><td>bake verify는 commit 전 작업 트리에서 돌아 결과의 commit과 내용이 다를 수 있다</td><td></td><td>basis X93, D17</td><td></td><td></td><td>c4880ba6</td><td></td></tr>
+<tr><td>R4</td><td>풀지 못한 연결은 관계를 확인 못 함으로 만든다</td><td></td><td>basis X84, X85, D26, D30</td><td></td><td></td><td>4db792c8</td><td></td></tr>
+<tr><td>R5</td><td>bake verify는 commit 전 트리에서 돌아 결과의 commit과 내용이 다를 수 있다</td><td></td><td>basis X93, D17</td><td></td><td></td><td>3f18cb2d</td><td></td></tr>
 <tr><td>R6</td><td>이미 vg verify를 CI에 둔 저장소가 새 실패를 본다</td><td></td><td>basis X1, D10</td><td></td><td></td><td>d9d3f21e</td><td>11-docs-adr-ci.md</td></tr>
-<tr><td>R7</td><td>보고서가 지금 HEAD에서 나왔는지 vg가 모른다</td><td></td><td>basis X51, D12</td><td></td><td></td><td>6aa3b2f4</td><td></td></tr>
+<tr><td>R7</td><td>보고서가 지금 HEAD에서 나왔는지 vg가 모른다</td><td></td><td>basis X51, D12</td><td></td><td></td><td>c399cbf1</td><td></td></tr>
 <tr><td>R8</td><td>이 저장소는 cargo-nextest 없이 JUnit 보고서를 쓰지 못한다</td><td></td><td>basis X48, D12</td><td></td><td></td><td>b9799cbd</td><td></td></tr>
-<tr><td>R9</td><td>vg 실행 파일이 약 9MB와 Dart만큼 커진다</td><td></td><td>basis X128, X149, D28</td><td></td><td></td><td>46ce05fa</td><td></td></tr>
+<tr><td>R9</td><td>vg 실행 파일이 약 9MB와 Dart만큼 커진다</td><td></td><td>basis X128, X149, D28</td><td></td><td></td><td>d620e515</td><td></td></tr>
 <tr><td>R10</td><td>빠진 언어와 Dart 규칙은 검증을 조용히 약하게 만든다</td><td></td><td>basis D26, D28</td><td></td><td></td><td>d43bca1d</td><td>4-code-facts-dart.md</td></tr>
-<tr><td>A1</td><td>정의 줄이 있으면 Convergence이고, 없으면 Absence와 exit 1이다</td><td></td><td>covers D1, D3, D13, I1</td><td></td><td></td><td>19211ae8</td><td>8-verify-intent-section.md</td></tr>
-<tr><td>A2</td><td>없는 파일은 Absence이고, 프로젝트 밖 경로는 확인 못 함이다</td><td></td><td>covers D8, D4, F8</td><td></td><td></td><td>e296bb41</td><td>8-verify-intent-section.md</td></tr>
-<tr><td>A3</td><td>설계 관계는 개념 지도의 파일에 든 연결 줄로 통과하고, 지도에 없는 개념은 후보와 함께 확인 못 함이다</td><td></td><td>covers D11, D19, D20, F7, F9, F10</td><td></td><td></td><td>2e9a79e4</td><td>9-verify-test-report-cli.md</td></tr>
-<tr><td>A4</td><td>불변 조건은 덮는 수용 기준의 check 파일에 ID로 시작하는 테스트 이름이 있을 때 통과한다</td><td></td><td>covers D12, D22, F3</td><td></td><td></td><td>e55812a3</td><td>9-verify-test-report-cli.md</td></tr>
-<tr><td>A5</td><td>파일만 적은 자리와 줄 범위 자리는 파일이 있으면 통과한다</td><td></td><td>covers D14</td><td></td><td></td><td>5a4f3b01</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>A6</td><td>지도에 든 파일에 더한 연결 줄이 스펙에 없는 개념 쌍이면 Divergence로 보고만 한다</td><td></td><td>covers D9, D15, F4</td><td></td><td></td><td>0c5d485b</td><td>10-new-links-divergence.md</td></tr>
+<tr><td>A1</td><td>정의 줄이 있으면 Convergence이고, 없으면 Absence와 exit 1이다</td><td></td><td>covers D1, D3, D13, I1</td><td></td><td></td><td>39d485b2</td><td>8-verify-intent-section.md</td></tr>
+<tr><td>A2</td><td>없는 파일은 Absence이고, 프로젝트 밖 경로는 확인 못 함이다</td><td></td><td>covers D8, D4, F8</td><td></td><td></td><td>9259521c</td><td>8-verify-intent-section.md</td></tr>
+<tr><td>A3</td><td>설계 관계는 코드 그림의 화살표로 통과하고, 지도에 없는 개념은 후보와 함께 확인 못 함이다</td><td></td><td>covers D11, D19, D20, D29, F7, F9, F10</td><td></td><td></td><td>edd128c0</td><td>9-verify-test-report-cli.md, 14-code-graph.md</td></tr>
+<tr><td>A4</td><td>불변 조건은 덮는 수용 기준의 check 파일에 ID로 시작하는 테스트가 있으면 통과한다</td><td></td><td>covers D12, D22, F3</td><td></td><td></td><td>5d0a2088</td><td>9-verify-test-report-cli.md</td></tr>
+<tr><td>A5</td><td>파일만 적은 자리와 줄 범위 자리는 파일이 있으면 통과한다</td><td></td><td>covers D14</td><td></td><td></td><td>7e22aa36</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>A6</td><td>기준 commit에 없던 개념 사이 화살표가 스펙에 없으면 Divergence로 보고만 한다</td><td></td><td>covers D9, D15, D29, F4</td><td></td><td></td><td>7fd758bc</td><td>10-new-links-divergence.md, 14-code-graph.md</td></tr>
 <tr><td>A7</td><td>대체된 항목은 건너뛰고, intent가 없으면 출력이 그대로이고, 깨진 intent는 실패다</td><td></td><td>covers D5, D6, F1, F2</td><td></td><td></td><td>44664698</td><td>8-verify-intent-section.md</td></tr>
-<tr><td>A8</td><td>vg verify가 Intent layer 절을 줄 번호 없는 정해진 형식으로 찍고 아무것도 쓰지 않는다</td><td></td><td>covers D10, D18, I3, I4</td><td></td><td></td><td>71b3235f</td><td>8-verify-intent-section.md</td></tr>
+<tr><td>A8</td><td>vg verify가 Intent layer 절을 줄 번호 없는 정해진 형식으로 찍고 아무것도 쓰지 않는다</td><td></td><td>covers D10, D18, I3, I4</td><td></td><td></td><td>29087ae0</td><td>8-verify-intent-section.md</td></tr>
 <tr><td>A9</td><td>주석으로 끈 import와 문자열 속 이름은 근거가 아니고, 문자열 속 경로는 근거다</td><td></td><td>covers D2, F5, F6</td><td></td><td></td><td>c522980e</td><td>6-relation-check.md</td></tr>
-<tr><td>A10</td><td>모델 서버와 외부 검색 프로그램 없이 확인이 끝난다</td><td></td><td>covers I2, D7, D16, D21</td><td></td><td></td><td>8f478ded</td><td>8-verify-intent-section.md</td></tr>
-<tr><td>A11</td><td>bake verify는 vg verify가 실패하면 검증을 실패로 기록한다</td><td></td><td>covers D17, F13</td><td></td><td></td><td>258361de</td><td>12-bake-verify-calls-vg.md</td></tr>
-<tr><td>A12</td><td>프로젝트 검사가 통과하고 문서가 바뀐다</td><td></td><td>covers D7, D16, D10, D21, D27</td><td></td><td></td><td>b6c19387</td><td>11-docs-adr-ci.md</td></tr>
-<tr><td>A13</td><td>두 스펙이 한 check 파일에서 같은 ID를 쓰면 겹침이고, slug를 붙이면 풀린다</td><td></td><td>covers D23, F12</td><td></td><td></td><td>3829ab2b</td><td>7-invariant-check.md</td></tr>
+<tr><td>A10</td><td>모델 서버와 외부 검색 프로그램 없이 확인이 끝난다</td><td></td><td>covers I2, D7, D16, D21</td><td></td><td></td><td>7c8f6f53</td><td>8-verify-intent-section.md</td></tr>
+<tr><td>A11</td><td>bake verify는 vg verify가 실패하면 검증을 실패로 기록한다</td><td></td><td>covers D17, F13</td><td></td><td></td><td>1b478807</td><td>12-bake-verify-calls-vg.md</td></tr>
+<tr><td>A12</td><td>프로젝트 검사가 통과하고 문서가 바뀐다</td><td></td><td>covers D7, D16, D10, D21, D27</td><td></td><td></td><td>978c97de</td><td>11-docs-adr-ci.md</td></tr>
+<tr><td>A13</td><td>두 스펙이 한 check 파일에서 같은 ID를 쓰면 겹침이고, slug를 붙이면 풀린다</td><td></td><td>covers D23, F12</td><td></td><td></td><td>a133c142</td><td>7-invariant-check.md</td></tr>
 <tr><td>A14</td><td>JUnit 보고서의 실패는 Invariant violation이고 exit 1이다</td><td></td><td>covers D24, F11</td><td></td><td></td><td>bd210ea8</td><td>9-verify-test-report-cli.md</td></tr>
-<tr><td>A15</td><td>규격 밖 이름은 후보로만 나오고 결과는 Absence다</td><td></td><td>covers D25</td><td></td><td></td><td>752ebd60</td><td>7-invariant-check.md</td></tr>
-<tr><td>A16</td><td>켠 언어마다 골든 테스트가 기대 사실과 같다</td><td></td><td>covers D13, D26, D28, F16</td><td></td><td></td><td>fc4dc53c</td><td>4-code-facts-dart.md</td></tr>
+<tr><td>A15</td><td>규격 밖 이름은 후보로만 나오고 결과는 Absence다</td><td></td><td>covers D25</td><td></td><td></td><td>e73188a9</td><td>7-invariant-check.md</td></tr>
+<tr><td>A16</td><td>켠 언어마다 골든 테스트가 기대 사실과 같다</td><td></td><td>covers D13, D26, D28, F16</td><td></td><td></td><td>60205c16</td><td>4-code-facts-dart.md</td></tr>
 <tr><td>A17</td><td>engine/crates 전체의 사실 요약을 두 번 뽑으면 같다</td><td></td><td>covers I3, D21</td><td></td><td></td><td>715a7bb4</td><td>2-code-facts-core.md</td></tr>
 <tr><td>A18</td><td>Dart 파일의 정의와 import로 확인이 통과한다</td><td></td><td>covers D28, D26</td><td></td><td></td><td>818ec702</td><td>7-invariant-check.md</td></tr>
-<tr><td>A19</td><td>빌드에 없는 언어의 #Symbol 자리는 언어 이름과 함께 확인 못 함이다</td><td></td><td>covers D28, F15</td><td></td><td></td><td>fbafb80c</td><td>5-intent-check-symbols.md</td></tr>
-<tr><td>A20</td><td>구문 오류는 결과에 표시되고, 읽기 오류는 그 자리만 확인 못 함이다</td><td></td><td>covers F14, F17, D27</td><td></td><td></td><td>9eaac546</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>A19</td><td>빌드에 없는 언어의 #Symbol 자리는 언어 이름과 함께 확인 못 함이다</td><td></td><td>covers D28, F15</td><td></td><td></td><td>079bfd6f</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>A20</td><td>구문 오류는 결과에 표시되고, 읽기 오류는 그 자리만 확인 못 함이다</td><td></td><td>covers F14, F17, D27</td><td></td><td></td><td>a6824992</td><td>5-intent-check-symbols.md</td></tr>
+<tr><td>A21</td><td>켠 언어마다 import가 기대한 파일, 프로젝트 밖, 못 풂으로 풀린다</td><td></td><td>covers D30, F18</td><td></td><td></td><td>aaf4546e</td><td>13-import-resolve.md</td></tr>
 <tr><td>X100</td><td>graphify는 Graphify-Labs가 만든 Python 도구이고, 라이선스는 Apache-2.0이며, 이 Mac에는 깔려 있지 않다</td><td></td><td></td><td></td><td></td><td>0d914d16</td><td></td></tr>
 <tr><td>X101</td><td>graphify는 코드 파일을 모델 없이 tree-sitter로 읽고, 약 40개 언어 중 33개는 tree-sitter 문법을 쓴다</td><td></td><td></td><td></td><td></td><td>9fa96286</td><td></td></tr>
 <tr><td>X102</td><td>graphify의 언어별 분석기는 질의 파일이 아니라, tree-sitter 구문 트리를 손으로 걷는 Python 함수다</td><td></td><td></td><td></td><td></td><td>532afc66</td><td></td></tr>
@@ -386,14 +395,15 @@ table.compare th { background: var(--panel); }
 </details>
 <section data-section="1">
 <h2>1. Problem</h2>
-<p>설계문서 5단계는 승인된 스펙이 코드와 맞는지 기계로 확인하기를 바란다. 지금 vg에는 그런 확인이 없다.</p>
+<p>설계문서 5단계는 승인된 스펙이 코드와 맞는지 기계로 확인하기를 바란다. 지금 vg에는 그런 확인이 없다. 사실 블록은 research 폴더에 있다.</p>
 <ul>
 <li><code>vg verify</code>는 ontology만 점검하고 Intent layer는 읽지 않는다(X1).</li>
-<li>Intent layer 읽기는 at과 대체 링크만 꺼낸다(X4). check와 covers는 intent 파일에 있지만 읽지 않는다(X3).</li>
-<li>symbol 자리 18개 중 17개는 정의 키워드 줄에서 찾힌다(X7).</li>
-<li>설계 관계의 to는 개념 이름이라 코드 이름이 아니다. 개념 36개 중 16개는 어느 at에도 코드 자리가 없다(X29).</li>
-<li>check는 테스트 파일 경로이고 명령이 아니다(X10). 지난 불변 조건 17개 중 테스트 이름이 그 ID를 단 경우는 없다(X55).</li>
+<li>Intent layer 읽기는 at과 대체 링크만 꺼내고, intent 파일에 있는 check와 covers는 읽지 않는다(X4, X3).</li>
+<li>지난 설계 관계 25개는 모두 at이 있고 줄 범위 자리는 없다(X6). symbol 자리 18개 중 17개는 정의 키워드 줄에서 찾힌다(X7).</li>
+<li>설계 관계의 to는 코드 이름이 아닌 개념 이름이다. 개념 36개 중 16개는 어느 at에도 자리가 없다(X29).</li>
+<li>check는 명령이 아닌 테스트 파일 경로다(X10). 지난 불변 조건 17개 중 ID를 이름에 단 테스트는 없다(X55).</li>
 <li>bake는 프로젝트 전체 테스트 명령 하나만 알고 vg verify를 부르지 않는다(X11, X12).</li>
+<li>코드 사실을 읽을 ast-grep 0.51.3은 Dart 문법을 feature로 갖지만 Dart 정의 규칙은 없다(X149).</li>
 </ul>
 <article class="block" id="X149"
   data-source="cargo registry의 ast-grep-language 0.51.3 Cargo.toml과 ast-grep-outline 0.51.3 기본 규칙, 브리프 스펙 게이트 7차의 확인">
@@ -403,17 +413,17 @@ table.compare th { background: var(--panel); }
 </section>
 <section data-section="2">
 <h2>2. Intent</h2>
-<p>사람은 설계문서("vg 스펙 연결 구현 계획")의 5단계를 시작하라고 했고, 방향보다 본질적인 의도를 먼저 정하라고 했다.</p>
-<p><b>5단계의 의도: 구현을 마친 뒤 검증 단계에서, 승인된 스펙이 코드에 있다고 한 약속이 지금 코드에 있는지 기계가 확인하고, 판단을 코드 한 줄로 보여 준다. 약속이 깨졌으면 검증이 실패한다.</b></p>
+<p>사람은 설계문서("vg 스펙 연결 구현 계획") 5단계를 시작하되, 방향보다 본질적인 의도를 먼저 정하라고 했다.</p>
+<p><b>5단계의 의도: 구현 뒤 검증 단계에서, 승인된 스펙이 코드에 둔 약속이 지금도 있는지 기계가 확인하고 판단을 코드 한 줄로 보여 준다. 약속이 깨졌으면 검증이 실패한다.</b></p>
 <ul>
-<li>사람은 "verify는 ci에서 구동하기 위함이 아니며, 구현완료후 verify하는 단계에서 확인하기 위함"이라고 했다. CI는 같은 명령을 부를 수 있는 선택지다.</li>
-<li>근거가 한 줄인 까닭은 사람이 그 줄을 보고 판단할 수 있어서다. 뜻은 사람이 정한다. 코드 맵은 만들지 않는다(설계문서 결정1, 결정3).</li>
+<li>사람은 "verify는 ci에서 구동하기 위함이 아니며, 구현완료후 verify하는 단계에서 확인하기 위함"이라고 했다. CI에서 같은 명령을 불러도 된다.</li>
+<li>근거가 한 줄이면 사람이 그 줄을 보고 판단한다. 뜻은 사람이 정하고 코드 맵은 만들지 않는다(설계문서 결정1, 결정3).</li>
 <li>사람은 관리와 개발에 직관적인 방법을 원했다. 개념의 코드 자리는 한 번만 적는다.</li>
-<li>테스트는 조건이 깨진 경우만 보인다. 그래서 불변 조건의 근거는 ID가 이름에 붙은 테스트와, 있으면 그 테스트의 통과 기록이다.</li>
-<li>[가정] 있는 것을 없다고 보면 사람이 확인을 끄게 된다. 그래서 판단할 수 없는 자리는 실패시키지 않는다.</li>
+<li>조건이 깨진 경우는 테스트만 보여 준다. 그래서 불변 조건의 근거는 ID를 이름에 단 테스트와, 있으면 그 통과 기록이다.</li>
+<li>[가정] 있는 것을 없다고 하면 사람이 확인을 끈다. 그래서 판단할 수 없는 자리는 실패시키지 않는다.</li>
 <li>확인은 bake에 묶이지 않는 vg 명령 하나다. 줄 번호는 어디에도 적지 않는다.</li>
-<li>7단계가 이 단계의 Convergence를 기록하므로 결과는 블록 ID, 파일, 근거 글, commit을 가진다.</li>
-<li>사람은 언어별 분석기를 손으로 만들지 않고, 성능과 안정성이 좋은 Rust 도구를 쓰기를 원했다.</li>
+<li>7단계가 Convergence를 기록하므로 결과는 블록 ID, 파일, 근거 글, commit을 가진다.</li>
+<li>사람은 언어별 분석기를 손으로 만들지 말고, 빠르고 안정된 Rust 도구를 쓰기를 원했다.</li>
 </ul>
 </section>
 <section data-section="3">
@@ -422,20 +432,20 @@ table.compare th { background: var(--panel); }
 <li>Divergence 정리(6단계), Trace layer와 SHACL(7단계), Drift(8단계)는 만들지 않는다.</li>
 <li>코드 구조 저장, 언어별 분석기를 손으로 만들기, graphify 필수화, 모델 호출, 도구 호출 막기는 하지 않는다.</li>
 <li>vg는 테스트를 돌리지 않는다. 개념 지도를 자동으로 만들지 않는다.</li>
-<li>같은 이름의 다른 symbol은 구분하지 않는다. re-export와 동적 호출은 따라가지 않는다.</li>
+<li>다시 내보낸 이름, 매크로가 만든 import, 동적 호출은 따라가지 않는다.</li>
 <li>개인 폴더(<code>~/.vg/ontology</code>)의 intent는 읽지 않는다.</li>
 </ul>
 </section>
 <section data-section="4">
 <h2>4. Design</h2>
-<p><code>vg verify</code>의 "Intent layer" 절이다. 항목은 intent 파일에서, 개념의 코드 자리는 개념 지도에서 읽는다. 코드 사실은 ast-grep으로 읽는다.</p>
+<p><code>vg verify</code>의 "Intent layer" 절이다. 항목은 intent 파일에서, 개념의 코드 자리는 개념 지도에서 읽는다. 코드 사실은 ast-grep으로 읽는다. 관계는 스펙 그림과 코드 그림을 겹쳐 판정한다. 세부는 결정 블록과 research 파일에 있다.</p>
 <table class="compare">
 <tr><th>확인</th><th>대상</th><th>찾는 줄</th><th>찾으면</th><th>못 찾으면</th></tr>
 <tr><td>symbol이 있는가</td><td>at의 #Symbol 자리</td><td>그 파일에서 그 이름을 정의한 자리</td><td>Convergence</td><td>Absence (실패)</td></tr>
-<tr><td>관계가 있는가</td><td>설계 관계와 개념 지도</td><td>A 개념 파일의 import, 문자열 속 경로 중 B의 이름이나 경로</td><td>Convergence</td><td>Absence (실패)</td></tr>
+<tr><td>관계가 있는가</td><td>설계 관계와 개념 지도</td><td>A 파일에서 B 파일로 풀리는 import나 문자열 속 경로</td><td>Convergence</td><td>Absence (실패)</td></tr>
 <tr><td>지도 줄이 맞는가</td><td>개념 지도의 줄</td><td>패턴에 맞는 파일</td><td>그대로</td><td>Absence (실패)</td></tr>
 <tr><td>불변 조건이 지켜지는가</td><td>덮는 수용 기준의 check 파일과, 있으면 JUnit 보고서</td><td>ID로 시작하는 테스트 이름</td><td>Convergence</td><td>Absence, 보고서가 실패면 Invariant violation (실패)</td></tr>
-<tr><td>스펙에 없는 새 연결</td><td>지도에 든 파일에 더한 연결</td><td>어느 스펙 관계에도 없는 개념 쌍</td><td>넘어간다</td><td>Divergence (보고만)</td></tr>
+<tr><td>스펙에 없는 새 연결</td><td>기준 commit과 지금의 코드 그림</td><td>새로 생긴 화살표 중 스펙에 없는 개념 쌍</td><td>넘어간다</td><td>Divergence (보고만)</td></tr>
 </table>
 <figure class="viz">
 <svg role="img" viewBox="0 0 660 260" xmlns="http://www.w3.org/2000/svg">
@@ -469,7 +479,7 @@ table.compare th { background: var(--panel); }
   data-to="Intent 항목"
   data-at="engine/crates/vg-verify/src/intent_check.rs#check_intent_items">
 <h3>M1. Intent 확인은 Intent 항목의 코드 위치를 확인한다</h3>
-<p>Intent layer, 개념 지도, 코드 사실을 받아 결과 목록을 돌려준다. 프로세스를 띄우지 않는다. 대체된 항목은 건너뛴다.</p>
+<p>Intent layer, 개념 지도, 코드 사실을 받아 결과 목록을 돌려준다. 프로세스를 띄우지 않고, 대체된 항목은 건너뛴다.</p>
 </article>
 <article class="block" id="M2"
   data-from="확인 결과"
@@ -477,7 +487,7 @@ table.compare th { background: var(--panel); }
   data-to="근거 줄"
   data-at="engine/crates/vg-verify/src/intent_check.rs#IntentFinding">
 <h3>M2. 확인 결과는 근거 줄을 가진다</h3>
-<p>한 결과는 결과 이름, 스펙 ID, 블록 ID, 자리, 파일, 근거 글, commit을 가진다. 줄 번호는 없다. 7단계가 이 모양을 그대로 쓴다.</p>
+<p>한 결과는 결과 이름, 스펙 ID, 블록 ID, 자리, 파일, 근거 글, commit을 가지고 줄 번호는 없다. 7단계가 이 모양을 그대로 쓴다.</p>
 </article>
 <article class="block" id="M3"
   data-from="검증 명령"
@@ -489,11 +499,11 @@ table.compare th { background: var(--panel); }
 </article>
 <article class="block" id="M4"
   data-from="새 연결 찾기"
-  data-rel="readsAddedLinesOf"
-  data-to="PR diff"
-  data-at="engine/crates/vg-cli/src/gitflow.rs#read_added_lines">
-<h3>M4. 새 연결 찾기는 PR diff의 더한 줄을 읽는다</h3>
-<p>vg-cli가 git diff로 지도에 든 파일의 더한 줄을 읽어 vg-verify에 넘긴다.</p>
+  data-rel="comparesGraphsOf"
+  data-to="기준 commit"
+  data-at="engine/crates/vg-cli/src/gitflow.rs#read_base_file">
+<h3>M4. 새 연결 찾기는 기준 commit의 코드 그림과 지금 그림을 비교한다</h3>
+<p>vg-cli가 diff에 든 지도 속 파일의 기준 commit 내용을 읽어 vg-verify에 넘긴다.</p>
 </article>
 <article class="block" id="M5"
   data-from="불변 조건"
@@ -517,7 +527,7 @@ table.compare th { background: var(--panel); }
   data-to="연결"
   data-at="engine/crates/vg-verify/src/code_facts/mod.rs#FileFacts">
 <h3>M7. 파일 사실은 그 파일의 연결을 가진다</h3>
-<p>파일마다 정의, 연결, 코드 속 이름, 테스트 이름, 구문 오류 여부를 담는다. 확인이 끝나면 버린다.</p>
+<p>파일마다 정의, 연결, 코드 속 이름, 테스트 이름, 구문 오류 여부를 담고, 확인이 끝나면 버린다.</p>
 </article>
 <article class="block" id="M8"
   data-from="테스트 보고서"
@@ -532,7 +542,7 @@ table.compare th { background: var(--panel); }
   data-rel="calls"
   data-to="검증 명령">
 <h3>M9. bake 검증 단계는 검증 명령을 부른다</h3>
-<p>bake verify가 adapter 테스트 명령 다음에 <code>vg verify</code>를 부른다. 코드 자리는 bake 저장소에 있어 at을 적지 않았다.</p>
+<p>bake verify가 adapter 테스트 명령 다음에 vg verify를 부른다. 코드 자리는 bake 저장소라 at을 적지 않았다.</p>
 </article>
 <article class="block" id="M10"
   data-from="코드 읽기"
@@ -540,7 +550,7 @@ table.compare th { background: var(--panel); }
   data-to="파일 사실"
   data-at="engine/crates/vg-verify/src/code_facts/mod.rs#CodeReader">
 <h3>M10. 코드 읽기는 경로와 글에서 파일 사실을 만든다</h3>
-<p>언어를 고르는 일과 사실을 뽑는 일 두 가지를 맡는다. 구현은 하나이고 정적 디스패치로 부른다.</p>
+<p>언어 고르기와 사실 뽑기를 맡는다. 구현은 하나이고 정적 디스패치로 부른다.</p>
 </article>
 <article class="block" id="M11"
   data-from="ast-grep 읽기"
@@ -548,22 +558,38 @@ table.compare th { background: var(--panel); }
   data-to="코드 읽기"
   data-at="engine/crates/vg-verify/src/code_facts/ast_grep.rs">
 <h3>M11. ast-grep 읽기는 코드 읽기를 구현한다</h3>
-<p>ast-grep을 쓰는 유일한 파일이다. outline으로 정의를 뽑고 공통 노드 종류 표로 나머지를 뽑는다.</p>
+<p>ast-grep을 쓰는 유일한 파일이다. outline으로 정의를, 공통 노드 종류 표로 나머지를 뽑는다.</p>
+</article>
+<article class="block" id="M12"
+  data-from="코드 그림"
+  data-rel="hasArrowFrom"
+  data-to="import 풀이"
+  data-at="engine/crates/vg-verify/src/code_graph.rs#draw_arrows">
+<h3>M12. 코드 그림은 import 풀이로 파일 사이 화살표를 얻는다</h3>
+<p>지도 속 파일마다 연결을 풀어 &quot;파일 → 파일&quot; 화살표를 만들고, 개념 지도로 개념 사이 화살표로 올린다. 확인이 끝나면 버린다.</p>
+</article>
+<article class="block" id="M13"
+  data-from="import 풀이"
+  data-rel="usesTableOf"
+  data-to="언어"
+  data-at="engine/crates/vg-verify/src/import_resolve/mod.rs#ImportResolver">
+<h3>M13. import 풀이는 공통 계산과 언어마다 표 하나로 이뤄진다</h3>
+<p>세 가지 풀이 꼴은 한 곳에서 계산하고, 언어는 구분자, 후보 파일 형태, 설정 파일에서 읽은 앞부분만 준다.</p>
 </article>
 <article class="block" id="I1"
   data-by="사람 (설계문서 5단계 끝 기준: 모든 결과에 파일과 근거 줄이 붙는다), 사람 (Intent 검수)">
 <h3>I1. 모든 결과는 블록과 파일과 근거를 가진다</h3>
-<p>Convergence와 Divergence는 파일과 근거 글을 가지고 줄 번호는 없다. 파일만 확인한 Convergence의 근거는 파일 경로다. Absence는 읽은 파일과 찾은 이름, 또는 지도의 그 줄을 가지고, 구문 오류가 있으면 함께 적는다. 확인 못 함은 까닭을 가진다. 코드 파일이 없는 결과의 파일은 그 스펙의 intent 파일이다.</p>
+<p>Convergence와 Divergence는 파일과 근거 글을 가지고 줄 번호는 없다. 파일만 본 Convergence의 근거는 파일 경로다. Absence는 읽은 파일과 찾은 이름이나 지도의 그 줄을 가지고, 구문 오류가 있으면 적는다. 확인 못 함은 까닭을 가진다. 코드 파일이 없는 결과의 파일은 그 스펙의 intent 파일이다.</p>
 </article>
 <article class="block" id="I2"
   data-by="사람 (설계문서 5단계: 모델 호출 0번, ripgrep을 외부 프로그램으로 부르지 않는다), 사람 (AGENTS.md Boundaries)">
 <h3>I2. 확인은 모델과 외부 검색 프로그램을 부르지 않는다</h3>
-<p>vg-verify는 vg-build와 vg-reason에 기대지 않는다. 확인 중 띄우는 외부 프로그램은 git 하나다. git은 diff와 HEAD를 읽을 때만 부른다. 테스트도 돌리지 않는다.</p>
+<p>vg-verify는 vg-build와 vg-reason에 기대지 않는다. 확인 중 띄우는 외부 프로그램은 diff와 HEAD를 읽는 git 하나다. 테스트도 돌리지 않는다.</p>
 </article>
 <article class="block" id="I3"
   data-by="가정 (같은 입력은 같은 결과)">
 <h3>I3. 같은 저장소 상태는 같은 출력이다</h3>
-<p>결과는 결과 이름, 스펙 ID, 블록 번호, 자리 순서로 정렬한다. 시각이나 경로처럼 실행마다 다른 값은 찍지 않는다.</p>
+<p>결과는 결과 이름, 스펙 ID, 블록 번호, 자리 순으로 정렬한다. 시각이나 경로처럼 실행마다 다른 값은 찍지 않는다.</p>
 </article>
 <article class="block" id="I4"
   data-by="가정 (vg verify는 CI 명령이라 작업 트리를 바꾸면 안 된다)">
@@ -578,168 +604,168 @@ table.compare th { background: var(--panel); }
   data-status="decided"
   data-basis="X7">
 <h3>D1. 코드 맵을 만들지 않고 코드 파일의 줄을 찾아 확인한다</h3>
-<p>확인마다 정해진 파일 하나를 읽어 줄 단위로 찾는다. 코드 구조를 저장하지 않는다. 언어별 분석기를 만들지 않는다.</p>
+<p>확인마다 정해진 파일 하나를 읽어 줄 단위로 찾는다. 코드 구조를 저장하지 않고 언어별 분석기를 만들지 않는다.</p>
 </article>
 <article class="block" id="D2"
   data-by="사람 (설계문서 5단계 결정3 재검토), 사람 (스펙 게이트 5차, 근거: &quot;주석도 빼기 (Recommended)&quot;)"
   data-status="decided"
   data-basis="X119, X137, X138">
 <h3>D2. 근거는 코드 한 줄이고, 주석과 문자열 속 이름은 근거가 아니다</h3>
-<p>근거는 코드 속 정의, import, 이름이다. 주석이나 문자열에만 있는 이름은 근거가 아니다. 지우고 주석으로 남긴 import가 통과하면 안 된다. 다른 파일의 경로는 문자열 속에서도 근거다.</p>
+<p>근거는 코드 속 정의, import, 이름이다. 주석이나 문자열에만 있는 이름은 근거가 아니라서, 지우고 주석으로 남긴 import는 통과하지 않는다. 다른 파일의 경로는 문자열 속에서도 근거다. 주석과 문자열의 범위는 파서가, 찾은 줄의 뜻은 사람이 정한다.</p>
 </article>
 <article class="block" id="D3"
   data-by="사람 (설계문서 5단계 결과 용어와 끝 기준)"
   data-status="decided">
 <h3>D3. Convergence는 통과, Absence와 Invariant violation은 실패, Divergence는 보고만 한다</h3>
-<p>실패가 하나라도 있으면 <code>vg verify</code>는 1로 끝난다. Divergence는 exit code를 바꾸지 않는다. Drift는 8단계라 이 단계에 없다.</p>
+<p>실패가 하나라도 있으면 <code>vg verify</code>는 1로 끝난다. Divergence는 exit code를 바꾸지 않는다. Drift는 8단계 일이다.</p>
 </article>
 <article class="block" id="D4"
   data-by="가정 (CI가 괜히 실패하는 쪽이 통과를 잘못 보는 쪽보다 비싸다)"
   data-status="proposed"
   data-basis="D3">
 <h3>D4. 판단할 수 없는 자리는 확인 못 함으로 보고하고 실패시키지 않는다</h3>
-<p>결과 이름에 확인 못 함(Unchecked)을 하나 더한다. 프로젝트 밖 경로와 "수동:"만 있는 check가 여기에 든다. exit code를 바꾸지 않는다. 출력 끝에 수를 센다.</p>
+<p>결과 이름에 확인 못 함(Unchecked)을 더한다. 프로젝트 밖 경로와 &quot;수동:&quot;만 있는 check가 여기에 든다. exit code는 그대로이고 출력 끝에 수를 센다.</p>
 </article>
 <article class="block" id="D5"
   data-by="가정 (스펙 JSON을 다시 받지 않는다)"
   data-status="proposed"
   data-basis="X3, X4">
 <h3>D5. 확인할 항목은 commit된 intent 파일에서 읽고, 수용 기준의 check와 covers도 읽는다</h3>
-<p>읽는 곳은 작업 트리의 <code>.vg/ontology/intent/*.ttl</code>이다. CI는 스펙 원본이나 bake 없이 돈다. 저장소 읽기가 항목마다 covers 대상과 <code>vg:fields</code>의 check 값을 더해 꺼낸다.</p>
+<p>읽는 곳은 작업 트리의 <code>.vg/ontology/intent/*.ttl</code>이라 CI는 스펙 원본이나 bake 없이 돈다. 저장소 읽기가 항목마다 covers 대상과 <code>vg:fields</code>의 check 값을 더해 꺼낸다.</p>
 </article>
 <article class="block" id="D6"
   data-by="가정 (4단계가 대체된 항목을 건네지 않은 것과 같은 이유)"
   data-status="proposed"
   data-basis="2026-12-10-file-open-intent:D4">
 <h3>D6. 다른 항목이 대체한 항목은 확인하지 않는다</h3>
-<p>어느 intent 파일에서든 replaces의 대상이 된 항목은 건너뛴다. 그 약속은 더 이상 유효하지 않다.</p>
+<p>어느 intent 파일에서든 replaces 대상인 항목은 건너뛴다. 그 약속은 이제 유효하지 않다.</p>
 </article>
 <article class="block" id="D7"
   data-by="가정 (AGENTS.md의 층 규칙)"
   data-status="proposed"
   data-basis="X1, X2">
 <h3>D7. 찾기와 판정은 vg-verify에, git 호출과 출력은 vg-cli에 둔다</h3>
-<p>vg-verify는 Intent layer, 개념 지도, 파일 읽기 함수, 더한 줄 목록, 보고서 글을 받아 결과 목록을 돌려준다. vg-cli는 git diff와 보고서 파일을 읽고, 결과를 찍고, exit code를 정한다.</p>
+<p>vg-verify는 Intent layer, 개념 지도, 파일 읽기 함수, 프로젝트 파일 목록, 기준 commit 파일 읽기 함수, 보고서 글을 받아 결과 목록을 돌려준다. vg-cli는 git과 보고서 파일을 읽고, 결과를 찍고, exit code를 정한다.</p>
 </article>
 <article class="block" id="D8"
   data-by="가정 (파일째 사라진 것은 약속이 깨진 것이다)"
   data-status="proposed"
   data-basis="D3, D4, X6">
 <h3>D8. at의 파일이 없으면 Absence다</h3>
-<p>at 경로는 프로젝트 루트 기준으로 읽고 앞의 <code>./</code>를 뗀다. <code>..</code>나 절대 경로로 프로젝트 밖을 가리키면 확인 못 함이다. 다른 저장소를 가리키는 상대 경로는 구분할 수 없어 Absence가 된다.</p>
+<p>at 경로는 프로젝트 루트 기준이고 앞의 ./를 뗀다. ..나 절대 경로로 밖을 가리키면 확인 못 함이다. 다른 저장소를 가리키는 상대 경로는 구분할 수 없어 Absence다.</p>
 </article>
 <article class="block" id="D9"
   data-by="가정 (CI 예시가 이미 --base를 넘긴다)"
   data-status="proposed"
   data-basis="X1, X2">
 <h3>D9. 새 연결의 기준 commit은 vg verify의 --base와 같다</h3>
-<p>--base가 있으면 그 값을, 없으면 vg verify의 기본 merge-base를 쓴다. diff는 그 commit부터 HEAD까지다. 같은 명령의 두 절이 같은 기준을 쓴다.</p>
+<p>--base가 있으면 그 값을, 없으면 vg verify의 기본 merge-base를 쓴다. diff는 그 commit부터 HEAD까지이고, 같은 명령의 두 절이 같은 기준을 쓴다.</p>
 </article>
 <article class="block" id="D10"
   data-by="사람 (스펙 게이트 1차, 확인 명령: &quot;vg verify에 intent layer 절 추가는 승인한다&quot;, &quot;구현완료후 verify하는 단계에서 확인하기 위함&quot;)"
   data-status="decided"
   data-basis="X1, D3">
 <h3>D10. Intent 확인은 vg verify의 한 절로 돈다</h3>
-<p>지금 출력 다음에 &quot;Intent layer&quot; 절을 찍고 실패 수를 더한다. Intent layer가 없으면 절을 찍지 않는다. 문서는 vg verify를 구현 뒤 검증 단계의 명령으로, CI를 선택지로 적는다.</p>
+<p>지금 출력 다음에 &quot;Intent layer&quot; 절을 찍고 실패 수를 더하며, Intent layer가 없으면 절을 찍지 않는다. 문서는 vg verify를 구현 뒤 검증 단계의 명령으로, CI를 선택지로 적는다.</p>
 </article>
 <article class="block" id="D11"
-  data-by="사람 (스펙 게이트 2차, 코드 이름: &quot;프로젝트 개념 지도 (Recommended)&quot;), 사람 (Intent 검수)"
+  data-by="사람 (스펙 게이트 2차, 코드 이름: &quot;프로젝트 개념 지도 (Recommended)&quot;), 사람 (Intent 검수), 사람 (같은 이름 문제: &quot;본질적 형태의 해결책을 제안해볼래?&quot;, &quot;이 방향이 지금은 맞는 것 같다&quot;)"
   data-status="decided"
-  data-basis="X20, X22, X29, D19"
+  data-basis="X20, X22, X29, D19, D29"
   data-depends="D21">
-<h3>D11. 설계 관계는 rel과 상관없이 A 개념 파일의 연결 줄에 B의 이름이나 경로가 있는지로 확인한다</h3>
-<p>A와 B의 파일은 개념 지도에서 얻는다. 연결이 있으면 Convergence, 없으면 Absence다. 연결 줄은 import와 문자열 속 경로뿐이다. 코드에 쓰인 이름은 근거가 아니다. B의 이름은 B 파일 이름, B의 맨 위 정의, B의 경로다. 상대 경로는 풀어 낸 경로로 비교하고, 폴더면 그 안 파일과 잇는다. package:, @/, ~/ 앞붙이는 떼고, Go import는 B 파일의 폴더로 끝나도 맞다. 읽을 수 없는 A 파일은 건너뛰고, 하나도 못 읽으면 확인 못 함이다.</p>
+<h3>D11. 설계 관계는 코드 그림에 A 개념 파일에서 B 개념 파일로 가는 화살표가 있는지로 확인한다</h3>
+<p>A와 B의 파일은 개념 지도에서 얻고, rel이 &quot;가진다&quot;든 &quot;쓴다&quot;든 확인은 같다. 화살표가 있으면 Convergence이고 근거는 그 화살표를 만든 줄이다. A 파일의 연결이 모두 풀렸는데 B로 가는 것이 없으면 Absence다. 풀지 못한 연결이 있고 B로 가는 화살표가 없으면 확인 못 함이고 까닭에 그 연결을 적는다. 이름은 비교하지 않는다. 읽지 못한 A 파일은 건너뛰고, 다 못 읽으면 확인 못 함이다. at의 순서는 뜻이 없다.</p>
 </article>
 <article class="block" id="D12"
   data-by="사람 (스펙 게이트 2차, 불변 조건: &quot;추천안으로 간다&quot;), 사람 (Intent 검수)"
   data-status="decided"
   data-basis="X40, X46, X47, X55, D4">
-<h3>D12. 불변 조건의 근거는 그 ID로 시작하는 테스트 이름 줄이고, JUnit XML 보고서가 주어지면 그 성패를 본다</h3>
-<p>불변 조건을 covers에 둔 수용 기준의 check 파일을 파서로 읽어 그 ID로 시작하는 테스트 이름을 찾는다. 주석, 문자열, 테스트가 아닌 함수는 근거가 아니다. 있으면 Convergence, 없거나 덮는 수용 기준이 없으면 Absence다. <code>--test-report</code>로 받은 JUnit XML에서 맞는 testcase가 실패면 Invariant violation이다.</p>
+<h3>D12. 불변 조건의 근거는 그 ID로 시작하는 테스트 이름이고, JUnit 보고서가 있으면 성패를 본다</h3>
+<p>vg는 테스트를 돌리지 않는다. 불변 조건을 covers에 둔 수용 기준의 check 파일을 파서로 읽어 그 ID로 시작하는 테스트 이름을 찾는다. 주석, 문자열, 테스트가 아닌 함수는 근거가 아니다. 있으면 Convergence, 없거나 덮는 수용 기준이 없으면 Absence, &quot;수동:&quot;뿐이면 확인 못 함이다. <code>--test-report</code>의 JUnit XML에서 맞는 testcase가 실패면 Invariant violation이다.</p>
 </article>
 <article class="block" id="D13"
   data-by="사람 (스펙 게이트 7차: ast-grep, 검수안대로)"
   data-status="decided"
   data-basis="X121, X124, X132">
 <h3>D13. 정의는 ast-grep outline의 기본 규칙으로 뽑는다</h3>
-<p>outline에서는 정의만 받고, 맨 위 정의인지 멤버인지 적는다. 규칙 읽기가 실패하면 오류다. 켠 언어의 규칙은 언어마다 따로 읽는다. <code>Type.method</code>는 마지막 마디로 찾고, impl 대상도 정의로 본다.</p>
+<p>outline에서는 정의만 받고, 맨 위 정의인지 멤버인지 적는다. 일부 언어만 켜면 규칙을 한 번에 읽지 못해 언어마다 따로 읽는다. 규칙 읽기가 실패하면 오류다. 조용히 건너뛰면 거짓 Absence가 난다. <code>Type.method</code>는 마지막 마디로 찾고, impl 대상도 정의로 본다. 다시 내보낸 이름은 따라가지 않는다.</p>
 </article>
 <article class="block" id="D14"
   data-by="사람 (스펙 게이트 3차, 파일만 적은 자리: &quot;추천안을 승인한다&quot;)"
   data-status="decided"
   data-basis="X6">
 <h3>D14. 파일만 적은 자리와 줄 범위 자리는 지금 파일이 있는지만 본다</h3>
-<p>파일이 있으면 Convergence이고 근거는 파일 경로다.</p>
+<p>파일이 있으면 Convergence이고 근거는 파일 경로다. 줄 범위와 sha는 보지 않는다. 지난 스펙에는 줄 범위 자리가 없었다.</p>
 </article>
 <article class="block" id="D15"
-  data-by="사람 (스펙 게이트 4차, Divergence: &quot;지도 안 개념 쌍 (Recommended)&quot;)"
+  data-by="사람 (스펙 게이트 4차, Divergence: &quot;지도 안 개념 쌍 (Recommended)&quot;), 사람 (같은 이름 문제: &quot;본질적 형태의 해결책을 제안해볼래?&quot;, &quot;이 방향이 지금은 맞는 것 같다&quot;)"
   data-status="decided"
-  data-basis="D9, D11, D19">
-<h3>D15. 새 연결은 지도에 든 파일에 더한 연결 줄 중, 어느 승인된 스펙 관계에도 없는 개념 쌍이다</h3>
-<p>diff에서 지도에 든 파일의 더한 줄만 본다. 그 줄의 연결이 다른 개념의 이름이나 경로를 담으면 개념 쌍을 얻는다. 그 쌍의 관계가 어느 승인된 스펙에도 없으면 Divergence다. 방향과 rel은 따지지 않고 보고만 한다.</p>
+  data-basis="D9, D11, D19, D29">
+<h3>D15. 새 연결은 기준 commit에 없던 개념 사이 화살표 중 어느 승인된 관계에도 없는 것이다</h3>
+<p>diff에 든 지도 속 파일만 기준 commit과 지금에서 각각 풀어, 지금만 있는 화살표를 얻는다. 그 화살표의 개념 쌍이 어느 승인된 스펙 관계에도 없으면 Divergence이고 근거는 화살표를 만든 줄이다. 같은 개념 안의 화살표는 보지 않는다. 방향과 rel은 따지지 않고 보고만 한다.</p>
 </article>
 <article class="block" id="D16"
   data-by="사람 (스펙 게이트 2차, ripgrep crate: &quot;이런거라면 넣지않는게 맞는데&quot;)"
   data-status="decided"
   data-basis="X5">
 <h3>D16. ripgrep crate(ignore, grep)는 넣지 않는다</h3>
-<p>확인마다 읽을 파일은 개념 지도, at, check가 정한다. 저장소 전체를 훑지 않는다. 외부 rg도 부르지 않는다. 코드 사실은 ast-grep 구문 트리로 읽는다.</p>
+<p>읽을 파일은 개념 지도, at, check가 정하므로 저장소 전체를 훑지 않고 외부 rg도 부르지 않는다. 코드 사실은 ast-grep 구문 트리로 읽는다.</p>
 </article>
 <article class="block" id="D17"
   data-by="사람 (스펙 게이트 2차, bake 연결: &quot;bake verify가 부름 (Recommended)&quot;), 사람 (Intent 검수)"
   data-status="decided"
   data-basis="X12, X93, D3">
-<h3>D17. bake verify가 프로젝트 테스트 명령 다음에 vg verify를 부르고, vg verify가 실패하면 검증이 실패한다</h3>
-<p>vg verify가 0이 아닌 코드로 끝나거나 signal로 죽으면 bake verify가 실패하고 첫 실패 줄을 보여 준다. vg나 intent 파일이 없거나 시간이 넘으면 한 줄을 찍고 넘어간다.</p>
+<h3>D17. bake verify가 테스트 명령 다음에 vg verify를 부르고, 그것이 실패하면 검증도 실패한다</h3>
+<p>bake 저장소도 이번에 고친다. vg verify가 0이 아닌 코드로 끝나거나 signal로 죽으면 bake verify가 실패하고 첫 실패 줄을 보여 준다. vg나 intent 파일이 없거나 시간이 넘으면 한 줄을 찍고 넘어간다. handoff 게이트는 그대로다.</p>
 </article>
 <article class="block" id="D18"
   data-by="사람 (스펙 게이트 4차, 줄 번호: &quot;줄 번호 빼기&quot;)"
   data-status="decided"
   data-basis="D7">
 <h3>D18. 출력 한 줄은 결과 이름, 블록, 파일, 근거 글이고 줄 번호는 없다</h3>
-<p>한 줄은 결과 이름, <code>(스펙 ID):(블록 ID)</code>, 파일, 근거 글을 탭으로 나눈 것이다. 줄 번호는 찍지도 저장하지도 않는다.</p>
+<p>한 줄은 결과 이름, <code>(스펙 ID):(블록 ID)</code>, 파일, 근거 글을 탭으로 나눈다. 근거 글은 그 줄의 앞뒤 공백을 뗀 글이다. 줄 번호는 찍지도 저장하지도 않는다. 7단계는 근거 글과 commit을 저장하고, 8단계 Drift도 글로 찾는다. JSON 출력은 6단계가 필요할 때 더한다.</p>
 </article>
 <article class="block" id="D19"
   data-by="사람 (스펙 게이트 2차: 개념마다 경로 패턴 한 줄), 사람 (작업 나누기 게이트: 패턴은 자주 쓰는 부분만), 사람 (Intent 검수), 가정 (위치는 .vg/ontology, 콜론 형식)"
   data-status="decided"
   data-basis="X20, X21, X23, X33">
 <h3>D19. 개념 지도는 .vg/ontology/concepts 한 파일이고, 한 줄은 개념 이름과 경로 패턴이다</h3>
-<p>한 줄은 <code>개념 이름: 패턴 패턴</code> 꼴이다. 예: <code>환불 요청: src/refund.rs</code>. 패턴은 .gitignore 꼴 중 파일 경로, 끝이 /인 폴더, *, **만 받고 새 crate 없이 맞춘다. !와 [abc] 같은 다른 문법이 든 줄은 잘못된 줄이고 실패로 센다. 한 파일은 먼저 맞은 줄의 개념에 속한다. 맞는 파일이 없는 줄은 Absence다.</p>
+<p>한 줄은 <code>개념 이름: 패턴 패턴</code> 꼴이다. 예: <code>환불 요청: src/refund.rs</code>. 패턴은 .gitignore 꼴 중 파일 경로, 끝이 /인 폴더, *, **만 받고 새 crate 없이 맞춘다. !나 [abc] 같은 다른 문법이 든 줄은 잘못된 줄이고 실패로 센다. 한 파일은 먼저 맞은 줄의 개념에 속한다. 개념 이름은 설계 관계의 from, to와 같은 글자다. 지도는 intent 파일과 함께 commit된다. 맞는 파일이 없는 줄은 Absence다.</p>
 </article>
 <article class="block" id="D20"
   data-by="사람 (스펙 게이트 2차: 빠진 개념은 스펙 at에서 후보를 알려 준다)"
   data-status="decided"
   data-basis="D4, D19">
 <h3>D20. 지도에 없는 개념의 관계는 확인 못 함이고, 스펙 at에서 지도 줄 후보를 보여 준다</h3>
-<p>후보는 그 개념이 from인 설계 관계의 at 파일과 그 스펙 ID다. vg는 지도를 고치지 않고 사람이 줄을 더한다.</p>
+<p>후보는 그 개념이 from인 설계 관계의 at 파일과 그 스펙 ID다. vg는 지도를 고치지 않고, 사람이 줄을 더한다.</p>
 </article>
 <article class="block" id="D21"
   data-by="사람 (스펙 게이트 7차: ast-grep, 검수안대로)"
   data-status="decided"
   data-basis="X121, X136, X137, X148, D16, I4">
 <h3>D21. 코드 사실은 CodeReader 뒤의 ast-grep 구문 트리에서 메모리로 뽑는다</h3>
-<p><code>code_facts/mod.rs</code>에 <code>CodeReader</code> trait과 <code>FileFacts</code>를 둔다. ast-grep은 <code>code_facts/ast_grep.rs</code>에서만 쓴다. 파일은 부르는 쪽이 읽는다. 지도, at, check가 정한 파일만 읽고, add하지 않은 파일도 읽는다.</p>
+<p><code>code_facts/mod.rs</code>에 <code>CodeReader</code> trait과 <code>FileFacts</code>를 두고, ast-grep은 <code>code_facts/ast_grep.rs</code>에서만 쓴다. 판정은 <code>FileFacts</code>만 보므로 손으로 만든 사실로 시험한다. 파일은 부르는 쪽이 읽되, 지도, at, check가 정한 파일만 읽고 add하지 않은 파일도 읽는다. 사실은 메모리에만 두고 집합으로 비교하며, 문자열 가리기 표는 만들지 않는다.</p>
 </article>
 <article class="block" id="D22"
   data-by="사람 (스펙 게이트 2차: 테스트 이름의 ID 규격을 정의하라), 사람 (Intent 검수), 가정 (세부 규격)"
   data-status="proposed"
   data-basis="X45, X60, X61, X62, D12">
-<h3>D22. 테스트 이름의 첫 낱말을 불변 조건 ID로 하고, vg는 ID 바로 뒤에 이름이 이어지는 토큰만 받는다</h3>
-<p>예: <code>fn i3_refund_caps()</code>, <code>t.Run(&quot;I-3 환불은 …&quot;)</code>. 토큰은 I나 i, 선택인 - 또는 _ 하나, 숫자이고 바로 뒤에 이름이 이어진다. ID 앞에는 test_, Test나 그 스펙의 slug만 올 수 있다. 그 스펙에 없는 ID와 check 파일 밖 이름은 버린다. 비교는 대소문자와 -, _를 무시한다.</p>
+<h3>D22. 테스트 이름 앞의 불변 조건 ID는 바로 뒤에 이름이 이어질 때만 받는다</h3>
+<p>예: <code>fn i3_refund_caps()</code>, <code>t.Run(&quot;I-3 환불은 …&quot;)</code>. 토큰은 I나 i, 선택인 - 또는 _ 하나, 숫자이고 바로 뒤에 이름이 이어진다. ID 앞에는 test_, Test나 그 스펙의 slug만 올 수 있다. 그 스펙에 없는 ID와 check 파일 밖 이름은 버린다. 비교는 대소문자와 -, _를 무시한다. 세부는 research/invariant-evidence.md의 ID 규격에 있다.</p>
 </article>
 <article class="block" id="D23"
   data-by="가정 (research/invariant-evidence.md의 ID 규격 비교표 추천)"
   data-status="proposed"
   data-basis="X57, X58, X59, D22">
-<h3>D23. ID에는 스펙 이름을 붙이지 않고 check 파일로 범위를 좁히며, 두 스펙이 겹치면 slug 접두어를 붙인다</h3>
-<p>한 이름이 두 스펙의 같은 ID에 맞으면 vg는 겹침을 찍고 둘 다 확인 못 함으로 둔다. 사람은 날짜를 뺀 스펙 slug를 이름 앞에 붙인다.</p>
+<h3>D23. ID에 스펙 이름을 붙이지 않고 check 파일로 범위를 좁히며, 겹치면 slug를 앞에 붙인다</h3>
+<p>한 이름이 두 스펙의 같은 ID에 맞으면 vg는 겹침을 찍고 둘 다 확인 못 함으로 둔다. 사람은 날짜를 뺀 스펙 slug를 이름 앞에 붙인다. 블록 해시와 날짜는 짐작하기 어려워 쓰지 않는다.</p>
 </article>
 <article class="block" id="D24"
   data-by="가정 (research/invariant-evidence.md의 ID 규격)"
   data-status="proposed"
   data-basis="X46, X47, X50, D12, D22">
-<h3>D24. 보고서의 testcase는 접은 이름의 끝이 맞을 때 같은 테스트이고, 하나라도 실패면 Invariant violation이다</h3>
-<p>testcase 이름 끝의 매개변수 표시를 떼고, 양쪽을 글자와 숫자만 남긴 소문자로 접는다. 접은 testcase 이름이 접은 코드 이름으로 끝나면 같은 테스트다. 맞는 testcase가 없으면 Absence다.</p>
+<h3>D24. 보고서 testcase는 접은 이름의 끝이 맞으면 같은 테스트이고, 하나라도 실패면 Invariant violation이다</h3>
+<p>testcase 이름 끝의 매개변수 표시를 떼고, 양쪽을 글자와 숫자만 남긴 소문자로 접는다. 접은 testcase 이름이 접은 코드 이름으로 끝나면 같은 테스트다. 맞는 testcase가 없으면 Absence다. 여럿을 덮는 규칙은 research/invariant-evidence.md에 있다.</p>
 </article>
 <article class="block" id="D25"
   data-by="가정 (research/invariant-evidence.md의 ID 규격)"
@@ -749,25 +775,39 @@ table.compare th { background: var(--panel); }
 <p>까닭은 &quot;ID 뒤에 이름이 이어지지 않음&quot;, &quot;ID 뒤에 글자가 바로 붙음&quot;, &quot;제목에서 소문자 i&quot; 중 하나다. 결과는 Absence 그대로다.</p>
 </article>
 <article class="block" id="D26"
-  data-by="사람 (스펙 게이트 7차: ast-grep, 검수안대로), 사람 (스펙 게이트 7차, 언어: &quot;추천 6개에 dart도 추가해줘.&quot;)"
+  data-by="사람 (스펙 게이트 7차: ast-grep, 검수안대로), 사람 (스펙 게이트 7차, 언어: &quot;추천 6개에 dart도 추가해줘.&quot;), 사람 (같은 이름 문제: &quot;본질적 형태의 해결책을 제안해볼래?&quot;, &quot;이 방향이 지금은 맞는 것 같다&quot;)"
   data-status="decided"
   data-basis="X123, X137, X139, X149, D2">
-<h3>D26. import, 문자열, 주석, 테스트 이름은 언어 공통 노드 종류 표 하나로 트리 전체를 걸어 뽑는다</h3>
-<p>이름에 comment나 string이 든 노드 안의 이름은 세지 않고, 경로 모양 글만 연결로 낸다. 테스트 이름은 언어마다 규약 표로 뽑는다. outline 규칙이 없는 Dart와, outline이 type 묶음의 첫 타입만 내는 Go는 이 표에 정의 노드 종류를 더한다.</p>
+<h3>D26. import, 문자열, 주석, 테스트 이름은 공통 노드 종류 표로 트리 전체를 걸어 뽑는다</h3>
+<p>import 노드 종류(<code>use_declaration</code>, <code>import_statement</code> 등)를 언어 구분 없이 한 표에 모으고 트리 전체를 걷는다. 그래서 <code>mod tests</code> 안의 use도 잡는다. import에서는 줄 글과 함께 가져오는 대상 글(<code>crate::refund::RefundRequest</code>, <code>'./refund'</code>)을 뽑는다. 이름에 comment나 string이 든 노드 안의 이름은 세지 않고, 경로 모양 글만 연결로 낸다. 테스트 이름은 언어마다 규약 표로 뽑는다. outline 규칙이 없는 Dart와, type 묶음의 첫 타입만 내는 Go는 이 표에 정의 노드 종류를 더한다. 노드 목록은 research/architect-review.md에 있다.</p>
 </article>
 <article class="block" id="D27"
   data-by="사람 (스펙 게이트 7차: ast-grep, 검수안대로)"
   data-status="decided"
   data-basis="X120, X122, X131">
 <h3>D27. ast-grep은 =0.51.3으로 고정하고, AstGrep::try_new만 쓰고, 판 올림은 PR 하나로 한다</h3>
-<p>ast-grep-core, ast-grep-language, ast-grep-outline을 <code>=0.51.3</code>으로 고정한다. language는 <code>default-features = false</code>로 고른 언어만 켠다. <code>AstGrep::new</code>는 안에서 expect를 불러 쓰지 않는다. 판 올림은 PR 하나에서 하고 사람이 골든 테스트 차이를 본다. outline이 없어지거나 따라갈 수 없으면 같은 문법의 tags 질의로 바꾼다.</p>
+<p>ast-grep-core, -language, -outline을 <code>=0.51.3</code>으로 고정하고, language는 <code>default-features = false</code>로 고른 언어만 켠다. <code>AstGrep::new</code>는 안에서 expect를 불러 쓰지 않는다. 판 올림은 PR 하나에서 하고 사람이 골든 테스트 차이를 본다. outline이 없어지거나 따라갈 수 없으면 같은 문법의 tags 질의로 바꾸고, 결정 기록에 이 조건을 적는다.</p>
 </article>
 <article class="block" id="D28"
   data-by="사람 (스펙 게이트 7차, 언어: &quot;추천 6개에 dart도 추가해줘.&quot;)"
   data-status="decided"
   data-basis="X128, X149, D4, D14">
 <h3>D28. 기본 빌드는 Rust, TypeScript/TSX, JavaScript, Python, Go, Java, YAML, Dart를 켠다</h3>
-<p>언어마다 vg-verify에 <code>lang-rust</code> 같은 feature를 두고 기본값은 이 여덟 언어다. 빌드에 없는 언어나 모르는 확장자의 #Symbol 자리는 확인 못 함이고 결과에 언어 이름을 적는다.</p>
+<p>언어마다 vg-verify에 <code>lang-rust</code> 같은 feature를 두고 기본값은 이 여덟 언어이며, release는 기본 묶음으로 빌드한다. 빌드에 없는 언어나 모르는 확장자의 #Symbol 자리는 확인 못 함이고 결과에 언어 이름을 적는다. Kotlin, Swift, C#이 여기에 든다. 파일만 적은 자리는 파일이 있는지만 본다.</p>
+</article>
+<article class="block" id="D29"
+  data-by="사람 (같은 이름 문제: &quot;본질적 형태의 해결책을 제안해볼래?&quot;, &quot;이 방향이 지금은 맞는 것 같다&quot;), 사람 (스펙 게이트 8차: Approve)"
+  data-status="decided"
+  data-basis="D11, D15, D19, D1">
+<h3>D29. 관계 판정은 스펙 그림과 코드 그림을 개념 지도로 겹쳐 보는 일 하나다</h3>
+<p>스펙 그림은 설계 관계, 코드 그림은 import와 문자열 속 경로가 실제로 가리키는 파일 사이 화살표다. 개념 지도로 코드 그림을 개념 단위로 올려 겹치면, 둘 다 있으면 Convergence, 스펙에만 있으면 Absence, 코드에만 새로 생기면 Divergence다. Software Reflexion Model(Murphy, Notkin 1995)의 비교다. 코드 그림은 지도 속 파일로 확인할 때마다 그리고 저장하지 않는다. 그래서 같은 이름이 다른 모듈에 있어도 맞는 것으로 보지 않는다.</p>
+</article>
+<article class="block" id="D30"
+  data-by="사람 (같은 이름 문제: &quot;본질적 형태의 해결책을 제안해볼래?&quot;, &quot;이 방향이 지금은 맞는 것 같다&quot;), 가정 (세 가지 풀이 꼴과 언어 표), 사람 (스펙 게이트 8차: Approve)"
+  data-status="decided"
+  data-basis="D29, D21, D28">
+<h3>D30. import 풀이는 세 가지 공통 꼴과 언어마다 표 하나로 한다</h3>
+<p>풀이 결과는 프로젝트 파일들, 프로젝트 밖, 못 풂(까닭) 중 하나다. 꼴은 상대 경로, 앞부분을 폴더로 바꾸기, 이름을 경로로 바꿔 후보 파일 찾기 셋이다. 언어 표는 구분자, 후보 파일 형태(<code>.rs</code>, <code>/mod.rs</code>, <code>/__init__.py</code> 등), 프로젝트 밖 이름을 준다. 앞부분은 Cargo.toml, go.mod, tsconfig.json, package.json, pubspec.yaml, pyproject에서 그때 읽는다. Rust의 <code>super::</code>와 모듈 안 항목 같은 예외만 언어 코드에 둔다. 프로젝트에서 찾지 못한 절대 이름은 프로젝트 밖이고, 상대 경로와 프로젝트 앞부분인데 파일이 없으면 못 풂이다. Go 폴더와 Java <code>*</code>는 폴더 안 파일 모두로 푼다. 다시 내보낸 이름은 그 파일에서 멈춘다.</p>
 </article>
 </section>
 <section data-section="6">
@@ -775,12 +815,12 @@ table.compare th { background: var(--panel); }
 <article class="block" id="F1"
   data-basis="D5, D10">
 <h3>F1. intent 폴더가 없거나 비었다</h3>
-<p>Intent layer 절을 찍지 않는다. 출력과 exit code는 지금과 같다. intent를 쓰지 않는 프로젝트는 아무것도 달라지지 않는다.</p>
+<p>Intent layer 절을 찍지 않고, 출력과 exit code는 지금과 같다. intent를 쓰지 않는 프로젝트는 달라지는 것이 없다.</p>
 </article>
 <article class="block" id="F2"
   data-basis="D5, D3">
 <h3>F2. intent 파일 하나가 깨졌다</h3>
-<p>그 파일 이름과 오류를 실패 한 줄로 찍는다. 다른 파일은 그대로 확인한다. 읽을 수 없는 약속은 통과시키지 않는다.</p>
+<p>그 파일 이름과 오류를 실패 한 줄로 찍고, 다른 파일은 그대로 확인한다. 읽을 수 없는 약속은 통과시키지 않는다.</p>
 </article>
 <article class="block" id="F3"
   data-basis="D12, D4">
@@ -795,12 +835,12 @@ table.compare th { background: var(--panel); }
 <article class="block" id="F5"
   data-basis="D2, D26">
 <h3>F5. 이름이 주석이나 문자열에만 있다</h3>
-<p>근거가 아니다. 다른 근거가 없으면 Absence다. 주석으로 끈 import도 같다. 문자열 속 다른 파일 경로는 근거로 친다.</p>
+<p>근거가 아니고, 다른 근거가 없으면 Absence다. 주석으로 끈 import도 같다. 문자열 속 다른 파일 경로는 근거로 친다.</p>
 </article>
 <article class="block" id="F6"
   data-basis="D1">
 <h3>F6. 읽은 파일이 UTF-8이 아니다</h3>
-<p>깨진 바이트를 대체 문자로 바꿔 읽는다. 파일을 읽을 수 없으면 Absence이고 까닭에 읽기 오류를 적는다.</p>
+<p>깨진 바이트는 대체 문자로 바꿔 읽는다. 읽을 수 없는 파일은 Absence이고 까닭에 읽기 오류를 적는다.</p>
 </article>
 <article class="block" id="F7"
   data-basis="D19, D11">
@@ -810,12 +850,12 @@ table.compare th { background: var(--panel); }
 <article class="block" id="F8"
   data-basis="D8, D4">
 <h3>F8. at이 프로젝트 밖을 가리킨다</h3>
-<p><code>..</code>로 올라가거나 절대 경로인 자리는 읽지 않는다. 확인 못 함이다.</p>
+<p><code>..</code>로 올라가거나 절대 경로인 자리는 읽지 않고 확인 못 함이다.</p>
 </article>
 <article class="block" id="F9"
   data-basis="D20">
 <h3>F9. 설계 관계의 개념이 개념 지도에 없다</h3>
-<p>그 관계는 확인 못 함이다. 스펙 at에서 찾은 지도 줄 후보를 함께 찍는다. 후보가 없으면 "at 없음"을 찍는다.</p>
+<p>그 관계는 확인 못 함이고, 스펙 at에서 찾은 지도 줄 후보를 함께 찍는다. 후보가 없으면 &quot;at 없음&quot;을 찍는다.</p>
 </article>
 <article class="block" id="F10"
   data-basis="D19">
@@ -825,22 +865,22 @@ table.compare th { background: var(--panel); }
 <article class="block" id="F11"
   data-basis="D12, D24, D3">
 <h3>F11. --test-report 파일이 없거나 JUnit XML로 읽히지 않는다</h3>
-<p>실패 한 줄을 찍고 exit 1이다. 사람이 보고서를 준다고 했는데 읽지 못했으므로 통과시키지 않는다.</p>
+<p>실패 한 줄을 찍고 exit 1이다. 사람이 준 보고서를 읽지 못했으니 통과시키지 않는다.</p>
 </article>
 <article class="block" id="F12"
   data-basis="D23">
 <h3>F12. 한 테스트 이름이 두 스펙의 같은 불변 조건 ID에 맞는다</h3>
-<p>겹침을 찍고 두 불변 조건 모두 확인 못 함이다. slug 접두어를 붙이라는 안내가 나온다.</p>
+<p>겹침을 찍고 두 불변 조건 모두 확인 못 함이다. slug를 앞에 붙이라는 안내가 나온다.</p>
 </article>
 <article class="block" id="F13"
   data-basis="D17">
 <h3>F13. bake verify에서 vg가 없거나 intent 파일이 없거나 시간이 넘는다</h3>
-<p>bake는 한 줄을 찍고 검증을 vg 없이 끝낸다. 테스트 명령의 결과만으로 검증이 정해진다.</p>
+<p>bake는 한 줄을 찍고 테스트 명령의 결과만으로 검증을 끝낸다.</p>
 </article>
 <article class="block" id="F14"
   data-basis="D21, X148">
 <h3>F14. 파일에 구문 오류가 있다</h3>
-<p>나머지 트리에서 사실을 뽑는다. 그 파일에서 Absence가 나면 결과 줄에 구문 오류가 있다고 함께 적는다.</p>
+<p>나머지 트리에서 사실을 뽑는다. 그 파일의 Absence 줄에는 구문 오류를 함께 적는다.</p>
 </article>
 <article class="block" id="F15"
   data-basis="D28, D4, D14">
@@ -850,12 +890,17 @@ table.compare th { background: var(--panel); }
 <article class="block" id="F16"
   data-basis="D13, D27">
 <h3>F16. 켠 언어의 outline 규칙을 읽지 못한다</h3>
-<p>오류 한 줄을 찍고 exit 1이다. 판 올림 PR의 골든 테스트가 먼저 잡아야 하는 상황이다.</p>
+<p>오류 한 줄을 찍고 exit 1이다. 판 올림 PR의 골든 테스트가 먼저 잡아야 한다.</p>
 </article>
 <article class="block" id="F17"
   data-basis="D27, D4">
 <h3>F17. 파서를 만들지 못하거나 문법 판이 맞지 않는다</h3>
-<p>try_new 실패와 문법 ABI 오류는 그 파일의 읽기 오류로 받는다. 그 자리만 확인 못 함으로 세고 실행은 멈추지 않는다.</p>
+<p>try_new 실패와 문법 ABI 오류는 그 파일의 읽기 오류로 받아, 그 자리만 확인 못 함으로 세고 실행은 이어 간다.</p>
+</article>
+<article class="block" id="F18"
+  data-basis="D11, D30, D4">
+<h3>F18. import가 가리키는 파일을 풀지 못한다</h3>
+<p>그 연결은 화살표가 되지 않는다. B로 가는 다른 화살표가 없으면 관계는 확인 못 함이고 까닭에 그 import 글과 못 푼 이유를 적는다. 설정 파일을 읽지 못하면 그 앞부분을 쓰는 import가 모두 못 풂이다.</p>
 </article>
 </section>
 <section data-section="7">
@@ -868,7 +913,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="R2"
   data-basis="X120, X122, D27">
 <h3>R2. outline은 실험 기능이고 ast-grep은 판을 자주 낸다</h3>
-<p>판을 올리면 정의 규칙이 바뀌어 같은 코드의 판정이 달라질 수 있다. 문법 판이 tree-sitter와 맞지 않는 문제는 컴파일이 아니라 실행할 때 드러난다.</p>
+<p>ast-grep은 2026-06 뒤로 판을 11번 냈다. 판을 올리면 정의 규칙이 바뀌어 같은 코드의 판정이 달라질 수 있다. 문법 판이 tree-sitter와 맞지 않으면 컴파일이 아닌 실행 때 드러난다. 골든 테스트가 없으면 둘 다 놓친다.</p>
 </article>
 <article class="block" id="R3"
   data-basis="X26, D19">
@@ -876,14 +921,14 @@ table.compare th { background: var(--panel); }
 <p>지도 파일의 변경은 diff에 보이지만 vg는 막지 않는다. 고치는 권한은 사람이 정한다.</p>
 </article>
 <article class="block" id="R4"
-  data-basis="X84, X85, D26">
-<h3>R4. 노드 종류 표 밖의 연결은 Absence가 된다</h3>
-<p><code>use …::*;</code>로 가져온 이름, 동적 호출, 매크로가 만든 연결, 다시 내보낸 이름은 잡히지 않는다. 실제 pull request diff로 Divergence가 몇 줄 나오는지도 재지 못했다.</p>
+  data-basis="X84, X85, D26, D30">
+<h3>R4. 풀지 못한 연결은 관계를 확인 못 함으로 만든다</h3>
+<p>매크로가 만든 import, 동적 import, 언어 표가 모르는 별칭은 풀리지 않는다. 다시 내보낸 이름은 모음 파일에서 멈춰, 그 파일이 B 밖이면 Absence가 된다. 실제 pull request로 확인 못 함과 Divergence가 몇 줄 나오는지는 재지 못했다.</p>
 </article>
 <article class="block" id="R5"
   data-basis="X93, D17">
-<h3>R5. bake verify는 commit 전 작업 트리에서 돌아 결과의 commit과 내용이 다를 수 있다</h3>
-<p>Convergence의 commit은 HEAD지만 근거 글은 아직 commit하지 않은 내용일 수 있다. 7단계는 깨끗한 트리의 결과만 기록한다.</p>
+<h3>R5. bake verify는 commit 전 트리에서 돌아 결과의 commit과 내용이 다를 수 있다</h3>
+<p>Convergence의 commit은 HEAD지만 근거 글은 commit 전 내용일 수 있다. 7단계는 깨끗한 트리의 결과만 기록한다.</p>
 </article>
 <article class="block" id="R6"
   data-basis="X1, D10">
@@ -893,7 +938,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="R7"
   data-basis="X51, D12">
 <h3>R7. 보고서가 지금 HEAD에서 나왔는지 vg가 모른다</h3>
-<p>JUnit XML에는 commit 자리가 없다. 바로 앞 단계의 보고서만 넘기는 것은 부르는 쪽의 책임이다.</p>
+<p>JUnit XML에는 commit 자리가 없다. 바로 앞 단계의 보고서만 넘길 책임은 부르는 쪽에 있다.</p>
 </article>
 <article class="block" id="R8"
   data-basis="X48, D12">
@@ -903,7 +948,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="R9"
   data-basis="X128, X149, D28">
 <h3>R9. vg 실행 파일이 약 9MB와 Dart만큼 커진다</h3>
-<p>여섯 언어와 YAML이 약 9MB를 더한다. Dart는 재지 않았고 약 1.5~2MB로 짐작한다. 크기를 줄이려 언어를 빼면 확인 못 함이 는다.</p>
+<p>여섯 언어와 YAML이 약 9MB를 더한다. Dart는 재지 않았고 약 1.5~2MB로 짐작한다. 언어를 빼 크기를 줄이면 확인 못 함이 는다.</p>
 </article>
 <article class="block" id="R10"
   data-basis="D26, D28">
@@ -918,42 +963,42 @@ table.compare th { background: var(--panel); }
   data-check="engine/crates/vg-verify/tests/intent_check.rs, engine/crates/vg-cli/tests/verify.rs"
   data-evidence="verify.rs a1_*, intent_check.rs a1_*">
 <h3>A1. 정의 줄이 있으면 Convergence이고, 없으면 Absence와 exit 1이다</h3>
-<p>임시 프로젝트에 at이 <code>src/refund.rs#validate</code>인 설계 관계를 import한다. <code>pub fn validate</code> 정의가 있으면 Convergence와 그 줄의 글이 나오고 exit 0이다. 함수 이름을 바꾸면 Absence가 나오고 exit 1이다. <code>impl Store</code> 줄만 있는 파일의 #Store는 Convergence다.</p>
+<p>at이 <code>src/refund.rs#validate</code>인 설계 관계를 임시 프로젝트에 import한다. <code>pub fn validate</code>가 있으면 Convergence와 그 줄이 나오고 exit 0이다. 이름을 바꾸면 Absence와 exit 1이다. <code>impl Store</code> 줄만 있는 파일의 #Store는 Convergence다.</p>
 </article>
 <article class="block" id="A2"
   data-covers="D8, D4, F8"
   data-check="engine/crates/vg-cli/tests/verify.rs"
   data-evidence="verify.rs a2_*">
 <h3>A2. 없는 파일은 Absence이고, 프로젝트 밖 경로는 확인 못 함이다</h3>
-<p>at 파일을 지우면 Absence와 exit 1이다. at이 <code>../other/x.rs</code>면 확인 못 함이 나오고 exit 0이다. 출력 끝에 확인 못 함의 수가 나온다.</p>
+<p>at 파일을 지우면 Absence와 exit 1이다. at이 <code>../other/x.rs</code>면 확인 못 함과 exit 0이고, 출력 끝에 그 수가 나온다.</p>
 </article>
 <article class="block" id="A3"
-  data-covers="D11, D19, D20, F7, F9, F10"
+  data-covers="D11, D19, D20, D29, F7, F9, F10"
   data-check="engine/crates/vg-verify/tests/intent_check.rs, engine/crates/vg-cli/tests/verify.rs"
   data-evidence="intent_check.rs a3_*, f7_*; verify.rs a3_*">
-<h3>A3. 설계 관계는 개념 지도의 파일에 든 연결 줄로 통과하고, 지도에 없는 개념은 후보와 함께 확인 못 함이다</h3>
-<p>지도에 <code>주문: src/order.rs</code>, <code>환불 요청: src/refund.rs</code>가 있다. order.rs의 <code>use crate::refund::RefundRequest;</code>로 &quot;주문 has 환불 요청&quot;이 Convergence다. rel을 바꿔도 같고, 줄을 지우면 Absence다. 지도에 없는 개념의 관계는 후보와 함께 확인 못 함이다. 맞는 파일이 없는 지도 줄은 Absence다.</p>
+<h3>A3. 설계 관계는 코드 그림의 화살표로 통과하고, 지도에 없는 개념은 후보와 함께 확인 못 함이다</h3>
+<p>지도에 <code>주문: src/order.rs</code>, <code>환불 요청: src/refund.rs</code>가 있다. order.rs의 <code>use crate::refund::RefundRequest;</code>나 <code>use crate::refund::*;</code>로 &quot;주문 has 환불 요청&quot;이 Convergence다. rel을 바꿔도 같고, 줄을 지우면 Absence다. refund.rs에 <code>Error</code>가 있어도 order.rs에 <code>use thiserror::Error;</code>만 있으면 Absence다. 지도에 없는 개념의 관계는 후보와 함께 확인 못 함, 맞는 파일이 없는 지도 줄은 Absence다.</p>
 </article>
 <article class="block" id="A4"
   data-covers="D12, D22, F3"
   data-check="engine/crates/vg-verify/tests/intent_check.rs, engine/crates/vg-cli/tests/verify.rs"
   data-evidence="intent_check.rs a4_*, f3_*; verify.rs a4_*">
-<h3>A4. 불변 조건은 덮는 수용 기준의 check 파일에 ID로 시작하는 테스트 이름이 있을 때 통과한다</h3>
-<p>check 파일에 <code>fn i3_refund_never_exceeds_payment()</code>가 있으면 Convergence다. <code>as i32</code>, <code>fn api3_call()</code>만 있으면 Absence다. 덮는 수용 기준이 없어도 Absence다. check가 &quot;수동:&quot;뿐이면 확인 못 함이다. 테스트 프로세스는 뜨지 않는다.</p>
+<h3>A4. 불변 조건은 덮는 수용 기준의 check 파일에 ID로 시작하는 테스트가 있으면 통과한다</h3>
+<p>check 파일에 <code>fn i3_refund_never_exceeds_payment()</code>가 있으면 Convergence다. <code>as i32</code>, <code>fn api3_call()</code>만 있거나 덮는 수용 기준이 없으면 Absence다. check가 &quot;수동:&quot;뿐이면 확인 못 함이다. 테스트 프로세스는 뜨지 않는다.</p>
 </article>
 <article class="block" id="A5"
   data-covers="D14"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
   data-evidence="intent_check.rs a5_*">
 <h3>A5. 파일만 적은 자리와 줄 범위 자리는 파일이 있으면 통과한다</h3>
-<p><code>src/refund.rs</code>와 <code>src/refund.rs:10-20@abc1234</code>는 파일이 있으면 Convergence이고 근거는 파일 경로다. 파일이 없으면 Absence다.</p>
+<p><code>src/refund.rs</code>와 <code>src/refund.rs:10-20@abc1234</code>는 파일이 있으면 Convergence이고 근거는 파일 경로, 없으면 Absence다.</p>
 </article>
 <article class="block" id="A6"
-  data-covers="D9, D15, F4"
+  data-covers="D9, D15, D29, F4"
   data-check="engine/crates/vg-cli/tests/verify.rs"
   data-evidence="verify.rs a6_*, f4_*">
-<h3>A6. 지도에 든 파일에 더한 연결 줄이 스펙에 없는 개념 쌍이면 Divergence로 보고만 한다</h3>
-<p>branch에서 src/refund.rs에 <code>use crate::payment::Payment;</code>를 더하고 환불 요청과 결제 사이 관계가 없으면 Divergence와 그 글이 나오고 exit 0이다. 지도 밖 파일의 import는 나오지 않는다. git 저장소가 아니면 까닭 한 줄이 나온다.</p>
+<h3>A6. 기준 commit에 없던 개념 사이 화살표가 스펙에 없으면 Divergence로 보고만 한다</h3>
+<p>branch에서 src/refund.rs에 <code>use crate::payment::Payment;</code>를 더하고 환불 요청과 결제 사이 관계가 없으면 Divergence와 그 줄이 나오고 exit 0이다. 기준 commit에 이미 있던 화살표와 지도 밖 파일의 import는 나오지 않는다. git 저장소가 아니면 까닭 한 줄이 나온다.</p>
 </article>
 <article class="block" id="A7"
   data-covers="D5, D6, F1, F2"
@@ -967,7 +1012,7 @@ table.compare th { background: var(--panel); }
   data-check="engine/crates/vg-cli/tests/verify.rs"
   data-evidence="verify.rs a8_*">
 <h3>A8. vg verify가 Intent layer 절을 줄 번호 없는 정해진 형식으로 찍고 아무것도 쓰지 않는다</h3>
-<p>한 줄은 결과 이름, <code>(스펙 ID):(블록 ID)</code>, 파일, 근거 글을 탭으로 나눈다. 파일 칸에 <code>:줄</code>이 붙지 않고 출력 어디에도 줄 번호가 없다. 두 번 돌리면 같은 바이트다. 돌린 뒤 <code>git status --short</code>는 비어 있다.</p>
+<p>한 줄은 결과 이름, <code>(스펙 ID):(블록 ID)</code>, 파일, 근거 글을 탭으로 나눈다. 파일 칸에 <code>:줄</code>이 없고 출력 어디에도 줄 번호가 없다. 두 번 돌리면 같은 바이트이고, 돌린 뒤 <code>git status --short</code>는 비어 있다.</p>
 </article>
 <article class="block" id="A9"
   data-covers="D2, F5, F6"
@@ -981,11 +1026,11 @@ table.compare th { background: var(--panel); }
   data-check="engine/crates/vg-cli/tests/verify.rs"
   data-evidence="verify.rs a10_*">
 <h3>A10. 모델 서버와 외부 검색 프로그램 없이 확인이 끝난다</h3>
-<p>PATH에 git만 두고 모델 서버 설정 없이 vg verify가 Intent 확인을 마친다. add하지 않은 새 파일의 정의도 근거로 나온다. vg-verify의 Cargo.toml에는 vg-build, vg-reason, ignore, grep이 없다.</p>
+<p>PATH에 git만 두고 모델 서버 설정 없이 vg verify가 Intent 확인을 마친다. add하지 않은 새 파일의 정의도 근거가 된다. vg-verify의 Cargo.toml에는 vg-build, vg-reason, ignore, grep이 없다.</p>
 </article>
 <article class="block" id="A11"
   data-covers="D17, F13"
-  data-check="수동: bake 저장소에서 Absence가 있는 작업 트리로 bake verify를 돌려 검증이 실패하고 첫 실패 줄이 나오는지 본다. vg를 PATH에서 빼거나 intent 파일을 지우고 다시 돌려 한 줄을 찍고 테스트 결과만으로 끝나는지 본다"
+  data-check="수동: bake 저장소에서 Absence가 있는 트리로 bake verify를 돌려 실패와 첫 실패 줄이 나오는지 본다. vg를 PATH에서 빼거나 intent 파일을 지우고 돌려 한 줄만 찍고 테스트 결과로 끝나는지 본다"
   data-evidence="수동: verification.md 네 경우, bake verify-vg.spec.ts pass 8">
 <h3>A11. bake verify는 vg verify가 실패하면 검증을 실패로 기록한다</h3>
 <p>실제 bake task 하나로 확인하고 engine/docs/verification.md에 적는다.</p>
@@ -995,14 +1040,14 @@ table.compare th { background: var(--panel); }
   data-check="수동: engine에서 xtask ci를 돌려 주석, 이름, fmt, clippy, 테스트, 라이선스 검사가 모두 통과하는지 본다"
   data-evidence="xtask ci 통과">
 <h3>A12. 프로젝트 검사가 통과하고 문서가 바뀐다</h3>
-<p>ARCHITECTURE.md의 vg verify 줄과 Intent layer 절이 바뀐다. engine/docs/decisions/에 0069 파일이 생기고 outline의 쓰임과 바꿀 조건을 적는다. ast_grep crate는 <code>code_facts/ast_grep.rs</code>에서만 쓰이고 <code>AstGrep::new</code>는 없다.</p>
+<p>ARCHITECTURE.md의 vg verify 줄과 Intent layer 절이 바뀐다. engine/docs/decisions/에 0069 파일이 생기고 outline의 쓰임과 바꿀 조건을 적는다. workspace에 ast-grep 세 crate가 <code>=0.51.3</code>으로 있다. ast_grep crate는 <code>code_facts/ast_grep.rs</code>에서만 쓰이고 <code>AstGrep::new</code>는 없다.</p>
 </article>
 <article class="block" id="A13"
   data-covers="D23, F12"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
   data-evidence="intent_check.rs a13_*">
 <h3>A13. 두 스펙이 한 check 파일에서 같은 ID를 쓰면 겹침이고, slug를 붙이면 풀린다</h3>
-<p>두 스펙의 불변 조건이 같은 ID(i3)이고 같은 check 파일을 쓴다. <code>fn i3_refund…</code> 하나만 있으면 겹침과 함께 둘 다 확인 못 함이다. 이름을 <code>refund_i3_…</code>로 바꾸면 refund 스펙의 불변 조건만 Convergence다.</p>
+<p>두 스펙의 불변 조건이 같은 ID(i3)와 같은 check 파일을 쓴다. <code>fn i3_refund…</code> 하나만 있으면 겹침과 함께 둘 다 확인 못 함이다. 이름을 <code>refund_i3_…</code>로 바꾸면 refund 스펙의 것만 Convergence다.</p>
 </article>
 <article class="block" id="A14"
   data-covers="D24, F11"
@@ -1016,14 +1061,14 @@ table.compare th { background: var(--panel); }
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
   data-evidence="intent_check.rs a15_*">
 <h3>A15. 규격 밖 이름은 후보로만 나오고 결과는 Absence다</h3>
-<p>check 파일에 <code>fn refund_never_exceeds_payment_i3()</code>만 있으면 Absence 아래에 그 줄과 "ID 뒤에 이름이 이어지지 않음"이 나온다. 규격에 맞는 줄이 하나라도 있으면 후보는 나오지 않는다.</p>
+<p>check 파일에 <code>fn refund_never_exceeds_payment_i3()</code>만 있으면 Absence 아래에 그 줄과 &quot;ID 뒤에 이름이 이어지지 않음&quot;이 나온다. 규격에 맞는 줄이 있으면 후보는 나오지 않는다.</p>
 </article>
 <article class="block" id="A16"
   data-covers="D13, D26, D28, F16"
   data-check="engine/crates/vg-verify/tests/code_facts.rs"
   data-evidence="code_facts.rs golden_*, every_*">
 <h3>A16. 켠 언어마다 골든 테스트가 기대 사실과 같다</h3>
-<p><code>tests/code_facts/&lt;언어&gt;/</code>마다 예제와 정렬된 기대 사실이 있다. 예제는 정의, 맨 위 import, 안쪽 import, 주석으로 끈 import, 문자열 속 이름과 경로, 테스트 함수를 담는다. 켠 언어마다 outline 규칙이 하나 이상 읽힌다. Dart 정의는 공통 노드 표로 나온다.</p>
+<p><code>tests/code_facts/&lt;언어&gt;/</code>마다 예제와 정렬된 기대 사실이 있다. 예제는 정의, 맨 위와 안쪽 import, 주석으로 끈 import, 문자열 속 이름과 경로, 테스트 함수를 담는다. 켠 언어마다 outline 규칙이 하나 이상 읽힌다. Dart 정의는 공통 노드 표로 나온다.</p>
 </article>
 <article class="block" id="A17"
   data-covers="I3, D21"
@@ -1044,19 +1089,26 @@ table.compare th { background: var(--panel); }
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
   data-evidence="intent_check.rs a19_*">
 <h3>A19. 빌드에 없는 언어의 #Symbol 자리는 언어 이름과 함께 확인 못 함이다</h3>
-<p><code>src/Main.kt#Main</code>은 확인 못 함이고 결과에 Kotlin이 나온다. 모르는 확장자의 #Symbol 자리도 같다. 파일만 적은 <code>src/Main.kt</code>는 파일이 있으면 Convergence다. exit code는 0이다.</p>
+<p><code>src/Main.kt#Main</code>은 확인 못 함이고 결과에 Kotlin이 나온다. 모르는 확장자의 #Symbol 자리도 같다. 파일만 적은 <code>src/Main.kt</code>는 있으면 Convergence다. exit code는 0이다.</p>
 </article>
 <article class="block" id="A20"
   data-covers="F14, F17, D27"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
   data-evidence="intent_check.rs a20_*">
 <h3>A20. 구문 오류는 결과에 표시되고, 읽기 오류는 그 자리만 확인 못 함이다</h3>
-<p>닫는 괄호가 빠진 파일에서도 남은 정의는 Convergence다. 그 파일의 Absence 줄에는 구문 오류가 함께 나온다. 읽기 오류를 내는 가짜 코드 읽기로 돌리면 그 자리만 확인 못 함이다.</p>
+<p>닫는 괄호가 빠진 파일에서도 남은 정의는 Convergence이고, 그 파일의 Absence 줄에는 구문 오류가 함께 나온다. 읽기 오류를 내는 가짜 코드 읽기로 돌리면 그 자리만 확인 못 함이다.</p>
+</article>
+<article class="block" id="A21"
+  data-covers="D30, F18"
+  data-check="engine/crates/vg-verify/tests/import_resolve.rs"
+  data-evidence="">
+<h3>A21. 켠 언어마다 import가 기대한 파일, 프로젝트 밖, 못 풂으로 풀린다</h3>
+<p>tests/import_resolve/&lt;언어&gt;/마다 설정 파일과 작은 프로젝트가 있다. 상대 경로, 프로젝트 앞부분(<code>crate::</code>, go.mod 모듈, <code>package:</code>, tsconfig 별칭), 프로젝트 밖 이름, 없는 파일을 가리키는 import가 각각 기대한 결과로 풀린다. 다른 모듈의 같은 이름은 그 모듈 파일로 풀린다.</p>
 </article>
 </section>
 <section data-section="9">
 <h2>9. Open decisions</h2>
-<p>열린 결정 없음.</p>
+<p>열린 결정 없음. 스펙 게이트 1~7차의 답은 결정 블록의 by에 적었다.</p>
 </section>
 </body>
 </html>

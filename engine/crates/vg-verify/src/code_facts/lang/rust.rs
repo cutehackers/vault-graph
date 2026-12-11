@@ -1,4 +1,4 @@
-use crate::code_facts::{LanguageTable, TestNameRule};
+use crate::code_facts::{ImportSyntax, LanguageTable, TestNameRule};
 
 pub(crate) const RUST: LanguageTable = LanguageTable {
     name: "Rust",
@@ -13,4 +13,5 @@ pub(crate) const RUST: LanguageTable = LanguageTable {
         marker_names: &["test", "rstest"],
         marker_suffixes: &[],
     }],
+    import_syntax: ImportSyntax::RustUse,
 };

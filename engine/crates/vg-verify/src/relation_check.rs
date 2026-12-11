@@ -4,7 +4,9 @@ use std::path::Path;
 
 use vg_store::{ConceptLine, ConceptMap, is_pattern_match};
 
-use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, Link, LinkKind};
+use crate::code_facts::{CodeReader, FileFacts};
+use crate::code_graph::draw_arrows;
+use crate::import_resolve::ImportResolver;
 use crate::intent_check::{
     FileText, IntentFinding, IntentVerdict, ProjectReading, describe_language, sort_findings,
 };
@@ -116,175 +118,15 @@ fn describe_missing_concept(concept: &str, relations: &[DesignRelation]) -> Stri
     }
 }
 
-pub(crate) fn list_top_level_names(facts: &FileFacts) -> Vec<String> {
-    facts
-        .definitions
-        .iter()
-        .filter(|definition| definition.scope == DefinitionScope::TopLevel)
-        .map(|definition| definition.name.clone())
-        .collect()
-}
-
-pub(crate) struct TargetNames {
-    names: BTreeSet<String>,
-    paths: Vec<String>,
-}
-
-fn read_stem(path: &str) -> &str {
-    Path::new(path)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default()
-}
-
-fn strip_extension(path: &str) -> &str {
-    let name_start = path.rfind('/').map_or(0, |at| at + 1);
-    match path[name_start..].rfind('.') {
-        Some(dot) if dot > 0 => &path[..name_start + dot],
-        _ => path,
-    }
-}
-
-fn split_words(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
-        .filter(|word| !word.is_empty())
-}
-
-fn join_relative(base: &str, text: &str) -> String {
-    let mut parts: Vec<&str> = Path::new(base)
-        .parent()
-        .and_then(|parent| parent.to_str())
-        .map(|parent| parent.split('/').filter(|part| !part.is_empty()).collect())
-        .unwrap_or_default();
-    for part in text.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    parts.join("/")
-}
-
-fn is_relative(text: &str) -> bool {
-    matches!(text, "." | "..") || text.starts_with("./") || text.starts_with("../")
-}
-
-fn read_parent(path: &str) -> &str {
-    path.rfind('/').map_or("", |at| &path[..at])
-}
-
-fn is_resolved_path(target: &str, resolved: &str, allows_folder: bool) -> bool {
-    target == resolved
-        || strip_extension(target) == strip_extension(resolved)
-        || (allows_folder && read_parent(target) == resolved)
-}
-
-fn strip_import_prefix(text: &str) -> &str {
-    if let Some(rest) = text.strip_prefix("package:") {
-        return rest.split_once('/').map_or(rest, |(_, path)| path);
-    }
-    ["@/", "~/"]
-        .iter()
-        .find_map(|alias| text.strip_prefix(alias))
-        .unwrap_or(text)
-}
-
-fn is_folder_path(target: &str, written: &str) -> bool {
-    let folder = read_parent(target);
-    !folder.is_empty() && (written == folder || written.ends_with(&format!("/{folder}")))
-}
-
-fn split_import_tokens(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`' | ';' | '(' | ')'))
-        .filter(|token| !token.is_empty())
-}
-
-fn is_same_path(target: &str, written: &str) -> bool {
-    let written = written.strip_prefix("./").unwrap_or(written);
-    if written.is_empty() {
-        return false;
-    }
-    let is_suffix = |whole: &str, tail: &str| whole == tail || whole.ends_with(&format!("/{tail}"));
-    is_suffix(target, written) || is_suffix(strip_extension(target), strip_extension(written))
-}
-
-impl TargetNames {
-    pub(crate) fn build<D>(files: &[&str], mut read_definitions: D) -> Self
-    where
-        D: FnMut(&str) -> Vec<String>,
-    {
-        let mut names = BTreeSet::new();
-        for path in files {
-            let stem = read_stem(path);
-            if !stem.is_empty() {
-                names.insert(stem.to_owned());
-            }
-            names.extend(read_definitions(path));
-        }
-        Self {
-            names,
-            paths: files.iter().map(|path| (*path).to_owned()).collect(),
-        }
-    }
-
-    pub(crate) fn find_named_links<'f>(
-        &'f self,
-        facts: &'f FileFacts,
-        source_file: &'f str,
-    ) -> impl Iterator<Item = &'f Link> {
-        facts.links.iter().filter(move |link| match link.kind {
-            LinkKind::Import => self.is_import_named(source_file, &link.text),
-            LinkKind::StringPath => self.is_path_named(source_file, &link.text, false),
-        })
-    }
-
-    pub(crate) fn find_named_lines(&self, facts: &FileFacts, source_file: &str) -> BTreeSet<usize> {
-        self.find_named_links(facts, source_file)
-            .map(|link| link.line)
-            .collect()
-    }
-
-    fn is_path_named(&self, source_file: &str, text: &str, allows_folder: bool) -> bool {
-        if is_relative(text) {
-            let resolved = join_relative(source_file, text);
-            return self
-                .paths
-                .iter()
-                .any(|path| is_resolved_path(path, &resolved, allows_folder));
-        }
-        let written = strip_import_prefix(text);
-        self.paths.iter().any(|path| {
-            is_same_path(path, written)
-                || (allows_folder && source_file.ends_with(".go") && is_folder_path(path, written))
-        })
-    }
-
-    pub(crate) fn is_import_named(&self, source_file: &str, text: &str) -> bool {
-        split_import_tokens(text).any(|token| {
-            if token.contains('/') {
-                self.is_path_named(source_file, token, true)
-            } else {
-                split_words(token).any(|word| self.names.contains(word))
-            }
-        })
-    }
-}
-
 struct RelationJudgment {
     verdict: IntentVerdict,
     file: String,
     evidence: String,
 }
 
-fn read_line_text(source: &str, line: usize) -> String {
-    source.lines().nth(line).map_or("", str::trim).to_owned()
-}
-
 struct RelationContext<'r, 'a, R, F> {
     reading: &'r mut ProjectReading<'a, R, F>,
+    resolver: &'r ImportResolver,
 }
 
 impl<R, F> RelationContext<'_, '_, R, F>
@@ -311,24 +153,16 @@ where
         Ok((source, facts))
     }
 
-    fn collect_target_names(&mut self, files: &[&str]) -> TargetNames {
-        TargetNames::build(files, |path| {
-            self.read_file_facts(path)
-                .map(|(_, facts)| list_top_level_names(&facts))
-                .unwrap_or_default()
-        })
-    }
-
     fn judge(
         &mut self,
         relation: &DesignRelation,
         from_files: &[&str],
         to_files: &[&str],
     ) -> RelationJudgment {
-        let target = self.collect_target_names(to_files);
         let mut problems = Vec::new();
         let mut read_files = Vec::new();
         let mut syntax_errors = Vec::new();
+        let mut unresolved = Vec::new();
         for path in from_files {
             let (source, facts) = match self.read_file_facts(path) {
                 Ok(read) => read,
@@ -338,13 +172,24 @@ where
                 }
             };
             read_files.push(*path);
-            if let Some(&line) = target.find_named_lines(&facts, path).first() {
+            let drawn = draw_arrows(self.resolver, path, &source, &facts);
+            if let Some(arrow) = drawn
+                .arrows
+                .iter()
+                .find(|arrow| to_files.contains(&arrow.to.as_str()))
+            {
                 return RelationJudgment {
                     verdict: IntentVerdict::Convergence,
                     file: (*path).to_owned(),
-                    evidence: read_line_text(&source, line),
+                    evidence: arrow.evidence.clone(),
                 };
             }
+            unresolved.extend(
+                drawn
+                    .unresolved
+                    .into_iter()
+                    .map(|link| format!("{path}: {link}")),
+            );
             if facts.has_syntax_error {
                 syntax_errors.push(format!("{path} has a syntax error"));
             }
@@ -366,12 +211,30 @@ where
             evidence.push_str("; ");
             evidence.push_str(&note);
         }
+        if !unresolved.is_empty() {
+            evidence.push_str("; cannot resolve ");
+            evidence.push_str(&unresolved.join(", "));
+            return RelationJudgment {
+                verdict: IntentVerdict::Unchecked,
+                file: first,
+                evidence,
+            };
+        }
         RelationJudgment {
             verdict: IntentVerdict::Absence,
             file: first,
             evidence,
         }
     }
+}
+
+pub(crate) fn read_text_file<F>(read_file: &F, path: &str) -> Result<String, String>
+where
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    read_file(Path::new(path))
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map_err(|error| error.to_string())
 }
 
 fn describe_relation(relation: &DesignRelation) -> String {
@@ -391,9 +254,13 @@ where
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
     let owned = project_files.map(|files| group_concept_files(map, files));
+    let resolver = ImportResolver::load(project_files.unwrap_or_default(), |path: &str| {
+        read_text_file(&read_file, path)
+    });
     let mut reading = ProjectReading::new(reader, read_file);
     let mut context = RelationContext {
         reading: &mut reading,
+        resolver: &resolver,
     };
     let mut findings = find_empty_lines(map, project_files, commit);
     for relation in relations {

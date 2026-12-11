@@ -1,0 +1,5 @@
+package outside
+
+import "github.com/other/refund"
+
+var _ = refund.RefundRequest{}

@@ -1,0 +1,3 @@
+pub struct RefundRequest;
+
+pub struct Error;

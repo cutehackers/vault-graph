@@ -41,6 +41,7 @@ serde.workspace = true
 serde_json.workspace = true
 shacl.workspace = true
 thiserror.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

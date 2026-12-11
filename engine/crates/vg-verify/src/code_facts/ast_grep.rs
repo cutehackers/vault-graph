@@ -14,6 +14,7 @@ use ast_grep_outline::options::{
 };
 
 use super::kinds;
+use super::targets;
 use super::{
     CodeReadError, CodeReader, Definition, DefinitionScope, FileFacts, LANGUAGE_TABLES,
     LanguageSupport, LanguageTable, Link, LinkKind, NameAt, OutlineRulesError, TestNameRule,
@@ -24,6 +25,7 @@ type SyntaxNode<'tree> = Node<'tree, StrDoc<SupportLang>>;
 const IMPL_KIND: &str = "impl_item";
 const RULE_SEPARATOR: &str = "---";
 const BODY_KIND: &str = "block";
+const INLINE_MODULE_KIND: &str = "mod_item";
 
 struct ParserLanguage {
     table: &'static LanguageTable,
@@ -272,6 +274,7 @@ fn collect_tree_facts(
                         line,
                         end_line,
                         kind: LinkKind::StringPath,
+                        targets: vec![text.clone()],
                         text,
                     });
                 }
@@ -280,11 +283,17 @@ fn collect_tree_facts(
         }
         let starts_import = !is_in_import && is_import_node(&node, &kind);
         if starts_import {
+            let text = read_text_without_comments(&node);
+            let depth = node
+                .ancestors()
+                .filter(|ancestor| ancestor.kind() == INLINE_MODULE_KIND)
+                .count();
             facts.links.push(Link {
                 line,
                 end_line,
                 kind: LinkKind::Import,
-                text: read_text_without_comments(&node),
+                targets: targets::read_import_targets(table.import_syntax, &text, depth),
+                text,
             });
         }
         if table.definition_kinds.contains(&kind.as_ref())

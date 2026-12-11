@@ -1,0 +1,3 @@
+import 'package:other/refund.dart';
+
+void outside(RefundRequest request) {}

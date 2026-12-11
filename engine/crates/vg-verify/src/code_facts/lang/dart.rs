@@ -1,4 +1,4 @@
-use crate::code_facts::{LanguageTable, TestNameRule};
+use crate::code_facts::{ImportSyntax, LanguageTable, TestNameRule};
 
 pub(crate) const DART: LanguageTable = LanguageTable {
     name: "Dart",
@@ -27,4 +27,5 @@ pub(crate) const DART: LanguageTable = LanguageTable {
         modifiers: &[],
         table_modifier: None,
     }],
+    import_syntax: ImportSyntax::Quoted,
 };

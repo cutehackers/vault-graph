@@ -1,0 +1,9 @@
+package order
+
+import (
+	"fmt"
+	"example.com/shop/refund"
+)
+
+var _ = refund.RefundRequest{}
+var _ = fmt.Sprint
