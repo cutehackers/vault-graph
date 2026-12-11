@@ -1555,6 +1555,63 @@ fn a7_a_link_of_a_commit_not_yet_received_is_unchecked_until_main_is_merged() {
 }
 
 #[test]
+fn a7_a_trace_with_many_commits_is_judged_like_one_with_few() {
+    let dir = make_project();
+    write_file(dir.path(), "src/refund.rs", "pub fn refund(a: u8) {}\n");
+    import_place(dir.path(), "src/refund.rs#refund");
+    commit_all(dir.path());
+    run_git(dir.path(), &["branch", "work"]);
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn refund(a: u8, b: u8) {}\n",
+    );
+    commit_all(dir.path());
+    let received = run_git(dir.path(), &["rev-parse", "HEAD"])
+        .trim()
+        .to_owned();
+    let mut links = vec![make_link(
+        SPEC,
+        "M1",
+        "src/refund.rs#refund",
+        "pub fn refund(a: u8, b: u8) {}",
+        &received,
+    )];
+    for n in 0..40 {
+        links.push(make_link(
+            SPEC,
+            "M1",
+            &format!("src/old{n}.rs#gone"),
+            "fn gone() {}",
+            &format!("{n:040x}"),
+        ));
+    }
+    write_trace(dir.path(), SPEC, &links);
+    run_git(dir.path(), &["checkout", "-q", "work"]);
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(!run.out.contains("Drift"), "{}", run.out);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 41 links, 0 drift, 40 past, 1 unchecked"
+    );
+
+    run_git(dir.path(), &["merge", "-q", "main"]);
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 41 links, 0 drift, 40 past, 0 unchecked"
+    );
+    write_file(dir.path(), "src/refund.rs", "pub fn refund() {}\n");
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        find_last_line(&run.out),
+        "Trace layer: 41 links, 1 drift, 40 past, 0 unchecked"
+    );
+}
+
+#[test]
 fn f4_outside_git_every_link_is_judged_by_its_line() {
     let dir = tempfile::tempdir().unwrap();
     Store::open(dir.path()).init(Sharing::Team).unwrap();

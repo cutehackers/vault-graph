@@ -621,6 +621,17 @@ fn is_commit_name(commit: &str) -> bool {
     !commit.is_empty() && commit.chars().all(|letter| letter.is_ascii_hexdigit())
 }
 
+const SINGLE_ANCESTOR_CALLS: usize = 32;
+
+fn list_head_commits(dir: &Path, links: &[TraceLink]) -> Option<BTreeSet<String>> {
+    let distinct: BTreeSet<&str> = links.iter().map(|link| link.commit.as_str()).collect();
+    if distinct.len() <= SINGLE_ANCESTOR_CALLS {
+        return None;
+    }
+    let listed = run_git(dir, &["rev-list", "HEAD"])?;
+    Some(listed.lines().map(str::to_owned).collect())
+}
+
 pub(crate) fn judge_trace_folder(
     store: &Store,
     dir: &Path,
@@ -629,15 +640,21 @@ pub(crate) fn judge_trace_folder(
 ) -> anyhow::Result<Vec<TraceJudgment>> {
     let unreadable = list_unreadable_specs(store, layer)?;
     let has_head = run_git(dir, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).is_some();
+    let head_commits = has_head
+        .then(|| list_head_commits(dir, &folder.links))
+        .flatten();
     Ok(judge_trace_links(
         &folder.links,
         layer,
         &unreadable,
         |path: &Path| std::fs::read(dir.join(path)),
-        |commit: &str| {
-            !has_head
-                || (is_commit_name(commit)
-                    && run_git(dir, &["merge-base", "--is-ancestor", commit, "HEAD"]).is_some())
+        |commit: &str| match &head_commits {
+            _ if !has_head => true,
+            Some(commits) => commits.contains(commit),
+            None => {
+                is_commit_name(commit)
+                    && run_git(dir, &["merge-base", "--is-ancestor", commit, "HEAD"]).is_some()
+            }
         },
     ))
 }

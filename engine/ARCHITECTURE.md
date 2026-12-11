@@ -258,7 +258,7 @@ Records each spec item Convergence on the record branch with its evidence line a
 - **Link states** (`vg-verify` `judge_trace_links`; [0072](docs/decisions/0072-trace-drift-and-long-memory.md)): judged against the working folder by `vg verify`, `vg doctor`, `vg trace show`, and `vg trace places`; nothing writes the trace. Decided in this order:
   1. Spec's intent file is broken → `Unchecked`.
   2. Item + place not promised by the Intent layer (replaced item, removed item, changed `at`/relation/title) → `Past`. Promised places come from the same code as the check findings (`list_promised_places`).
-  3. File is absolute or has `..`, or the link's commit is not an ancestor of `HEAD` (`git merge-base --is-ancestor`, once per commit; skipped without git) → `Unchecked`.
+  3. File is absolute or has `..`, or the link's commit is not an ancestor of `HEAD` (`git merge-base --is-ancestor`, once per commit, or one `git rev-list HEAD` when the links name more than 32 commits; skipped without git) → `Unchecked`.
   4. A trimmed line of the file equals the evidence line → `Alive`; else (missing, unreadable, or no such line) → `Drift`.
   5. A `Drift` link whose item + place has an `Alive` link in another file → `Past` (evidence moved).
   Only line text is compared: no model, no code reader, no tests. Drift is a warning only and never removes a link.
