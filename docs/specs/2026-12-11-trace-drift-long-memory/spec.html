@@ -198,7 +198,7 @@ table.compare th { background: var(--panel); }
 <tr><td>D10</td><td>새 읽기 명령 vg trace show가 파일이나 항목의 연결과 대체된 이전 항목의 연결을 찍는다</td><td>proposed</td><td>basis X4, X8, D3, D12, I1</td><td>A10</td><td></td><td>c6258050</td><td>5-trace-show-places.md</td></tr>
 <tr><td>D11</td><td>새 읽기 명령 vg trace places가 개념마다 근거 줄이 살아 있는 코드 자리를 찍는다</td><td>proposed</td><td>basis X21, D12, I1</td><td>A11</td><td></td><td>c748dd49</td><td>5-trace-show-places.md</td></tr>
 <tr><td>D12</td><td>상태 판정은 vg-verify의 함수 하나이고, verify와 doctor와 두 명령이 함께 쓴다</td><td>proposed</td><td>basis X10, X17, D2, D5, D6, D7, I4</td><td>A3</td><td>global</td><td>a30f31e7</td><td>1-trace-drift-judge.md</td></tr>
-<tr><td>D13</td><td>결정 기록 0074를 쓰고 ARCHITECTURE를 고친다</td><td>proposed</td><td>basis X19, X20</td><td>A13</td><td></td><td>a1dcf3c2</td><td>7-docs-adr-0072-measure-record.md</td></tr>
+<tr><td>D13</td><td>결정 기록 0074를 쓰고 ARCHITECTURE를 고친다</td><td>proposed</td><td>basis X19, X20</td><td>A13</td><td></td><td>dfd95f25</td><td>7-docs-adr-0074-measure-record.md</td></tr>
 <tr><td>D14</td><td>cargo xtask measure의 파일 열기 측정에 Trace 연결을 더한다</td><td>proposed</td><td>basis X16, D8, D9, I5</td><td>A12</td><td></td><td>54a421fd</td><td>6-measure-trace-links.md</td></tr>
 <tr><td>F1</td><td>Trace 파일이 하나도 없으면 Trace 절도 요약 줄도 경고도 없다</td><td></td><td>basis D1, D3, I6</td><td>A8</td><td></td><td>18364d83</td><td>3-verify-doctor-drift-output.md</td></tr>
 <tr><td>F2</td><td>깨진 Trace 파일의 연결은 판정하지 않고, 다른 스펙의 연결은 그대로 본다</td><td></td><td>basis X6, D1, D8</td><td>A8</td><td></td><td>8c745ce3</td><td>3-verify-doctor-drift-output.md</td></tr>
@@ -209,12 +209,12 @@ table.compare th { background: var(--panel); }
 <tr><td>F7</td><td>hook이 열린 파일을 읽지 못하면 &quot;줄이 없음&quot; 표시 없이 항목과 근거 줄만 건넨다</td><td></td><td>basis D9</td><td>A9</td><td></td><td>f7ce27f6</td><td>4-hook-evidence-line.md</td></tr>
 <tr><td>F8</td><td>vg trace show의 인자에 연결이 없거나 대체 관계가 고리를 이룰 때</td><td></td><td>basis D10</td><td>A10</td><td></td><td>4397f675</td><td>5-trace-show-places.md</td></tr>
 <tr><td>F9</td><td>프로젝트 밖을 가리키는 연결의 파일은 읽지 않는다</td><td></td><td>basis D2, D12</td><td>A3</td><td></td><td>0b83b5b9</td><td>1-trace-drift-judge.md</td></tr>
-<tr><td>R1</td><td>7단계가 그 스펙과 다르게 들어오면 이 스펙의 코드 자리와 이름이 달라진다</td><td></td><td>basis X1, X8, D10, D13</td><td></td><td></td><td>06d6e1e7</td><td>7-docs-adr-0072-measure-record.md</td></tr>
-<tr><td>R2</td><td>Trace는 commit하지 않으므로 CI와 새 clone에서는 Drift가 보이지 않는다</td><td></td><td>basis X5, D1</td><td></td><td></td><td>6cd941d9</td><td>7-docs-adr-0072-measure-record.md</td></tr>
-<tr><td>R3</td><td>줄 글만 보므로 사라진 구현을 살아 있다고 볼 수 있다</td><td></td><td>basis X2, X12, D2</td><td></td><td></td><td>4eece847</td><td>7-docs-adr-0072-measure-record.md</td></tr>
-<tr><td>R4</td><td>백그라운드 기록이 끝나기 전에는 낡은 Trace로 판정한다</td><td></td><td>basis X5, D1, D7</td><td></td><td></td><td>ca4bf731</td><td>7-docs-adr-0072-measure-record.md</td></tr>
-<tr><td>R5</td><td>hook이 파일을 읽는 시간과 Trace 파일이 많을 때의 fingerprint 시간은 재지 않았다</td><td></td><td>basis D9, D14, I5</td><td></td><td></td><td>a5cf001e</td><td>7-docs-adr-0072-measure-record.md</td></tr>
-<tr><td>R6</td><td>코드를 읽지 않고 만든 약속된 자리 목록이 검사 결과의 자리와 어긋날 수 있다</td><td></td><td>basis X10, D12</td><td></td><td></td><td>370d0145</td><td>7-docs-adr-0072-measure-record.md</td></tr>
+<tr><td>R1</td><td>7단계가 그 스펙과 다르게 들어오면 이 스펙의 코드 자리와 이름이 달라진다</td><td></td><td>basis X1, X8, D10, D13</td><td></td><td></td><td>6ed4e7ad</td><td>7-docs-adr-0074-measure-record.md</td></tr>
+<tr><td>R2</td><td>Trace는 commit하지 않으므로 CI와 새 clone에서는 Drift가 보이지 않는다</td><td></td><td>basis X5, D1</td><td></td><td></td><td>6cd941d9</td><td>7-docs-adr-0074-measure-record.md</td></tr>
+<tr><td>R3</td><td>줄 글만 보므로 사라진 구현을 살아 있다고 볼 수 있다</td><td></td><td>basis X2, X12, D2</td><td></td><td></td><td>4eece847</td><td>7-docs-adr-0074-measure-record.md</td></tr>
+<tr><td>R4</td><td>백그라운드 기록이 끝나기 전에는 낡은 Trace로 판정한다</td><td></td><td>basis X5, D1, D7</td><td></td><td></td><td>ca4bf731</td><td>7-docs-adr-0074-measure-record.md</td></tr>
+<tr><td>R5</td><td>hook이 파일을 읽는 시간과 Trace 파일이 많을 때의 fingerprint 시간은 재지 않았다</td><td></td><td>basis D9, D14, I5</td><td></td><td></td><td>a5cf001e</td><td>7-docs-adr-0074-measure-record.md</td></tr>
+<tr><td>R6</td><td>코드를 읽지 않고 만든 약속된 자리 목록이 검사 결과의 자리와 어긋날 수 있다</td><td></td><td>basis X10, D12</td><td></td><td></td><td>370d0145</td><td>7-docs-adr-0074-measure-record.md</td></tr>
 <tr><td>A1</td><td>근거 줄이 바뀐 연결은 모두 Drift 줄로 나오고 exit code는 그대로다</td><td></td><td>covers I2, I3, D1, D2, D3</td><td></td><td></td><td>85b04506</td><td>3-verify-doctor-drift-output.md</td></tr>
 <tr><td>A2</td><td>어떤 명령과 hook을 돌려도 Trace 파일은 바이트까지 그대로다</td><td></td><td>covers I1</td><td></td><td></td><td>5b98f669</td><td>5-trace-show-places.md</td></tr>
 <tr><td>A3</td><td>판정 함수는 줄 글만 비교하고, 약속된 자리 목록은 검사 결과의 자리와 같다</td><td></td><td>covers D2, D12, I4, F5, F9</td><td></td><td></td><td>e8e33bdf</td><td>1-trace-drift-judge.md</td></tr>
@@ -226,9 +226,9 @@ table.compare th { background: var(--panel); }
 <tr><td>A9</td><td>파일 hook은 Trace 길로 온 항목을 근거 줄과 함께 한도 안에서 건넨다</td><td></td><td>covers D8, D9, F7, I5</td><td></td><td></td><td>09e920be</td><td>4-hook-evidence-line.md</td></tr>
 <tr><td>A10</td><td>vg trace show는 파일의 연결과, 항목의 연결과 이전 항목의 연결을 찍는다</td><td></td><td>covers D10, F8</td><td></td><td></td><td>6a976db1</td><td>5-trace-show-places.md</td></tr>
 <tr><td>A11</td><td>vg trace places는 개념마다 살아 있는 자리만 찍고, --json은 같은 내용을 낸다</td><td></td><td>covers D11</td><td></td><td></td><td>1350d542</td><td>5-trace-show-places.md</td></tr>
-<tr><td>A12</td><td>Trace 연결이 많은 저장소에서도 파일 열기는 중앙값 10 ms 안이다</td><td></td><td>covers D14, I5</td><td></td><td></td><td>81cf7214</td><td>7-docs-adr-0072-measure-record.md</td></tr>
-<tr><td>A13</td><td>계층 규칙과 문서가 맞다</td><td></td><td>covers D13, I4</td><td></td><td></td><td>603f7707</td><td>7-docs-adr-0072-measure-record.md</td></tr>
-<tr><td>A14</td><td>실제 저장소에서 설계문서의 끝난 기준 둘을 확인한다</td><td></td><td>covers I1, I2</td><td></td><td></td><td>ca493a80</td><td>7-docs-adr-0072-measure-record.md</td></tr>
+<tr><td>A12</td><td>Trace 연결이 많은 저장소에서도 파일 열기는 중앙값 10 ms 안이다</td><td></td><td>covers D14, I5</td><td></td><td></td><td>81cf7214</td><td>7-docs-adr-0074-measure-record.md</td></tr>
+<tr><td>A13</td><td>계층 규칙과 문서가 맞다</td><td></td><td>covers D13, I4</td><td></td><td></td><td>46dbf4f5</td><td>7-docs-adr-0074-measure-record.md</td></tr>
+<tr><td>A14</td><td>실제 저장소에서 설계문서의 끝난 기준 둘을 확인한다</td><td></td><td>covers I1, I2</td><td></td><td></td><td>ca493a80</td><td>7-docs-adr-0074-measure-record.md</td></tr>
 <tr><td>X9</td><td>vg verify는 작업 폴더 파일을 읽고, Intent 절 끝에 요약 줄 하나를 찍고, 실패 수만 exit code에 넣는다</td><td></td><td></td><td></td><td></td><td>bf3875d1</td><td></td></tr>
 <tr><td>X10</td><td>검사는 대체된 항목을 건너뛰고, 항목의 자리마다 결과 하나를 낸다</td><td></td><td></td><td></td><td></td><td>d34577a7</td><td></td></tr>
 <tr><td>X11</td><td>설계 관계와 불변 조건의 결과 파일은 자리 글에 들어 있지 않다</td><td></td><td></td><td></td><td></td><td>5ab22a1c</td><td></td></tr>
@@ -557,7 +557,7 @@ table.compare th { background: var(--panel); }
 <p>함수는 Trace 연결들, Intent layer, 파일 읽기 함수, commit 조상 확인 함수를 받아 연결마다 상태 하나를 돌려준다. 상태는 4절 그림의 순서로 정한다. D5(약속된 자리), D7(받지 않은 commit), D2(줄 찾기), D6(옮겨 감)이다. 약속된 항목과 자리의 목록은 X10의 세 가지 자리 글을 만드는 코드를 같이 써서 만든다. 코드 파일은 읽지 않는다. 그래서 X17(doctor는 코드 reader를 올리지 않음)인 doctor도 같은 판정을 쓴다. I4(줄 글의 비교뿐)를 지킨다.</p>
 </article>
 <article class="block" id="D13"
-  data-by="가정 (사람이 위임함 2026-12-11: 문서; 번호 0072는 7단계가 0071을 쓴다는 가정)"
+  data-by="가정 (사람이 위임함 2026-12-11: 문서; 번호는 0072로 잡았다가 main에 0072와 0073이 먼저 들어와 0074로 옮김)"
   data-status="proposed"
   data-basis="X19, X20">
 <h3>D13. 결정 기록 0074를 쓰고 ARCHITECTURE를 고친다</h3>
@@ -624,7 +624,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="R1"
   data-basis="X1, X8, D10, D13">
 <h3>R1. 7단계가 그 스펙과 다르게 들어오면 이 스펙의 코드 자리와 이름이 달라진다</h3>
-<p>7단계는 아직 merge되지 않았다. X1(연결의 다섯 칸)과 X8(읽기 함수와 명령 모듈)은 스펙과 commit 전 코드에서 읽었다. 칸 이름이나 열쇠가 바뀌면 D10(vg trace show)의 자리와 판정 함수의 입력을 고쳐야 한다. D13의 번호 0072도 7단계가 0071을 쓴다는 가정이다.</p>
+<p>7단계는 아직 merge되지 않았다. X1(연결의 다섯 칸)과 X8(읽기 함수와 명령 모듈)은 스펙과 commit 전 코드에서 읽었다. 칸 이름이나 열쇠가 바뀌면 D10(vg trace show)의 자리와 판정 함수의 입력을 고쳐야 한다. D13의 번호도 7단계가 0071을 쓴다는 가정이었고, 0074로 옮겼다.</p>
 </article>
 <article class="block" id="R2"
   data-basis="X5, D1">
@@ -741,7 +741,7 @@ table.compare th { background: var(--panel); }
 </article>
 <article class="block" id="A13"
   data-covers="D13, I4"
-  data-check="수동: cargo xtask ci를 돌리고, 새 vg-verify 모듈이 모델 crate와 코드 reader와 파일 쓰기를 쓰지 않는지, engine/ARCHITECTURE.md와 결정 기록 0072와 결정 0068 한계 절이 이 스펙과 맞는지 읽어 본다"
+  data-check="수동: cargo xtask ci를 돌리고, 새 vg-verify 모듈이 모델 crate와 코드 reader와 파일 쓰기를 쓰지 않는지, engine/ARCHITECTURE.md와 결정 기록 0074와 결정 0068 한계 절이 이 스펙과 맞는지 읽어 본다"
   data-evidence="수동. cargo xtask ci exit 0; trace_drift.rs and docs read">
 <h3>A13. 계층 규칙과 문서가 맞다</h3>
 <p>판정 모듈은 줄 글 비교만 한다. ARCHITECTURE의 여섯 절과 새 결정 기록이 상태 넷, 출력 줄, 두 명령, 경로표의 셋째 길을 적는다. backlog에 bake 쪽 일이 적혀 있다.</p>
