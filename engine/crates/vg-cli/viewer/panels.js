@@ -419,6 +419,7 @@ function renderTables() {
   if (state.view === "terms") renderTable("tTerms", "terms", TERM_COLUMNS, narrowToIssue(visibleNodes, "node"));
   if (state.view === "facts") renderTable("tFacts", "facts", FACT_COLUMNS, narrowToIssue(visibleEdges, "edge"));
   if (state.view === "frame") renderFrame();
+  if (state.view === "links") renderNewLinks();
 }
 
 function buildPlainTable(title, columns, rows, empty) {

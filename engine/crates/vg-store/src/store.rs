@@ -246,14 +246,23 @@ impl Store {
         self.locate_ontology().join("format")
     }
 
-    pub fn mark_once(&self, session_id: &str, key: &str) -> Result<bool, StoreError> {
-        let dir = self.locate_sessions();
-        fs::create_dir_all(&dir).map_err(StoreError::wrap_io(&dir))?;
-        let path = dir.join(format!(
+    fn locate_mark(&self, session_id: &str, key: &str) -> PathBuf {
+        self.locate_sessions().join(format!(
             "{}.{}",
             make_file_safe(session_id),
             make_file_safe(key)
-        ));
+        ))
+    }
+
+    #[must_use]
+    pub fn has_mark(&self, session_id: &str, key: &str) -> bool {
+        self.locate_mark(session_id, key).exists()
+    }
+
+    pub fn mark_once(&self, session_id: &str, key: &str) -> Result<bool, StoreError> {
+        let dir = self.locate_sessions();
+        fs::create_dir_all(&dir).map_err(StoreError::wrap_io(&dir))?;
+        let path = self.locate_mark(session_id, key);
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(_) => Ok(true),
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),

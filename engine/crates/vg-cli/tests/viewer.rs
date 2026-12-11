@@ -872,3 +872,313 @@ fn corrections_of_an_earlier_review_can_be_taken_back_until_the_files_change_els
         "pgbouncer"
     );
 }
+
+fn run_git(project: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(project)
+        .args(["-c", "user.name=vg", "-c", "user.email=vg@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn write_file(project: &Path, path: &str, text: &str) {
+    let path = project.join(path);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn commit_all(project: &Path) {
+    run_git(project, &["add", "-A"]);
+    run_git(project, &["commit", "-q", "--allow-empty", "-m", "change"]);
+}
+
+fn make_linked_project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q", "-b", "main"]);
+    let store = Store::open(root);
+    store.init(vg_store::Sharing::Team).unwrap();
+    let service = KindId::make("service").unwrap();
+    store
+        .publish_kind(&Published::wrap_original(Kind {
+            id: service.clone(),
+            label: "service".into(),
+            description: "A service.".into(),
+        }))
+        .unwrap();
+    store
+        .publish_relation_definition(&Published::wrap_original(
+            RelationDefinition::make("uses", &service, &service).unwrap(),
+        ))
+        .unwrap();
+    for name in ["환불", "결제", "주문"] {
+        store
+            .publish_term(&Published::wrap_original(Term {
+                id: TermId::make(name).unwrap(),
+                label: name.into(),
+                aliases: vec![],
+                parent: None,
+                kind: Some(service.clone()),
+                evidence: Evidence {
+                    source: Source::Document {
+                        path: "docs/design.md".into(),
+                    },
+                    quote: format!("{name} is a service"),
+                },
+            }))
+            .unwrap();
+    }
+    write_file(
+        root,
+        ".vg/ontology/concepts",
+        "환불: src/refund.rs\n결제: src/payment.rs\n주문: src/order.rs\n알림: src/notice.rs\n",
+    );
+    write_file(root, "src/refund.rs", "pub fn validate() {}\n");
+    write_file(root, "src/payment.rs", "pub struct Payment;\n");
+    write_file(root, "src/order.rs", "pub struct Order;\n");
+    write_file(root, "src/notice.rs", "pub fn send() {}\n");
+    commit_all(root);
+    run_git(root, &["checkout", "-q", "-b", "feature"]);
+    write_file(
+        root,
+        "src/refund.rs",
+        "use crate::payment::Payment;\n\npub fn validate() {}\n",
+    );
+    write_file(
+        root,
+        "src/notice.rs",
+        "use crate::order::Order;\n\npub fn send() {}\n",
+    );
+    commit_all(root);
+    dir
+}
+
+fn read_page_json(page: &str) -> Value {
+    let start = "<script type=\"application/json\" id=\"graph-input\">";
+    let rest = &page[page.find(start).unwrap() + start.len()..];
+    serde_json::from_str(&rest[..rest.find("</script>").unwrap()]).unwrap()
+}
+
+fn list_listed_pairs(new_links: &Value) -> Vec<String> {
+    new_links["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|group| group["lines"].as_array().unwrap())
+        .map(|line| {
+            format!(
+                "{} -> {}",
+                line["from"].as_str().unwrap(),
+                line["to"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+fn list_pairs_in(new_links: &Value, key: &str) -> Vec<String> {
+    new_links[key]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pair| {
+            format!(
+                "{} -> {}",
+                pair["from"].as_str().unwrap(),
+                pair["to"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+fn find_number(new_links: &Value, pair: &str) -> u64 {
+    new_links["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|group| group["lines"].as_array().unwrap())
+        .find(|line| {
+            format!(
+                "{} -> {}",
+                line["from"].as_str().unwrap(),
+                line["to"].as_str().unwrap()
+            ) == pair
+        })
+        .unwrap_or_else(|| panic!("{pair} is not listed: {new_links}"))["number"]
+        .as_u64()
+        .unwrap()
+}
+
+fn read_judgment_lines(project: &Path) -> String {
+    std::fs::read_to_string(project.join(".vg/ontology/judgments.jsonl")).unwrap_or_default()
+}
+
+#[test]
+fn a11_the_view_lists_new_links_in_a_new_links_tab_and_writes_nothing_else() {
+    let dir = make_linked_project();
+    run_vg(dir.path(), &["new-links"]);
+    run_vg(dir.path(), &["new-links", "settle", "--detail", "2"]);
+    std::fs::remove_file(dir.path().join(".vg/cache/new-links.json")).unwrap();
+    let judgments = read_judgment_lines(dir.path());
+    assert!(judgments.contains("new_link_detail"), "{judgments}");
+
+    run_vg(dir.path(), &["view"]);
+    let page = std::fs::read_to_string(dir.path().join(".vg/cache/graph.html")).unwrap();
+    assert!(
+        page.contains("<button data-v=\"links\">새 연결</button>"),
+        "no new links tab"
+    );
+    let data = read_page_json(&page);
+    let new_links = &data["new_links"];
+    assert_eq!(new_links["checked"], json!(true), "{new_links}");
+    let listed = list_listed_pairs(new_links);
+    assert_eq!(listed.len(), 1, "{new_links}");
+    assert!(new_links["waiting"].as_array().unwrap().is_empty());
+    let hidden = list_pairs_in(new_links, "hidden");
+    assert_eq!(hidden.len(), 1, "{new_links}");
+    assert!(!listed.contains(&hidden[0]));
+    assert!(!page.contains("\"edit\":"));
+
+    assert!(!dir.path().join(".vg/cache/new-links.json").exists());
+    assert_eq!(read_judgment_lines(dir.path()), judgments);
+}
+
+#[test]
+fn a11_the_view_says_why_new_links_were_not_checked_outside_git() {
+    let (dir, _store) = make_project();
+    run_vg(dir.path(), &["view"]);
+    let page = std::fs::read_to_string(dir.path().join(".vg/cache/graph.html")).unwrap();
+    let new_links = &read_page_json(&page)["new_links"];
+    assert_eq!(new_links["checked"], json!(false), "{new_links}");
+    assert!(new_links["reason"].as_str().unwrap().contains("git"));
+}
+
+impl Review {
+    fn post(&self, path: &str, body: &Value) -> Answer {
+        self.send(
+            "POST",
+            path,
+            &self.format_host(),
+            Some(&self.token),
+            &body.to_string(),
+        )
+    }
+
+    fn read_new_links(&self) -> Value {
+        let page = self.send(
+            "GET",
+            &format!("/?t={}", self.token),
+            &self.format_host(),
+            None,
+            "",
+        );
+        assert_eq!(page.status, 200);
+        read_page_json(&page.body)["new_links"].clone()
+    }
+}
+
+#[test]
+fn a11_review_buttons_settle_a_new_link_as_the_viewer_and_take_it_back() {
+    let dir = make_linked_project();
+    let review = Review::open(dir.path());
+    let new_links = review.read_new_links();
+    assert_eq!(new_links["edit"], json!(true), "{new_links}");
+    let pair = "환불 -> 결제";
+    let number = find_number(&new_links, pair);
+
+    let refused = review.send(
+        "POST",
+        "/new-links",
+        &review.format_host(),
+        None,
+        &json!({ "answer": "detail", "number": number, "pair": pair }).to_string(),
+    );
+    assert_eq!(refused.status, 403);
+    let wrong = review.post(
+        "/new-links",
+        &json!({ "answer": "detail", "number": number, "pair": "주문 -> 결제" }),
+    );
+    assert_eq!(wrong.status, 409, "{}", wrong.body);
+    assert!(read_judgment_lines(dir.path()).is_empty());
+
+    let settled = review.post(
+        "/new-links",
+        &json!({ "answer": "detail", "number": number, "pair": pair }),
+    );
+    assert_eq!(settled.status, 200, "{}", settled.body);
+    let after = &settled.parse_json()["new_links"];
+    assert!(
+        !list_listed_pairs(after).contains(&pair.to_owned()),
+        "{after}"
+    );
+    assert!(
+        list_pairs_in(after, "hidden").contains(&pair.to_owned()),
+        "{after}"
+    );
+    let store = Store::open(dir.path());
+    assert_eq!(
+        read_judgments(&store),
+        [format!("viewer new_link_detail {pair}")]
+    );
+
+    let reopened = review.post("/new-links/reopen", &json!({ "pair": pair }));
+    assert_eq!(reopened.status, 200, "{}", reopened.body);
+    let again = &reopened.parse_json()["new_links"];
+    assert!(
+        list_listed_pairs(again).contains(&pair.to_owned()),
+        "{again}"
+    );
+    assert!(list_pairs_in(again, "hidden").is_empty(), "{again}");
+    let lines = read_judgments(&store);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines[1], format!("viewer undo {pair}"));
+    review.close();
+}
+
+#[test]
+fn a11_adding_a_new_link_to_the_spec_shows_its_draft() {
+    let dir = make_linked_project();
+    let review = Review::open(dir.path());
+    let pair = "환불 -> 결제";
+    let number = find_number(&review.read_new_links(), pair);
+    let added = review.post(
+        "/new-links",
+        &json!({ "answer": "spec", "number": number, "pair": pair }),
+    );
+    assert_eq!(added.status, 200, "{}", added.body);
+    let after = &added.parse_json()["new_links"];
+    assert!(
+        list_pairs_in(after, "waiting").contains(&pair.to_owned()),
+        "{after}"
+    );
+    let drafts = after["drafts"].as_array().unwrap();
+    assert_eq!(drafts.len(), 1, "{after}");
+    assert_eq!(drafts[0]["pair"], json!(pair));
+    let text = drafts[0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("M block draft") && text.contains("src/refund.rs"),
+        "{text}"
+    );
+    assert_eq!(
+        read_judgments(&Store::open(dir.path())),
+        [format!("viewer new_link_to_spec {pair}")]
+    );
+    let page = review.send(
+        "GET",
+        &format!("/?t={}", review.token),
+        &review.format_host(),
+        None,
+        "",
+    );
+    assert!(
+        page.body.contains("class: \"draft\""),
+        "no draft box in the page"
+    );
+    review.close();
+}

@@ -1225,3 +1225,25 @@ select.kind, .field input, .field select {
   color: var(--text);
   font: inherit;
 }
+
+.draft {
+  display: grid;
+  gap: 8px;
+  margin: 0 16px 12px;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel-2);
+  justify-items: start;
+}
+
+.draft textarea {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}

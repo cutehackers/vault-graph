@@ -26,6 +26,7 @@ const MAX_CONFLICTS: usize = 2;
 const MAX_REMINDERS: usize = 3;
 const MAX_PROMPT_CHARS: usize = 200;
 const RECENT_CALLS: usize = 200;
+const NEW_LINKS_MARK: &str = "new-links";
 
 const CORRECTION_STARTS: [&str; 14] = [
     "아니",
@@ -1031,6 +1032,68 @@ fn handle_stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<Answer
         return Ok(Some(reminder));
     }
     let pending = vg_build::list_pending_to_ask(store, &input.session_id)?;
+    let new_links = tell_the_new_links(store, &input.session_id);
+    let reason = match (format_the_proposals(store, &pending)?, new_links) {
+        (None, Err(err)) => return Err(err),
+        (None, Ok(None)) => return Ok(None),
+        (None, Ok(Some(links))) => links,
+        (Some(proposals), Ok(None)) => proposals,
+        (Some(proposals), Ok(Some(links))) => format!("{proposals}\n\n{links}"),
+        (Some(proposals), Err(err)) => {
+            eprintln!("vg hook: {err:#}");
+            if store
+                .mark_once(&input.session_id, "problem")
+                .unwrap_or(true)
+            {
+                format!(
+                    "{proposals}\n\n[vg] New links were not checked, so nothing is being blocked: {err:#}. Tell the user to run `vg doctor` in the project folder."
+                )
+            } else {
+                proposals
+            }
+        }
+    };
+    Ok(Some(Answer::FollowUp(reason)))
+}
+
+fn has_shown_the_new_links(store: &Store, session_id: &str) -> bool {
+    store.has_mark(session_id, NEW_LINKS_MARK)
+}
+
+pub(crate) fn format_new_links_for_claude(review: &vg_verify::NewLinkReview) -> String {
+    let list = crate::new_links::format_review(review);
+    list.split_once("\nSettle:")
+        .map_or(list.as_str(), |(head, _)| head)
+        .trim_end()
+        .to_owned()
+}
+
+fn tell_the_new_links(store: &Store, session_id: &str) -> anyhow::Result<Option<String>> {
+    if has_shown_the_new_links(store, session_id) {
+        return Ok(None);
+    }
+    let Some(dir) = store.locate_root().parent() else {
+        return Ok(None);
+    };
+    let Ok(review) = crate::new_links::show_new_links(dir, store, None)? else {
+        return Ok(None);
+    };
+    if review.groups.iter().all(|group| group.lines.is_empty())
+        || !store.mark_once(session_id, NEW_LINKS_MARK)?
+    {
+        return Ok(None);
+    }
+    let list = format_new_links_for_claude(&review);
+    Ok(Some(format!(
+        "[vg] The code has links between concepts that no spec names. Show this numbered list to the user as it is and ask once for one sentence: which numbers to add to the spec and which are implementation details. Numbers the user does not name stay for later. Nothing in this list blocks anything. After the user answered, call vg_review with action settle_new_links, `words` set to the user's own words, `to_spec` and `detail` set to the numbers the user named. Do not settle them yourself. If the user does not answer, drop the subject. You will not be asked again in this session.\n{}",
+        list
+    )))
+}
+
+fn format_the_proposals(
+    store: &Store,
+    pending: &[vg_model::Proposal],
+) -> anyhow::Result<Option<String>> {
     if pending.is_empty() {
         return Ok(None);
     }
@@ -1064,5 +1127,5 @@ fn handle_stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<Answer
             single.len() - MAX_PROPOSALS
         ));
     }
-    Ok(Some(Answer::FollowUp(reason)))
+    Ok(Some(reason))
 }

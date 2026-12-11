@@ -29,7 +29,7 @@ fn read_field<'a>(item: &'a IntentEntry, name: &str) -> &'a str {
         .map_or("", |(_, value)| value.trim())
 }
 
-fn order_pair(left: &str, right: &str) -> (String, String) {
+pub(crate) fn order_pair(left: &str, right: &str) -> (String, String) {
     if left <= right {
         (left.to_owned(), right.to_owned())
     } else {
@@ -37,7 +37,7 @@ fn order_pair(left: &str, right: &str) -> (String, String) {
     }
 }
 
-fn list_spec_pairs(layer: &IntentLayer) -> BTreeSet<(String, String)> {
+pub(crate) fn list_spec_pairs(layer: &IntentLayer) -> BTreeSet<(String, String)> {
     let replaced: BTreeSet<&str> = layer
         .items
         .iter()

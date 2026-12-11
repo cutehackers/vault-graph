@@ -105,6 +105,7 @@ enum ReviewAction {
     Edit,
     Approve,
     ApproveBatch,
+    SettleNewLinks,
     ProposeKind,
     Reject,
 }
@@ -112,7 +113,7 @@ enum ReviewAction {
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ReviewParams {
     #[schemars(
-        description = "list: show what waits. approve_batch: approve the numbered list of kinds and relation definitions with the user's words. propose_kind: put a kind the user named for some terms into that list. test: try a pending rule on `text`. edit: change a pending rule. approve, reject: decide one proposal."
+        description = "list: show what waits, and the numbered list of new links that no spec names. approve_batch: approve the numbered list of kinds and relation definitions with the user's words. settle_new_links: settle the numbered list of new links with the user's words. propose_kind: put a kind the user named for some terms into that list. test: try a pending rule on `text`. edit: change a pending rule. approve, reject: decide one proposal."
     )]
     action: ReviewAction,
     #[serde(default)]
@@ -145,9 +146,19 @@ struct ReviewParams {
     alternative: Option<String>,
     #[serde(default)]
     #[schemars(
-        description = "For approve_batch: the user's own words that approve the list, copied exactly from the user's latest message, for example `approve, but not 3`."
+        description = "For approve_batch and settle_new_links: the user's own words that answer the list, copied exactly from the user's latest message, for example `approve, but not 3` or `1 goes into the spec, the rest are details`."
     )]
     words: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "For settle_new_links: the numbers of the new-link list the user said to add to the spec."
+    )]
+    to_spec: Option<Vec<usize>>,
+    #[serde(default)]
+    #[schemars(
+        description = "For settle_new_links: the numbers of the new-link list the user called implementation details. Numbers in neither list stay for later."
+    )]
+    detail: Option<Vec<usize>>,
     #[serde(default)]
     #[schemars(
         description = "For approve_batch: the numbers of the list the user said are wrong. They are rejected and the rest is approved."
@@ -305,6 +316,69 @@ async fn ask_and_refuse(
     }
 }
 
+fn has_said_after(store: &Store, shown_at: u64, words: &str) -> anyhow::Result<bool> {
+    let said_after = store
+        .read_latest_prompt()?
+        .is_some_and(|prompt| prompt.at > shown_at);
+    Ok(said_after && store.has_latest_prompt_saying(words)?)
+}
+
+fn locate_project_dir(store: &Store) -> anyhow::Result<&Path> {
+    store
+        .locate_root()
+        .parent()
+        .context("cannot find the project folder of the .vg folder")
+}
+
+fn show_the_new_links(store: &Store) -> anyhow::Result<Option<String>> {
+    let Ok(review) = crate::new_links::show_new_links(locate_project_dir(store)?, store, None)?
+    else {
+        return Ok(None);
+    };
+    if review.groups.iter().all(|group| group.lines.is_empty()) {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "{}\nShow this numbered list of new links to the user as it is and ask for one sentence: which numbers to add to the spec and which are implementation details. Numbers the user does not name stay for later. When the user answered, call settle_new_links with `words` set to the user's own words and `to_spec` and `detail` set to the numbers the user named. Nothing in this list blocks anything.\n",
+        crate::hooks::format_new_links_for_claude(&review)
+    )))
+}
+
+fn settle_in_conversation(
+    store: &Store,
+    words: &str,
+    to_spec: Vec<usize>,
+    detail: Vec<usize>,
+) -> anyhow::Result<String> {
+    let shown = crate::new_links::read_shown_new_links(store)?;
+    if shown.shown.is_empty() {
+        return Ok(
+            "Refused. No new-link list was shown yet, so the numbers mean nothing. Call vg_review with action list, show the new-link list to the user and wait for the answer. Nothing was written."
+                .into(),
+        );
+    }
+    if !has_said_after(store, shown.shown_at, words)? {
+        return Ok(
+            "Refused. New links are settled only with the user's own words, written after the list was shown. Show the list, wait for the user's answer, then pass that answer in `words` exactly as the user wrote it. Nothing was written. In a terminal the user can run `vg new-links settle --spec <numbers> --detail <numbers>`."
+                .into(),
+        );
+    }
+    let lines = crate::new_links::settle_shown_new_links(
+        locate_project_dir(store)?,
+        store,
+        Approver::Conversation,
+        &crate::new_links::NewLinkChoice {
+            to_spec,
+            detail,
+            rest: None,
+        },
+    )?;
+    Ok(format!(
+        "{}\nTell the user in one line what was settled.",
+        lines.join("\n")
+    ))
+}
+
 impl VgServer {
     fn open_store(&self) -> anyhow::Result<Store> {
         project::open_existing(self.explicit.as_deref())
@@ -386,8 +460,9 @@ Tell the user in one line: the document that still says the retired fact should 
         match params.action {
             ReviewAction::List => {
                 let pending = store.list_proposals()?;
+                let new_links = show_the_new_links(&store)?;
                 if pending.is_empty() {
-                    return Ok("Nothing is waiting for review.".into());
+                    return Ok(new_links.unwrap_or_else(|| "Nothing is waiting for review.".into()));
                 }
                 let batch = vg_build::show_batch(&store)?;
                 let mut out = String::new();
@@ -404,6 +479,10 @@ Tell the user in one line: the document that still says the retired fact should 
                     out.push_str(&describe(proposal));
                     out.push('\n');
                 }
+                if let Some(new_links) = new_links {
+                    out.push('\n');
+                    out.push_str(&new_links);
+                }
                 Ok(out)
             }
             ReviewAction::ApproveBatch => {
@@ -415,10 +494,7 @@ Tell the user in one line: the document that still says the retired fact should 
                             .into(),
                     );
                 };
-                let said_after = store
-                    .read_latest_prompt()?
-                    .is_some_and(|prompt| prompt.at > shown_at);
-                if !said_after || !store.has_latest_prompt_saying(words)? {
+                if !has_said_after(&store, shown_at, words)? {
                     return Ok(
                         "Refused. The list is approved only with the user's own words, written after the list was shown. Show the list, wait for the user's answer, then pass that answer in `words` exactly as the user wrote it. In a terminal the user can run `vg review approve --all`."
                             .into(),
@@ -435,6 +511,12 @@ Tell the user in one line: the document that still says the retired fact should 
                     crate::graph::format_outcome(&outcome)
                 ))
             }
+            ReviewAction::SettleNewLinks => settle_in_conversation(
+                &store,
+                params.words.as_deref().unwrap_or_default(),
+                params.to_spec.unwrap_or_default(),
+                params.detail.unwrap_or_default(),
+            ),
             ReviewAction::ProposeKind => {
                 let proposal = vg_build::propose_stated_kind(
                     &store,
@@ -687,7 +769,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_review",
-        description = "What a model proposed and the user has not decided on. list shows it: kinds and relation definitions as one numbered list, rules one by one. approve_batch approves the numbered list with the user's own words, minus the numbers the user named. propose_kind puts a kind the user named (\"postgres and mysql are databases\") into that list. Rules: try one on a text, edit, approve or reject. vg asks the user to confirm the approval of a rule in a dialog."
+        description = "What a model proposed and the user has not decided on. list shows it: kinds and relation definitions as one numbered list, rules one by one. approve_batch approves the numbered list with the user's own words, minus the numbers the user named. list also shows the numbered new links between concepts that no spec names, and settle_new_links records the user's one-sentence answer about them. propose_kind puts a kind the user named (\"postgres and mysql are databases\") into that list. Rules: try one on a text, edit, approve or reject. vg asks the user to confirm the approval of a rule in a dialog."
     )]
     async fn serve_review_tool(
         &self,

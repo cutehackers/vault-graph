@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{ActionDefinition, Fact, Kind, KindId, ProposalId, RelationDefinition, Rule, TermId};
 
@@ -142,6 +142,12 @@ pub struct Judgment {
     pub target: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub details: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SettledLinks {
+    pub detail: BTreeSet<(String, String)>,
+    pub waiting: BTreeSet<(String, String)>,
 }
 
 pub const EXAMPLES_SHOWN: usize = 3;

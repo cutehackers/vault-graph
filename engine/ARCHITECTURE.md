@@ -20,8 +20,8 @@ Upper layers call lower layers only; each crate's `Cargo.toml` enforces this.
 | Layer | Crate | Responsibilities | Forbidden |
 | --- | --- | --- | --- |
 | 6 surface | `vg-cli` | `vg` binary: CLI commands, 4 Claude Code hooks, 4 MCP tools, viewer. Delegates to lower layers. | Verdict logic |
-| 5 verify | `vg-verify` | Maps tool calls to actions, validates rules in memory, looks up terms/facts/Vault pages, verifies code against approved specs (`vg verify`), checks the trace shape. | Model calls, file writes |
-| 4 build | `vg-build` | Chunks, extracts, filters, publishes/queues items; proposes frame; checks facts against frame; reads Vaults; handles review and corrections. | Producing verdicts |
+| 5 verify | `vg-verify` | Maps tool calls to actions, validates rules in memory, looks up terms/facts/Vault pages, verifies code against approved specs (`vg verify`), orders new links for review, checks the trace shape. | Model calls, file writes |
+| 4 build | `vg-build` | Chunks, extracts, filters, publishes/queues items; proposes frame; checks facts against frame; reads Vaults; handles review, corrections, and new-link answers. | Producing verdicts |
 | 3 reason | `vg-reason` | Expands hidden subclass relations from published terms; reports contradictions. | Modifying originals |
 | 2 store | `vg-store` | Reads/writes original files, review queue, held facts, logs, caches, and user prompt logs. | Judging content validity |
 | 1 model | `vg-model` | Core types, vocabulary, and pure Turtle/SHACL renderers. | File or network I/O |
@@ -51,6 +51,7 @@ All types are defined once in `vg-model`. LLM JSON schemas, review queue files, 
 | `Fact` | Statement and evidence; relation facts also carry `Triple`. Optional: valid-from date, replaced fact ID, human confirmation flag. |
 | `HeldFact` | Fact that violates the frame or whose sentence names only one term, with reason and reversed flag. |
 | `Judgment` | Human decision record: timestamp, actor, action, target, details. |
+| `SettledLinks` | Concept pairs whose latest new-link answer in force is implementation detail, and pairs waiting for a spec change. |
 | `VaultPage` | Cached Vault note: title, type, date, status, summary, mentioned terms, and implicitly described terms. |
 | `ActionDefinition` | Tool name, input field, and regex matching a tool call; named capture groups become action parameters. |
 | `Rule` | Statement, target action, constraint, evidence, `blocked_example`, and `allowed_example`. |
@@ -99,7 +100,8 @@ Originals are human-readable, git-versioned text files under `.vg/`.
       changes.jsonl  append-only publish/approve/reject log
   sessions/
     <session_id>.jsonl           recorded user prompts
-    <session_id>.asked, .problem per-session deduplication markers
+    <session_id>.asked, .problem, .new-links
+                                 per-session deduplication markers
     allow-once.json              single-use user overrides
   cache/
     answers/         cached LLM responses per chunk
@@ -116,6 +118,8 @@ Originals are human-readable, git-versioned text files under `.vg/`.
     trace-lock       held by the running trace recorder
     review.json      last 30 viewer corrections with pre-change file snapshots
     batch.json       last shown batch review list
+    new-links.json   last numbered new-link list, its time, and the last new links with their
+                     fingerprint (safe to delete; the list is shown again)
     graph.html       standalone viewer output from `vg view`
 ```
 
@@ -194,7 +198,7 @@ The `pre-tool` file hook surfaces Intent items for an opened file ([0068](docs/d
 
 ### Spec promises in the code (`vg verify`)
 
-Post-implementation verification (also runnable in CI; [0069](docs/decisions/0069-spec-checks-read-code-with-ast-grep.md)). Reads only intent files, `.vg/ontology/concepts`, trace files, and referenced code files. Runs no tests, models, or external search tools; writes nothing. Omitted if no intent file exists and no trace file is broken.
+Post-implementation verification (also runnable in CI; [0069](docs/decisions/0069-spec-checks-read-code-with-ast-grep.md)). Reads only intent files, `.vg/ontology/concepts`, `judgments.jsonl` (for new-link answers), the ontology (for the frame), trace files, and referenced code files. Runs no tests, models, or external search tools; writes nothing. Omitted if no intent file exists and no trace file is broken.
 
 - **Concept map (`.vg/ontology/concepts`)**: One line per concept: `name: pattern pattern` (file path, `dir/`, `*`, `**`; no `/` matches any depth). First matching line owns a file. Project files come from `git ls-files --cached --others --exclude-standard`. Unparseable line → `Bad map line` (fail); zero-match line → `Absence` (fail).
 - **Output format**: Tab-separated `<status>\t<spec-id>:<block-id>\t<file>\t<evidence>` (map lines use `concepts:<name>`; no line numbers; newlines become ` | `; no code file → intent file). Ends with `Intent layer: <n> failed, <m> unchecked`.
@@ -206,7 +210,7 @@ Post-implementation verification (also runnable in CI; [0069](docs/decisions/006
   - **Places (`at`)**: Missing/unreadable file → `Absence`; outside project → `Unchecked`; bare file → `Convergence`; `#Symbol` checks definition of last segment after `.`/`:` (reports definition line or `<file> defines no <name>`, noting syntax errors).
   - **Design relations (`M` blocks)** ([0070](docs/decisions/0070-relations-are-checked-on-a-graph-of-resolved-imports.md)): Directed code graph of resolved imports/string paths. Converges on first edge from a `from` file to a `to` file (no name matching). All links resolve with no edge → `Absence`; unresolved links with no edge → `Unchecked` (lists links). Unreadable `from` files (README, images) skipped (`Unchecked` only if none readable). Unmapped concept → `Unchecked` (suggests map line from `at`); empty concept → `Unchecked`.
   - **Invariants (`I` blocks)**: Checked via covering `A` blocks' file-path `check` values (ignoring `수동:`). Parser extracts framework-marked tests: Rust attributes whose last path part is `test` or `rstest` (`#[test]`, `#[tokio::test]`); Java `@Test`/`@ParameterizedTest`/`@RepeatedTest`/`@TestFactory`/`@TestTemplate`; JS/TS `test`/`it` (+ `each`/`only`/`concurrent`, excluding `skip`); Python `test*`; Go `Test*` + `t.Run` titles; Dart `test`/`testWidgets`. After leading `test_`/`Test`, name must start with block id (`i4_<letter>`, `I4[-_ ]<letter>`, `I4<Upper>`, `<spec-slug><id>`, or chained `i3_i5_`). Unsupported language, manual-only, or same id across two specs in one file → `Unchecked`. Missing `A`, check file, or matching test → `Absence` (plus up to 3 candidate lines). With `--test-report <JUnit XML>`: failed → `Invariant violation`, missing/skipped → `Absence`, passed → `Convergence`; unreadable report exits 1 before checks.
-  - **New links**: Compares base (`--base` or merge-base of `HEAD` with `origin/main`, `origin/master`, `main`, `master`; read via `git show`/`git ls-tree`) vs working tree for changed/untracked concept files. New cross-concept edge not in any `M` block (either direction) → `Divergence` (`concepts:<from> -> <to>`, once per pair). Missing base prints `New links not checked: <reason>`. Without git, map, relations, and new links are skipped (`Unchecked` for map and relations).
+  - **New links**: Compares base (`--base` or merge-base of `HEAD` with `origin/main`, `origin/master`, `main`, `master`; read via `git show`/`git ls-tree`) vs working tree for changed/untracked concept files. New cross-concept edge not in any `M` block (either direction) → `Divergence` (`concepts:<from> -> <to>`, once per pair, in the order of the settle list). Pairs settled as implementation detail or waiting for a spec change print no `Divergence` line. A settled pair with a concept no longer in the map prints `Settled link not in the concept map: <from> -> <to>`. When any count is above 0, one line follows: `New links: <n> to settle, <m> waiting for a spec change, <k> hidden as implementation detail. Settle them with vg new-links`. Missing base prints `New links not checked: <reason>`. Without git, map, relations, and new links are skipped (`Unchecked` for map and relations).
 - **`CodeReader` / `AstGrepReader`**: Extracts `FileFacts` in memory (top-level/member definitions via `ast-grep-outline` + node kinds, imports/string paths, code names, test names, syntax-error flag; strings/comments excluded). Only `AstGrepReader` uses `ast-grep`; verdicts read `FileFacts` directly. Supported (default cargo features): Rust, TS, TSX, JS, Python, Go, Java, YAML, Dart. Others (Kotlin, Swift, C#, C/C++, Ruby, PHP, Scala, unknown) → `Unchecked`. Goldens: `crates/vg-verify/tests/code_facts/`. Results retain `HEAD` commit internally (not printed).
 - **`import_resolve`**: Expands targets (Rust `use` trees, `super::` in inline `mod`). Resolves to project files, external, or unresolved (with reason) via three shared rules: relative path, manifest prefix→folder, longest module-file prefix. Examples: `crates/vg-verify/tests/import_resolve/`.
 
@@ -220,6 +224,18 @@ Post-implementation verification (also runnable in CI; [0069](docs/decisions/006
 | Dart | `package:<name>/` → `lib/` of matching `pubspec.yaml`, relative paths | path itself | `dart:`, unknown packages |
 
 Resolution edge rules: broken relative/project-prefix paths or unreadable manifests → unresolved. One item segment allowed after module file (`crate::refund::RefundRequest`, `shop.refund.RefundRequest`); Rust also allows `Type::Member...` (`crate::refund::Status::Done`). Java names whose first two parts match a project folder with no file → unresolved. Re-exports are not followed.
+
+### Settling new links
+
+A person settles each new link once, in one sentence: add it to the spec, or call it an implementation detail ([0072](docs/decisions/0072-new-links-are-settled-by-a-human-sentence.md)). Nothing here blocks, and `vg verify` keeps its exit code.
+
+- **List (`list_new_link_review`, `vg-verify`)**: No model. Keys a link by its concept pair without direction (file and evidence line are shown only). Drops pairs in an approved `M` block. Groups the rest by the frame: `Not in the frame` (both concepts match a typed term and no relation definition joins the two kinds in either direction, under any name), `Frame not checked` (a concept matches no term or the term has no kind; the reason is shown, e.g. `no term is named 알림`), `In the frame`. Terms are matched by the same folded-name function as the `M` block frame check. Inside a group: by `from`, then `to`. Numbers run from 1 across groups. Pairs answered as implementation detail are counted, not listed. Pairs waiting for a spec change are listed without numbers until an approved `M` block has the pair.
+- **Answers (`vg-build`)**: One line in `judgments.jsonl`: action `new_link_detail` or `new_link_to_spec`, target `<from> -> <to>`, details `file` and `evidence`, `by` terminal, conversation, or viewer. Undo judgments remove an answer; for a pair with several answers in force, the latest wins. Team mode commits these lines, so teammates are not asked again.
+- **Numbers**: Apply only to the list last shown, kept in `cache/new-links.json` (`shown`, `shown_at`). Showing the list writes it; settling clears it. Numbers not named stay for later and write nothing. Zero, too large, or a number given both answers is refused and nothing is written.
+- **Add to the spec**: Writes `new_link_to_spec` and prints an `M` block draft `from, rel, to, at` (`at` is the evidence file). `rel` is filled only when exactly one relation definition name fits the two terms through the `M` block frame check; when it fits only reversed, `from` and `to` are swapped. vg writes no bake file and calls no bake command. Claude adds the draft to the spec of the change and runs `bake spec intent <spec-id> import` again. Once an imported `M` block has the pair, it is neither a new link nor waiting.
+- **Reopen**: `vg new-links reopen "<from> -> <to>"` (either direction) writes an `undo` judgment for each answer in force of that pair, and it is asked again. A pair with no answer is refused and nothing is written.
+- **Fingerprint**: `vg new-links`, the `stop` hook, `vg_review` `list`, `vg review open`, and `vg view` reuse the last links from `cache/new-links.json` when the fingerprint matches: `HEAD`, base commit, each changed file's name, size and modified time, each intent file's size and modified time, the concept map's size and modified time, and the size of `judgments.jsonl`. Only the first four write the file. `vg verify` and `vg diff` always compute again and write nothing.
+- **Unmapped answers**: An answered pair whose concept is no longer a line of the concept map is listed as `Settled link not in the concept map` instead of hidden or waiting. Renaming a concept therefore brings its links back as new.
 
 ### Trace (what the record branch keeps)
 
@@ -243,11 +259,12 @@ Used by `vg_lookup` and the `prompt` hook (file-only, no model).
 
 ## Viewer
 
-- **`vg view`**: Writes standalone `cache/graph.html` (no server/network) showing graph, terms, facts+evidence, held facts+reasons, and frame.
+- **`vg view`**: Writes standalone `cache/graph.html` (no server/network) showing graph, terms, facts+evidence, held facts+reasons, frame, and new links.
 - **`vg review open`**: Serves editable viewer on `127.0.0.1` (stops on Enter or 30 min idle; requires random URL token and local `Host` header). Edits write immediately to originals and `judgments.jsonl` ([0042](docs/decisions/0042-viewer-is-built.md)).
   - **Term/fact edits**: Change/propose kind, rename, merge, reject terms; confirm, reject, edit, add, replace facts.
   - **Frame edits (`틀` tab)**: Rename, describe, remove kinds or relation definitions. Renaming a kind updates its terms, relation definitions, and proposals; removing a kind untypes its terms and drops its relation definitions; renaming a relation definition renames it in all matching facts (including held). Removed frame items are not re-proposed by builds.
   - **Undo (`보정 기록`)** ([0059](docs/decisions/0059-the-viewer-edits-the-frame-and-takes-any-correction-back.md)): Last 30 corrections stored in `cache/review.json`. Any entry can be reverted by restoring its pre-snapshot and replaying later corrections (aborts cleanly if replay fails; works across sessions unless originals changed externally).
+  - **New links (`새 연결` tab)** ([0072](docs/decisions/0072-new-links-are-settled-by-a-human-sentence.md)): Shows the numbered list in its three groups (`틀에 없음`, `틀 확인 못 함`, `틀에 있음`) with file, evidence line, and reason, then `스펙 수정 대기`, `구현 세부로 정해 숨긴 쌍` (every pair answered as detail), and `개념 지도에 없는 정한 쌍`. Each numbered line has `스펙에 추가` and `구현 세부` (`POST /new-links`, refused with 409 if the shown list changed); waiting and hidden pairs have `되돌리기` (`POST /new-links/reopen`). Answers are written `by` viewer. `M` block drafts of this server run show in `스펙에 더할 초안` with a copy button. `vg view` shows the same tab without buttons.
 - Assets live in `crates/vg-cli/viewer/` (compiled into the binary; UI text is Korean).
 
 ## Verify (layer 5)
@@ -293,7 +310,10 @@ Single binary `vg`; all commands accept `--project <folder>`. Installed via inst
 | `vg setup [--absolute] [--codex] [--cursor] [--branch <name>]` | Creates `.vg/ontology` and connects hooks/MCP (idempotent; preserves existing settings; aborts on invalid JSON). Writes `[trace] branch`: `--branch`, else keeps the set branch, else the first existing default ref, and prints it (or how to set one if none exists). Team mode writes `.claude/settings.json` + `.mcp.json`; solo mode writes `.claude/settings.local.json` + `claude mcp add --scope local` (prints commands if `claude` missing; warns if team hooks also exist). Works in subfolders by the same mode. `--codex` writes `.codex/hooks.json` + `.codex/config.toml` ([0056](docs/decisions/0056-setup-can-also-connect-codex.md)); `--cursor` writes 5 hooks to `.cursor/hooks.json` + `.cursor/mcp.json` ([0057](docs/decisions/0057-setup-can-also-connect-cursor.md)). Writes no ignore files in `.claude/`, `.codex/`, `.cursor/` ([0066](docs/decisions/0066-solo-mode-and-team-mode.md)). |
 | `vg doctor` | Diagnoses binary, ontology, merge leftovers, rule self-tests, orphaned quotes, single-term fact sentences, stale term names, untyped terms, review queue, hooks/MCP placement, duplicate hooks, broken trace files (fail), record branch and no git (warn), trace status (warn when failed), model server, and newer releases; prints fixes. |
 | `vg verify [--base <rev>] [--test-report <file>]` | Runs ontology checks from `vg doctor`, `vg diff` summary, Intent layer code verification, and the trace shape check (`Broken trace` lines). Exits 1 on any failure. |
-| `vg diff [--base <rev>]` | Markdown summary of added/changed/retired rules (with examples) and facts (max 20 per list, with sentence and doc). Base defaults to branch point from main. |
+| `vg diff [--base <rev>]` | Markdown summary of added/changed/retired rules (with examples) and facts (max 20 per list, with sentence and doc), then `### New links outside the specs (<n>)` grouped by the frame, with waiting and hidden counts (omitted when all are 0; `Not checked: <reason>` without a base). Base defaults to branch point from main. `vg verify` prints the summary without the new-link part. |
+| `vg new-links` | Shows the numbered new-link list and remembers it in `cache/new-links.json` ([0072](docs/decisions/0072-new-links-are-settled-by-a-human-sentence.md)). |
+| `vg new-links settle [--spec <n,..>] [--detail <n,..>]` | Answers numbers of the last shown list `by` terminal. `rest` on one of the two flags takes every number not named; numbers not named otherwise stay for later. Prints an `M` block draft for each number added to the spec. |
+| `vg new-links reopen "<from> -> <to>"` | Takes back the answer for a pair (either direction) with `undo` judgments. |
 | `vg init` | Creates `.vg/ontology`, `config.toml`, and mode-appropriate `.vg/.gitignore`. |
 | `vg trace record [--background]` | Records new first-parent commits of the record branch into `ontology/trace/`; prints notices, then `recorded <n> commits of <branch>: <n> links changed, <n> without an evidence line`. Exits 1 with the reason when there is no record branch, the clone is shallow, `cache/trace-lock` is held, or writing fails. `--background` prints nothing and only updates `cache/trace-status` (run by `session-start`). |
 | `vg trace status` | Prints `trace record: <running\|done\|failed>, last commit <hash>, <n> commits recorded[, error: ...]`, or `not recorded yet`. |
@@ -326,7 +346,7 @@ All hooks read JSON from stdin and emit nothing unless relevant ([0030](docs/dec
 | `session-start` | Prunes prompt logs >30 days old, loads ontology (surfacing broken files), reads changed Vault pages (no model), updates `cache/intent-links`, rebuilds stale `cache/file-index` and `cache/intent-places` ([0065](docs/decisions/0065-file-hook-reads-a-path-index.md), [0068](docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md)). Reads the record branch tip with `git rev-parse`; if it differs from `cache/trace-tip` and no recorder runs, starts `vg trace record --background` as a detached process (own process group, no stdio) and returns without waiting ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). | Nothing, or install notice if `vg` missing from `PATH`. |
 | `prompt` | Records prompt in `sessions/`; runs Lookup on prompt text. | Once after a trace recording ends: done (commit count) or failed (error) notice, marked `told` in `cache/trace-status`. If terms matched: rules, 1–2 hop facts (sentence truncated to 120 chars + doc name), and Vault pages. Max 5 each, 1200 chars total. |
 | `pre-tool` | Runs Verify and logs verdict (honoring and consuming `allow-once`). On file read/write, checks `cache/file-index` (marks group told before parsing originals; rebuilds if stale/missing; [0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md), [0065](docs/decisions/0065-file-hook-reads-a-path-index.md)) and `cache/intent-places`. | On violation: `permissionDecision: "deny"` with rule, source, alternative. On matching file: rules/facts/Vault pages (once per session per term group) and Intent items (kind, id, spec id, title; once per session per item) as `additionalContext` without a permission decision. On an allowed call: the one-time trace notice, if one is waiting, before them. |
-| `stop` | Reads last prompt, call log, and pending proposals. | If last prompt looks like an unrecorded fact/convention correction (and no `vg` tool ran since): `decision: "block"` prompting `vg_state` (once/prompt, max 3/session; [0055](docs/decisions/0055-a-statement-claude-did-not-record-is-brought-up-once.md)). Else, once/session: `decision: "block"` with batch review list + up to 5 other proposals. |
+| `stop` | Reads last prompt, call log, pending proposals, and new links (skipped once shown this session; reuses the fingerprinted links in `cache/new-links.json`). | If last prompt looks like an unrecorded fact/convention correction (and no `vg` tool ran since): `decision: "block"` prompting `vg_state` (once/prompt, max 3/session; [0055](docs/decisions/0055-a-statement-claude-did-not-record-is-brought-up-once.md)). Else one `decision: "block"` with, once/session each, the batch review list + up to 5 other proposals, and the numbered new-link list asking Claude to get one sentence from the user and pass it to `vg_review` `settle_new_links` ([0072](docs/decisions/0072-new-links-are-settled-by-a-human-sentence.md)). The session marker `.new-links` is set only when the list has numbers. If new links fail while proposals exist, the proposals still go out with a one-time note. |
 
 **Fail-open invariant** ([0026](docs/decisions/0026-hooks-fail-open-and-say-so.md)): Internal errors, corrupt Turtle, or newer format versions exit 0, deny nothing, and warn once per session to run `vg doctor`. Log write failure never downgrades a `Deny`.
 
@@ -336,7 +356,7 @@ All hooks read JSON from stdin and emit nothing unless relevant ([0030](docs/dec
 | --- | --- |
 | `vg_lookup` | Runs Lookup on text: returns matching terms, rules, 1–2 hop facts, and Vault pages. |
 | `vg_state` | Publishes user-stated fact/rule (with examples and alternative) if quote is in `sessions/`; else queues in `proposed/`. Reminds Claude that teammates receive rules via PR. |
-| `vg_review` | Lists, tests, edits, approves, or rejects proposals. Rule approval requires user confirmation dialog ([0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides batch list via user's own words; `propose_kind` adds a user-named kind. |
+| `vg_review` | Lists, tests, edits, approves, or rejects proposals. Rule approval requires user confirmation dialog ([0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides batch list via user's own words; `propose_kind` adds a user-named kind. `list` also shows the numbered new-link list and remembers it; `settle_new_links` takes `words`, `to_spec`, and `detail` numbers and writes answers `by` conversation only if `words` are in the user's latest prompt recorded after the list was shown (same check as `approve_batch`). Numbers in neither list stay for later. |
 | `vg_rule` | Lists/tests published rules, adds an exception (`fix`), or grants one-time bypass (`allow_once`). Both `fix` and `allow_once` require user confirmation dialog. |
 
 Confirmation dialogs use MCP elicitation (Claude cannot answer them). Server caps MCP protocol at `2025-11-25` (required for server-initiated requests); clients without elicitation receive a refusal naming the equivalent CLI command.
@@ -371,6 +391,8 @@ One concept, one name across code, files, CLI, viewer, and docs.
 | rule | `Rule`, `StoredRule`, `ActionDefinition` | `ontology/rules.ttl`, `actions.ttl` | Only item that blocks tool calls |
 | proposal | `Proposal`, `ProposalItem` | `ontology/proposed/` | Pending human review item |
 | batch | `list_batch`, `approve_batch` | `cache/batch.json` | Numbered proposal list decided in one answer |
+| new link | `NewLink`, `NewLinkReview`, `new-links` (CLI) | `cache/new-links.json` | Cross-concept code arrow (import or string path) added on the branch that no approved `M` block has (`새 연결`). Not `links`, which is spec item → file |
+| new-link answer | `NewLinkAnswer`, `SettledLinks` | `judgments.jsonl` (`new_link_detail`, `new_link_to_spec`) | Implementation detail (`구현 세부`) or add to the spec (`스펙에 추가`); the latter waits (`스펙 수정 대기`) |
 | judgment | `Judgment` | `ontology/judgments.jsonl` | Human decision record |
 | correction | `Correction` | recorded as judgments | Viewer edit |
 | Vault page | `VaultPage` | `cache/vault.json` | Cached page from linked Vault |
@@ -426,4 +448,5 @@ Decided but unimplemented (details in [docs/backlogs/](docs/backlogs/)):
 - Drift warnings when a trace evidence line disappears, and the file hook handing over trace links (step 8; [0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)).
 - Fuzzy matching of Intent design relations to similar term names (currently reported `unchecked`).
 - Following re-exports, imports made by macros, and dynamic calls in `vg verify`. (The concept map `.vg/ontology/concepts` is written by hand; generating it was decided against.)
+- bake allowing an approved spec to be edited to add an `M` block for a new link answered "add to the spec" (bake repository follow-up: its specifier instructions and checks; [0072](docs/decisions/0072-new-links-are-settled-by-a-human-sentence.md)).
 - Extracting facts from Vault pages (decided against, not postponed; [0044](docs/decisions/0044-vault-pages-are-nodes-in-the-cache.md)).

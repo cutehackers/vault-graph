@@ -6,6 +6,7 @@ function showView(view) {
   findElement("tTerms").classList.toggle("open", view === "terms");
   findElement("tFacts").classList.toggle("open", view === "facts");
   findElement("tFrame").classList.toggle("open", view === "frame");
+  findElement("tLinks").classList.toggle("open", view === "links");
   canvas.style.visibility = view === "graph" ? "visible" : "hidden";
   findElement("hud").hidden = findElement("space").hidden = view !== "graph";
   renderEmpty();
