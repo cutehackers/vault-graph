@@ -192,7 +192,7 @@ table.compare th { background: var(--panel); }
 <tr><td>D4</td><td>같은 자리가 지금 다른 줄로 Convergence이면 Drift 줄에 지금 줄을 덧붙인다</td><td>proposed</td><td>basis X3, X10, D3</td><td>A4</td><td></td><td>56fb9aba</td><td>3-verify-doctor-drift-output.md</td></tr>
 <tr><td>D5</td><td>지금 스펙이 약속하는 항목과 자리의 연결만 Drift를 보고, 나머지는 지난 기록으로 센다</td><td>proposed</td><td>basis X4, X6, X10, I1</td><td>A5</td><td>global</td><td>ef40080c</td><td>1-trace-drift-judge.md</td></tr>
 <tr><td>D6</td><td>같은 항목과 자리의 다른 파일 연결이 살아 있으면 근거가 옮겨 간 것으로 보고 지난 기록으로 센다</td><td>decided</td><td>basis X3, X11, D5</td><td>A6</td><td></td><td>583a72e6</td><td>1-trace-drift-judge.md</td></tr>
-<tr><td>D7</td><td>연결의 commit이 지금 브랜치에 들어와 있지 않으면 판정하지 않는다</td><td>proposed</td><td>basis X5, X9</td><td>A7</td><td></td><td>1ae5d030</td><td>1-trace-drift-judge.md, 3-verify-doctor-drift-output.md</td></tr>
+<tr><td>D7</td><td>연결의 commit이 지금 브랜치에 들어와 있지 않으면 판정하지 않는다</td><td>proposed</td><td>basis X5, X9</td><td>A7</td><td></td><td>e4dbf823</td><td>1-trace-drift-judge.md, 3-verify-doctor-drift-output.md</td></tr>
 <tr><td>D8</td><td>경로표에 Trace 길을 더하고, 항목을 건넬 때 근거 줄을 붙인다</td><td>proposed</td><td>basis X13, X14, D5, I5</td><td>A9</td><td>global</td><td>81682775</td><td>2-places-table-trace-path.md</td></tr>
 <tr><td>D9</td><td>hook은 근거 줄을 실제로 건넬 때만 열린 파일을 한 번 읽어 줄이 있는지 본다</td><td>proposed</td><td>basis X14, D2, D6, D7, D8, I5</td><td>A9</td><td></td><td>e422a06d</td><td>4-hook-evidence-line.md</td></tr>
 <tr><td>D10</td><td>새 읽기 명령 vg trace show가 파일이나 항목의 연결과 대체된 이전 항목의 연결을 찍는다</td><td>proposed</td><td>basis X4, X8, D3, D12, I1</td><td>A10</td><td></td><td>c6258050</td><td>5-trace-show-places.md</td></tr>
@@ -517,7 +517,7 @@ table.compare th { background: var(--panel); }
   data-status="proposed"
   data-basis="X5, X9">
 <h3>D7. 연결의 commit이 지금 브랜치에 들어와 있지 않으면 판정하지 않는다</h3>
-<p>X5(Trace는 기록 브랜치에서 만듦)와 X9(verify는 작업 폴더를 읽음)가 만나면 헛 경고가 생긴다. 기록 브랜치에서 서명이 바뀌어 연결이 새 줄이 되면, 그 commit을 아직 받지 않은 작업 브랜치의 코드에는 새 줄이 없다. 그래서 git이 있으면 연결의 commit이 HEAD의 조상인지 <code>git merge-base --is-ancestor</code>로 본다. 같은 commit은 한 번만 묻는다. 조상이 아니면 unchecked로 센다. 브랜치를 기록 브랜치에 맞추면 판정된다.</p>
+<p>X5(Trace는 기록 브랜치에서 만듦)와 X9(verify는 작업 폴더를 읽음)가 만나면 헛 경고가 생긴다. 기록 브랜치에서 서명이 바뀌어 연결이 새 줄이 되면, 그 commit을 아직 받지 않은 작업 브랜치의 코드에는 새 줄이 없다. 그래서 git이 있으면 연결의 commit이 HEAD의 조상인지 <code>git merge-base --is-ancestor</code>로 본다. 연결의 commit이 32개를 넘으면 <code>git rev-list HEAD</code>를 한 번 불러 그 목록에서 찾는다. 판정은 같다. 같은 commit은 한 번만 묻는다. 조상이 아니면 unchecked로 센다. 브랜치를 기록 브랜치에 맞추면 판정된다.</p>
 </article>
 <article class="block" id="D8"
   data-by="가정 (사람이 위임함 2026-12-11: 파일 hook이 Trace를 건넨다)"
