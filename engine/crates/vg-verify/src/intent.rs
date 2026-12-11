@@ -133,7 +133,7 @@ fn read_field<'a>(block: &'a SpecBlock, name: &str) -> &'a str {
         .map_or("", |field| field.value.trim())
 }
 
-fn find_term<'a>(ontology: &'a Ontology, name: &str) -> Option<&'a StoredTerm> {
+pub(crate) fn find_term<'a>(ontology: &'a Ontology, name: &str) -> Option<&'a StoredTerm> {
     let wanted = fold_text(name.trim());
     ontology.terms.iter().find(|term| {
         term.list_names()

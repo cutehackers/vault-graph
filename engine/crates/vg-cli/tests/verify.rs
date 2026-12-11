@@ -876,3 +876,260 @@ fn f6_a_trace_that_is_not_turtle_fails_verify_even_without_intent() {
     )));
     assert!(!has_line_number(lines[0]), "{}", lines[0]);
 }
+
+fn make_branch_with_three_new_links(dir: &Path) {
+    write_file(
+        dir,
+        ".vg/ontology/concepts",
+        "환불 요청: src/refund.rs\n결제: src/payment.rs\n보고: src/report.rs\n주문: src/order.rs\n",
+    );
+    write_file(dir, "src/refund.rs", "pub fn validate() {}\n");
+    write_file(dir, "src/payment.rs", "pub struct Payment;\n");
+    write_file(dir, "src/report.rs", "pub struct Report;\n");
+    write_file(dir, "src/order.rs", "pub struct Order;\n");
+    import_place(dir, "src/refund.rs");
+    commit_all(dir);
+    run_git(dir, &["checkout", "-q", "-b", "feature"]);
+    write_file(
+        dir,
+        "src/refund.rs",
+        "use crate::payment::Payment;\nuse crate::report::Report;\nuse crate::order::Order;\n\npub fn validate() {}\n",
+    );
+    commit_all(dir);
+}
+
+fn run_pre_tool(project: &Path) -> (String, Option<i32>) {
+    use std::io::Write as _;
+    let mut child = Command::new(VG)
+        .args(["hook", "pre-tool"])
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .env("VG_NO_UPDATE_CHECK", "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = json!({
+        "session_id": "s1",
+        "tool_name": "Bash",
+        "tool_input": { "command": "git push origin main" },
+    });
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    (
+        String::from_utf8(output.stdout).unwrap(),
+        output.status.code(),
+    )
+}
+
+fn settle_first_to_spec_and_second_as_detail(dir: &Path) {
+    let shown = run_vg(dir, &["new-links"]);
+    assert_eq!(shown.code, Some(0), "{}{}", shown.out, shown.err);
+    assert!(
+        shown.out.contains("1. 환불 요청 -> 결제 in src/refund.rs"),
+        "{}",
+        shown.out
+    );
+    assert!(shown.out.contains("2. 환불 요청 -> 보고"), "{}", shown.out);
+    assert!(shown.out.contains("3. 환불 요청 -> 주문"), "{}", shown.out);
+    let settled = run_vg(
+        dir,
+        &["new-links", "settle", "--spec", "1", "--detail", "2"],
+    );
+    assert_eq!(settled.code, Some(0), "{}{}", settled.out, settled.err);
+}
+
+fn list_divergences(out: &str) -> Vec<&str> {
+    read_section(out)
+        .into_iter()
+        .filter(|line| line.starts_with("Divergence\t"))
+        .collect()
+}
+
+fn list_count_lines(out: &str) -> Vec<&str> {
+    out.lines()
+        .filter(|line| line.starts_with("New links: "))
+        .collect()
+}
+
+fn read_vg_files(project: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    let mut folders = vec![project.join(".vg")];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let bytes = fs::read(&path).unwrap();
+                files.push((path, bytes));
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+#[test]
+fn a1_new_links_never_change_the_exit_code_or_the_tool_call_verdict() {
+    let dir = make_project();
+    make_branch_with_three_new_links(dir.path());
+    let verdict_before = run_pre_tool(dir.path());
+    let unanswered = run_vg(dir.path(), &["verify"]);
+    assert_eq!(
+        unanswered.code,
+        Some(0),
+        "{}{}",
+        unanswered.out,
+        unanswered.err
+    );
+    assert_eq!(
+        list_divergences(&unanswered.out).len(),
+        3,
+        "{}",
+        unanswered.out
+    );
+    settle_first_to_spec_and_second_as_detail(dir.path());
+    let answered = run_vg(dir.path(), &["verify"]);
+    assert_eq!(answered.code, Some(0), "{}{}", answered.out, answered.err);
+    assert_eq!(run_pre_tool(dir.path()), verdict_before);
+}
+
+#[test]
+fn a13_settled_and_waiting_pairs_leave_divergence_and_one_count_line_follows() {
+    let dir = make_project();
+    make_branch_with_three_new_links(dir.path());
+    let before = run_vg(dir.path(), &["verify"]);
+    assert_eq!(
+        list_count_lines(&before.out),
+        vec![
+            "New links: 3 to settle, 0 waiting for a spec change, 0 hidden as implementation detail. Settle them with vg new-links"
+        ],
+        "{}",
+        before.out
+    );
+    settle_first_to_spec_and_second_as_detail(dir.path());
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(
+        list_divergences(&run.out),
+        vec!["Divergence\tconcepts:환불 요청 -> 주문\tsrc/refund.rs\tuse crate::order::Order;"],
+        "{}",
+        run.out
+    );
+    assert_eq!(
+        list_count_lines(&run.out),
+        vec![
+            "New links: 1 to settle, 1 waiting for a spec change, 1 hidden as implementation detail. Settle them with vg new-links"
+        ],
+        "{}",
+        run.out
+    );
+    assert_eq!(
+        find_last_line(&run.out),
+        "Intent layer: 0 failed, 0 unchecked"
+    );
+}
+
+#[test]
+fn a13_no_count_line_when_all_three_counts_are_zero() {
+    let dir = make_project();
+    make_branch_with_three_new_links(dir.path());
+    let run = run_vg(dir.path(), &["verify", "--base", "HEAD"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(list_count_lines(&run.out).is_empty(), "{}", run.out);
+    assert!(list_divergences(&run.out).is_empty(), "{}", run.out);
+}
+
+#[test]
+fn a13_settled_pair_outside_the_concept_map_gets_its_own_line() {
+    let dir = make_project();
+    make_branch_with_three_new_links(dir.path());
+    settle_first_to_spec_and_second_as_detail(dir.path());
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "환불 요청: src/refund.rs\n결제: src/payment.rs\n주문: src/order.rs\n",
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(
+        run.out
+            .lines()
+            .any(|line| line == "Settled link not in the concept map: 환불 요청 -> 보고"),
+        "{}",
+        run.out
+    );
+    for line in list_divergences(&run.out) {
+        assert_eq!(line.split('\t').count(), 4, "{line}");
+    }
+}
+
+#[test]
+fn a13_verify_writes_nothing_under_vg_and_leaves_git_status_alone() {
+    let dir = make_project();
+    make_branch_with_three_new_links(dir.path());
+    settle_first_to_spec_and_second_as_detail(dir.path());
+    commit_all(dir.path());
+    let files = read_vg_files(dir.path());
+    let status = run_git(dir.path(), &["status", "--short", "--ignored"]);
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(read_vg_files(dir.path()), files);
+    assert_eq!(
+        run_git(dir.path(), &["status", "--short", "--ignored"]),
+        status
+    );
+}
+
+#[test]
+fn a10_diff_has_the_unnumbered_new_link_section_and_verify_summary_does_not() {
+    let dir = make_project();
+    make_branch_with_three_new_links(dir.path());
+    settle_first_to_spec_and_second_as_detail(dir.path());
+    let diff = run_vg(dir.path(), &["diff"]);
+    assert_eq!(diff.code, Some(0), "{}{}", diff.out, diff.err);
+    let section = diff
+        .out
+        .split("### New links outside the specs")
+        .nth(1)
+        .unwrap_or_else(|| panic!("{}", diff.out));
+    let lines: Vec<&str> = section
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    assert_eq!(
+        lines,
+        vec![
+            "(1)",
+            "Frame not checked:",
+            "- 환불 요청 -> 주문 in src/refund.rs: use crate::order::Order; (no term is named 환불 요청; no term is named 주문)",
+            "Waiting for a spec change: 1. Hidden as implementation detail: 1.",
+        ],
+        "{}",
+        diff.out
+    );
+    let verify = run_vg(dir.path(), &["verify"]);
+    assert!(
+        !verify.out.contains("New links outside the specs"),
+        "{}",
+        verify.out
+    );
+    assert_eq!(
+        verify.out.matches("환불 요청 -> 주문").count(),
+        1,
+        "{}",
+        verify.out
+    );
+    assert_eq!(
+        list_divergences(&verify.out),
+        vec!["Divergence\tconcepts:환불 요청 -> 주문\tsrc/refund.rs\tuse crate::order::Order;"]
+    );
+}

@@ -6,6 +6,7 @@ mod install;
 mod intent;
 mod links;
 mod mcp;
+mod new_links;
 mod project;
 mod rules;
 mod setup;
@@ -162,6 +163,13 @@ enum Command {
         action: IntentAction,
     },
     #[command(
+        about = "List the links between concepts that the branch adds and no spec has, numbered. Settle them as part of the spec or as an implementation detail, or reopen an answer. Blocks nothing"
+    )]
+    NewLinks {
+        #[command(subcommand)]
+        action: Option<NewLinksAction>,
+    },
+    #[command(
         about = "Record which spec items the commits of the record branch keep, with the line and commit that show it, in `.vg/ontology/trace/`"
     )]
     Trace {
@@ -253,6 +261,32 @@ enum ReviewAction {
         id: String,
         #[command(flatten)]
         edit: EditArgs,
+    },
+}
+
+#[derive(Subcommand)]
+enum NewLinksAction {
+    #[command(
+        about = "Answer for the numbers of the list `vg new-links` showed last. Numbers not named are left for later"
+    )]
+    Settle {
+        #[arg(
+            long,
+            value_delimiter = ',',
+            help = "Numbers that belong in the spec. Each gets an M block draft and waits until an imported spec has the pair. `rest` means every number not named"
+        )]
+        spec: Vec<String>,
+        #[arg(
+            long,
+            value_delimiter = ',',
+            help = "Numbers that are implementation details. They are not asked again. `rest` means every number not named"
+        )]
+        detail: Vec<String>,
+    },
+    #[command(about = "Take back the answer for a pair so that it is asked again")]
+    Reopen {
+        #[arg(help = "The pair as `<from> -> <to>`, in either direction")]
+        pair: String,
     },
 }
 
@@ -521,6 +555,7 @@ fn main() -> ExitCode {
         }
         Command::Vault { action } => graph::run_vault(cli.project.as_deref(), action),
         Command::Intent { action } => intent::run_intent(cli.project.as_deref(), action),
+        Command::NewLinks { action } => new_links::run_new_links(cli.project.as_deref(), action),
         Command::Trace {
             action: TraceCommand::Record(action),
         } => trace::run_trace(cli.project.as_deref(), action),

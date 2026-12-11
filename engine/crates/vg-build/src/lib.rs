@@ -9,6 +9,7 @@ mod filter;
 mod frame;
 mod http;
 mod merge;
+mod new_links;
 mod pipeline;
 mod review;
 pub mod vault;
@@ -35,7 +36,9 @@ pub use frame::{
 };
 pub use http::{HttpChatModel, HttpEmbedder, list_served_models};
 pub use merge::{Embedder, EmbeddingMerger, TermMerger, measure_cosine};
+pub use new_links::{NewLinkAnswer, list_new_link_answers, read_settled_links, settle_new_link};
 pub use pipeline::{BuildReport, Builder, hash_content};
+pub use vg_model::SettledLinks;
 pub type DefaultReasoner = vg_reason::OwlRlReasoner;
 pub use review::{
     BatchDecision, BatchOutcome, StateOutcome, Stated, approve, approve_batch, approve_with,

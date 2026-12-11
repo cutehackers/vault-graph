@@ -28,6 +28,6 @@ pub use item::{
 };
 pub use state::{
     Approval, Approver, CodeVerified, EXAMPLES_SHOWN, HeldFact, Judgment, Proposal, ProposalItem,
-    Published, VaultCache, VaultPage, VerifiedQuote,
+    Published, SettledLinks, VaultCache, VaultPage, VerifiedQuote,
 };
 pub use trace::TraceLink;

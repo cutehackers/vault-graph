@@ -665,3 +665,12 @@ The first recording and the recording after one new commit were timed in a made-
 - This repository has no `.vg` folder. `vg trace record` here printed ``vg: no ontology at <repo>/.vg. Run `vg init` in the project folder first.`` and exited 1. `vg verify` printed `FAIL  no ontology folder at <repo>/.vg` with the fix `run vg setup in the project folder`, `1 failed, 0 warning(s)`, and exited 1. It printed 0 `Broken trace` lines, because there is no trace to check. The done-when of the design (every trace link with one line and one commit, checked by the shape) was therefore seen only in the made-up repository and in the tests (`crates/vg-cli/tests/trace.rs`, `crates/vg-cli/tests/verify.rs`, `crates/vg-verify/tests/trace_shape.rs`).
 - Not yet seen: a recording in a real Claude Code session, whether the detached recorder outlives the end of a session, a shallow clone in CI, and how often an evidence line is a line that appears more than once in its file.
 - `cargo xtask ci` passed on 2026-12-11 with the trace in place: comments, names, fmt, clippy, tests and the license check. Read by hand: `trace_shape.rs` in `vg-verify` only calls `RuleChecker` and writes nothing, and the recorder (`trace.rs`, `trace_git.rs`, `trace_status.rs` in `vg-cli`) uses `vg-model`, `vg-store` and `vg-verify` but not `vg-build`, so it cannot call a model.
+
+## New links settled by one sentence (decision 0072)
+
+- Stop hook time, measured on 2026-12-11 with the release binary on an Apple M5 Max, in a clone of this repository at `main` with ten concepts mapped to files of `crates/vg-cli/src` and five new links (one new `use crate::…` line in each of `hooks.rs`, `mcp.rs`, `viewer.rs`, `setup.rs`, `graph.rs`, 4,140 lines together), three runs each:
+  1. First Stop of a session with no `cache/new-links.json`: 245, 242 and 232 ms. The list and its count came back, 1,275 bytes.
+  2. First Stop of another session with the same fingerprint: 83, 89 and 87 ms, with the same list.
+  3. A later Stop of a session that was already shown the list: 5, 5 and 4 ms, with no output.
+- The first computation stays under one second here. A repository with more or larger changed concept files was not measured.
+- Not yet seen: a person settling a list of five lines in a real Claude Code session, and how long that takes against the one-minute aim of step 6.

@@ -12,16 +12,22 @@ use serde_json::{Value, json};
 use vg_build::{Correction, Recorded};
 use vg_model::{Approver, Evidence, Fact, HeldFact, KindId, Source};
 use vg_store::{FrameVerdict, Ontology, Snapshot, Store};
+use vg_verify::{FrameFit, NewLinkReview};
 
+use crate::new_links::{
+    NewLinkChoice, draft_spec_block, format_pair, read_shown_new_links, reopen_new_link,
+    review_new_links, scan_new_links, settle_shown_new_links, show_new_links,
+};
 use crate::project;
 
 const PAGE: &str = include_str!("../viewer/page.html");
 const STYLE: &str = include_str!("../viewer/style.css");
-const SCRIPTS: [&str; 5] = [
+const SCRIPTS: [&str; 6] = [
     include_str!("../viewer/model.js"),
     include_str!("../viewer/graph.js"),
     include_str!("../viewer/panels.js"),
     include_str!("../viewer/edit.js"),
+    include_str!("../viewer/links.js"),
     include_str!("../viewer/app.js"),
 ];
 const IDLE_LIMIT: Duration = Duration::from_secs(30 * 60);
@@ -193,6 +199,76 @@ pub(crate) fn describe_graph(store: &Store) -> anyhow::Result<Value> {
     }))
 }
 
+fn read_frame_key(frame: FrameFit) -> &'static str {
+    match frame {
+        FrameFit::Outside => "outside",
+        FrameFit::Unchecked => "unchecked",
+        FrameFit::Inside => "inside",
+    }
+}
+
+fn describe_pair(from: &str, to: &str) -> Value {
+    json!({ "from": from, "to": to, "pair": format_pair(from, to) })
+}
+
+fn describe_new_links(
+    store: &Store,
+    found: anyhow::Result<Result<NewLinkReview, String>>,
+) -> Value {
+    let found = found.unwrap_or_else(|err| Err(err.to_string()));
+    let settled = vg_build::read_settled_links(store).map_err(|err| err.to_string());
+    let (review, settled) = match (found, settled) {
+        (Ok(review), Ok(settled)) => (review, settled),
+        (Err(reason), _) | (_, Err(reason)) => {
+            return json!({
+                "checked": false,
+                "reason": reason,
+                "groups": [],
+                "waiting": [],
+                "hidden": [],
+                "unmapped": [],
+            });
+        }
+    };
+    let groups: Vec<Value> = review
+        .groups
+        .iter()
+        .map(|group| {
+            let lines: Vec<Value> = group
+                .lines
+                .iter()
+                .map(|line| {
+                    let mut shown = describe_pair(&line.link.from, &line.link.to);
+                    shown["number"] = json!(line.number);
+                    shown["file"] = json!(line.link.file);
+                    shown["evidence"] = json!(line.link.evidence);
+                    shown["reasons"] = json!(line.reasons);
+                    shown
+                })
+                .collect();
+            json!({ "frame": read_frame_key(group.frame), "lines": lines })
+        })
+        .collect();
+    let describe_all = |pairs: &mut dyn Iterator<Item = (&String, &String)>| -> Vec<Value> {
+        pairs.map(|(from, to)| describe_pair(from, to)).collect()
+    };
+    json!({
+        "checked": true,
+        "groups": groups,
+        "waiting": describe_all(&mut review.waiting.iter().map(|pair| (&pair.from, &pair.to))),
+        "hidden": describe_all(&mut settled.detail.iter().map(|(from, to)| (from, to))),
+        "unmapped": describe_all(&mut review.unmapped.iter().map(|pair| (&pair.from, &pair.to))),
+    })
+}
+
+fn find_new_links_to_view(dir: &Path, store: &Store) -> Value {
+    let found = scan_new_links(dir, store, None).and_then(|scan| match scan {
+        Ok(scan) => review_new_links(store, &scan.links).map(Ok),
+        Err(reason) => Ok(Err(reason)),
+    });
+    describe_new_links(store, found)
+}
+
 fn escape_html(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -221,12 +297,15 @@ pub(crate) fn write_page(
     open: bool,
 ) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
+    let dir = crate::setup::find_project_dir(explicit)?;
+    let mut graph = describe_graph(&store)?;
+    graph["new_links"] = find_new_links_to_view(&dir, &store);
     let path = out.unwrap_or_else(|| store.locate_cache_file("graph.html"));
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)
             .with_context(|| format!("cannot create {}", folder.display()))?;
     }
-    std::fs::write(&path, render_page(&describe_graph(&store)?))
+    std::fs::write(&path, render_page(&graph))
         .with_context(|| format!("cannot write {}", path.display()))?;
     println!(
         "Wrote {}. It only shows the graph. To correct it run `vg review open`.",
@@ -267,8 +346,22 @@ fn read_saved_review(store: &Store) -> (Vec<Applied>, u64) {
     }
 }
 
+#[derive(Deserialize)]
+struct NewLinkAsked {
+    answer: String,
+    number: usize,
+    pair: String,
+}
+
+#[derive(Deserialize)]
+struct NewLinkReopened {
+    pair: String,
+}
+
 struct Session<'a> {
     store: &'a Store,
+    dir: PathBuf,
+    drafts: Vec<Value>,
     token: String,
     port: u16,
     applied: Vec<Applied>,
@@ -387,7 +480,82 @@ impl Session<'_> {
             .collect();
         graph["edit"] = json!({ "token": self.token, "kinds": kinds });
         graph["corrections"] = Value::Array(corrections);
+        let mut new_links =
+            describe_new_links(self.store, show_new_links(&self.dir, self.store, None));
+        new_links["edit"] = json!(true);
+        new_links["drafts"] = Value::Array(self.drafts.clone());
+        graph["new_links"] = new_links;
         Ok(graph)
+    }
+
+    fn settle_new_link(&mut self, body: &[u8]) -> anyhow::Result<Response> {
+        let asked: NewLinkAsked = match serde_json::from_slice(body) {
+            Ok(asked) => asked,
+            Err(err) => {
+                return Ok(Response::make_error(
+                    400,
+                    &format!("not a new-link answer: {err}"),
+                ));
+            }
+        };
+        let mut choice = NewLinkChoice::default();
+        match asked.answer.as_str() {
+            "spec" => choice.to_spec.push(asked.number),
+            "detail" => choice.detail.push(asked.number),
+            other => {
+                return Ok(Response::make_error(
+                    400,
+                    &format!("the answer is spec or detail, not {other}"),
+                ));
+            }
+        }
+        let shown = read_shown_new_links(self.store)?;
+        let Some(link) = asked
+            .number
+            .checked_sub(1)
+            .and_then(|index| shown.shown.get(index))
+            .filter(|link| format_pair(&link.from, &link.to) == asked.pair.trim())
+        else {
+            return Ok(Response::make_error(
+                409,
+                "the new-link list changed. Open the review page again",
+            ));
+        };
+        let draft = if choice.to_spec.is_empty() {
+            None
+        } else {
+            Some(draft_spec_block(&self.store.load()?, link))
+        };
+        let pair = format_pair(&link.from, &link.to);
+        if let Err(err) = settle_shown_new_links(&self.dir, self.store, Approver::Viewer, &choice) {
+            return Ok(Response::make_error(400, &err.to_string()));
+        }
+        if let Some(text) = draft {
+            self.drafts.retain(|draft| draft["pair"] != json!(pair));
+            self.drafts.push(json!({ "pair": pair, "text": text }));
+        }
+        Ok(Response::make_json(200, &self.describe_editable_graph()?))
+    }
+
+    fn reopen_new_link(&mut self, body: &[u8]) -> anyhow::Result<Response> {
+        let asked: NewLinkReopened = match serde_json::from_slice(body) {
+            Ok(asked) => asked,
+            Err(err) => {
+                return Ok(Response::make_error(
+                    400,
+                    &format!("not a pair to reopen: {err}"),
+                ));
+            }
+        };
+        if let Err(err) = reopen_new_link(self.store, Approver::Viewer, &asked.pair) {
+            return Ok(Response::make_error(400, &err.to_string()));
+        }
+        if let Some((from, to)) = asked.pair.split_once("->") {
+            let (from, to) = (from.trim(), to.trim());
+            let both = [json!(format_pair(from, to)), json!(format_pair(to, from))];
+            self.drafts.retain(|draft| !both.contains(&draft["pair"]));
+        }
+        Ok(Response::make_json(200, &self.describe_editable_graph()?))
     }
 
     fn save(&mut self) -> anyhow::Result<()> {
@@ -513,6 +681,8 @@ impl Session<'_> {
             }
             _ if !self.has_token(request) => Ok(Response::make_error(403, "the token is missing")),
             ("POST", "/corrections") => self.apply(&request.body),
+            ("POST", "/new-links") => self.settle_new_link(&request.body),
+            ("POST", "/new-links/reopen") => self.reopen_new_link(&request.body),
             ("DELETE", path) => match path.strip_prefix("/corrections/") {
                 Some(id) => self.take_back(id),
                 None => Ok(Response::make_error(404, "not found")),
@@ -547,12 +717,15 @@ pub(crate) fn serve_review(
     no_browser: bool,
 ) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
+    let dir = crate::setup::find_project_dir(explicit)?;
     let listener = TcpListener::bind(("127.0.0.1", port)).context("cannot open a local port")?;
     listener.set_nonblocking(true)?;
     let (applied, next_id) = read_saved_review(&store);
     let earlier = applied.len();
     let mut session = Session {
         store: &store,
+        dir,
+        drafts: Vec::new(),
         token: make_token()?,
         port: listener.local_addr()?.port(),
         applied,

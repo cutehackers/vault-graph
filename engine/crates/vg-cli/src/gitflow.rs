@@ -4,11 +4,9 @@ use std::process::Command;
 use anyhow::Context as _;
 use vg_model::{is_spec_id, vocab};
 use vg_store::{Ontology, Store, Texts, read_trace_text};
-use vg_verify::{
-    AstGrepReader, ProjectState, RuleChecker, ShaclChecker, check_trace_shape, find_new_links,
-    read_junit_report,
-};
+use vg_verify::{NewLinkReview, RuleChecker, ShaclChecker, check_trace_shape, read_junit_report};
 
+use crate::new_links;
 use crate::rules::{format_published, format_rule_lines};
 use crate::setup::{self, Report};
 
@@ -109,10 +107,15 @@ fn write_facts(out: &mut String, title: &str, facts: &[&vg_model::Fact]) {
     }
 }
 
-pub(crate) fn summarize(dir: &Path, base: Option<&str>) -> anyhow::Result<Option<String>> {
+pub(crate) fn summarize(
+    dir: &Path,
+    base: Option<&str>,
+    with_new_links: bool,
+) -> anyhow::Result<Option<String>> {
     if run_git(dir, &["rev-parse", "--git-dir"]).is_none() {
         return Ok(None);
     }
+    let asked_base = base;
     let base = base.map_or_else(|| find_default_base(dir), str::to_owned);
     let old = load_ontology_at(dir, &base)?;
     let new = Store::open(dir).load()?;
@@ -214,174 +217,106 @@ pub(crate) fn summarize(dir: &Path, base: Option<&str>) -> anyhow::Result<Option
     if !other.is_empty() {
         out.push_str(&format!("\nAlso changed: {}.\n", other.join(", ")));
     }
+    if with_new_links {
+        let project_files = new_links::list_project_files(dir);
+        match review_new_links_since(dir, asked_base, project_files.as_deref())? {
+            Ok(review) => write_new_link_section(&mut out, &review),
+            Err(reason) => out.push_str(&format!(
+                "\n### New links outside the specs\n\nNot checked: {reason}\n"
+            )),
+        }
+    }
     Ok(Some(out))
 }
 
 pub(crate) fn diff(explicit: Option<&Path>, base: Option<&str>) -> anyhow::Result<()> {
     let dir = setup::find_project_dir(explicit)?;
-    match summarize(&dir, base)? {
+    match summarize(&dir, base, true)? {
         Some(text) => println!("{text}"),
         None => anyhow::bail!("{} is not in a git repository", dir.display()),
     }
     Ok(())
 }
 
-fn list_project_files(dir: &Path) -> Option<Vec<String>> {
-    run_git(
-        dir,
-        &[
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-        ],
-    )
-    .map(|listed| {
-        let mut files: Vec<String> = listed
-            .split('\0')
-            .filter(|path| !path.is_empty())
-            .map(str::to_owned)
-            .collect();
-        files.sort();
-        files.dedup();
-        files
-    })
-}
-
-fn read_head(dir: &Path) -> String {
-    run_git(dir, &["rev-parse", "HEAD"])
-        .map(|head| head.trim().to_owned())
-        .unwrap_or_default()
-}
-
-fn find_base_commit(dir: &Path, base: Option<&str>) -> Result<String, String> {
-    if run_git(dir, &["rev-parse", "--git-dir"]).is_none() {
-        return Err("this folder is not in a git repository".to_owned());
-    }
-    if let Some(base) = base {
-        return run_git(
-            dir,
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                &format!("{base}^{{commit}}"),
-            ],
-        )
-        .map(|commit| commit.trim().to_owned())
-        .ok_or_else(|| format!("cannot find the base commit {base}"));
-    }
-    ["origin/main", "origin/master", "main", "master"]
-        .into_iter()
-        .find_map(|main| run_git(dir, &["merge-base", "HEAD", main]))
-        .map(|commit| commit.trim().to_owned())
-        .ok_or_else(|| {
-            "cannot find a base commit shared with origin/main, origin/master, main or master"
-                .to_owned()
-        })
-}
-
-fn split_names(listed: &str) -> Vec<String> {
-    listed
-        .split('\0')
-        .filter(|path| !path.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-fn list_changed_files(dir: &Path, base: &str) -> Option<Vec<String>> {
-    let changed = run_git(
-        dir,
-        &[
-            "-c",
-            "core.quotepath=off",
-            "diff",
-            "--name-only",
-            "-z",
-            "--no-renames",
-            "--relative",
-            base,
-            "--",
-        ],
-    )?;
-    let untracked = run_git(
-        dir,
-        &[
-            "-c",
-            "core.quotepath=off",
-            "ls-files",
-            "--others",
-            "--exclude-standard",
-            "-z",
-        ],
-    )?;
-    let mut names = split_names(&changed);
-    names.extend(split_names(&untracked));
-    Some(names)
-}
-
-fn list_base_files(dir: &Path, base: &str) -> Option<Vec<String>> {
-    run_git(dir, &["ls-tree", "-r", "-z", "--name-only", base]).map(|listed| split_names(&listed))
-}
-
-fn read_base_file(dir: &Path, base: &str, path: &Path) -> std::io::Result<Vec<u8>> {
-    run_git(dir, &["show", &format!("{base}:./{}", path.display())])
-        .map(String::into_bytes)
-        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
-}
-
 fn clean_field(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn list_new_links(
+fn review_new_links_since(
     dir: &Path,
     base: Option<&str>,
     project_files: Option<&[String]>,
-) -> anyhow::Result<Result<Vec<String>, String>> {
-    let Some(project_files) = project_files else {
-        return Ok(Err("git cannot list the project files here".to_owned()));
-    };
-    let base = match find_base_commit(dir, base) {
-        Ok(base) => base,
+) -> anyhow::Result<Result<NewLinkReview, String>> {
+    let scan = match new_links::find_new_links_since(dir, base, project_files)? {
+        Ok(scan) => scan,
         Err(reason) => return Ok(Err(reason)),
     };
-    let (Some(changed), Some(base_files)) =
-        (list_changed_files(dir, &base), list_base_files(dir, &base))
-    else {
-        return Ok(Err(format!("git cannot read the changes since {base}")));
-    };
-    let store = Store::open(dir);
-    let layer = store.read_intent_layer()?;
-    let map = store.read_concept_map()?;
-    let reader = AstGrepReader::load()?;
-    let links = find_new_links(
-        &layer,
-        &map,
-        &changed,
-        ProjectState {
-            files: project_files,
-            read_file: |path: &Path| std::fs::read(dir.join(path)),
-        },
-        ProjectState {
-            files: &base_files,
-            read_file: |path: &Path| read_base_file(dir, &base, path),
-        },
-        &reader,
-    );
-    Ok(Ok(links
+    Ok(Ok(new_links::review_new_links(
+        &Store::open(dir),
+        &scan.links,
+    )?))
+}
+
+fn count_open(review: &NewLinkReview) -> usize {
+    review.groups.iter().map(|group| group.lines.len()).sum()
+}
+
+fn list_new_link_lines(review: &NewLinkReview) -> Vec<String> {
+    let mut lines: Vec<String> = review
+        .groups
         .iter()
-        .map(|link| {
+        .flat_map(|group| &group.lines)
+        .map(|line| {
             format!(
                 "Divergence\tconcepts:{} -> {}\t{}\t{}",
-                clean_field(&link.from),
-                clean_field(&link.to),
-                clean_field(&link.file),
-                clean_field(&link.evidence)
+                clean_field(&line.link.from),
+                clean_field(&line.link.to),
+                clean_field(&line.link.file),
+                clean_field(&line.link.evidence)
             )
         })
-        .collect()))
+        .collect();
+    lines.extend(new_links::format_unmapped(review));
+    let open = count_open(review);
+    if open + review.waiting.len() + review.hidden > 0 {
+        lines.push(format!(
+            "New links: {open} to settle, {} waiting for a spec change, {} hidden as implementation detail. Settle them with vg new-links",
+            review.waiting.len(),
+            review.hidden
+        ));
+    }
+    lines
+}
+
+fn write_new_link_section(out: &mut String, review: &NewLinkReview) {
+    let open = count_open(review);
+    if open + review.waiting.len() + review.hidden == 0 {
+        return;
+    }
+    out.push_str(&format!("\n### New links outside the specs ({open})\n"));
+    for group in &review.groups {
+        out.push_str(&format!(
+            "\n{}\n\n",
+            new_links::read_frame_name(group.frame)
+        ));
+        for line in &group.lines {
+            out.push_str(&format!(
+                "- {} in {}: {}",
+                new_links::format_pair(&line.link.from, &line.link.to),
+                clean_field(&line.link.file),
+                clean_field(&line.link.evidence)
+            ));
+            if !line.reasons.is_empty() {
+                out.push_str(&format!(" ({})", line.reasons.join("; ")));
+            }
+            out.push('\n');
+        }
+    }
+    out.push_str(&format!(
+        "\nWaiting for a spec change: {}. Hidden as implementation detail: {}.\n",
+        review.waiting.len(),
+        review.hidden
+    ));
 }
 
 pub(crate) struct BrokenTrace {
@@ -467,13 +402,13 @@ fn print_intent_section(
     base: Option<&str>,
     report_text: Option<&str>,
 ) -> anyhow::Result<usize> {
-    let project_files = list_project_files(dir);
+    let project_files = new_links::list_project_files(dir);
     let section = crate::intent::check_intent_section(
         dir,
         project_files.as_deref(),
         report_text,
-        &find_base_commit(dir, base)
-            .map(|_| read_head(dir))
+        &new_links::find_base_commit(dir, base)
+            .map(|_| new_links::read_head(dir))
             .unwrap_or_default(),
     )?;
     let trace_lines = list_broken_trace_lines(dir)?;
@@ -494,9 +429,9 @@ fn print_intent_section(
         println!("{line}");
     }
     if section.is_some() {
-        match list_new_links(dir, base, project_files.as_deref())? {
-            Ok(links) => {
-                for line in links {
+        match review_new_links_since(dir, base, project_files.as_deref())? {
+            Ok(review) => {
+                for line in list_new_link_lines(&review) {
                     println!("{line}");
                 }
             }
@@ -527,7 +462,7 @@ pub(crate) fn verify(
     setup::check_ontology(&mut report, &store, &dir);
     println!("\n{} failed, {} warning(s)", report.failed, report.warned);
     if report.failed == 0
-        && let Some(text) = summarize(&dir, base)?
+        && let Some(text) = summarize(&dir, base, false)?
     {
         println!("\n{text}");
     }

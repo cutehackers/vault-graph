@@ -10,6 +10,7 @@ mod intent_check;
 mod intent_places;
 mod invariant_check;
 mod lookup;
+mod new_link_review;
 mod new_links;
 mod relation_check;
 mod test_report;
@@ -37,7 +38,11 @@ pub use intent_places::{
 };
 pub use invariant_check::check_invariants;
 pub use lookup::{Lookup, look_up, look_up_for_a_path, look_up_for_a_prompt};
+pub use new_link_review::{
+    FrameFit, NewLinkReview, ReviewGroup, ReviewLine, SettledPair, list_new_link_review,
+};
 pub use new_links::{NewLink, ProjectState, find_new_links};
 pub use relation_check::{CONCEPT_MAP_FILE, DesignRelation, check_design_relations};
 pub use test_report::{TestCase, TestOutcome, TestReport, TestReportError, read_junit_report};
 pub use trace_shape::{check_trace_shape, find_broken_links};
+pub use vg_model::SettledLinks;
