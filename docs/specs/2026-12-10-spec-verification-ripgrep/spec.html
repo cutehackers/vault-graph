@@ -1038,7 +1038,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A12"
   data-covers="D7, D16, D10, D21, D27"
   data-check="수동: engine에서 xtask ci를 돌려 주석, 이름, fmt, clippy, 테스트, 라이선스 검사가 모두 통과하는지 본다"
-  data-evidence="수동: engine에서 xtask ci를 돌려 주석, 이름, fmt, clippy, 테스트, 라이선스 검사가 모두 통과하는지 봅니다.">
+  data-evidence="수동: engine에서 xtask ci를 돌려 주석, 이름, fmt, clippy, 테스트, 라이선스 검사가 모두 통과하는지 봅니다. ARCHITECTURE.md의 vg verify 줄과 Intent layer 절은 82de2c9에서 코드와 맞는 것을 확인했습니다.">
 <h3>A12. 프로젝트 검사가 통과하고 문서가 바뀐다</h3>
 <p>ARCHITECTURE.md의 vg verify 줄과 Intent layer 절이 바뀐다. engine/docs/decisions/에 0069 파일이 생기고 outline의 쓰임과 바꿀 조건을 적는다. workspace에 ast-grep 세 crate가 <code>=0.51.3</code>으로 있다. ast_grep crate는 <code>code_facts/ast_grep.rs</code>에서만 쓰이고 <code>AstGrep::new</code>는 없다.</p>
 </article>
