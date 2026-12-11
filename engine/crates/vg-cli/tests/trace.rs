@@ -342,6 +342,30 @@ fn a9_team_judges_each_commit_with_its_own_intent() {
 }
 
 #[test]
+fn d10_a_team_history_without_intent_checks_no_commit_until_intent_arrives() {
+    let dir = make_team_project();
+    write_file(dir.path(), "src/a.rs", "pub fn validate() {}\n");
+    commit_all(dir.path(), "first");
+    write_file(
+        dir.path(),
+        "src/a.rs",
+        "pub fn validate() {}\npub fn check() {}\n",
+    );
+    commit_all(dir.path(), "second");
+    let out = record_ok(dir.path());
+    assert!(out.contains("recorded 0 commits"), "{out}");
+    assert!(read_trace(dir.path(), SPEC).is_none());
+
+    import(dir.path(), SPEC, vec![at("M1", "src/a.rs#check")]);
+    let arrived = commit_all(dir.path(), "intent");
+    let out = record_ok(dir.path());
+    assert!(out.contains("recorded 1 commits"), "{out}");
+    let links = read_links(dir.path(), SPEC);
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(links[0].commit, arrived);
+}
+
+#[test]
 fn a9_solo_records_the_first_tip_with_the_folder_intent_and_sharing_rebuilds() {
     let dir = make_project(Sharing::Solo);
     write_file(dir.path(), "src/a.rs", "pub fn validate() {}\n");
