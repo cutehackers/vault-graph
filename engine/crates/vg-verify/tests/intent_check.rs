@@ -575,6 +575,7 @@ fn a3_shared_method_name_new_is_absence() {
             "src/order.rs",
             "use crate::factory::new;\n\npub struct Order;\n\nimpl Order {\n    pub fn new() -> Self {\n        Order\n    }\n}\n",
         )
+        .with("src/factory.rs", "pub fn new() {}\n")
         .with("src/refund.rs", SHARED_NEW_REFUND);
     let finding = run_one_relation(
         make_relation("M1", "주문", "has", "환불 요청", &[]),
@@ -683,7 +684,8 @@ fn a3_unreadable_files_in_a_concept_folder_are_skipped() {
 #[test]
 fn a3_relation_without_the_line_is_absence() {
     let reader = make_order_reader(&[(0, LinkKind::Import, "use crate::store::Store;")]);
-    let files = make_order_files("use crate::store::Store;\n");
+    let files =
+        make_order_files("use crate::store::Store;\n").with("src/store.rs", "pub struct Store;\n");
     let finding = run_one_relation(
         make_relation("M1", "주문", "has", "환불 요청", &[]),
         ORDER_MAP,

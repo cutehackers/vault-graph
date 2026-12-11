@@ -1,0 +1,3 @@
+use crate::gone::Thing;
+
+pub fn broken(_thing: Thing) {}

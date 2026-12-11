@@ -287,7 +287,7 @@ fn split_names(listed: &str) -> Vec<String> {
 }
 
 fn list_changed_files(dir: &Path, base: &str) -> Option<Vec<String>> {
-    run_git(
+    let changed = run_git(
         dir,
         &[
             "-c",
@@ -300,8 +300,21 @@ fn list_changed_files(dir: &Path, base: &str) -> Option<Vec<String>> {
             base,
             "--",
         ],
-    )
-    .map(|listed| split_names(&listed))
+    )?;
+    let untracked = run_git(
+        dir,
+        &[
+            "-c",
+            "core.quotepath=off",
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ],
+    )?;
+    let mut names = split_names(&changed);
+    names.extend(split_names(&untracked));
+    Some(names)
 }
 
 fn list_base_files(dir: &Path, base: &str) -> Option<Vec<String>> {

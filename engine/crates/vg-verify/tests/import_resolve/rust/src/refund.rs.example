@@ -1,3 +1,7 @@
 pub struct RefundRequest;
 
 pub struct Error;
+
+pub enum Status {
+    Done,
+}
