@@ -13,6 +13,7 @@ mod lookup;
 mod new_links;
 mod relation_check;
 mod test_report;
+mod trace_shape;
 
 pub use checker::{RuleChecker, ShaclChecker, ShapeViolation};
 pub use code_facts::{
@@ -39,3 +40,4 @@ pub use lookup::{Lookup, look_up, look_up_for_a_path, look_up_for_a_prompt};
 pub use new_links::{NewLink, ProjectState, find_new_links};
 pub use relation_check::{CONCEPT_MAP_FILE, DesignRelation, check_design_relations};
 pub use test_report::{TestCase, TestOutcome, TestReport, TestReportError, read_junit_report};
+pub use trace_shape::{check_trace_shape, find_broken_links};

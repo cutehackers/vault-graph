@@ -5,6 +5,7 @@ mod ids;
 mod intent;
 mod item;
 mod state;
+pub mod trace;
 pub mod turtle;
 pub mod vocab;
 
@@ -29,3 +30,4 @@ pub use state::{
     Approval, Approver, CodeVerified, EXAMPLES_SHOWN, HeldFact, Judgment, Proposal, ProposalItem,
     Published, VaultCache, VaultPage, VerifiedQuote,
 };
+pub use trace::TraceLink;

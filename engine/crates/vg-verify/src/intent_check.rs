@@ -43,6 +43,7 @@ pub struct IntentFinding {
     pub place: String,
     pub file: String,
     pub evidence: String,
+    pub line: String,
     pub commit: String,
 }
 
@@ -119,6 +120,7 @@ struct Judgment {
     verdict: IntentVerdict,
     file: String,
     evidence: String,
+    line: String,
 }
 
 impl Judgment {
@@ -127,6 +129,16 @@ impl Judgment {
             verdict,
             file: file.to_owned(),
             evidence,
+            line: String::new(),
+        }
+    }
+
+    fn converge_on_line(file: &str, line: String) -> Self {
+        Self {
+            verdict: IntentVerdict::Convergence,
+            file: file.to_owned(),
+            evidence: line.clone(),
+            line,
         }
     }
 }
@@ -247,7 +259,7 @@ where
             .nth(definition.line)
             .map_or("", str::trim)
             .to_owned();
-        return Judgment::new(IntentVerdict::Convergence, &path, text);
+        return Judgment::converge_on_line(&path, text);
     }
     let mut evidence = format!("{path} defines no {name}");
     if facts.has_syntax_error {
@@ -292,6 +304,7 @@ where
                 place: place.clone(),
                 file,
                 evidence: judgment.evidence,
+                line: judgment.line,
                 commit: commit.to_owned(),
             });
         }

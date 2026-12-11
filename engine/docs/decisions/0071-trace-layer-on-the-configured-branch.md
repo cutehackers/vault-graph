@@ -1,0 +1,38 @@
+# The trace records the spec items that accepted code keeps, with the line and commit that show it, from the branch set in the config
+
+Status: Asked for by the user on 2026-12-11 (step 7 of the plan "vg 스펙 연결 구현 계획"). The spec is `docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html`. At the spec gate the user set the intent of step 7: keep only the spec promises that accepted code really keeps, each with the line and commit that prove it, so that a machine notices when the line goes away. The user changed "the default branch" to "the branch the user names at setup", chose not to commit the trace, chose to judge each link on its own without a test report, and asked that the hook keep the session fast and that the end of a recording be visible. Built.
+
+## Decision
+
+- A trace link is one Intent item, one place, one file, one evidence line and one commit. Only Convergence of a spec item is recorded. Absence, Invariant violation, Unchecked, Divergence and concept map lines are not.
+- The key of a link is item, place and file. Its IRI is `urn:vg:trace:<spec-id>-<block-id>-<hash>` with the hash of the key only, so a new line keeps the IRI.
+- Links live in `.vg/ontology/trace/<spec-id>.ttl`, one file per spec, deterministic Turtle in `# vg:begin`/`# vg:end` blocks, written whole under the lock. A spec without links has no file. There are no timestamps, so the same branch history and intent give the same bytes.
+- The trace is never committed. Each teammate rebuilds the same trace from git history, like `cache/intent-links` of [0068](0068-spec-items-reach-the-file-that-implements-them.md). The team ignore list has `ontology/trace/`, and the recorder adds the line when an older project lacks it.
+- Only first-parent commits of the record branch are recorded. The branch is `[trace] branch` in `.vg/config.toml`, written by `vg setup --branch <name>`. Without `--branch`, setup keeps the branch already set, or writes the first of `origin/HEAD`, `origin/main`, `origin/master`, `main`, `master` that exists and prints it. A project without the key falls back to that order. The links of step 4 read the same key.
+- The code of commit C is read from git (`git ls-tree -r C`, `git show C:./<path>`), never from the working folder. In team mode the intent files and concept map are read from C too. In solo mode they are not in history, so they are read from the working folder.
+- Every new first-parent commit is checked, oldest first, with the checks of [0069](0069-spec-checks-read-code-with-ast-grep.md) and [0070](0070-relations-are-checked-on-a-graph-of-resolved-imports.md) unchanged. A team project starts at the commit that first added an intent file. A solo project starts at the tip of its first recording. The same git blob is read once per run.
+- A link with the same line keeps its first commit. A Convergence on another line replaces line and commit. A later Absence leaves the link; step 8 warns about it.
+- Each link is judged on its own. Absence of another item in the same commit does not stop it, and the recorder takes no test report.
+- The checks give a new `line` field in `IntentFinding`: the definition line, the first test line or the import line, trimmed, empty when there is none. The printed evidence stays as it was. A Convergence on a bare file has no line, is not recorded, and is counted as "without an evidence line".
+- The trace shape is a SHACL constant in `vg-model`, checked by `vg-verify` through `RuleChecker`. The recorder checks it before writing, drops a link that breaks it and says so. `vg verify` prints a `Broken trace` line for every file that breaks it, which fails the run, and `vg doctor` reports it.
+- `cache/trace-tip` holds the last commit, branch and mode. A missing cache, a commit that is not an ancestor of the tip, a new branch, a new mode or an unreadable trace file rebuild from the start.
+- A shallow clone records nothing.
+- One recorder serves two callers: `vg trace record` and the `session-start` hook. The hook reads the tip with `git rev-parse` and compares it with `cache/trace-tip`. When it moved, the hook starts `vg trace record --background` as a detached process and returns at once. A second recorder ends at once when `cache/trace-lock` is held.
+- The recorder writes `running`, `done` or `failed` with the last commit, the count and the error to `cache/trace-status`. `vg trace status` and `vg doctor` show it. The first `prompt` or `pre-tool` hook after the end (`post-tool` in Cursor) tells Claude once in `additionalContext`. A `running` status without its process reads as `failed`.
+- The command prints the commits recorded, the links changed, the count without an evidence line and the dropped links, and exits 1 when it cannot record. The background run prints nothing.
+- `cargo xtask measure` times the `session-start` hook with the tip unchanged and with the tip moved, and fails above a median of 50 ms.
+
+## Why
+
+A link without its line cannot be checked later, so the shape asks for one line and one commit, and the machine checks the shape on every file. Reading C from git, and only first-parent commits of one named branch, keeps work in progress and branches in review out. Checking every commit and reading no report makes the first commit that shows a line the same for everyone, so the trace needs no commit and does not conflict between branches; history already holds everything needed to rebuild it. The command lets CI and a person without Claude Code record with only `vg` and `git`, and the detached recorder keeps the hook out of the way of the session.
+
+Rejected: putting the trace in the next pull request (late, and `merge=union` would give a link two lines), a CI bot that pushes it (needs write access to the branch and one CI service), requiring zero failures in a commit (one unrelated Absence would block every link), taking `--test-report` (teammates would get different traces), looking only at the tip or the last 100 commits (the commit would be "when someone ran vg"), keeping the first line forever (false Drift after every refactor), checking the shape only before writing, and a warning instead of a failure in `vg verify`.
+
+## Limits
+
+- The first recording reads every first-parent commit since intent arrived. In a made-up repository of 1,000 commits it took 16.4 s ([verification.md](../verification.md)). The hook does not wait, so the session is not slower, but the trace stays old until it ends.
+- The evidence line of a design relation is the import line that names the target, or the first line of the import when none does. In an import over several lines that first line can be the same as another import. How often this happens in real projects was not measured.
+- An invariant link recorded without a report means "a test with the right name exists", not "the test passed". A project without CI on the record branch records failing tests as Convergence. If "passed verification" was meant more strictly, this decision is wrong.
+- There is no line number, so a line that appears several times in a file (`}`, `use super::*;`) cannot say which one it is, and step 8 can miss its loss. Definition, test and import lines were assumed to be unique, and this was not measured.
+- In solo mode past commits are judged with today's intent. Solo records only from its first run, so the effect is small, but commits between two recordings are judged by a spec imported again in between.
+- Whether the detached recorder outlives the end of a Claude Code session on macOS was not tested. If it dies, the status stays `running`, the next hook reads it as `failed` and tells Claude, and the next session records again.

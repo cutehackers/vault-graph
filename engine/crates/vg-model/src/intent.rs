@@ -190,6 +190,15 @@ impl IntentId {
     pub fn format_iri(&self) -> String {
         format!("{}{}", Self::NAMESPACE, self.0)
     }
+
+    #[must_use]
+    pub fn parse_iri(iri: &str) -> Option<Self> {
+        let tail = iri.strip_prefix(Self::NAMESPACE)?;
+        Slug::make(tail)
+            .ok()
+            .filter(|slug| slug.read_text() == tail)
+            .map(Self)
+    }
 }
 
 impl fmt::Display for IntentId {

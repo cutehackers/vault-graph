@@ -790,3 +790,89 @@ fn a3_relation_converges_on_a_link_line_and_an_unmapped_concept_is_unchecked_wit
         run.out
     );
 }
+
+fn record_trace(project: &Path) -> String {
+    let run = run_vg(project, &["trace", "record"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    fs::read_to_string(
+        project
+            .join(".vg/ontology/trace")
+            .join(format!("{SPEC}.ttl")),
+    )
+    .unwrap()
+}
+
+fn find_broken_trace_lines(out: &str) -> Vec<&str> {
+    read_section(out)
+        .into_iter()
+        .filter(|line| line.starts_with("Broken trace\t"))
+        .collect()
+}
+
+#[test]
+fn a8_a_trace_without_its_evidence_line_is_a_broken_trace_failure_without_line_numbers() {
+    let dir = make_project();
+    write_file(dir.path(), "src/refund.rs", "pub fn validate() {}\n");
+    import_place(dir.path(), "src/refund.rs#validate");
+    commit_all(dir.path());
+    let original = record_trace(dir.path());
+    let good = run_vg(dir.path(), &["verify"]);
+    assert_eq!(good.code, Some(0), "{}{}", good.out, good.err);
+    assert!(
+        find_broken_trace_lines(&good.out).is_empty(),
+        "{}",
+        good.out
+    );
+    fs::remove_dir_all(dir.path().join(".vg/ontology/trace")).unwrap();
+    let without = run_vg(dir.path(), &["verify"]);
+    assert_eq!(without.out, good.out);
+
+    let broken: String = original
+        .lines()
+        .filter(|line| !line.contains("vg:evidenceLine"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    write_file(
+        dir.path(),
+        &format!(".vg/ontology/trace/{SPEC}.ttl"),
+        &broken,
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    assert_eq!(run_vg(dir.path(), &["verify"]).out, run.out);
+    let lines = find_broken_trace_lines(&run.out);
+    assert!(!lines.is_empty(), "{}", run.out);
+    for line in &lines {
+        let fields: Vec<&str> = line.split('\t').collect();
+        assert_eq!(fields.len(), 4, "{line}");
+        assert_eq!(fields[1], format!("{SPEC}:"));
+        assert_eq!(fields[2], format!(".vg/ontology/trace/{SPEC}.ttl"));
+        assert!(!has_line_number(fields[3]), "{line}");
+    }
+    assert!(
+        run.out.contains(&format!(
+            "Intent layer: {} failed, 0 unchecked",
+            lines.len()
+        )),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
+fn f6_a_trace_that_is_not_turtle_fails_verify_even_without_intent() {
+    let dir = make_project();
+    write_file(
+        dir.path(),
+        &format!(".vg/ontology/trace/{SPEC}.ttl"),
+        "this is not turtle <\n",
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
+    let lines = find_broken_trace_lines(&run.out);
+    assert_eq!(lines.len(), 1, "{}", run.out);
+    assert!(lines[0].starts_with(&format!(
+        "Broken trace\t{SPEC}:\t.vg/ontology/trace/{SPEC}.ttl\t"
+    )));
+    assert!(!has_line_number(lines[0]), "{}", lines[0]);
+}

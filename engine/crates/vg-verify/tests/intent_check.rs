@@ -171,6 +171,7 @@ fn a1_defined_symbol_converges_with_its_line_text_and_block() {
             place: String::from("src/refund.rs#validate"),
             file: String::from("src/refund.rs"),
             evidence: String::from("pub fn validate(amount: u64) -> bool {"),
+            line: String::from("pub fn validate(amount: u64) -> bool {"),
             commit: String::from(COMMIT),
         }
     );
@@ -1834,4 +1835,86 @@ fn f4_other_inner_line_of_a_grouped_import_is_no_new_link() {
     let reader = AstGrepReader::load().expect("the outline rules of every built language load");
     let links = find_grouped_links(&reader, "store::Store,");
     assert!(links.is_empty(), "{links:?}");
+}
+
+fn has_source_line(source: &str, line: &str) -> bool {
+    source.lines().any(|source_line| source_line.trim() == line)
+}
+
+#[test]
+fn d2_definition_line_fills_the_line_and_a_file_place_leaves_it_empty() {
+    let reader = HandFacts::default().with("src/refund.rs", &[(2, "function", "validate")]);
+    let files = HandFiles::default().with("src/refund.rs", REFUND);
+    let symbol = run_single("src/refund.rs#validate", &reader, &files);
+    assert_eq!(symbol.line, "pub fn validate(amount: u64) -> bool {");
+    assert!(has_source_line(REFUND, &symbol.line), "{symbol:?}");
+    let file = run_single("src/refund.rs", &reader, &files);
+    assert_eq!(file.verdict, IntentVerdict::Convergence, "{file:?}");
+    assert_eq!(file.evidence, "src/refund.rs");
+    assert_eq!(file.line, "");
+}
+
+#[test]
+fn d2_missing_definition_and_missing_file_leave_the_line_empty() {
+    let reader = HandFacts::default().with("src/refund.rs", &[(2, "function", "validate")]);
+    let files = HandFiles::default().with("src/refund.rs", REFUND);
+    let missing = run_single("src/refund.rs#refund", &reader, &files);
+    assert_eq!(missing.verdict, IntentVerdict::Absence, "{missing:?}");
+    assert_eq!(missing.line, "");
+    let gone = run_single("src/gone.rs#refund", &reader, &files);
+    assert_eq!(gone.verdict, IntentVerdict::Absence, "{gone:?}");
+    assert_eq!(gone.line, "");
+}
+
+#[test]
+fn i3_first_test_line_carries_no_count_or_report_words() {
+    let source = "mod tests {\n    fn i3_refund_caps() {}\n    fn i3_refund_once() {}\n}\n";
+    let report = make_report(
+        "<testcase name=\"refund::tests::i3_refund_caps\"/>\n<testcase name=\"refund::tests::i3_refund_once\"/>\n",
+    );
+    let finding = run_one_invariant(
+        source,
+        &[(1, "i3_refund_caps"), (2, "i3_refund_once")],
+        Some(&report),
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
+    assert!(finding.evidence.contains("외 1개"), "{}", finding.evidence);
+    assert!(
+        finding.evidence.contains("보고서 통과"),
+        "{}",
+        finding.evidence
+    );
+    assert_eq!(finding.line, "fn i3_refund_caps() {}");
+    assert!(has_source_line(source, &finding.line), "{finding:?}");
+}
+
+#[test]
+fn d2_invariant_without_a_test_leaves_the_line_empty() {
+    let finding = run_one_invariant("fn refund_caps() {}\n", &[(0, "refund_caps")], None);
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+    assert_eq!(finding.line, "");
+}
+
+#[test]
+fn d2_import_line_fills_the_line_and_absence_leaves_it_empty() {
+    let reader = make_order_reader(&[(0, LinkKind::Import, "use crate::refund::RefundRequest;")]);
+    let files = make_order_files(ORDER);
+    let found = run_one_relation(
+        make_relation("M1", "주문", "uses", "환불 요청", &[]),
+        ORDER_MAP,
+        &files,
+        &reader,
+    );
+    assert_eq!(found.verdict, IntentVerdict::Convergence, "{found:?}");
+    assert_eq!(found.line, "use crate::refund::RefundRequest;");
+    assert!(has_source_line(ORDER, &found.line), "{found:?}");
+    let unlinked = make_order_reader(&[]);
+    let absent = run_one_relation(
+        make_relation("M1", "주문", "uses", "환불 요청", &[]),
+        ORDER_MAP,
+        &files,
+        &unlinked,
+    );
+    assert_eq!(absent.verdict, IntentVerdict::Absence, "{absent:?}");
+    assert_eq!(absent.line, "");
 }

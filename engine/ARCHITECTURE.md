@@ -20,7 +20,7 @@ Upper layers call lower layers only; each crate's `Cargo.toml` enforces this.
 | Layer | Crate | Responsibilities | Forbidden |
 | --- | --- | --- | --- |
 | 6 surface | `vg-cli` | `vg` binary: CLI commands, 4 Claude Code hooks, 4 MCP tools, viewer. Delegates to lower layers. | Verdict logic |
-| 5 verify | `vg-verify` | Maps tool calls to actions, validates rules in memory, looks up terms/facts/Vault pages, verifies code against approved specs (`vg verify`). | Model calls, file writes |
+| 5 verify | `vg-verify` | Maps tool calls to actions, validates rules in memory, looks up terms/facts/Vault pages, verifies code against approved specs (`vg verify`), checks the trace shape. | Model calls, file writes |
 | 4 build | `vg-build` | Chunks, extracts, filters, publishes/queues items; proposes frame; checks facts against frame; reads Vaults; handles review and corrections. | Producing verdicts |
 | 3 reason | `vg-reason` | Expands hidden subclass relations from published terms; reports contradictions. | Modifying originals |
 | 2 store | `vg-store` | Reads/writes original files, review queue, held facts, logs, caches, and user prompt logs. | Judging content validity |
@@ -59,6 +59,7 @@ All types are defined once in `vg-model`. LLM JSON schemas, review queue files, 
 | `Published<T>` | Wrapper required by `vg-verify`; guarantees the item is published. |
 | `ToolCall` | Pending tool invocation: tool name and JSON input. |
 | `Verdict` | `Allow`, or `Deny` with violated rules. |
+| `TraceLink` | Intent item, place, file, evidence line, and commit of one recorded Convergence ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). |
 | `Extraction` | Combined LLM extraction output for one chunk. |
 
 **Creating `Published<T>`** (four paths only):
@@ -76,7 +77,7 @@ Originals are human-readable, git-versioned text files under `.vg/`.
   config.toml        shared config: model server URL/models, model dir, build/frame limits
   local.toml         personal: linked Vault folders
   .gitignore         ignores personal files (sessions/, cache/, .lock, local.toml, ontology/log/,
-                     ontology/proposed/, ontology/held/). Starts with `*` in solo mode.
+                     ontology/proposed/, ontology/held/, ontology/trace/). Starts with `*` in solo mode.
   .lock              write lock preventing concurrent overwrites
   ontology/
     format           schema version (`1`)
@@ -88,6 +89,8 @@ Originals are human-readable, git-versioned text files under `.vg/`.
     facts.ttl        published facts (Turtle)
     intent/
       <spec-id>.ttl  Intent layer: blocks of one approved bake spec (Turtle)
+    trace/
+      <spec-id>.ttl  trace links of one spec, rebuilt from git, never committed (Turtle)
     judgments.jsonl  append-only human decisions
     proposed/        review queue (<id>.json per item)
     held/            held facts (<id>.json per fact with reason)
@@ -105,7 +108,12 @@ Originals are human-readable, git-versioned text files under `.vg/`.
     vault.json       cached Vault page nodes
     file-index       path index for pre-tool file hook (safe to delete)
     intent-places    file path → Intent items table with fingerprint (safe to delete)
-    intent-links     git-derived Intent item → file links (safe to delete)
+    intent-links     git-derived Intent item → file links; head line `vg-intent-links 2 <branch> <tip>`
+                     (safe to delete)
+    trace-tip        last recorded commit, record branch, and mode (safe to delete; rebuilds the trace)
+    trace-status     recorder state: running (with process id), done, or failed; last commit, count,
+                     error, told mark
+    trace-lock       held by the running trace recorder
     review.json      last 30 viewer corrections with pre-change file snapshots
     batch.json       last shown batch review list
     graph.html       standalone viewer output from `vg view`
@@ -115,7 +123,7 @@ Originals are human-readable, git-versioned text files under `.vg/`.
 - **Solo vs. team mode** ([0066](docs/decisions/0066-solo-mode-and-team-mode.md)): Solo when git does not track `.vg/ontology` (or outside git); otherwise team. `vg init` and `vg setup` write `.vg/.gitignore` for the mode; `vg share` migrates solo → team.
 - **URNs**: Vocabulary `urn:vg:ns:`; item namespaces `urn:vg:term:`, `kind:`, `relation:`, `action:`, `rule:`, `fact:`, `param:`.
 - **Locking & atomic writes** ([0025](docs/decisions/0025-writes-are-locked-and-marked.md)): Whole-file writes acquire `.vg/.lock` (2s timeout), write a unique temp file, flush, and rename. Log lines append lock-free in a single write (symlinks refused; truncated lines skipped on read; `verdicts.jsonl` rotates to `.1` at 4 MB; allowed calls truncate long inputs to 400 chars). Engine-written Turtle blocks sit between `# vg:begin <iri>` and `# vg:end <iri>`, and rules embed JSON in `vg:definition` so hand-written Turtle is preserved.
-- **Git tracking** ([0029](docs/decisions/0029-personal-files-and-union-merge.md)): Team mode commits published ontology, frame, `intent/`, `judgments.jsonl`, `.gitattributes`, `format`, and `config.toml`; everything else is personal.
+- **Git tracking** ([0029](docs/decisions/0029-personal-files-and-union-merge.md)): Team mode commits published ontology, frame, `intent/`, `judgments.jsonl`, `.gitattributes`, `format`, and `config.toml`; everything else is personal. `ontology/trace/` is ignored in both modes ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)).
 - **Format guard** ([0032](docs/decisions/0032-format-number.md)): Refuses to read if `format` exceeds supported version (`1`).
 - **Query copy** ([0019](docs/decisions/0019-query-copy-in-memory.md)): Parsed into memory from originals on every run; never persisted.
 
@@ -162,7 +170,9 @@ The frame (`frame.ttl`) defines `kinds` and `relation_definitions`; facts fill i
 
 ## Intent layer
 
-Holds approved bake spec designs in `ontology/intent/<spec-id>.ttl` (committed in team mode, ignored in solo mode; [0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md)).
+Holds approved bake spec designs in `ontology/intent/<spec-id>.ttl` (committed in team mode, ignored in solo mode; [0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md)) and the trace of what the record branch keeps in `ontology/trace/<spec-id>.ttl` (never committed; [0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)).
+
+**Record branch**: `[trace] branch` in `.vg/config.toml` (written by `vg setup --branch`). When unset, the first existing ref of `origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`. Step-4 links and the trace both follow it; changing it rebuilds both.
 
 ### Import and frame check
 
@@ -177,19 +187,19 @@ Holds approved bake spec designs in `ontology/intent/<spec-id>.ttl` (committed i
 The `pre-tool` file hook surfaces Intent items for an opened file ([0068](docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md)) from two sources:
 
 1. **`at` field** (any block kind): Strips `#...`, `:...`, and leading `./`. Never moves on rename.
-2. **Default-branch git history** (`I` and `D` blocks only): Walks first-parent commits from oldest on the first existing ref of `origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`. Links `work` record items to files in `work.files` touched by the introducing commit, and `Implements: <spec-id>:<block-id>, ...` commit trailers to files touched by that commit (merge-brought and squash commits count; unknown ids skipped; later renames move links, deletions drop them).
+2. **Record-branch git history** (`I` and `D` blocks only): Walks first-parent commits from oldest on the record branch. Links `work` record items to files in `work.files` touched by the introducing commit, and `Implements: <spec-id>:<block-id>, ...` commit trailers to files touched by that commit (merge-brought and squash commits count; unknown ids skipped; later renames move links, deletions drop them).
 
-- **Caching**: `cache/intent-links` stores git links and last processed commit; `session-start` reads incrementally (or rebuilds from the first intent commit if missing/rewritten). `cache/intent-places` caches the path table fingerprinted by intent files, `cache/intent-links`, and default-branch refs (independent of `cache/file-index`). Without git/default branch, only `at` applies.
+- **Caching**: `cache/intent-links` stores git links, the record branch, and last processed commit; `session-start` reads incrementally (or rebuilds from the first intent commit if missing, rewritten, or on another branch). `cache/intent-places` caches the path table fingerprinted by intent files, `cache/intent-links`, `config.toml`, default-branch refs, and the configured branch's refs (independent of `cache/file-index`). Without git/record branch, only `at` applies; a configured branch missing from git prints one stderr line.
 - **Delivery**: Excludes superseded items. Priority: `I`, `D`, `M`, others. Max 5 items / 1200 chars; each item shown once per session (overflow appears on later opens). Paths normalize relative to project root (resolving symlinks on nearest existing dir).
 
 ### Spec promises in the code (`vg verify`)
 
-Post-implementation verification (also runnable in CI; [0069](docs/decisions/0069-spec-checks-read-code-with-ast-grep.md)). Reads only intent files, `.vg/ontology/concepts`, and referenced code files. Runs no tests, models, or external search tools; writes nothing. Omitted if no intent files exist.
+Post-implementation verification (also runnable in CI; [0069](docs/decisions/0069-spec-checks-read-code-with-ast-grep.md)). Reads only intent files, `.vg/ontology/concepts`, trace files, and referenced code files. Runs no tests, models, or external search tools; writes nothing. Omitted if no intent file exists and no trace file is broken.
 
 - **Concept map (`.vg/ontology/concepts`)**: One line per concept: `name: pattern pattern` (file path, `dir/`, `*`, `**`; no `/` matches any depth). First matching line owns a file. Project files come from `git ls-files --cached --others --exclude-standard`. Unparseable line → `Bad map line` (fail); zero-match line → `Absence` (fail).
 - **Output format**: Tab-separated `<status>\t<spec-id>:<block-id>\t<file>\t<evidence>` (map lines use `concepts:<name>`; no line numbers; newlines become ` | `; no code file → intent file). Ends with `Intent layer: <n> failed, <m> unchecked`.
   - Pass: `Convergence`
-  - Fail (contributes to exit code 1): `Absence`, `Invariant violation`, `Broken intent`, `Bad map line`
+  - Fail (contributes to exit code 1): `Absence`, `Invariant violation`, `Broken intent`, `Bad map line`, `Broken trace` (`Broken trace\t<spec-id>:\t<trace file>\t<problem>`, one line per shape violation or unreadable file)
   - Non-failing: `Unchecked` (cannot judge), `Divergence` (report-only)
   - Superseded items are skipped.
 - **Four checks**:
@@ -210,6 +220,18 @@ Post-implementation verification (also runnable in CI; [0069](docs/decisions/006
 | Dart | `package:<name>/` → `lib/` of matching `pubspec.yaml`, relative paths | path itself | `dart:`, unknown packages |
 
 Resolution edge rules: broken relative/project-prefix paths or unreadable manifests → unresolved. One item segment allowed after module file (`crate::refund::RefundRequest`, `shop.refund.RefundRequest`); Rust also allows `Type::Member...` (`crate::refund::Status::Done`). Java names whose first two parts match a project folder with no file → unresolved. Re-exports are not followed.
+
+### Trace (what the record branch keeps)
+
+Records each spec item Convergence on the record branch with its evidence line and commit ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). Needs only `vg` and `git`; calls no model and runs no tests.
+
+- **Link**: `TraceLink` (`vg:TraceLink`): `vg:traces` (Intent item), `vg:place` (verbatim `at` or concept place), `vg:inFile`, `vg:evidenceLine`, `vg:atCommit` (40-hex hash). Key is item + place + file; IRI `urn:vg:trace:<spec-id>-<block-id>-<key hash>`. One file per spec, sorted, in `# vg:begin`/`# vg:end` blocks; no file when a spec has no links; byte-identical for the same history and intent.
+- **Evidence line**: `IntentFinding.line` (trimmed definition, first test, or import line; empty for a bare file). Printed evidence is unchanged. Convergence without a line is not recorded and is counted as "without an evidence line". Concept map lines and non-Convergence verdicts are never recorded.
+- **Recording** (`vg-cli` `trace.rs`, `trace_git.rs`): Checks every new first-parent commit of the record branch, oldest first, with the `vg verify` checks (no test report), reading code via `git ls-tree -r`/`git show <commit>:./<path>` (each blob once per run). Team mode reads intent and concept map from the commit and starts at the first intent commit; solo mode reads them from the working folder and starts at the tip of its first run. Same line keeps its first commit; a new line replaces line and commit; a later non-Convergence leaves the link.
+- **Restart**: `cache/trace-tip` holds commit, branch, and mode. Missing cache, non-ancestor tip, other branch, other mode, or an unreadable trace file rebuilds from the start. Shallow clones record nothing.
+- **Shape** (`TRACE_SHAPES` in `vg-model`, checked by `vg-verify` `check_trace_shape`/`find_broken_links` via `RuleChecker`): exactly one of each field, non-empty strings, item IRI under `urn:vg:intent:`, 40-hex commit. Links that break it are dropped before writing and printed (`dropped ...`); a spec whose links still break it is not written. `vg verify` and `vg doctor` check every trace file.
+- **Writing** (`vg-store`): whole files under `.vg/.lock`, atomic rename. Team mode adds `ontology/trace/` to `.vg/.gitignore` if missing. `cache/trace-tip` is written only after the trace files.
+- **Status**: `cache/trace-lock` (one recorder at a time; a second ends at once). `cache/trace-status` holds `running` (process id), `done`, or `failed` with last commit, commit count, and error. `running` whose process is gone reads as `failed`.
 
 ## Lookup
 
@@ -256,6 +278,7 @@ Read-only tool-call validation pipeline:
 | `build.chunk_threshold` | `0.45` | Similarity threshold to start a new chunk |
 | `build.merge_threshold` | `0.86` | Embedding similarity threshold to merge terms |
 | `build.ask_for_missed` | `false` | Second LLM pass for missed terms/relations |
+| `trace.branch` | unset (first of `origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`) | Record branch for the trace and step-4 links; written by `vg setup --branch` ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)) |
 
 Environment variables: `VG_NO_UPDATE_CHECK=1` disables release checks in `vg doctor`; `VG_RELEASES_URL` overrides the release check URL.
 
@@ -267,11 +290,13 @@ Single binary `vg`; all commands accept `--project <folder>`. Installed via inst
 
 | Command | Does |
 | --- | --- |
-| `vg setup [--absolute] [--codex] [--cursor]` | Creates `.vg/ontology` and connects hooks/MCP (idempotent; preserves existing settings; aborts on invalid JSON). Team mode writes `.claude/settings.json` + `.mcp.json`; solo mode writes `.claude/settings.local.json` + `claude mcp add --scope local` (prints commands if `claude` missing; warns if team hooks also exist). Works in subfolders by the same mode. `--codex` writes `.codex/hooks.json` + `.codex/config.toml` ([0056](docs/decisions/0056-setup-can-also-connect-codex.md)); `--cursor` writes 5 hooks to `.cursor/hooks.json` + `.cursor/mcp.json` ([0057](docs/decisions/0057-setup-can-also-connect-cursor.md)). Writes no ignore files in `.claude/`, `.codex/`, `.cursor/` ([0066](docs/decisions/0066-solo-mode-and-team-mode.md)). |
-| `vg doctor` | Diagnoses binary, ontology, merge leftovers, rule self-tests, orphaned quotes, single-term fact sentences, stale term names, untyped terms, review queue, hooks/MCP placement, duplicate hooks, model server, and newer releases; prints fixes. |
-| `vg verify [--base <rev>] [--test-report <file>]` | Runs ontology checks from `vg doctor`, `vg diff` summary, and Intent layer code verification. Exits 1 on any failure. |
+| `vg setup [--absolute] [--codex] [--cursor] [--branch <name>]` | Creates `.vg/ontology` and connects hooks/MCP (idempotent; preserves existing settings; aborts on invalid JSON). Writes `[trace] branch`: `--branch`, else keeps the set branch, else the first existing default ref, and prints it (or how to set one if none exists). Team mode writes `.claude/settings.json` + `.mcp.json`; solo mode writes `.claude/settings.local.json` + `claude mcp add --scope local` (prints commands if `claude` missing; warns if team hooks also exist). Works in subfolders by the same mode. `--codex` writes `.codex/hooks.json` + `.codex/config.toml` ([0056](docs/decisions/0056-setup-can-also-connect-codex.md)); `--cursor` writes 5 hooks to `.cursor/hooks.json` + `.cursor/mcp.json` ([0057](docs/decisions/0057-setup-can-also-connect-cursor.md)). Writes no ignore files in `.claude/`, `.codex/`, `.cursor/` ([0066](docs/decisions/0066-solo-mode-and-team-mode.md)). |
+| `vg doctor` | Diagnoses binary, ontology, merge leftovers, rule self-tests, orphaned quotes, single-term fact sentences, stale term names, untyped terms, review queue, hooks/MCP placement, duplicate hooks, broken trace files (fail), record branch and no git (warn), trace status (warn when failed), model server, and newer releases; prints fixes. |
+| `vg verify [--base <rev>] [--test-report <file>]` | Runs ontology checks from `vg doctor`, `vg diff` summary, Intent layer code verification, and the trace shape check (`Broken trace` lines). Exits 1 on any failure. |
 | `vg diff [--base <rev>]` | Markdown summary of added/changed/retired rules (with examples) and facts (max 20 per list, with sentence and doc). Base defaults to branch point from main. |
 | `vg init` | Creates `.vg/ontology`, `config.toml`, and mode-appropriate `.vg/.gitignore`. |
+| `vg trace record [--background]` | Records new first-parent commits of the record branch into `ontology/trace/`; prints notices, then `recorded <n> commits of <branch>: <n> links changed, <n> without an evidence line`. Exits 1 with the reason when there is no record branch, the clone is shallow, `cache/trace-lock` is held, or writing fails. `--background` prints nothing and only updates `cache/trace-status` (run by `session-start`). |
+| `vg trace status` | Prints `trace record: <running\|done\|failed>, last commit <hash>, <n> commits recorded[, error: ...]`, or `not recorded yet`. |
 | `vg intent check\|import <file\|->` | Validates bake spec JSON against frame; `import` writes `ontology/intent/<spec-id>.ttl` ([0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md)). |
 | `vg share` | Migrates solo → team: updates `.vg/.gitignore`, moves hooks/MCP to team files, lists files to commit (does not commit; requires git; idempotent). |
 | `vg build <paths> [--force]` | Extracts terms, facts, and rule proposals from docs/folders, then proposes frame and syncs Vaults. |
@@ -286,7 +311,7 @@ Single binary `vg`; all commands accept `--project <folder>`. Installed via inst
 | `vg check --tool <name> --input <JSON>` | Evaluates one tool call and prints verdict. |
 | `vg models start` | Starts configured model server with `HF_HUB_CACHE`. |
 | `vg hook session-start\|prompt\|pre-tool\|stop` | Claude Code hooks. |
-| `vg hook <kind> --cursor` (+ `post-tool`) | Cursor hooks (JSON I/O; emits facts in `post-tool` since Cursor's prompt hook cannot inject text). |
+| `vg hook <kind> --cursor` (+ `post-tool`) | Cursor hooks (JSON I/O; emits facts and the one-time trace notice in `post-tool` since Cursor's prompt hook cannot inject text). |
 | `vg mcp` | Stdio MCP server. |
 | `vg install [--bin-dir]` | Hidden. Installs binary to `~/.local/bin/vg` (renames non-engine `vg` to `vg-py`). |
 
@@ -298,9 +323,9 @@ All hooks read JSON from stdin and emit nothing unless relevant ([0030](docs/dec
 
 | Hook | Does | Emits |
 | --- | --- | --- |
-| `session-start` | Prunes prompt logs >30 days old, loads ontology (surfacing broken files), reads changed Vault pages (no model), updates `cache/intent-links`, rebuilds stale `cache/file-index` and `cache/intent-places` ([0065](docs/decisions/0065-file-hook-reads-a-path-index.md), [0068](docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md)). | Nothing, or install notice if `vg` missing from `PATH`. |
-| `prompt` | Records prompt in `sessions/`; runs Lookup on prompt text. | If terms matched: rules, 1–2 hop facts (sentence truncated to 120 chars + doc name), and Vault pages. Max 5 each, 1200 chars total. |
-| `pre-tool` | Runs Verify and logs verdict (honoring and consuming `allow-once`). On file read/write, checks `cache/file-index` (marks group told before parsing originals; rebuilds if stale/missing; [0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md), [0065](docs/decisions/0065-file-hook-reads-a-path-index.md)) and `cache/intent-places`. | On violation: `permissionDecision: "deny"` with rule, source, alternative. On matching file: rules/facts/Vault pages (once per session per term group) and Intent items (kind, id, spec id, title; once per session per item) as `additionalContext` without a permission decision. |
+| `session-start` | Prunes prompt logs >30 days old, loads ontology (surfacing broken files), reads changed Vault pages (no model), updates `cache/intent-links`, rebuilds stale `cache/file-index` and `cache/intent-places` ([0065](docs/decisions/0065-file-hook-reads-a-path-index.md), [0068](docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md)). Reads the record branch tip with `git rev-parse`; if it differs from `cache/trace-tip` and no recorder runs, starts `vg trace record --background` as a detached process (own process group, no stdio) and returns without waiting ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). | Nothing, or install notice if `vg` missing from `PATH`. |
+| `prompt` | Records prompt in `sessions/`; runs Lookup on prompt text. | Once after a trace recording ends: done (commit count) or failed (error) notice, marked `told` in `cache/trace-status`. If terms matched: rules, 1–2 hop facts (sentence truncated to 120 chars + doc name), and Vault pages. Max 5 each, 1200 chars total. |
+| `pre-tool` | Runs Verify and logs verdict (honoring and consuming `allow-once`). On file read/write, checks `cache/file-index` (marks group told before parsing originals; rebuilds if stale/missing; [0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md), [0065](docs/decisions/0065-file-hook-reads-a-path-index.md)) and `cache/intent-places`. | On violation: `permissionDecision: "deny"` with rule, source, alternative. On matching file: rules/facts/Vault pages (once per session per term group) and Intent items (kind, id, spec id, title; once per session per item) as `additionalContext` without a permission decision. On an allowed call: the one-time trace notice, if one is waiting, before them. |
 | `stop` | Reads last prompt, call log, and pending proposals. | If last prompt looks like an unrecorded fact/convention correction (and no `vg` tool ran since): `decision: "block"` prompting `vg_state` (once/prompt, max 3/session; [0055](docs/decisions/0055-a-statement-claude-did-not-record-is-brought-up-once.md)). Else, once/session: `decision: "block"` with batch review list + up to 5 other proposals. |
 
 **Fail-open invariant** ([0026](docs/decisions/0026-hooks-fail-open-and-say-so.md)): Internal errors, corrupt Turtle, or newer format versions exit 0, deny nothing, and warn once per session to run `vg doctor`. Log write failure never downgrades a `Deny`.
@@ -349,6 +374,8 @@ One concept, one name across code, files, CLI, viewer, and docs.
 | judgment | `Judgment` | `ontology/judgments.jsonl` | Human decision record |
 | correction | `Correction` | recorded as judgments | Viewer edit |
 | Vault page | `VaultPage` | `cache/vault.json` | Cached page from linked Vault |
+| trace link | `TraceLink` | `ontology/trace/` | Spec item kept by a record-branch commit, with evidence line and commit |
+| record branch | `TraceConfig::branch`, `RecordBranch` | `config.toml` `[trace] branch` | Branch whose first-parent commits are recorded |
 
 ### Naming rules (`crates/`, `xtask/`, viewer)
 
@@ -366,7 +393,7 @@ One concept, one name across code, files, CLI, viewer, and docs.
 - **Workspace lints & licenses**: Lints live in workspace `Cargo.toml` and are inherited by all crates. `cargo deny check` forbids LGPL/GPL/AGPL-only dependencies.
 - **Tasks (`cargo xtask`)**:
   - `cargo xtask ci`: comment check, name check, fmt, clippy, tests, `cargo deny`, and schema freshness check.
-  - `cargo xtask measure`: benchmarks check latency and file-open hook with 10,000 memories (unmatched, first told, already told); fails if check > 300 ms or file median > 10 ms.
+  - `cargo xtask measure`: benchmarks check latency and file-open hook with 10,000 memories (unmatched, first told, already told), and the whole `session-start` hook with one intent item (tip unchanged, tip moved; [0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)); fails if check > 300 ms, file median > 10 ms, or session-start median > 50 ms. A third session-start case (a real new commit, so step-4 links are read again) is printed only.
   - `cargo xtask schema`: regenerates `docs/schema/graph.schema.json` and `rules.schema.json`.
   - `cargo xtask install`: builds release binary and installs `vg`.
   - `cargo xtask dist`: packages release archive and checksum in `target/dist`.
@@ -396,6 +423,7 @@ Decided but unimplemented (details in [docs/backlogs/](docs/backlogs/)):
 - Verified live sessions with Codex CLI or Cursor (`vg setup --codex|--cursor` follow docs; unchecked by `vg doctor`).
 - Loading hooks when starting Claude Code in a subfolder without local settings (workaround: run `vg setup` in subfolder).
 - Empirically tuned thresholds for kind clustering, kind judgment, and Vault implicit links (defaults are from one project/model).
+- Drift warnings when a trace evidence line disappears, and the file hook handing over trace links (step 8; [0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)).
 - Fuzzy matching of Intent design relations to similar term names (currently reported `unchecked`).
 - Following re-exports, imports made by macros, and dynamic calls in `vg verify`. (The concept map `.vg/ontology/concepts` is written by hand; generating it was decided against.)
 - Extracting facts from Vault pages (decided against, not postponed; [0044](docs/decisions/0044-vault-pages-are-nodes-in-the-cache.md)).

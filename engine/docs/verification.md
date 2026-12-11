@@ -646,3 +646,22 @@ The user ran a Claude Code session in a test project with three waiting rules an
 - The tests of the section are in `crates/vg-cli/tests/verify.rs`, `crates/vg-verify/tests/intent_check.rs` and `crates/vg-verify/tests/code_facts.rs`. They run `vg verify` with only `git` on `PATH` and no model server, and check that two runs print the same bytes and leave `git status --short` empty.
 - `cargo xtask ci` passed on 2026-12-10 with the section in place: comments, names, fmt, clippy, tests and the license check. `cargo deny` warned that `serde_derive 1.0.229` is a yanked version, and the warning does not fail the check.
 - Not yet seen: a run in CI of another repository and a version move of ast-grep.
+
+## The trace on the record branch (decision 0071)
+
+Measured on 2026-12-11 on the development Mac (Apple M5 Max, 36 GB, macOS 27.0.1, git 2.54.0) with the release build of `vg` from this branch.
+
+The first recording and the recording after one new commit were timed in a made-up team repository with 1,000 first-parent commits on `main` ([decision 0071](decisions/0071-trace-layer-on-the-configured-branch.md)). The first commit adds two intent files (100 `at` places `src/mN.rs#fN_M` over 20 Rust files, and 10 invariants each covered by one test file) and the code. Each later commit changes one source file; every 50th changes a defined line. After `git gc`, `vg trace record` timed with `/usr/bin/time`:
+
+| Case | Time | Printed |
+| --- | --- | --- |
+| first recording, 1,000 commits | 16.41 s | `recorded 1000 commits of main: 110 links changed, 0 without an evidence line` |
+| first recording again, 1,001 commits, trace and `cache/trace-tip` removed (two runs) | 16.43 s, 16.40 s | `recorded 1001 commits of main: 110 links changed, ...` |
+| after one new commit (four runs) | 0.28 to 0.29 s | `recorded 1 commits of main: 0 links changed, ...` |
+| no new commit | 0.05 s | `recorded 0 commits of main: ...` |
+
+- There is no limit on these times, because the hook does not wait for the recorder. The first recording used 9.9 s of user time and 5.0 s of system time. The recorder added `ontology/trace/` to `.vg/.gitignore`, which lacked it, and `git status` showed only that line. `vg verify` in that repository printed 110 Convergence lines, 0 `Broken trace` lines and `Intent layer: 0 failed, 0 unchecked`. The script is not kept in the repository.
+- `cargo xtask measure`, the whole `session-start` hook in a project with one intent item: median 15.2 ms (worst 16.1 ms of 30) when the tip did not move, and 19.6 ms (worst 21.1 ms) when it moved and the recorder was started. The limit is 50 ms. After a real new commit the hook took 51.2 ms in the median (worst 64.9 ms), mostly the step-4 links read again (`refresh_links`); this case is printed and not judged. An earlier run the same day gave 15.1 ms, 20.0 ms and 50.9 ms. The other cases of the same run: deny 4.2 ms, file open 6.7 to 6.9 ms.
+- This repository has no `.vg` folder. `vg trace record` here printed ``vg: no ontology at <repo>/.vg. Run `vg init` in the project folder first.`` and exited 1. `vg verify` printed `FAIL  no ontology folder at <repo>/.vg` with the fix `run vg setup in the project folder`, `1 failed, 0 warning(s)`, and exited 1. It printed 0 `Broken trace` lines, because there is no trace to check. The done-when of the design (every trace link with one line and one commit, checked by the shape) was therefore seen only in the made-up repository and in the tests (`crates/vg-cli/tests/trace.rs`, `crates/vg-cli/tests/verify.rs`, `crates/vg-verify/tests/trace_shape.rs`).
+- Not yet seen: a recording in a real Claude Code session, whether the detached recorder outlives the end of a session, a shallow clone in CI, and how often an evidence line is a line that appears more than once in its file.
+- `cargo xtask ci` passed on 2026-12-11 with the trace in place: comments, names, fmt, clippy, tests and the license check. Read by hand: `trace_shape.rs` in `vg-verify` only calls `RuleChecker` and writes nothing, and the recorder (`trace.rs`, `trace_git.rs`, `trace_status.rs` in `vg-cli`) uses `vg-model`, `vg-store` and `vg-verify` but not `vg-build`, so it cannot call a model.

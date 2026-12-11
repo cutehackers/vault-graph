@@ -723,6 +723,16 @@ fn judge_with_report(invariant: &Invariant<'_>, report: &TestReport) -> (IntentV
     (IntentVerdict::Convergence, evidence)
 }
 
+fn read_first_line(invariant: &Invariant<'_>) -> String {
+    if invariant.settled.is_some() || !invariant.overlaps.is_empty() {
+        return String::new();
+    }
+    invariant
+        .lines
+        .first()
+        .map_or_else(String::new, |first| first.text.clone())
+}
+
 fn judge(
     invariant: &Invariant<'_>,
     report: Option<&TestReport>,
@@ -804,6 +814,7 @@ where
                 place: invariant.read_place(),
                 file,
                 evidence,
+                line: read_first_line(invariant),
                 commit: commit.to_owned(),
             }
         })

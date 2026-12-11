@@ -2,14 +2,18 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::Context as _;
-use vg_model::vocab;
-use vg_store::{Ontology, Store, Texts};
-use vg_verify::{AstGrepReader, ProjectState, find_new_links, read_junit_report};
+use vg_model::{is_spec_id, vocab};
+use vg_store::{Ontology, Store, Texts, read_trace_text};
+use vg_verify::{
+    AstGrepReader, ProjectState, RuleChecker, ShaclChecker, check_trace_shape, find_new_links,
+    read_junit_report,
+};
 
 use crate::rules::{format_published, format_rule_lines};
 use crate::setup::{self, Report};
 
 const FILES: [&str; 4] = ["terms.ttl", "actions.ttl", "rules.ttl", "facts.ttl"];
+const BROKEN_TRACE: &str = "Broken trace";
 
 pub(crate) fn run_git(dir: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
@@ -380,40 +384,127 @@ fn list_new_links(
         .collect()))
 }
 
+pub(crate) struct BrokenTrace {
+    pub(crate) spec: String,
+    pub(crate) file: String,
+    pub(crate) problems: Vec<String>,
+}
+
+fn read_violation_text(message: &str) -> &str {
+    match (message.find('"'), message.rfind('"')) {
+        (Some(start), Some(end)) if start < end => &message[start + 1..end],
+        _ => message,
+    }
+}
+
+fn find_trace_problems(checker: &impl RuleChecker, name: &Path, text: &str) -> Vec<String> {
+    match check_trace_shape(checker, text) {
+        Err(_) => vec!["the file is not valid Turtle".to_owned()],
+        Ok(violations) if !violations.is_empty() => {
+            let mut problems: Vec<String> = violations
+                .iter()
+                .map(|violation| {
+                    clean_field(&format!(
+                        "a trace link breaks the trace shape: {}",
+                        read_violation_text(&violation.message)
+                    ))
+                })
+                .collect();
+            problems.sort();
+            problems
+        }
+        Ok(_) => read_trace_text(name, text)
+            .err()
+            .map(|error| clean_field(&error.to_string()))
+            .into_iter()
+            .collect(),
+    }
+}
+
+pub(crate) fn find_broken_traces(store: &Store, dir: &Path) -> anyhow::Result<Vec<BrokenTrace>> {
+    let mut broken = Vec::new();
+    for path in store.list_trace_files()? {
+        let spec = path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if !is_spec_id(&spec) {
+            continue;
+        }
+        let file = path
+            .strip_prefix(dir)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let problems = match std::fs::read_to_string(&path) {
+            Ok(text) => find_trace_problems(&ShaclChecker, Path::new(&file), &text),
+            Err(error) => vec![clean_field(&format!("cannot read the file: {error}"))],
+        };
+        if !problems.is_empty() {
+            broken.push(BrokenTrace {
+                spec,
+                file,
+                problems,
+            });
+        }
+    }
+    Ok(broken)
+}
+
+fn list_broken_trace_lines(dir: &Path) -> anyhow::Result<Vec<String>> {
+    Ok(find_broken_traces(&Store::open(dir), dir)?
+        .iter()
+        .flat_map(|trace| {
+            trace.problems.iter().map(|problem| {
+                format!("{BROKEN_TRACE}\t{}:\t{}\t{problem}", trace.spec, trace.file)
+            })
+        })
+        .collect())
+}
+
 fn print_intent_section(
     dir: &Path,
     base: Option<&str>,
     report_text: Option<&str>,
 ) -> anyhow::Result<usize> {
     let project_files = list_project_files(dir);
-    let Some(section) = crate::intent::check_intent_section(
+    let section = crate::intent::check_intent_section(
         dir,
         project_files.as_deref(),
         report_text,
         &find_base_commit(dir, base)
             .map(|_| read_head(dir))
             .unwrap_or_default(),
-    )?
-    else {
+    )?;
+    let trace_lines = list_broken_trace_lines(dir)?;
+    if section.is_none() && trace_lines.is_empty() {
         return Ok(0);
-    };
+    }
     println!("\n## Intent layer\n");
-    for line in &section.lines {
+    let mut failed = trace_lines.len();
+    let mut unchecked = 0;
+    if let Some(section) = &section {
+        for line in &section.lines {
+            println!("{line}");
+        }
+        failed += section.failed;
+        unchecked = section.unchecked;
+    }
+    for line in &trace_lines {
         println!("{line}");
     }
-    match list_new_links(dir, base, project_files.as_deref())? {
-        Ok(links) => {
-            for line in links {
-                println!("{line}");
+    if section.is_some() {
+        match list_new_links(dir, base, project_files.as_deref())? {
+            Ok(links) => {
+                for line in links {
+                    println!("{line}");
+                }
             }
+            Err(reason) => println!("\nNew links not checked: {reason}"),
         }
-        Err(reason) => println!("\nNew links not checked: {reason}"),
     }
-    println!(
-        "\nIntent layer: {} failed, {} unchecked",
-        section.failed, section.unchecked
-    );
-    Ok(section.failed)
+    println!("\nIntent layer: {failed} failed, {unchecked} unchecked");
+    Ok(failed)
 }
 
 fn read_test_report(path: &Path) -> anyhow::Result<String> {

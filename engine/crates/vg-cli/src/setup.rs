@@ -9,6 +9,8 @@ use vg_store::{OriginalProblem, Sharing, Store};
 
 use crate::project;
 use crate::tester::GateTester;
+use crate::trace_git::find_record_branch;
+use crate::trace_status::{State, TraceStatus, read_status};
 
 pub(crate) const INSTALL_LINE: &str = "curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh";
 
@@ -402,11 +404,43 @@ fn set_up_solo_claude(
     Ok(local_path)
 }
 
+fn set_up_record_branch(store: &Store, dir: &Path, named: Option<&str>) -> anyhow::Result<()> {
+    let kept = match named {
+        Some(_) => None,
+        None => store.read_config()?.trace.branch,
+    };
+    if let Some(branch) = kept {
+        println!("record branch: {branch} (kept; change it with `vg setup --branch <name>`)");
+        return Ok(());
+    }
+    let Some(branch) = named
+        .map(str::to_owned)
+        .or_else(|| crate::links::find_default_branch(dir))
+    else {
+        println!(
+            "record branch: none found (no origin/HEAD, origin/main, origin/master, main or master). Run `vg setup --branch <name>` to choose one"
+        );
+        return Ok(());
+    };
+    store.write_record_branch(&branch)?;
+    println!(
+        "record branch: {branch} ({})",
+        store.locate_config().display()
+    );
+    if crate::links::find_default_tip(dir, Some(&branch)).is_none() {
+        println!(
+            "git has no branch {branch} yet, so spec links are not read until it does. Fetch it or run `vg setup --branch <name>`"
+        );
+    }
+    Ok(())
+}
+
 pub(crate) fn set_up(
     explicit: Option<&Path>,
     absolute: bool,
     codex: bool,
     cursor: bool,
+    branch: Option<&str>,
 ) -> anyhow::Result<()> {
     let dir = find_project_dir(explicit)?;
     let binary = if absolute {
@@ -435,6 +469,7 @@ pub(crate) fn set_up(
     let store = Store::open(&dir);
     store.init(sharing)?;
     println!("ontology folder: {}", store.locate_root().display());
+    set_up_record_branch(&store, &dir, branch)?;
     match sharing {
         Sharing::Team => {
             write_json(&settings_path, settings)?;
@@ -1124,6 +1159,76 @@ fn check_models(report: &mut Report, store: &Store) {
     }
 }
 
+pub(crate) fn describe_trace_status(status: Option<&TraceStatus>) -> String {
+    let Some(status) = status else {
+        return "trace record: not recorded yet".to_owned();
+    };
+    let state = match status.state {
+        State::Running { .. } => "running",
+        State::Done => "done",
+        State::Failed => "failed",
+    };
+    let mut text = format!(
+        "trace record: {state}, last commit {}, {} commits recorded",
+        status.commit.as_deref().unwrap_or("none"),
+        status.count
+    );
+    if let Some(error) = &status.error {
+        text.push_str(&format!(", error: {error}"));
+    }
+    text
+}
+
+pub(crate) fn show_trace_status(explicit: Option<&Path>) -> anyhow::Result<()> {
+    let store = project::open_existing(explicit)?;
+    println!("{}", describe_trace_status(read_status(&store).as_ref()));
+    Ok(())
+}
+
+fn check_record_branch(report: &mut Report, store: &Store, dir: &Path) {
+    if crate::gitflow::run_git(dir, &["rev-parse", "--git-dir"]).is_none() {
+        report.warn(
+            "not in a git repository, so vg records no trace",
+            "run vg in a git repository to record which spec items the code keeps",
+        );
+        return;
+    }
+    let Ok(config) = store.read_config() else {
+        return;
+    };
+    match find_record_branch(dir, config.trace.branch.as_deref()) {
+        Ok(branch) => report.note_ok(&format!("record branch is {}", branch.name)),
+        Err(err) => report.warn(
+            &format!("{err}, so vg records no trace"),
+            "name the branch with `vg setup --branch <name>`",
+        ),
+    }
+}
+
+fn check_trace(report: &mut Report, store: &Store, dir: &Path) {
+    match crate::gitflow::find_broken_traces(store, dir) {
+        Ok(broken) => {
+            for trace in broken {
+                report.fail(
+                    &format!("{} is broken: {}", trace.file, trace.problems.join("; ")),
+                    "rebuild it with `vg trace record`",
+                );
+            }
+        }
+        Err(err) => report.fail(
+            &format!("the trace files cannot be listed: {err:#}"),
+            "rebuild them with `vg trace record`",
+        ),
+    }
+    check_record_branch(report, store, dir);
+    let status = read_status(store);
+    let text = describe_trace_status(status.as_ref());
+    match status.map(|status| status.state) {
+        Some(State::Failed) => report.warn(&text, "run `vg trace record` and read what it prints"),
+        _ => report.note_ok(&text),
+    }
+}
+
 pub(crate) fn run_doctor(explicit: Option<&Path>) -> anyhow::Result<()> {
     let dir = find_project_dir(explicit)?;
     let store = project::open(Some(&dir), None)?;
@@ -1139,6 +1244,7 @@ pub(crate) fn run_doctor(explicit: Option<&Path>) -> anyhow::Result<()> {
     check_hooks_running_twice(&mut report, &dir, sharing);
     check_dialog_hooks(&mut report, &dir);
     check_mcp(&mut report, &dir, sharing);
+    check_trace(&mut report, &store, &dir);
     check_models(&mut report, &store);
     println!("\n{} failed, {} warning(s)", report.failed, report.warned);
     anyhow::ensure!(report.failed == 0, "{} check(s) failed", report.failed);

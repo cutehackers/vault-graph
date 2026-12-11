@@ -747,7 +747,7 @@ fn committed_settings_work_for_everyone_and_block_nobody_without_the_engine() {
     assert!(mcp_config.contains(r#""command": "vg""#));
     assert_eq!(
         std::fs::read_to_string(dir.path().join(".vg/.gitignore")).unwrap(),
-        "sessions/\ncache/\n.lock\nlocal.toml\nontology/log/\nontology/proposed/\nontology/held/\n"
+        "sessions/\ncache/\n.lock\nlocal.toml\nontology/log/\nontology/proposed/\nontology/held/\nontology/trace/\n"
     );
 
     let call = json!({

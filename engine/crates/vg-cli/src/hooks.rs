@@ -11,7 +11,11 @@ use vg_verify::{
 };
 
 use crate::commands::check_and_log;
+use crate::links::{RecordBranch, find_default_tip};
 use crate::rules::describe;
+use crate::trace_status::{
+    State, TRACE_STATUS, TraceStatus, TraceTip, read_status, read_tip, take_notice, write_status,
+};
 use crate::{HookKind, project};
 
 const MAX_ITEMS: usize = 5;
@@ -308,7 +312,105 @@ fn handle_session_start(store: &Store) -> anyhow::Result<Option<Answer>> {
     crate::links::refresh_links(store);
     refresh_the_file_index(store);
     find_the_places(store);
+    start_the_recorder(store);
     Ok(None)
+}
+
+fn find_the_record_tip(
+    project: &Path,
+    configured: Option<&str>,
+    cached: Option<&TraceTip>,
+) -> Option<RecordBranch> {
+    match (configured, cached) {
+        (Some(name), _) => find_default_tip(project, Some(name)),
+        (None, Some(tip)) => {
+            find_default_tip(project, Some(&tip.branch)).or_else(|| find_default_tip(project, None))
+        }
+        (None, None) => find_default_tip(project, None),
+    }
+}
+
+fn is_recorded(cached: Option<&TraceTip>, found: &RecordBranch) -> bool {
+    cached.is_some_and(|tip| tip.commit == found.tip && tip.branch == found.name)
+}
+
+fn is_recorder_running(store: &Store) -> bool {
+    read_status(store).is_some_and(|status| matches!(status.state, State::Running { .. }))
+}
+
+fn start_the_recorder(store: &Store) {
+    let Some(project) = store.locate_root().parent() else {
+        return;
+    };
+    let cached = read_tip(store);
+    let configured = crate::links::read_configured_branch(store);
+    let Some(found) = find_the_record_tip(project, configured.as_deref(), cached.as_ref()) else {
+        return;
+    };
+    if is_recorded(cached.as_ref(), &found) || is_recorder_running(store) {
+        return;
+    }
+    let before = store.read_cache(TRACE_STATUS).ok().flatten();
+    let process = match spawn_the_recorder(project) {
+        Ok(process) => process,
+        Err(err) => {
+            eprintln!("vg hook: the trace recorder did not start: {err}");
+            return;
+        }
+    };
+    if store.read_cache(TRACE_STATUS).ok().flatten() != before {
+        return;
+    }
+    if let Err(err) = write_status(store, &TraceStatus::make_running(process)) {
+        eprintln!("vg hook: the trace status was not written: {err}");
+    }
+}
+
+fn spawn_the_recorder(project: &Path) -> std::io::Result<u32> {
+    let mut command = std::process::Command::new(std::env::current_exe()?);
+    command
+        .arg("--project")
+        .arg(project)
+        .args(["trace", "record", "--background"])
+        .current_dir(project)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        command.process_group(0);
+    }
+    command.spawn().map(|child| child.id())
+}
+
+fn format_trace_notice(status: &TraceStatus) -> String {
+    match status.state {
+        State::Failed => format!(
+            "[vg] The trace recording failed: {}. Nothing new was recorded; the next session starts it again, or run `vg trace record` in the project folder. Tell the user about this.",
+            status
+                .error
+                .as_deref()
+                .unwrap_or("no reason was left")
+                .trim_end_matches('.')
+        ),
+        State::Done | State::Running { .. } => match status.count {
+            0 => "[vg] The trace recording finished: no new commits of the record branch needed recording.".to_owned(),
+            1 => "[vg] The trace recording finished: 1 commit of the record branch was recorded.".to_owned(),
+            count => format!(
+                "[vg] The trace recording finished: {count} commits of the record branch were recorded."
+            ),
+        },
+    }
+}
+
+fn tell_the_trace_notice(store: &Store) -> Option<String> {
+    take_notice(store).map(|status| format_trace_notice(&status))
+}
+
+fn join_parts(parts: impl IntoIterator<Item = Option<String>>) -> Option<String> {
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
 fn measure_the_originals(store: &Store) -> Fingerprint {
@@ -528,7 +630,8 @@ fn handle_prompt(
     if !answers_now {
         return Ok(None);
     }
-    Ok(find_context_for_a_prompt(store, &input.prompt)?.map(Answer::Context))
+    let context = find_context_for_a_prompt(store, &input.prompt)?;
+    Ok(join_parts([tell_the_trace_notice(store), context]).map(Answer::Context))
 }
 
 fn tell_about_the_last_prompt(store: &Store, session_id: &str) -> Option<String> {
@@ -554,14 +657,12 @@ fn handle_post_tool(store: &Store, input: &HookInput) -> Option<Answer> {
         tool: input.tool_name.clone(),
         input: input.tool_input.clone(),
     };
-    let parts: Vec<String> = [
+    join_parts([
+        tell_the_trace_notice(store),
         tell_about_the_last_prompt(store, &input.session_id),
         tell_about_the_file(store, &input.session_id, input.cwd.as_deref(), &call),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    (!parts.is_empty()).then(|| Answer::Context(parts.join("\n")))
+    ])
+    .map(Answer::Context)
 }
 
 fn format_decision(kind: &str, reason: &str) -> String {
@@ -829,10 +930,11 @@ fn handle_pre_tool(
         if !tells_about_files {
             return Ok(None);
         }
-        return Ok(
-            tell_about_the_file(store, &session_id, input.cwd.as_deref(), &call)
-                .map(Answer::FileContext),
-        );
+        return Ok(join_parts([
+            tell_the_trace_notice(store),
+            tell_about_the_file(store, &session_id, input.cwd.as_deref(), &call),
+        ])
+        .map(Answer::FileContext));
     };
     if let Some(fields) = call.input.as_object() {
         for text in fields.values().filter_map(serde_json::Value::as_str) {

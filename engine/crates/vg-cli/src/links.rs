@@ -7,9 +7,9 @@ use vg_verify::INTENT_LINKS;
 
 use crate::gitflow::run_git;
 
-const HEAD_LINE: &str = "vg-intent-links 1";
+const HEAD_LINE: &str = "vg-intent-links 2";
 const SEEN_WORK: &str = "# work ";
-const DEFAULT_BRANCHES: [&str; 5] = [
+pub(crate) const DEFAULT_BRANCHES: [&str; 5] = [
     "origin/HEAD",
     "origin/main",
     "origin/master",
@@ -32,6 +32,7 @@ const REF_FILES: [&str; 6] = [
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Observed {
+    branch: String,
     tip: String,
     seen_work: BTreeSet<String>,
     links: BTreeSet<(String, String)>,
@@ -40,11 +41,14 @@ struct Observed {
 impl Observed {
     fn parse(text: &str) -> Option<Self> {
         let mut lines = text.lines();
-        let tip = lines.next()?.strip_prefix(HEAD_LINE)?.trim().to_owned();
-        if tip.is_empty() {
+        let head = lines.next()?.strip_prefix(HEAD_LINE)?;
+        let mut fields = head.split_whitespace();
+        let (branch, tip) = (fields.next()?.to_owned(), fields.next()?.to_owned());
+        if fields.next().is_some() {
             return None;
         }
         let mut observed = Self {
+            branch,
             tip,
             ..Self::default()
         };
@@ -59,7 +63,7 @@ impl Observed {
     }
 
     fn format(&self) -> String {
-        let mut out = format!("{HEAD_LINE} {}\n", self.tip);
+        let mut out = format!("{HEAD_LINE} {} {}\n", self.branch, self.tip);
         for iri in &self.seen_work {
             out.push_str(&format!("{SEEN_WORK}{iri}\n"));
         }
@@ -213,27 +217,73 @@ fn list_implemented(body: &str) -> Vec<String> {
     items
 }
 
-fn find_default_tip(project: &Path) -> Option<String> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RecordBranch {
+    pub(crate) name: String,
+    pub(crate) tip: String,
+}
+
+fn read_commit(project: &Path, name: &str) -> Option<String> {
+    run_git(
+        project,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{name}^{{commit}}"),
+        ],
+    )
+    .map(|text| text.trim().to_owned())
+    .filter(|hash| !hash.is_empty())
+}
+
+pub(crate) fn find_default_tip(project: &Path, configured: Option<&str>) -> Option<RecordBranch> {
+    if let Some(name) = configured {
+        return read_commit(project, name).map(|tip| RecordBranch {
+            name: name.to_owned(),
+            tip,
+        });
+    }
     DEFAULT_BRANCHES.iter().find_map(|name| {
-        run_git(
-            project,
-            &[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                &format!("{name}^{{commit}}"),
-            ],
-        )
-        .map(|text| text.trim().to_owned())
-        .filter(|hash| !hash.is_empty())
+        read_commit(project, name).map(|tip| RecordBranch {
+            name: (*name).to_owned(),
+            tip,
+        })
     })
+}
+
+pub(crate) fn find_default_branch(project: &Path) -> Option<String> {
+    let found = find_default_tip(project, None)?;
+    run_git(
+        project,
+        &[
+            "rev-parse",
+            "--abbrev-ref",
+            "--verify",
+            "--quiet",
+            &found.name,
+        ],
+    )
+    .map(|text| text.trim().to_owned())
+    .filter(|name| !name.is_empty() && name != "HEAD")
+    .or(Some(found.name))
+}
+
+pub(crate) fn read_configured_branch(store: &Store) -> Option<String> {
+    match store.read_config() {
+        Ok(config) => config.trace.branch,
+        Err(err) => {
+            eprintln!("vg hook: the record branch was not read: {err}");
+            None
+        }
+    }
 }
 
 fn is_ancestor(project: &Path, older: &str, newer: &str) -> bool {
     run_git(project, &["merge-base", "--is-ancestor", older, newer]).is_some()
 }
 
-fn find_first_range(project: &Path, tip: &str) -> String {
+pub(crate) fn find_intent_start(project: &Path, tip: &str) -> Option<String> {
     let first = run_git(
         project,
         &[
@@ -246,19 +296,18 @@ fn find_first_range(project: &Path, tip: &str) -> String {
             INTENT_FOLDER,
         ],
     )
-    .and_then(|text| text.lines().next().map(str::to_owned));
-    match first {
-        Some(first)
-            if run_git(
-                project,
-                &["rev-parse", "--verify", "--quiet", &format!("{first}^")],
-            )
-            .is_some() =>
-        {
-            format!("{first}^..{tip}")
-        }
-        _ => tip.to_owned(),
-    }
+    .and_then(|text| text.lines().next().map(str::to_owned))?;
+    run_git(
+        project,
+        &["rev-parse", "--verify", "--quiet", &format!("{first}^")],
+    )
+    .map(|text| text.trim().to_owned())
+    .filter(|hash| !hash.is_empty())
+}
+
+fn find_first_range(project: &Path, tip: &str) -> String {
+    find_intent_start(project, tip)
+        .map_or_else(|| tip.to_owned(), |start| format!("{start}..{tip}"))
 }
 
 fn read_branch_commits(project: &Path, prefix: &str, step: &Step) -> Vec<Step> {
@@ -336,14 +385,22 @@ pub(crate) fn refresh_links(store: &Store) {
     let Some(project) = store.locate_root().parent() else {
         return;
     };
-    let Some(tip) = find_default_tip(project) else {
+    let configured = read_configured_branch(store);
+    let Some(RecordBranch { name: branch, tip }) = find_default_tip(project, configured.as_deref())
+    else {
+        if let Some(name) = configured {
+            eprintln!(
+                "vg hook: the record branch {name} is not in git, so the observed links were not read. Fetch it or run `vg setup --branch <name>`"
+            );
+        }
         return;
     };
     let cached = store
         .read_cache(INTENT_LINKS)
         .ok()
         .flatten()
-        .and_then(|text| Observed::parse(&text));
+        .and_then(|text| Observed::parse(&text))
+        .filter(|cached| cached.branch == branch);
     if cached.as_ref().is_some_and(|cached| cached.tip == tip) {
         return;
     }
@@ -377,6 +434,7 @@ pub(crate) fn refresh_links(store: &Store) {
     for step in parse_log(&log, &prefix) {
         observe_step(project, &prefix, &mut observed, &step);
     }
+    observed.branch = branch;
     observed.tip = tip;
     if let Err(err) = store.write_cache(INTENT_LINKS, &observed.format()) {
         eprintln!("vg hook: the observed links were not written: {err}");
@@ -412,14 +470,32 @@ fn find_common_dir(project: &Path) -> Option<PathBuf> {
     }
 }
 
+fn list_branch_ref_files(common: &Path, branch: &str) -> Vec<PathBuf> {
+    let mut paths = vec![
+        common.join("refs/heads").join(branch),
+        common.join("refs/remotes").join(branch),
+    ];
+    if let Some(full) = branch.strip_prefix("refs/") {
+        paths.push(common.join("refs").join(full));
+    }
+    paths
+}
+
 #[must_use]
 pub(crate) fn list_ref_files(store: &Store) -> Vec<PathBuf> {
-    store
-        .locate_root()
-        .parent()
-        .and_then(find_common_dir)
-        .map(|common| REF_FILES.iter().map(|name| common.join(name)).collect())
-        .unwrap_or_default()
+    let mut paths = vec![store.locate_config()];
+    let Some(common) = store.locate_root().parent().and_then(find_common_dir) else {
+        return paths;
+    };
+    paths.extend(REF_FILES.iter().map(|name| common.join(name)));
+    if let Some(branch) = store
+        .read_config()
+        .ok()
+        .and_then(|config| config.trace.branch)
+    {
+        paths.extend(list_branch_ref_files(&common, &branch));
+    }
+    paths
 }
 
 #[cfg(test)]
@@ -441,6 +517,7 @@ mod tests {
     #[test]
     fn the_cache_text_reads_back_the_same() {
         let mut observed = Observed {
+            branch: "release".into(),
             tip: "abc".into(),
             ..Observed::default()
         };
@@ -449,6 +526,12 @@ mod tests {
             .links
             .insert(("urn:vg:intent:s-i3".into(), "src/refund.rs".into()));
         assert_eq!(Observed::parse(&observed.format()), Some(observed));
+    }
+
+    #[test]
+    fn a_cache_without_a_branch_is_read_as_none() {
+        assert_eq!(Observed::parse("vg-intent-links 1 abc\n"), None);
+        assert_eq!(Observed::parse("vg-intent-links 2 abc\n"), None);
     }
 
     #[test]

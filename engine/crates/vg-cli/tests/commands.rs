@@ -517,3 +517,60 @@ fn an_id_can_be_shortened_to_its_start() {
     assert!(run_vg(dir.path(), &["rules", "retire", "no"], "").ok);
     assert!(!run_vg(dir.path(), &["rules", "retire", "zzz"], "").ok);
 }
+
+#[test]
+fn doctor_names_the_record_branch_and_shows_the_trace_status() {
+    let dir = make_team_project();
+    let run = run_vg(dir.path(), &["doctor"], "");
+    assert!(run.ok, "{}{}", run.out, run.err);
+    assert!(run.out.contains("ok    record branch is "), "{}", run.out);
+    assert!(
+        run.out.contains("ok    trace record: not recorded yet"),
+        "{}",
+        run.out
+    );
+
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    std::fs::create_dir_all(dir.path().join(".vg/cache")).unwrap();
+    std::fs::write(
+        dir.path().join(".vg/cache/trace-status"),
+        format!(
+            "vg-trace-status 1\nstate failed\ncommit {commit}\ncount 3\nerror the disk is full\n"
+        ),
+    )
+    .unwrap();
+    let run = run_vg(dir.path(), &["doctor"], "");
+    assert!(
+        run.ok,
+        "a failed record is a warning: {}{}",
+        run.out, run.err
+    );
+    assert!(
+        run.out.contains(&format!(
+            "warn  trace record: failed, last commit {commit}, 3 commits recorded, error: the disk is full"
+        )),
+        "{}",
+        run.out
+    );
+    assert!(
+        run.out.contains("fix: run `vg trace record`"),
+        "{}",
+        run.out
+    );
+    let status = run_vg(dir.path(), &["trace", "status"], "");
+    assert!(status.ok, "{}", status.err);
+    assert!(
+        status.out.contains("error: the disk is full"),
+        "{}",
+        status.out
+    );
+
+    let alone = make_project();
+    let run = run_vg(alone.path(), &["doctor"], "");
+    assert!(
+        run.out
+            .contains("warn  not in a git repository, so vg records no trace"),
+        "{}",
+        run.out
+    );
+}

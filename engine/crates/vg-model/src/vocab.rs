@@ -58,6 +58,12 @@ pub const VALUE: &str = "urn:vg:ns:value";
 pub const WORK_RECORD: &str = "urn:vg:ns:WorkRecord";
 pub const IMPLEMENTS: &str = "urn:vg:ns:implements";
 pub const CHANGES_FILE: &str = "urn:vg:ns:changesFile";
+pub const TRACE_LINK: &str = "urn:vg:ns:TraceLink";
+pub const TRACES: &str = "urn:vg:ns:traces";
+pub const PLACE: &str = "urn:vg:ns:place";
+pub const IN_FILE: &str = "urn:vg:ns:inFile";
+pub const EVIDENCE_LINE: &str = "urn:vg:ns:evidenceLine";
+pub const AT_COMMIT: &str = "urn:vg:ns:atCommit";
 pub const INTENT_LINKS: [&str; 5] = [BASED_ON, DEPENDS_ON, COVERS, DECIDES, SUPERSEDES];
 
 pub const HEADER: &str = "@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .\n\
