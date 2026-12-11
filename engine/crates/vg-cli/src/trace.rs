@@ -12,7 +12,7 @@ use vg_verify::{
 };
 
 use crate::TraceAction;
-use crate::links::find_intent_start;
+use crate::links::{IntentStart, find_intent_start};
 use crate::project;
 use crate::sharing::find_sharing;
 use crate::trace_git::{
@@ -293,7 +293,11 @@ fn list_first_commits(project: &Path, sharing: Sharing, tip: &str) -> anyhow::Re
     match sharing {
         Sharing::Solo => Ok(vec![tip.to_owned()]),
         Sharing::Team => {
-            let start = find_intent_start(project, tip);
+            let start = match find_intent_start(project, tip) {
+                IntentStart::Absent => return Ok(Vec::new()),
+                IntentStart::FromRoot => None,
+                IntentStart::After(start) => Some(start),
+            };
             list_first_parent(project, start.as_deref(), tip)
                 .context("cannot list the commits of the record branch")
         }

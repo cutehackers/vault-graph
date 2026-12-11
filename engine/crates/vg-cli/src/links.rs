@@ -283,8 +283,14 @@ fn is_ancestor(project: &Path, older: &str, newer: &str) -> bool {
     run_git(project, &["merge-base", "--is-ancestor", older, newer]).is_some()
 }
 
-pub(crate) fn find_intent_start(project: &Path, tip: &str) -> Option<String> {
-    let first = run_git(
+pub(crate) enum IntentStart {
+    Absent,
+    FromRoot,
+    After(String),
+}
+
+pub(crate) fn find_intent_start(project: &Path, tip: &str) -> IntentStart {
+    let Some(first) = run_git(
         project,
         &[
             "log",
@@ -296,18 +302,23 @@ pub(crate) fn find_intent_start(project: &Path, tip: &str) -> Option<String> {
             INTENT_FOLDER,
         ],
     )
-    .and_then(|text| text.lines().next().map(str::to_owned))?;
+    .and_then(|text| text.lines().next().map(str::to_owned)) else {
+        return IntentStart::Absent;
+    };
     run_git(
         project,
         &["rev-parse", "--verify", "--quiet", &format!("{first}^")],
     )
     .map(|text| text.trim().to_owned())
     .filter(|hash| !hash.is_empty())
+    .map_or(IntentStart::FromRoot, IntentStart::After)
 }
 
 fn find_first_range(project: &Path, tip: &str) -> String {
-    find_intent_start(project, tip)
-        .map_or_else(|| tip.to_owned(), |start| format!("{start}..{tip}"))
+    match find_intent_start(project, tip) {
+        IntentStart::After(start) => format!("{start}..{tip}"),
+        IntentStart::Absent | IntentStart::FromRoot => tip.to_owned(),
+    }
 }
 
 fn read_branch_commits(project: &Path, prefix: &str, step: &Step) -> Vec<Step> {
