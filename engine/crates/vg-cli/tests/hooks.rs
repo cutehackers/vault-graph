@@ -750,7 +750,7 @@ fn trace_items_keep_the_limits_and_a_long_line_is_cut() {
     for n in 1..=7 {
         blocks.push(make_spec_block(
             &format!("D{n}"),
-            &format!("Pay decision {n}"),
+            &format!("Pay decision {n} {}", "t".repeat(150)),
             &[("at", "src/pay.rs#decide")],
         ));
         links.push(make_trace_link(
@@ -763,16 +763,20 @@ fn trace_items_keep_the_limits_and_a_long_line_is_cut() {
     import_spec(dir.path(), blocks, json!([]));
     write_trace(dir.path(), &links);
     let out = open_file(dir.path(), "t5", "src/pay.rs");
-    let context = out
-        .split("Approved spec items")
-        .nth(1)
-        .unwrap_or_default()
-        .to_owned();
-    assert_eq!(context.matches("recorded line: ").count(), 5, "{out}");
-    assert!(context.contains(&format!("{}…", "a".repeat(100))), "{out}");
-    assert!(!context.contains(&"a".repeat(121)), "{out}");
-    assert!(context.chars().count() <= 1300, "{out}");
-    assert!(!out.contains(NO_LONGER), "{out}");
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    let context = answer["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap();
+    assert!(tell_intent(context), "{context}");
+    assert_eq!(context.chars().count(), 1201, "{context}");
+    assert!(context.ends_with('…'), "{context}");
+    assert!(context.matches("\n- decision D").count() <= 5, "{context}");
+    assert!(
+        context.contains(&format!("{}…", "a".repeat(100))),
+        "{context}"
+    );
+    assert!(!context.contains(&"a".repeat(121)), "{context}");
+    assert!(!context.contains(NO_LONGER), "{context}");
 }
 
 #[test]
