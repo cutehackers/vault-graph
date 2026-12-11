@@ -961,147 +961,147 @@ table.compare th { background: var(--panel); }
 <article class="block" id="A1"
   data-covers="D1, D3, D13, I1"
   data-check="engine/crates/vg-verify/tests/intent_check.rs, engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="verify.rs a1_*, intent_check.rs a1_*">
+  data-evidence="intent_check.rs a1_defined_symbol_converges_with_its_line_text_and_block, a1_impl_line_alone_converges_for_the_type; verify.rs a1_defined_function_converges_and_a_renamed_one_is_absence_with_exit_one (bake-verify.log ok)">
 <h3>A1. 정의 줄이 있으면 Convergence이고, 없으면 Absence와 exit 1이다</h3>
 <p>at이 <code>src/refund.rs#validate</code>인 설계 관계를 임시 프로젝트에 import한다. <code>pub fn validate</code>가 있으면 Convergence와 그 줄이 나오고 exit 0이다. 이름을 바꾸면 Absence와 exit 1이다. <code>impl Store</code> 줄만 있는 파일의 #Store는 Convergence다.</p>
 </article>
 <article class="block" id="A2"
   data-covers="D8, D4, F8"
   data-check="engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="verify.rs a2_*">
+  data-evidence="verify.rs a2_missing_file_is_absence_and_a_place_outside_is_unchecked_and_counted (bake-verify.log ok)">
 <h3>A2. 없는 파일은 Absence이고, 프로젝트 밖 경로는 확인 못 함이다</h3>
 <p>at 파일을 지우면 Absence와 exit 1이다. at이 <code>../other/x.rs</code>면 확인 못 함과 exit 0이고, 출력 끝에 그 수가 나온다.</p>
 </article>
 <article class="block" id="A3"
   data-covers="D11, D19, D20, D29, F7, F9, F10"
   data-check="engine/crates/vg-verify/tests/intent_check.rs, engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="intent_check.rs a3_*, f7_*; verify.rs a3_*">
+  data-evidence="intent_check.rs a3_import_line_converges_whatever_the_rel, a3_relation_without_the_line_is_absence, a3_concept_missing_from_the_map_is_unchecked_with_candidates_from_at, a3_map_line_without_files_is_absence_at_the_map_line, f7_file_on_two_map_lines_belongs_to_the_first_line; import_resolve.rs a21_rust_imports_resolve_through_the_module_tree_and_workspace_crates; verify.rs a3_relation_converges_on_a_link_line_and_an_unmapped_concept_is_unchecked_with_a_candidate (bake-verify.log ok)">
 <h3>A3. 설계 관계는 코드 그림의 화살표로 통과하고, 지도에 없는 개념은 후보와 함께 확인 못 함이다</h3>
 <p>지도에 <code>주문: src/order.rs</code>, <code>환불 요청: src/refund.rs</code>가 있다. order.rs의 <code>use crate::refund::RefundRequest;</code>나 <code>use crate::refund::*;</code>로 &quot;주문 has 환불 요청&quot;이 Convergence다. rel을 바꿔도 같고, 줄을 지우면 Absence다. refund.rs에 <code>Error</code>가 있어도 order.rs에 <code>use thiserror::Error;</code>만 있으면 Absence다. 지도에 없는 개념의 관계는 후보와 함께 확인 못 함, 맞는 파일이 없는 지도 줄은 Absence다.</p>
 </article>
 <article class="block" id="A4"
   data-covers="D12, D22, F3"
   data-check="engine/crates/vg-verify/tests/intent_check.rs, engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="intent_check.rs a4_*, f3_*; verify.rs a4_*">
+  data-evidence="intent_check.rs a4_test_name_starting_with_the_id_converges, a4_as_i32_and_api3_call_are_absence, a4_invariant_without_a_covering_acceptance_is_absence, f3_manual_check_only_is_unchecked_with_the_acceptance_id; verify.rs a4_test_name_with_the_id_converges_without_starting_a_test_process (bake-verify.log ok)">
 <h3>A4. 불변 조건은 덮는 수용 기준의 check 파일에 ID로 시작하는 테스트가 있으면 통과한다</h3>
 <p>check 파일에 <code>fn i3_refund_never_exceeds_payment()</code>가 있으면 Convergence다. <code>as i32</code>, <code>fn api3_call()</code>만 있거나 덮는 수용 기준이 없으면 Absence다. check가 &quot;수동:&quot;뿐이면 확인 못 함이다. 테스트 프로세스는 뜨지 않는다.</p>
 </article>
 <article class="block" id="A5"
   data-covers="D14"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
-  data-evidence="intent_check.rs a5_*">
+  data-evidence="intent_check.rs a5_file_place_and_line_range_place_converge_when_the_file_exists, a5_file_place_and_line_range_place_are_absence_without_the_file (bake-verify.log ok)">
 <h3>A5. 파일만 적은 자리와 줄 범위 자리는 파일이 있으면 통과한다</h3>
 <p><code>src/refund.rs</code>와 <code>src/refund.rs:10-20@abc1234</code>는 파일이 있으면 Convergence이고 근거는 파일 경로, 없으면 Absence다.</p>
 </article>
 <article class="block" id="A6"
   data-covers="D9, D15, D29, F4"
   data-check="engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="verify.rs a6_*, f4_*">
+  data-evidence="verify.rs a6_added_link_between_concepts_without_a_relation_is_divergence_and_exit_zero, a6_new_file_not_yet_added_to_git_gives_divergence, a6_relation_in_a_spec_or_an_explicit_base_at_head_gives_no_divergence, a6_unknown_base_prints_one_reason_line_and_checks_the_rest, f4_outside_git_prints_a_reason_and_map_checks_are_unchecked (bake-verify.log ok)">
 <h3>A6. 기준 commit에 없던 개념 사이 화살표가 스펙에 없으면 Divergence로 보고만 한다</h3>
 <p>branch에서 src/refund.rs에 <code>use crate::payment::Payment;</code>를 더하고 환불 요청과 결제 사이 관계가 없으면 Divergence와 그 줄이 나오고 exit 0이다. 기준 commit에 이미 있던 화살표와 지도 밖 파일의 import는 나오지 않는다. git 저장소가 아니면 까닭 한 줄이 나온다.</p>
 </article>
 <article class="block" id="A7"
   data-covers="D5, D6, F1, F2"
   data-check="engine/crates/vg-verify/tests/intent_check.rs, engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="verify.rs a7_*; intent_check.rs a7_*">
+  data-evidence="verify.rs a7_without_intent_the_output_has_no_intent_section, a7_broken_intent_file_is_a_failure_naming_it_and_others_are_still_checked; intent_check.rs a7_superseded_item_is_skipped (bake-verify.log ok)">
 <h3>A7. 대체된 항목은 건너뛰고, intent가 없으면 출력이 그대로이고, 깨진 intent는 실패다</h3>
 <p>대체된 블록의 symbol이 없어도 결과가 없다. intent 폴더가 없으면 vg verify 출력과 exit code가 전과 같다. 깨진 intent 파일은 이름이 든 실패 줄과 exit 1이다.</p>
 </article>
 <article class="block" id="A8"
   data-covers="D10, D18, I3, I4"
   data-check="engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="verify.rs a8_*">
+  data-evidence="verify.rs a8_lines_have_four_tab_fields_no_line_numbers_same_bytes_and_write_nothing (bake-verify.log ok)">
 <h3>A8. vg verify가 Intent layer 절을 줄 번호 없는 정해진 형식으로 찍고 아무것도 쓰지 않는다</h3>
 <p>한 줄은 결과 이름, <code>(스펙 ID):(블록 ID)</code>, 파일, 근거 글을 탭으로 나눈다. 파일 칸에 <code>:줄</code>이 없고 출력 어디에도 줄 번호가 없다. 두 번 돌리면 같은 바이트이고, 돌린 뒤 <code>git status --short</code>는 비어 있다.</p>
 </article>
 <article class="block" id="A9"
   data-covers="D2, F5, F6"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
-  data-evidence="intent_check.rs a9_*">
+  data-evidence="intent_check.rs a9_import_turned_into_a_comment_is_absence, a9_name_inside_a_string_is_absence, a9_file_path_inside_a_string_converges, a9_real_import_converges_and_broken_bytes_are_read (bake-verify.log ok)">
 <h3>A9. 주석으로 끈 import와 문자열 속 이름은 근거가 아니고, 문자열 속 경로는 근거다</h3>
 <p><code>src/order.rs</code>에 <code>// use crate::refund::RefundRequest;</code>만 있으면 &quot;주문 has 환불 요청&quot;은 Absence다. <code>&quot;RefundRequest&quot;</code> 문자열만 있어도 Absence다. 문자열 <code>&quot;src/refund.rs&quot;</code>가 있으면 Convergence다. 깨진 바이트가 든 파일도 읽는다.</p>
 </article>
 <article class="block" id="A10"
   data-covers="I2, D7, D16, D21"
   data-check="engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="verify.rs a10_*">
+  data-evidence="verify.rs a10_only_git_on_path_and_untracked_files_are_evidence (bake-verify.log ok)">
 <h3>A10. 모델 서버와 외부 검색 프로그램 없이 확인이 끝난다</h3>
 <p>PATH에 git만 두고 모델 서버 설정 없이 vg verify가 Intent 확인을 마친다. add하지 않은 새 파일의 정의도 근거가 된다. vg-verify의 Cargo.toml에는 vg-build, vg-reason, ignore, grep이 없다.</p>
 </article>
 <article class="block" id="A11"
   data-covers="D17, F13"
   data-check="수동: bake 저장소에서 Absence가 있는 트리로 bake verify를 돌려 실패와 첫 실패 줄이 나오는지 본다. vg를 PATH에서 빼거나 intent 파일을 지우고 돌려 한 줄만 찍고 테스트 결과로 끝나는지 본다"
-  data-evidence="수동: verification.md 네 경우, bake verify-vg.spec.ts pass 8">
+  data-evidence="수동: bake 저장소에서 Absence가 있는 트리로 bake verify를 돌려 실패와 첫 실패 줄이 나오는지 봅니다. vg를 PATH에서 빼거나 intent 파일을 지운 뒤 돌려, 한 줄만 찍고 테스트 결과로 끝나는지 봅니다.">
 <h3>A11. bake verify는 vg verify가 실패하면 검증을 실패로 기록한다</h3>
 <p>실제 bake task 하나로 확인하고 engine/docs/verification.md에 적는다.</p>
 </article>
 <article class="block" id="A12"
   data-covers="D7, D16, D10, D21, D27"
   data-check="수동: engine에서 xtask ci를 돌려 주석, 이름, fmt, clippy, 테스트, 라이선스 검사가 모두 통과하는지 본다"
-  data-evidence="xtask ci 통과">
+  data-evidence="수동: engine에서 xtask ci를 돌려 주석, 이름, fmt, clippy, 테스트, 라이선스 검사가 모두 통과하는지 봅니다.">
 <h3>A12. 프로젝트 검사가 통과하고 문서가 바뀐다</h3>
 <p>ARCHITECTURE.md의 vg verify 줄과 Intent layer 절이 바뀐다. engine/docs/decisions/에 0069 파일이 생기고 outline의 쓰임과 바꿀 조건을 적는다. workspace에 ast-grep 세 crate가 <code>=0.51.3</code>으로 있다. ast_grep crate는 <code>code_facts/ast_grep.rs</code>에서만 쓰이고 <code>AstGrep::new</code>는 없다.</p>
 </article>
 <article class="block" id="A13"
   data-covers="D23, F12"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
-  data-evidence="intent_check.rs a13_*">
+  data-evidence="intent_check.rs a13_same_id_of_two_specs_in_one_check_file_is_an_overlap, a13_slug_before_the_id_settles_the_overlap (bake-verify.log ok)">
 <h3>A13. 두 스펙이 한 check 파일에서 같은 ID를 쓰면 겹침이고, slug를 붙이면 풀린다</h3>
 <p>두 스펙의 불변 조건이 같은 ID(i3)와 같은 check 파일을 쓴다. <code>fn i3_refund…</code> 하나만 있으면 겹침과 함께 둘 다 확인 못 함이다. 이름을 <code>refund_i3_…</code>로 바꾸면 refund 스펙의 것만 Convergence다.</p>
 </article>
 <article class="block" id="A14"
   data-covers="D24, F11"
   data-check="engine/crates/vg-verify/tests/intent_check.rs, engine/crates/vg-cli/tests/verify.rs"
-  data-evidence="intent_check.rs a14_*; verify.rs a14_*, f11_*">
+  data-evidence="intent_check.rs a14_failed_testcase_is_an_invariant_violation; verify.rs a14_failed_report_case_is_an_invariant_violation_naming_it_with_exit_one, f11_missing_or_unreadable_report_prints_one_failure_line_and_exits_one (bake-verify.log ok)">
 <h3>A14. JUnit 보고서의 실패는 Invariant violation이고 exit 1이다</h3>
 <p>보고서의 <code>refund::tests::i3_refund_caps</code>가 failure면 Invariant violation과 그 이름이 나오고 exit 1이다. 통과면 &quot;보고서 통과&quot;가 붙는다. 맞는 이름이 없으면 Absence, 보고서 파일이 없으면 실패 한 줄과 exit 1이다.</p>
 </article>
 <article class="block" id="A15"
   data-covers="D25"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
-  data-evidence="intent_check.rs a15_*">
+  data-evidence="intent_check.rs a15_name_outside_the_rule_is_a_candidate_under_absence, a15_no_candidates_when_a_line_follows_the_rule (bake-verify.log ok)">
 <h3>A15. 규격 밖 이름은 후보로만 나오고 결과는 Absence다</h3>
 <p>check 파일에 <code>fn refund_never_exceeds_payment_i3()</code>만 있으면 Absence 아래에 그 줄과 &quot;ID 뒤에 이름이 이어지지 않음&quot;이 나온다. 규격에 맞는 줄이 있으면 후보는 나오지 않는다.</p>
 </article>
 <article class="block" id="A16"
   data-covers="D13, D26, D28, F16"
   data-check="engine/crates/vg-verify/tests/code_facts.rs"
-  data-evidence="code_facts.rs golden_*, every_*">
+  data-evidence="code_facts.rs golden_facts_match_each_example, every_built_language_has_a_golden_example, every_outline_language_example_has_an_outline_definition (bake-verify.log ok)">
 <h3>A16. 켠 언어마다 골든 테스트가 기대 사실과 같다</h3>
 <p><code>tests/code_facts/&lt;언어&gt;/</code>마다 예제와 정렬된 기대 사실이 있다. 예제는 정의, 맨 위와 안쪽 import, 주석으로 끈 import, 문자열 속 이름과 경로, 테스트 함수를 담는다. 켠 언어마다 outline 규칙이 하나 이상 읽힌다. Dart 정의는 공통 노드 표로 나온다.</p>
 </article>
 <article class="block" id="A17"
   data-covers="I3, D21"
   data-check="engine/crates/vg-verify/tests/code_facts.rs"
-  data-evidence="code_facts.rs facts_of_engine_*">
+  data-evidence="code_facts.rs facts_of_engine_crates_are_the_same_twice (bake-verify.log ok)">
 <h3>A17. engine/crates 전체의 사실 요약을 두 번 뽑으면 같다</h3>
 <p>engine/crates 아래 파일의 사실 요약을 두 번 만들면 바이트까지 같다. 판정 테스트는 손으로 만든 파일 사실로 돈다.</p>
 </article>
 <article class="block" id="A18"
   data-covers="D28, D26"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
-  data-evidence="intent_check.rs a18_*">
+  data-evidence="intent_check.rs a18_dart_definition_and_import_converge (bake-verify.log ok)">
 <h3>A18. Dart 파일의 정의와 import로 확인이 통과한다</h3>
 <p><code>lib/refund.dart#RefundRequest</code> 자리는 <code>class RefundRequest</code>로 Convergence다. <code>lib/order.dart</code>의 <code>import 'refund.dart';</code>로 &quot;주문 has 환불 요청&quot;이 Convergence다.</p>
 </article>
 <article class="block" id="A19"
   data-covers="D28, F15"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
-  data-evidence="intent_check.rs a19_*">
+  data-evidence="intent_check.rs a19_symbol_in_a_language_not_built_is_unchecked_with_the_language_name (bake-verify.log ok)">
 <h3>A19. 빌드에 없는 언어의 #Symbol 자리는 언어 이름과 함께 확인 못 함이다</h3>
 <p><code>src/Main.kt#Main</code>은 확인 못 함이고 결과에 Kotlin이 나온다. 모르는 확장자의 #Symbol 자리도 같다. 파일만 적은 <code>src/Main.kt</code>는 있으면 Convergence다. exit code는 0이다.</p>
 </article>
 <article class="block" id="A20"
   data-covers="F14, F17, D27"
   data-check="engine/crates/vg-verify/tests/intent_check.rs"
-  data-evidence="intent_check.rs a20_*">
+  data-evidence="intent_check.rs a20_definitions_left_in_a_file_missing_a_brace_still_converge, a20_absence_in_a_file_with_a_syntax_error_says_so, a20_reader_error_leaves_only_that_place_unchecked (bake-verify.log ok)">
 <h3>A20. 구문 오류는 결과에 표시되고, 읽기 오류는 그 자리만 확인 못 함이다</h3>
 <p>닫는 괄호가 빠진 파일에서도 남은 정의는 Convergence이고, 그 파일의 Absence 줄에는 구문 오류가 함께 나온다. 읽기 오류를 내는 가짜 코드 읽기로 돌리면 그 자리만 확인 못 함이다.</p>
 </article>
 <article class="block" id="A21"
   data-covers="D30, F18"
   data-check="engine/crates/vg-verify/tests/import_resolve.rs"
-  data-evidence="">
+  data-evidence="import_resolve.rs a21_rust_*, a21_typescript_*, a21_python_*, a21_go_*, a21_java_*, a21_dart_* (bake-verify.log &quot;test result: ok. 6 passed&quot;); intent_check.rs f18_import_of_a_missing_file_leaves_the_relation_unchecked">
 <h3>A21. 켠 언어마다 import가 기대한 파일, 프로젝트 밖, 못 풂으로 풀린다</h3>
 <p>tests/import_resolve/&lt;언어&gt;/마다 설정 파일과 작은 프로젝트가 있다. 상대 경로, 프로젝트 앞부분(<code>crate::</code>, go.mod 모듈, <code>package:</code>, tsconfig 별칭), 프로젝트 밖 이름, 없는 파일을 가리키는 import가 각각 기대한 결과로 풀린다. 다른 모듈의 같은 이름은 그 모듈 파일로 풀린다.</p>
 </article>
