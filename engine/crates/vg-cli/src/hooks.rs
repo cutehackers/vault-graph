@@ -873,9 +873,14 @@ fn is_kept_in_another_file(project: &Path, item: &IntentShown) -> bool {
             && !path
                 .components()
                 .any(|part| matches!(part, std::path::Component::ParentDir));
-        is_inside
-            && read_the_opened_lines(&project.join(path))
-                .is_some_and(|lines| lines.contains(&other.evidence_line))
+        if !is_inside {
+            return false;
+        }
+        let full = project.join(path);
+        match read_the_opened_lines(&full) {
+            Some(lines) => lines.contains(&other.evidence_line),
+            None => full.exists(),
+        }
     })
 }
 

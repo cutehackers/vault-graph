@@ -847,6 +847,12 @@ fn a_line_that_moved_to_another_file_is_not_said_to_be_gone() {
     std::fs::write(dir.path().join("src/cart.rs"), "fn cart() {}\n").unwrap();
     let out = open_file(dir.path(), "v2", "src/order.rs");
     assert!(out.contains(NO_LONGER), "{out}");
+    std::fs::write(dir.path().join("src/cart.rs"), "x".repeat(1024 * 1024 + 1)).unwrap();
+    let out = open_file(dir.path(), "v3", "src/order.rs");
+    assert!(!out.contains(NO_LONGER), "{out}");
+    std::fs::remove_file(dir.path().join("src/cart.rs")).unwrap();
+    let out = open_file(dir.path(), "v4", "src/order.rs");
+    assert!(out.contains(NO_LONGER), "{out}");
     assert_eq!(read_trace_folder(dir.path()), before);
 }
 
