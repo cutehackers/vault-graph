@@ -789,11 +789,65 @@ fn a_changed_trace_file_remakes_the_table_and_a_broken_one_is_skipped() {
     assert!(out.contains("design relation M12"), "{out}");
     std::fs::write(
         dir.path().join(".vg/cache/intent-places"),
-        "vg-intent-places 1\n\"\"\n{}\n",
+        "vg-intent-places 2\n\"\"\n{}\n",
     )
     .unwrap();
     let out = open_file(dir.path(), "t7", "src/order.rs");
     assert!(out.contains("design relation M12"), "{out}");
+}
+
+fn commit_project(project: &Path) -> String {
+    run_git(project, &["init", "-q", "-b", "work"]);
+    run_git(project, &["add", "-A"]);
+    run_git(project, &["commit", "-q", "-m", "work"]);
+    run_git(project, &["rev-parse", "HEAD"]).trim().to_owned()
+}
+
+#[test]
+fn a_link_of_a_commit_the_branch_has_not_received_is_not_said_to_be_gone() {
+    let dir = make_order_project("use crate::refund::Other;\n");
+    let head = commit_project(dir.path());
+    let out = open_file(dir.path(), "u1", "src/order.rs");
+    assert!(
+        out.contains(&format!("recorded line: {IMPORT_LINE}")),
+        "{out}"
+    );
+    assert!(!out.contains(NO_LONGER), "{out}");
+    let mut link = make_trace_link(
+        "M12",
+        "Order has Refund request",
+        "src/order.rs",
+        IMPORT_LINE,
+    );
+    link.commit = head;
+    write_trace(dir.path(), &[link]);
+    let out = open_file(dir.path(), "u2", "src/order.rs");
+    assert!(out.contains(NO_LONGER), "{out}");
+}
+
+#[test]
+fn a_line_that_moved_to_another_file_is_not_said_to_be_gone() {
+    let dir = make_order_project("fn order() {}\n");
+    std::fs::write(dir.path().join("src/cart.rs"), "use crate::refund::Cart;\n").unwrap();
+    let place = "Order has Refund request";
+    write_trace(
+        dir.path(),
+        &[
+            make_trace_link("M12", place, "src/order.rs", IMPORT_LINE),
+            make_trace_link("M12", place, "src/cart.rs", "use crate::refund::Cart;"),
+        ],
+    );
+    let before = read_trace_folder(dir.path());
+    let out = open_file(dir.path(), "v1", "src/order.rs");
+    assert!(
+        out.contains(&format!("recorded line: {IMPORT_LINE}")),
+        "{out}"
+    );
+    assert!(!out.contains(NO_LONGER), "{out}");
+    std::fs::write(dir.path().join("src/cart.rs"), "fn cart() {}\n").unwrap();
+    let out = open_file(dir.path(), "v2", "src/order.rs");
+    assert!(out.contains(NO_LONGER), "{out}");
+    assert_eq!(read_trace_folder(dir.path()), before);
 }
 
 fn run_git(dir: &Path, args: &[&str]) -> String {

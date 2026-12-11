@@ -34,7 +34,7 @@ pub use intent::{
 };
 pub use intent_check::{IntentFinding, IntentVerdict, check_intent, check_intent_items};
 pub use intent_places::{
-    INTENT_LINKS, INTENT_PLACES, INTENT_PLACES_FORMAT, IntentPlaces, IntentShown,
+    INTENT_LINKS, INTENT_PLACES, INTENT_PLACES_FORMAT, IntentPlaces, IntentShown, OtherEvidence,
     list_place_sources, normalize_place, parse_observed_links,
 };
 pub use invariant_check::check_invariants;

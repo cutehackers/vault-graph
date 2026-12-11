@@ -4,7 +4,7 @@ use std::fs;
 
 use vg_model::{IntentId, TraceLink};
 use vg_store::{IntentEntry, IntentLayer, Store};
-use vg_verify::{Fingerprint, IntentPlaces, list_place_sources};
+use vg_verify::{Fingerprint, IntentPlaces, OtherEvidence, list_place_sources};
 
 const SPEC: &str = "2026-12-10-refund";
 const OLD_SPEC: &str = "2026-11-01-refund";
@@ -77,7 +77,7 @@ fn the_place_cache_reads_back_only_with_the_same_fingerprint_and_format() {
     let read = IntentPlaces::parse_fresh(&text, &measure()).unwrap();
     assert_eq!(read, places);
     assert_eq!(read.find("src/refund.rs")[0].block, "I3");
-    let other = text.replacen("vg-intent-places 2", "vg-intent-places 999", 1);
+    let other = text.replacen("vg-intent-places 3", "vg-intent-places 999", 1);
     assert_eq!(IntentPlaces::parse_fresh(&other, &measure()), None);
     assert_eq!(
         IntentPlaces::parse_fresh("vg-intent-places 1\n", &measure()),
@@ -256,9 +256,9 @@ fn a_cache_text_of_format_1_is_discarded() {
     let fingerprint = Fingerprint::measure(&[]);
     let places = IntentPlaces::build(&make_layer(), &[], &[]);
     let text = places.format(&fingerprint).unwrap();
-    assert!(text.starts_with("vg-intent-places 2\n"));
+    assert!(text.starts_with("vg-intent-places 3\n"));
     assert_eq!(IntentPlaces::parse_fresh(&text, &fingerprint), Some(places));
-    let old = text.replacen("vg-intent-places 2", "vg-intent-places 1", 1);
+    let old = text.replacen("vg-intent-places 3", "vg-intent-places 1", 1);
     assert_eq!(IntentPlaces::parse_fresh(&old, &fingerprint), None);
 }
 
@@ -280,4 +280,53 @@ fn the_place_sources_name_the_trace_files_so_a_trace_change_remakes_the_table() 
     let places = IntentPlaces::build(&make_layer(), &[], &[]);
     let text = places.format(&added).unwrap();
     assert_eq!(IntentPlaces::parse_fresh(&text, &changed), None);
+}
+
+#[test]
+fn a_trace_cell_carries_its_commit_and_the_other_files_of_the_same_place() {
+    let layer = make_items_layer(vec![
+        make_relation(SPEC, "M2", "Refund", "uses", "Payment"),
+        make_item(SPEC, "D4", "Refund is validated", &["src/a.rs#validate"]),
+    ]);
+    let place = "Refund uses Payment";
+    let links = [
+        make_link(SPEC, "M2", place, "src/a.rs", "use crate::payment::Pay;"),
+        make_link(
+            SPEC,
+            "M2",
+            place,
+            "src/b.rs",
+            "use crate::payment::Payment;",
+        ),
+        make_link(
+            SPEC,
+            "D4",
+            "src/a.rs#validate",
+            "src/a.rs",
+            "fn validate() {}",
+        ),
+    ];
+    let places = IntentPlaces::build(&layer, &[], &links);
+    let relation = places
+        .find("src/a.rs")
+        .iter()
+        .find(|shown| shown.block == "M2")
+        .unwrap();
+    assert_eq!(relation.commit, COMMIT);
+    assert_eq!(
+        relation.other_files,
+        [OtherEvidence {
+            file: "src/b.rs".into(),
+            evidence_line: "use crate::payment::Payment;".into(),
+        }]
+    );
+    let decision = places
+        .find("src/a.rs")
+        .iter()
+        .find(|shown| shown.block == "D4")
+        .unwrap();
+    assert!(decision.other_files.is_empty());
+    let fingerprint = Fingerprint::measure(&[]);
+    let text = places.format(&fingerprint).unwrap();
+    assert_eq!(IntentPlaces::parse_fresh(&text, &fingerprint), Some(places));
 }
