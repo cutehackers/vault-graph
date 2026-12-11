@@ -26,6 +26,7 @@ const SCRIPT_FORMS: &[&str] = &[
 const SCRIPT_EXTENSIONS: &[&str] = &[".js", ".jsx", ".mjs", ".cjs"];
 const SCRIPT_FILE_EXTENSIONS: &[&str] = &["ts", "tsx", "cts", "mts", "js", "jsx", "mjs", "cjs"];
 const JAVA_EXTENSION: &str = ".java";
+const JAVA_PACKAGE_DEPTH: usize = 2;
 const GO_EXTENSION: &str = ".go";
 const GO_TEST_SUFFIX: &str = "_test.go";
 
@@ -122,18 +123,30 @@ impl ImportResolver {
             .collect()
     }
 
-    fn find_module(&self, root: &str, segments: &[&str], forms: &[&str]) -> Option<String> {
+    fn find_module(
+        &self,
+        root: &str,
+        segments: &[&str],
+        forms: &[&str],
+    ) -> Option<(String, usize)> {
         let mut found = None;
         let mut dir = root.to_owned();
-        for segment in segments {
+        for (at, segment) in segments.iter().enumerate() {
             dir = join_path(&dir, segment)?;
             if let Some(file) = self.find_first(&dir, forms) {
-                found = Some(file);
+                found = Some((file, at + 1));
             } else if !self.has_folder(&dir) {
                 break;
             }
         }
         found
+    }
+
+    fn found_module(found: Option<(String, usize)>, segments: &[&str], target: &str) -> Resolution {
+        match found {
+            Some((file, used)) if segments.len() - used <= 1 => Resolution::Files(vec![file]),
+            _ => Resolution::Unresolved(format!("{target} points to no file")),
+        }
     }
 
     pub(crate) fn resolve(&self, from: &str, link: &Link) -> Vec<(String, Resolution)> {
@@ -271,7 +284,9 @@ impl ImportResolver {
                 }
             }
         };
-        for segment in segments {
+        let last = segments.len().saturating_sub(1);
+        for (at, segment) in segments.into_iter().enumerate() {
+            let is_last = at == last;
             if segment == "*" || segment == "self" {
                 break;
             }
@@ -279,6 +294,9 @@ impl ImportResolver {
             let dir = dir.trim_start_matches('/').to_owned();
             match self.find_first(&dir, RUST_FORMS) {
                 Some(file) => module = (file, dir),
+                None if !is_last && segment.starts_with(|c: char| c.is_lowercase() || c == '_') => {
+                    return Resolution::Unresolved(format!("{target} points to no file"));
+                }
                 None => break,
             }
         }
@@ -382,16 +400,24 @@ impl ImportResolver {
             }
             let found = self
                 .find_module(&base, &segments, PYTHON_FORMS)
-                .or_else(|| self.find_first(&base, &["/__init__.py"]));
-            return Self::found(found, target);
+                .or_else(|| {
+                    self.find_first(&base, &["/__init__.py"])
+                        .map(|file| (file, 0))
+                });
+            return Self::found_module(found, &segments, target);
         }
         let own_folder = read_parent(from).to_owned();
-        self.manifests
+        let found = self
+            .manifests
             .python_roots
             .iter()
             .chain(std::iter::once(&own_folder))
-            .find_map(|root| self.find_module(root, &segments, PYTHON_FORMS))
-            .map_or(Resolution::Outside, |file| Resolution::Files(vec![file]))
+            .filter_map(|root| self.find_module(root, &segments, PYTHON_FORMS))
+            .max_by_key(|(_, used)| *used);
+        match found {
+            None => Resolution::Outside,
+            found => Self::found_module(found, &segments, target),
+        }
     }
 
     fn list_go_package(&self, dir: &str, target: &str) -> Resolution {
@@ -448,12 +474,27 @@ impl ImportResolver {
                 Resolution::Files(files)
             };
         }
-        (1..=segments.len())
+        if let Some(files) = (1..=segments.len())
             .rev()
             .map(|count| format!("{}{JAVA_EXTENSION}", segments[..count].join("/")))
             .map(|suffix| self.list_ending_with(&suffix))
             .find(|files| !files.is_empty())
-            .map_or(Resolution::Outside, Resolution::Files)
+        {
+            return Resolution::Files(files);
+        }
+        let in_project_package = (JAVA_PACKAGE_DEPTH..segments.len()).any(|count| {
+            let folder = segments[..count].join("/");
+            let inner = format!("/{folder}/");
+            self.files.iter().any(|path| {
+                path.ends_with(JAVA_EXTENSION)
+                    && (path.starts_with(&inner[1..]) || path.contains(&inner))
+            })
+        });
+        if in_project_package {
+            Resolution::Unresolved(format!("{target} points to no file"))
+        } else {
+            Resolution::Outside
+        }
     }
 
     fn resolve_dart(&self, from: &str, target: &str) -> Resolution {

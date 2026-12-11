@@ -475,6 +475,31 @@ fn a6_added_link_between_concepts_without_a_relation_is_divergence_and_exit_zero
 }
 
 #[test]
+fn a6_new_file_not_yet_added_to_git_gives_divergence() {
+    let dir = make_project();
+    make_branch_with_new_link(dir.path());
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "환불 요청: src/refund/\n결제: src/payment.rs\n",
+    );
+    write_file(
+        dir.path(),
+        "src/refund/extra.rs",
+        "use crate::payment::Payment;\n",
+    );
+    let run = run_vg(dir.path(), &["verify", "--base", "HEAD"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(
+        run.out.contains(
+            "Divergence\tconcepts:환불 요청 -> 결제\tsrc/refund/extra.rs\tuse crate::payment::Payment;"
+        ),
+        "{}",
+        run.out
+    );
+}
+
+#[test]
 fn a6_relation_in_a_spec_or_an_explicit_base_at_head_gives_no_divergence() {
     let dir = make_project();
     make_branch_with_new_link(dir.path());

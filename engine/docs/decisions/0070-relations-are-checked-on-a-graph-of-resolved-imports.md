@@ -19,5 +19,6 @@ A name says nothing about where it is defined, so any check on names passes for 
 
 - Re-exports are not followed: an arrow stops at the file that re-exports.
 - Imports made by macros, dynamic imports and aliases the table does not know cannot be resolved, and leave the relation Unchecked when nothing else links.
-- In Rust, `crate::a::b` where `a` is no module file is taken as an item of the crate root. In Python and Java a name found nowhere in the project is taken as outside.
+- In Rust, a lowercase part that names no module file and is not the last part cannot be resolved, so a module declared inline with `mod name { }` is not followed. The case of a part is the Rust naming convention, which the compiler warns about, not a rule of the language.
+- In Python and Java a name found nowhere in the project is taken as outside. In Java a missing class is unresolved only when the first two parts of its package are a folder of the project.
 - The base graph of new links is resolved with the manifests of the working tree.

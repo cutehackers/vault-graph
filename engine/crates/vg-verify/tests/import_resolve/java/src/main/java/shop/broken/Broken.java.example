@@ -1,0 +1,5 @@
+package shop.broken;
+
+import shop.refund.Gone;
+
+public class Broken {}

@@ -86,7 +86,7 @@ use IntentVerdict::{Absence, Convergence, Unchecked};
 
 #[test]
 fn a21_rust_imports_resolve_through_the_module_tree_and_workspace_crates() {
-    let map = "주문: src/order.rs\n환불: src/refund.rs\n다른: src/other.rs\n같은 이름: src/same_name.rs\n묶음: src/glob.rs\n안쪽: src/nested/\n결제: crates/pay/\n결제 사용: src/uses_pay.rs\n";
+    let map = "주문: src/order.rs\n환불: src/refund.rs\n다른: src/other.rs\n같은 이름: src/same_name.rs\n묶음: src/glob.rs\n안쪽: src/nested/\n결제: crates/pay/\n결제 사용: src/uses_pay.rs\n깨짐: src/broken.rs\n변형: src/variant.rs\n";
     let findings = check(
         "rust",
         map,
@@ -97,6 +97,8 @@ fn a21_rust_imports_resolve_through_the_module_tree_and_workspace_crates() {
             ("묶음", "환불"),
             ("안쪽", "환불"),
             ("결제 사용", "결제"),
+            ("깨짐", "환불"),
+            ("변형", "환불"),
         ],
     );
     assert_verdicts(
@@ -108,7 +110,16 @@ fn a21_rust_imports_resolve_through_the_module_tree_and_workspace_crates() {
             Convergence,
             Convergence,
             Convergence,
+            Unchecked,
+            Convergence,
         ],
+    );
+    assert!(
+        findings[6]
+            .evidence
+            .contains("crate::gone::Thing points to no file"),
+        "{}",
+        findings[6].evidence
     );
     assert_eq!(findings[0].evidence, "use crate::refund::RefundRequest;");
     assert_eq!(findings[2].evidence, "use crate::other::Error;");
@@ -143,7 +154,7 @@ fn a21_typescript_imports_resolve_relative_paths_aliases_and_workspace_packages(
 
 #[test]
 fn a21_python_imports_resolve_in_source_roots_and_relative_packages() {
-    let map = "주문: src/shop/order.py\n환불: src/shop/refund.py\n상대: src/shop/relative.py\n모듈: src/shop/module.py\n밖: src/shop/outside.py\n";
+    let map = "주문: src/shop/order.py\n환불: src/shop/refund.py\n상대: src/shop/relative.py\n모듈: src/shop/module.py\n밖: src/shop/outside.py\n깨짐: src/shop/broken.py\n상대 깨짐: src/shop/broken_relative.py\n";
     let findings = check(
         "python",
         map,
@@ -152,9 +163,21 @@ fn a21_python_imports_resolve_in_source_roots_and_relative_packages() {
             ("상대", "환불"),
             ("모듈", "환불"),
             ("밖", "환불"),
+            ("깨짐", "환불"),
+            ("상대 깨짐", "환불"),
         ],
     );
-    assert_verdicts(&findings, &[Convergence, Convergence, Convergence, Absence]);
+    assert_verdicts(
+        &findings,
+        &[
+            Convergence,
+            Convergence,
+            Convergence,
+            Absence,
+            Unchecked,
+            Unchecked,
+        ],
+    );
 }
 
 #[test]
@@ -171,7 +194,7 @@ fn a21_go_imports_resolve_through_the_module_path_to_a_package_folder() {
 
 #[test]
 fn a21_java_imports_resolve_by_package_path_not_by_class_name() {
-    let map = "주문: src/main/java/shop/order/\n환불: src/main/java/shop/refund/\n다른: src/main/java/shop/other/\n같은 이름: src/main/java/shop/same/\n별표: src/main/java/shop/star/\n";
+    let map = "주문: src/main/java/shop/order/\n환불: src/main/java/shop/refund/\n다른: src/main/java/shop/other/\n같은 이름: src/main/java/shop/same/\n별표: src/main/java/shop/star/\n깨짐: src/main/java/shop/broken/\n";
     let findings = check(
         "java",
         map,
@@ -180,18 +203,27 @@ fn a21_java_imports_resolve_by_package_path_not_by_class_name() {
             ("같은 이름", "환불"),
             ("같은 이름", "다른"),
             ("별표", "환불"),
+            ("깨짐", "환불"),
         ],
     );
-    assert_verdicts(&findings, &[Convergence, Absence, Convergence, Convergence]);
+    assert_verdicts(
+        &findings,
+        &[Convergence, Absence, Convergence, Convergence, Unchecked],
+    );
 }
 
 #[test]
 fn a21_dart_imports_resolve_package_uris_through_pubspec() {
-    let map = "주문: lib/order.dart\n환불: lib/refund.dart\n상대: lib/relative.dart\n밖: lib/outside.dart\n";
+    let map = "주문: lib/order.dart\n환불: lib/refund.dart\n상대: lib/relative.dart\n밖: lib/outside.dart\n깨짐: lib/broken.dart\n";
     let findings = check(
         "dart",
         map,
-        &[("주문", "환불"), ("상대", "환불"), ("밖", "환불")],
+        &[
+            ("주문", "환불"),
+            ("상대", "환불"),
+            ("밖", "환불"),
+            ("깨짐", "환불"),
+        ],
     );
-    assert_verdicts(&findings, &[Convergence, Convergence, Absence]);
+    assert_verdicts(&findings, &[Convergence, Convergence, Absence, Unchecked]);
 }

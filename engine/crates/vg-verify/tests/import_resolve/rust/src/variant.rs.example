@@ -1,0 +1,5 @@
+use crate::refund::Status::Done;
+
+pub fn variant() -> crate::refund::Status {
+    Done
+}
