@@ -19,6 +19,6 @@ When bake writes a spec in a project with a trace, its specifier reads `vg trace
 
 ## Where it is written
 
-- [decision 0072](../decisions/0072-trace-drift-and-long-memory.md)
+- [decision 0074](../decisions/0074-trace-drift-and-long-memory.md)
 
 ## Notes
