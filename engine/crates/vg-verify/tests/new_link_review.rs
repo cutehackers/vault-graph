@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use vg_model::{KindId, RelationDefinition, TermId};
+use vg_model::{KindId, RelationDefinition, SpecExport, TermId, read_spec_export};
 use vg_store::{ConceptLine, ConceptMap, IntentEntry, IntentLayer, Ontology, StoredTerm};
 use vg_verify::{
-    FrameFit, NewLink, NewLinkReview, ReviewGroup, ReviewLine, SettledLinks, SettledPair,
-    list_new_link_review,
+    FrameFit, NewLink, NewLinkReview, RelationVerdict, ReviewGroup, ReviewLine, SettledLinks,
+    SettledPair, Unresolved, check_relations, list_new_link_review,
 };
 
 fn make_term(name: &str, kind: Option<&str>) -> StoredTerm {
@@ -186,6 +186,28 @@ fn review_sorts_lines_by_concept_names_inside_a_group() {
             (3, "환불", "결제")
         ]
     );
+}
+
+#[test]
+fn review_groups_lines_under_from_concepts_with_running_numbers() {
+    let review = list_new_link_review(
+        &[
+            make_link("환불", "배송", "src/환불/ship.rs"),
+            make_link("주문", "결제", "src/주문/pay.rs"),
+            make_link("환불", "결제", "src/환불/api.rs"),
+        ],
+        &make_ontology(),
+        &SettledLinks::default(),
+        &IntentLayer::default(),
+        &make_default_map(),
+    );
+    assert_eq!(review.groups.len(), 1);
+    let concepts: Vec<(&str, Vec<usize>)> = review.groups[0]
+        .list_concepts()
+        .into_iter()
+        .map(|(from, lines)| (from, lines.iter().map(|line| line.number).collect()))
+        .collect();
+    assert_eq!(concepts, vec![("주문", vec![1]), ("환불", vec![2, 3])]);
 }
 
 #[test]
@@ -368,6 +390,105 @@ fn review_matches_the_term_check_of_m_blocks() {
         &make_map(&["주문", "MAIN-store"]),
     );
     assert_eq!(review.groups[0].frame, FrameFit::Inside);
+}
+
+fn make_serves_export(from: &str, to: &str) -> SpecExport {
+    let value = serde_json::json!({
+        "format": 1,
+        "spec": "2026-12-11-binding",
+        "file": "docs/specs/2026-12-11-binding/spec.html",
+        "blocks": [{
+            "id": "M1",
+            "kind": "M",
+            "title": format!("{from} serves {to}"),
+            "text": "",
+            "file": "docs/specs/2026-12-11-binding/spec.html",
+            "line": 3,
+            "hash": "0a1b2c3d",
+            "fields": [
+                { "name": "from", "value": from, "line": 4 },
+                { "name": "rel", "value": "serves", "line": 5 },
+                { "name": "to", "value": to, "line": 6 },
+            ],
+        }],
+    });
+    read_spec_export(&value.to_string()).unwrap()
+}
+
+fn judge_pair(ontology: &Ontology, from: &str, to: &str) -> (FrameFit, Option<RelationVerdict>) {
+    let review = list_new_link_review(
+        &[make_link(from, to, &format!("src/{from}/use.rs"))],
+        ontology,
+        &SettledLinks::default(),
+        &IntentLayer::default(),
+        &make_map(&[from, to]),
+    );
+    let report = check_relations(ontology, &make_serves_export(from, to));
+    (
+        review.groups[0].frame,
+        report
+            .findings
+            .first()
+            .map(|finding| finding.verdict.clone()),
+    )
+}
+
+fn find_label<'a>(ontology: &'a Ontology, name: &str) -> Option<&'a str> {
+    ontology
+        .find_named_term(name)
+        .map(|term| term.label.as_str())
+}
+
+#[test]
+fn store_matching_frame_grouping_and_m_block_check_pick_the_same_term() {
+    let mut ontology = make_ontology();
+    ontology.terms[4].aliases.push("Primary-DB".to_owned());
+
+    assert_eq!(find_label(&ontology, "primary_db"), Some("main store"));
+    assert_eq!(find_label(&ontology, "결제"), Some("결제"));
+    assert_eq!(
+        judge_pair(&ontology, "primary_db", "결제"),
+        (FrameFit::Inside, None)
+    );
+
+    assert_eq!(find_label(&ontology, "알림"), None);
+    assert_eq!(
+        judge_pair(&ontology, "알림", "결제"),
+        (
+            FrameFit::Unchecked,
+            Some(RelationVerdict::Unchecked(vec![Unresolved::NoTerm(
+                "알림".to_owned()
+            )]))
+        )
+    );
+
+    assert_eq!(find_label(&ontology, "로그"), Some("로그"));
+    assert_eq!(
+        judge_pair(&ontology, "로그", "결제"),
+        (
+            FrameFit::Unchecked,
+            Some(RelationVerdict::Unchecked(vec![Unresolved::NoKind(
+                "로그".to_owned()
+            )]))
+        )
+    );
+
+    ontology.terms[4].aliases.push("알림".to_owned());
+    assert_eq!(find_label(&ontology, "알림"), Some("main store"));
+    assert_eq!(
+        judge_pair(&ontology, "알림", "결제"),
+        (FrameFit::Inside, None)
+    );
+    assert_eq!(
+        judge_pair(&ontology, "결제", "알림"),
+        (
+            FrameFit::Inside,
+            Some(RelationVerdict::Reversed {
+                from: KindId::make("store").unwrap(),
+                to: KindId::make("service").unwrap(),
+            })
+        )
+    );
 }
 
 #[test]

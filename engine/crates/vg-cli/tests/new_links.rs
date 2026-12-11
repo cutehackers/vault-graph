@@ -344,9 +344,26 @@ fn a8_to_spec_gives_a_draft_waits_and_ends_when_the_same_spec_is_imported_again(
     let dir = make_project(true);
     run_ok(dir.path(), &["new-links"]);
     let out = run_ok(dir.path(), &["new-links", "settle", "--spec", "3"]);
-    assert!(
-        out.contains("M block draft: from: 환불, rel: uses, to: 결제, at: src/refund.rs"),
-        "{out}"
+    assert!(out.contains("vg new-links draft"), "{out}");
+    assert!(out.contains("bake spec amend"), "{out}");
+    assert!(!out.contains("M block draft"), "{out}");
+    let drafts = read_drafts(dir.path(), &[]);
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(
+        read_fields(&drafts[0]),
+        vec![
+            ("from".to_owned(), "환불".to_owned()),
+            ("rel".to_owned(), "uses".to_owned()),
+            ("to".to_owned(), "결제".to_owned()),
+            ("at".to_owned(), "src/refund.rs".to_owned()),
+            (
+                "by".to_owned(),
+                format!(
+                    "사람 (vg new-links {}: \"vg new-links settle\")",
+                    read_settled_date(dir.path())
+                )
+            ),
+        ]
     );
     let waiting = run_ok(dir.path(), &["new-links"]);
     assert_eq!(
@@ -388,7 +405,10 @@ fn a8_without_a_spec_the_draft_still_comes_and_reopen_numbers_the_pair_again() {
     let dir = make_project(false);
     run_ok(dir.path(), &["new-links"]);
     let out = run_ok(dir.path(), &["new-links", "settle", "--spec", "3"]);
-    assert!(out.contains("M block draft: from: 환불"), "{out}");
+    assert!(out.contains("vg new-links draft"), "{out}");
+    let drafts = read_drafts(dir.path(), &[]);
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(drafts[0]["title"], "환불 uses 결제");
     let waiting = run_ok(dir.path(), &["new-links"]);
     assert!(waiting.contains("- 환불 -> 결제"), "{waiting}");
     run_ok(dir.path(), &["new-links", "reopen", "환불 -> 결제"]);
@@ -408,10 +428,172 @@ fn a8_rel_stays_empty_when_two_relation_definitions_join_the_kinds() {
     publish_definition(&store, "calls", &service, &service);
     run_ok(dir.path(), &["new-links"]);
     let out = run_ok(dir.path(), &["new-links", "settle", "--spec", "3"]);
-    assert!(
-        out.contains("M block draft: from: 환불, to: 결제, at: src/refund.rs"),
-        "{out}"
+    assert!(out.contains("fill rel"), "{out}");
+    let drafts = read_drafts(dir.path(), &[]);
+    assert_eq!(drafts[0]["title"], "");
+    let fields = read_fields(&drafts[0]);
+    assert_eq!(fields[0], ("from".to_owned(), "환불".to_owned()));
+    assert_eq!(fields[1], ("rel".to_owned(), String::new()));
+    assert_eq!(fields[2], ("to".to_owned(), "결제".to_owned()));
+    assert_eq!(fields[3], ("at".to_owned(), "src/refund.rs".to_owned()));
+}
+
+const SPEC_BLOCK_KEYS: [&str; 8] = [
+    "id", "kind", "title", "text", "file", "line", "hash", "fields",
+];
+
+fn read_drafts(project: &Path, pair: &[&str]) -> Vec<Value> {
+    let mut args = vec!["new-links", "draft"];
+    args.extend_from_slice(pair);
+    let out = run_ok(project, &args);
+    let drafts: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("not JSON: {out}"));
+    let drafts = drafts.as_array().unwrap().clone();
+    for block in &drafts {
+        let keys: Vec<&str> = block
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, SPEC_BLOCK_KEYS, "{block}");
+        assert_eq!(block["id"], "", "{block}");
+        assert_eq!(block["kind"], "M", "{block}");
+        assert!(block["line"].is_u64(), "{block}");
+        for field in block["fields"].as_array().unwrap() {
+            assert!(field["name"].is_string(), "{field}");
+            assert!(field["value"].is_string(), "{field}");
+            assert!(field["line"].is_u64(), "{field}");
+        }
+        let names: Vec<String> = read_fields(block)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, ["from", "rel", "to", "at", "by"], "{block}");
+    }
+    drafts
+}
+
+fn read_fields(block: &Value) -> Vec<(String, String)> {
+    block["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|field| {
+            (
+                field["name"].as_str().unwrap().to_owned(),
+                field["value"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn read_field(block: &Value, name: &str) -> String {
+    read_fields(block)
+        .into_iter()
+        .find(|(field, _)| field == name)
+        .map(|(_, value)| value)
+        .unwrap_or_default()
+}
+
+fn read_settled_date(project: &Path) -> String {
+    let at = read_judgments(project)
+        .iter()
+        .rev()
+        .find(|judgment| judgment["action"] == "new_link_to_spec")
+        .and_then(|judgment| judgment["at"].as_u64())
+        .unwrap();
+    vg_store::format_date(at)
+}
+
+#[test]
+fn a8_the_draft_carries_the_words_said_in_the_conversation() {
+    let dir = make_project(false);
+    let list = call_mcp(dir.path(), "vg_review", &json!({ "action": "list" }));
+    assert!(list.contains("3. 환불 -> 결제"), "{list}");
+    wait_for_the_clock();
+    say(dir.path(), "s1", "3번은 스펙에 추가");
+    let done = settle_in_conversation(dir.path(), "3번은 스펙에 추가", &[3], &[]);
+    assert!(done.contains("3. 환불 -> 결제: add to the spec"), "{done}");
+    assert!(done.contains("vg new-links draft"), "{done}");
+    let judgments = read_judgments(dir.path());
+    assert_eq!(judgments[0]["details"]["words"], "3번은 스펙에 추가");
+    let drafts = read_drafts(dir.path(), &[]);
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(
+        read_field(&drafts[0], "by"),
+        format!(
+            "사람 (vg new-links {}: \"3번은 스펙에 추가\")",
+            read_settled_date(dir.path())
+        )
     );
+}
+
+#[test]
+fn a8_a_named_pair_gives_only_that_block_in_either_direction() {
+    let dir = make_project(false);
+    run_ok(dir.path(), &["new-links"]);
+    run_ok(dir.path(), &["new-links", "settle", "--spec", "2,3"]);
+    assert_eq!(read_drafts(dir.path(), &[]).len(), 2);
+    let one = read_drafts(dir.path(), &["결제 -> 환불"]);
+    assert_eq!(one.len(), 1, "{one:?}");
+    assert_eq!(read_field(&one[0], "from"), "환불");
+    assert_eq!(read_field(&one[0], "to"), "결제");
+    let other = read_drafts(dir.path(), &["주문 -> 결제"]);
+    assert_eq!(read_field(&other[0], "from"), "주문");
+    let none = run_vg(dir.path(), &["new-links", "draft", "알림 -> 주문"]);
+    assert_ne!(none.code, Some(0), "{}", none.out);
+    assert!(none.err.contains("알림 -> 주문"), "{}", none.err);
+}
+
+#[test]
+fn a8_an_old_judgment_line_without_words_gives_only_the_date() {
+    let dir = make_project(false);
+    run_ok(dir.path(), &["new-links"]);
+    run_ok(dir.path(), &["new-links", "settle", "--spec", "3"]);
+    let path = dir.path().join(JUDGMENTS);
+    let lines: Vec<String> = read_judgments(dir.path())
+        .into_iter()
+        .map(|mut judgment| {
+            judgment["details"].as_object_mut().unwrap().remove("words");
+            judgment.to_string()
+        })
+        .collect();
+    fs::write(&path, format!("{}\n", lines.join("\n"))).unwrap();
+    let drafts = read_drafts(dir.path(), &[]);
+    assert_eq!(
+        read_field(&drafts[0], "by"),
+        format!("사람 (vg new-links {})", read_settled_date(dir.path()))
+    );
+}
+
+#[test]
+fn a8_nothing_waiting_gives_an_empty_array() {
+    let dir = make_project(false);
+    assert!(read_drafts(dir.path(), &[]).is_empty());
+}
+
+#[test]
+fn a8_vg_cli_runs_no_bake_command() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = vec![source];
+    while let Some(path) = files.pop() {
+        if path.is_dir() {
+            files.extend(
+                fs::read_dir(&path)
+                    .unwrap()
+                    .map(|entry| entry.unwrap().path()),
+            );
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap_or_default();
+        for line in text.lines() {
+            assert!(
+                !(line.contains("Command::new") && line.contains("bake")),
+                "{}: {line}",
+                path.display()
+            );
+        }
+    }
 }
 
 #[test]
@@ -467,7 +649,12 @@ fn a6_renamed_concept_asks_again_and_names_the_unmapped_answer() {
 #[test]
 fn f6_outside_git_prints_one_reason_line_and_no_list() {
     let dir = tempfile::tempdir().unwrap();
-    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    let store = Store::open(dir.path());
+    store.init(Sharing::Team).unwrap();
+    let service = publish_kind(&store, "service");
+    for name in ["환불", "결제", "주문", "알림", "배송"] {
+        publish_term(&store, name, &service);
+    }
     write_file(dir.path(), ".vg/ontology/concepts", MAP);
     let out = run_ok(dir.path(), &["new-links"]);
     let lines: Vec<&str> = out.lines().filter(|line| !line.trim().is_empty()).collect();
@@ -605,9 +792,112 @@ fn wait_for_the_clock() {
     std::thread::sleep(Duration::from_millis(1100));
 }
 
+const VERIFIED: &str = ".vg/cache/verified-commit";
+const ASKS_FOR_NEW_LINKS: &str = "links between concepts that no spec names";
+
+fn verify(project: &Path) {
+    let run = run_vg(project, &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(project.join(VERIFIED).exists(), "{}{}", run.out, run.err);
+}
+
+fn make_verified_project(with_spec: bool) -> tempfile::TempDir {
+    let dir = make_project(with_spec);
+    verify(dir.path());
+    dir
+}
+
+fn stop_without_new_links(project: &Path, session: &str) {
+    let out = stop(project, session);
+    assert!(!out.contains(ASKS_FOR_NEW_LINKS), "{out}");
+    assert!(!out.contains("알림 -> 주문"), "{out}");
+    assert!(!out.contains("vg doctor"), "{out}");
+}
+
+#[test]
+fn a6_before_verify_the_stop_says_nothing_and_after_a_pass_the_next_stop_shows_the_list() {
+    let dir = make_project(false);
+    stop_without_new_links(dir.path(), "s1");
+    assert_eq!(stop(dir.path(), "s1"), "");
+    assert!(!dir.path().join(SHOWN).exists());
+    verify(dir.path());
+    let reason = read_stop_reason(&stop(dir.path(), "s1"));
+    assert!(reason.contains(ASKS_FOR_NEW_LINKS), "{reason}");
+    assert!(reason.contains("1. 알림 -> 주문"), "{reason}");
+    assert_eq!(stop(dir.path(), "s1"), "");
+}
+
+#[test]
+fn a6_changed_code_or_a_new_commit_hides_the_list_until_the_next_pass() {
+    let dir = make_verified_project(false);
+    write_file(
+        dir.path(),
+        "src/ship.rs",
+        "use crate::payment::Payment;\n\npub fn ship() {}\n",
+    );
+    stop_without_new_links(dir.path(), "s1");
+    assert_eq!(stop(dir.path(), "s1"), "");
+
+    commit_all(dir.path());
+    assert_eq!(stop(dir.path(), "s1"), "");
+    stop_without_new_links(dir.path(), "s2");
+
+    verify(dir.path());
+    write_file(dir.path(), "src/extra.rs", "pub fn extra() {}\n");
+    stop_without_new_links(dir.path(), "s3");
+    fs::remove_file(dir.path().join("src/extra.rs")).unwrap();
+
+    let reason = read_stop_reason(&stop(dir.path(), "s1"));
+    assert!(reason.contains("배송 -> 결제"), "{reason}");
+}
+
+#[test]
+fn a6_a_change_only_inside_vg_still_shows_the_list() {
+    let dir = make_verified_project(false);
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        &format!("{MAP}기타: src/other.rs\n"),
+    );
+    write_a_proposal(dir.path());
+    let reason = read_stop_reason(&stop(dir.path(), "s1"));
+    assert!(reason.contains(ASKS_FOR_NEW_LINKS), "{reason}");
+    assert!(reason.contains("1. 알림 -> 주문"), "{reason}");
+}
+
+#[test]
+fn a6_a_broken_or_strange_record_says_nothing_and_names_no_doctor() {
+    let dir = make_project(false);
+    fs::create_dir_all(dir.path().join(VERIFIED)).unwrap();
+    stop_without_new_links(dir.path(), "s1");
+    assert_eq!(stop(dir.path(), "s1"), "");
+    fs::remove_dir(dir.path().join(VERIFIED)).unwrap();
+
+    write_file(dir.path(), VERIFIED, "not a commit\n");
+    stop_without_new_links(dir.path(), "s2");
+    write_file(dir.path(), VERIFIED, "");
+    stop_without_new_links(dir.path(), "s3");
+    assert!(!dir.path().join(SHOWN).exists());
+
+    let head = run_git(dir.path(), &["rev-parse", "HEAD"]);
+    write_file(dir.path(), VERIFIED, &format!("  {}  \n", head.trim()));
+    let reason = read_stop_reason(&stop(dir.path(), "s4"));
+    assert!(reason.contains("1. 알림 -> 주문"), "{reason}");
+}
+
+#[test]
+fn a6_new_links_still_lists_without_a_verified_commit() {
+    let dir = make_project(false);
+    write_file(dir.path(), "src/extra.rs", "pub fn extra() {}\n");
+    let listed = run_ok(dir.path(), &["new-links"]);
+    assert!(listed.contains("1. 알림 -> 주문"), "{listed}");
+    let diff = run_ok(dir.path(), &["diff"]);
+    assert!(diff.contains("알림 -> 주문"), "{diff}");
+}
+
 #[test]
 fn a9_the_first_stop_shows_the_list_once_and_a_second_session_uses_the_recorded_fingerprint() {
-    let dir = make_project(false);
+    let dir = make_verified_project(false);
     let reason = read_stop_reason(&stop(dir.path(), "s1"));
     assert!(
         reason.contains("1. 알림 -> 주문 in src/notice.rs"),
@@ -651,7 +941,7 @@ fn write_a_proposal(project: &Path) {
 
 #[test]
 fn a9_proposals_and_new_links_come_in_one_text() {
-    let dir = make_project(false);
+    let dir = make_verified_project(false);
     write_a_proposal(dir.path());
     let reason = read_stop_reason(&stop(dir.path(), "s1"));
     assert!(reason.contains("No deploys on Fridays"), "{reason}");
@@ -666,7 +956,12 @@ fn a9_proposals_and_new_links_come_in_one_text() {
 #[test]
 fn a9_outside_git_the_stop_hook_says_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    let store = Store::open(dir.path());
+    store.init(Sharing::Team).unwrap();
+    let service = publish_kind(&store, "service");
+    for name in ["환불", "결제", "주문", "알림", "배송"] {
+        publish_term(&store, name, &service);
+    }
     write_file(dir.path(), ".vg/ontology/concepts", MAP);
     assert_eq!(stop(dir.path(), "s1"), "");
     assert!(!dir.path().join(SHOWN).exists());
@@ -674,7 +969,7 @@ fn a9_outside_git_the_stop_hook_says_nothing() {
 
 #[test]
 fn a9_a_broken_judgment_record_blocks_nothing_and_names_vg_doctor_once() {
-    let dir = make_project(false);
+    let dir = make_verified_project(false);
     fs::create_dir_all(dir.path().join(JUDGMENTS)).unwrap();
     let out = stop(dir.path(), "s1");
     assert!(out.contains("vg doctor"), "{out}");
@@ -736,7 +1031,7 @@ fn a3_the_conversation_settles_only_with_words_said_after_the_list() {
 
 #[test]
 fn f7_a_broken_judgment_record_still_lets_the_proposals_through_with_vg_doctor() {
-    let dir = make_project(false);
+    let dir = make_verified_project(false);
     write_a_proposal(dir.path());
     fs::create_dir_all(dir.path().join(JUDGMENTS)).unwrap();
     let reason = read_stop_reason(&stop(dir.path(), "s1"));
@@ -791,7 +1086,7 @@ const ONE_SENTENCE: &str = "1번은 스펙에 추가, 나머지는 구현 세부
 
 #[test]
 fn a4_one_sentence_settles_the_whole_list_and_the_details_stay_out_of_all_five_places() {
-    let dir = make_project(true);
+    let dir = make_verified_project(true);
     let first = read_stop_reason(&stop(dir.path(), "s1"));
     assert_eq!(
         list_numbered(&first),
@@ -828,6 +1123,7 @@ fn a4_one_sentence_settles_the_whole_list_and_the_details_stay_out_of_all_five_p
         "src/ship.rs",
         "use crate::payment::Payment;\n\npub fn ship() {}\n",
     );
+    commit_all(dir.path());
 
     let verify = run_vg(dir.path(), &["verify"]);
     assert_eq!(verify.code, Some(0), "{}{}", verify.out, verify.err);
@@ -878,7 +1174,7 @@ fn a4_one_sentence_settles_the_whole_list_and_the_details_stay_out_of_all_five_p
 
 #[test]
 fn a4_numbers_left_out_of_the_sentence_are_not_recorded_and_come_back_next_session() {
-    let dir = make_project(true);
+    let dir = make_verified_project(true);
     let first = read_stop_reason(&stop(dir.path(), "s1"));
     assert_eq!(list_numbered(&first).len(), 3, "{first}");
     wait_for_the_clock();
@@ -901,4 +1197,112 @@ fn a4_numbers_left_out_of_the_sentence_are_not_recorded_and_come_back_next_sessi
         "{next}"
     );
     assert_eq!(read_judgments(dir.path()).len(), 1);
+}
+
+fn make_two_concepts_project() -> tempfile::TempDir {
+    let dir = make_project(false);
+    write_file(dir.path(), "src/notice.rs", "pub fn send() {}\n");
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "use crate::payment::Payment;\nuse crate::ship::ship;\n\npub fn validate() {}\n",
+    );
+    commit_all(dir.path());
+    verify(dir.path());
+    dir
+}
+
+type ConceptGroups = Vec<(String, Vec<(String, String)>)>;
+
+fn read_concept_groups(text: &str) -> ConceptGroups {
+    let mut groups: ConceptGroups = Vec::new();
+    for line in text.lines() {
+        if let Some(from) = line.strip_prefix("From ") {
+            groups.push((from.to_owned(), Vec::new()));
+            continue;
+        }
+        let listed = line.strip_prefix("- ").or_else(|| {
+            line.split_once(". ")
+                .filter(|(number, _)| number.parse::<usize>().is_ok())
+                .map(|(_, rest)| rest)
+        });
+        let Some((from, to)) = listed
+            .and_then(|listed| listed.split_once(" in "))
+            .and_then(|(pair, _)| pair.split_once(" -> "))
+        else {
+            continue;
+        };
+        groups
+            .last_mut()
+            .unwrap_or_else(|| panic!("a line before any heading:\n{text}"))
+            .1
+            .push((from.to_owned(), to.to_owned()));
+    }
+    groups
+}
+
+fn read_view_concept_groups(new_links: &Value) -> ConceptGroups {
+    new_links["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|group| group["concepts"].as_array().unwrap())
+        .map(|concept| {
+            let lines = concept["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|line| {
+                    (
+                        line["from"].as_str().unwrap().to_owned(),
+                        line["to"].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect();
+            (concept["from"].as_str().unwrap().to_owned(), lines)
+        })
+        .collect()
+}
+
+#[test]
+fn a7_the_four_places_group_lines_under_from_concepts_with_running_numbers() {
+    let dir = make_two_concepts_project();
+    let pair = |from: &str, to: &str| (from.to_owned(), to.to_owned());
+    let expected: ConceptGroups = vec![
+        ("주문".to_owned(), vec![pair("주문", "결제")]),
+        (
+            "환불".to_owned(),
+            vec![pair("환불", "결제"), pair("환불", "배송")],
+        ),
+    ];
+
+    let reason = read_stop_reason(&stop(dir.path(), "s1"));
+    assert_eq!(read_concept_groups(&reason), expected, "{reason}");
+    assert!(
+        reason.contains(
+            "In the frame:\nFrom 주문\n1. 주문 -> 결제 in src/order.rs: use crate::payment::Payment;\nFrom 환불\n2. 환불 -> 결제 in src/refund.rs"
+        ),
+        "{reason}"
+    );
+    assert!(
+        reason.contains("\n3. 환불 -> 배송 in src/refund.rs"),
+        "{reason}"
+    );
+
+    let listed = run_ok(dir.path(), &["new-links"]);
+    assert_eq!(read_concept_groups(&listed), expected, "{listed}");
+    assert!(
+        reason.contains(listed.split_once("\nSettle:").unwrap().0.trim_end()),
+        "{listed}\n---\n{reason}"
+    );
+
+    let diff = run_ok(dir.path(), &["diff"]);
+    let section = diff
+        .split("### New links outside the specs")
+        .nth(1)
+        .unwrap_or_else(|| panic!("{diff}"));
+    assert_eq!(read_concept_groups(section), expected, "{diff}");
+
+    let view = read_view_new_links(dir.path());
+    assert_eq!(read_view_concept_groups(&view), expected, "{view}");
 }

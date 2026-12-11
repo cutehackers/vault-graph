@@ -9,6 +9,7 @@ use crate::{BuildError, Recorded};
 const DETAIL: &str = "new_link_detail";
 const TO_SPEC: &str = "new_link_to_spec";
 const ARROW: &str = " -> ";
+const WORDS: &str = "words";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NewLinkAnswer {
@@ -42,6 +43,7 @@ fn order_pair(left: &str, right: &str) -> (String, String) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn settle_new_link(
     store: &Store,
     by: Approver,
@@ -50,16 +52,22 @@ pub fn settle_new_link(
     to: &str,
     file: &str,
     evidence: &str,
+    words: &str,
 ) -> Result<Recorded, BuildError> {
+    let mut details = BTreeMap::from([
+        ("file".to_owned(), file.to_owned()),
+        ("evidence".to_owned(), evidence.to_owned()),
+    ]);
+    let words = words.trim();
+    if !words.is_empty() {
+        details.insert(WORDS.to_owned(), words.to_owned());
+    }
     let judgment = Judgment {
         at: read_clock(),
         by,
         action: answer.read_action().to_owned(),
         target: format!("{from}{ARROW}{to}"),
-        details: BTreeMap::from([
-            ("file".to_owned(), file.to_owned()),
-            ("evidence".to_owned(), evidence.to_owned()),
-        ]),
+        details,
     };
     store.record_judgment(&judgment)?;
     Ok(Recorded {

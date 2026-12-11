@@ -45,6 +45,13 @@ pub struct Quote {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConceptTarget {
+    Term(String),
+    NewTerm(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Correction {
     SetKind {
@@ -108,6 +115,12 @@ pub enum Correction {
     },
     RemoveRelation {
         relation: NamedDefinition,
+    },
+    BindConcept {
+        concept: String,
+        to: ConceptTarget,
+        #[serde(default)]
+        words: String,
     },
 }
 
@@ -896,6 +909,108 @@ impl Work<'_> {
         )
     }
 
+    fn find_unbound_concept(&self, concept: &str) -> Result<String, BuildError> {
+        let concept = concept.trim();
+        let map = self.store.read_concept_map()?;
+        if !map.lines.iter().any(|line| line.concept == concept) {
+            return Err(refuse(format!(
+                "the concept map has no concept `{concept}`"
+            )));
+        }
+        if let Some(term) = self.ontology.find_named_term(concept) {
+            return Err(refuse(format!(
+                "the concept `{concept}` already matches the term `{}`",
+                term.label
+            )));
+        }
+        Ok(concept.to_owned())
+    }
+
+    fn make_stated_evidence(&self, words: &str) -> Result<Evidence, BuildError> {
+        let session_id = self
+            .store
+            .verify_quote(words)?
+            .map_or_else(|| "unverified".to_owned(), |proof| proof.session_id);
+        Ok(Evidence {
+            source: Source::UserPrompt { session_id },
+            quote: words.trim().to_owned(),
+        })
+    }
+
+    fn bind_concept(
+        &mut self,
+        concept: &str,
+        to: &ConceptTarget,
+        words: &str,
+    ) -> Result<(), BuildError> {
+        let concept = self.find_unbound_concept(concept)?;
+        match to {
+            ConceptTarget::Term(name) => {
+                let mut term = self
+                    .ontology
+                    .find_named_term(name)
+                    .ok_or_else(|| refuse(format!("there is no term named `{}`", name.trim())))?
+                    .make_term();
+                term.aliases.push(concept.clone());
+                let id = term.id.clone();
+                self.put_term(term)?;
+                self.record(
+                    "bind_concept",
+                    &concept,
+                    &[
+                        ("concept", concept.clone()),
+                        ("term", id.to_string()),
+                        ("created", "false".to_owned()),
+                        ("words", words.trim().to_owned()),
+                    ],
+                )
+            }
+            ConceptTarget::NewTerm(kind_name) => {
+                let kind_name = kind_name.trim();
+                if kind_name.is_empty() {
+                    return Err(refuse("name the kind of the new term".into()));
+                }
+                let id = TermId::make(&concept)?;
+                if let Some(other) = self.ontology.find_term(&id) {
+                    return Err(refuse(format!(
+                        "the new term `{concept}` would have the id `{id}`, and the term `{}` has it already",
+                        other.label
+                    )));
+                }
+                let kind = self.find_kind(kind_name).ok().map(|kind| kind.id.clone());
+                let known = kind.is_some();
+                self.put_term(Term {
+                    id: id.clone(),
+                    label: concept.clone(),
+                    aliases: Vec::new(),
+                    parent: None,
+                    kind,
+                    evidence: self.make_stated_evidence(words)?,
+                })?;
+                if !known {
+                    crate::frame::propose_stated_kind(
+                        self.store,
+                        kind_name,
+                        "",
+                        &[id.to_string()],
+                        self.by,
+                    )?;
+                }
+                self.record(
+                    "bind_concept",
+                    &concept,
+                    &[
+                        ("concept", concept.clone()),
+                        ("term", id.to_string()),
+                        ("kind", kind_name.to_owned()),
+                        ("created", "true".to_owned()),
+                        ("words", words.trim().to_owned()),
+                    ],
+                )
+            }
+        }
+    }
+
     fn add_fact(&mut self, named: &NamedTriple, quote: Option<&Quote>) -> Result<(), BuildError> {
         let triple = self.resolve_triple(named)?;
         if self.has_fact(&triple) {
@@ -1010,6 +1125,7 @@ fn apply(
             work.describe_relation(relation, value)?;
         }
         Correction::RemoveRelation { relation } => work.remove_relation(relation)?,
+        Correction::BindConcept { concept, to, words } => work.bind_concept(concept, to, words)?,
     }
     settle_facts(store)?;
     Ok(work.recorded)
@@ -1036,4 +1152,41 @@ pub fn undo(store: &Store, recorded: &[Recorded], by: Approver) -> Result<(), Bu
     }
     settle_facts(store)?;
     Ok(())
+}
+
+pub fn unbind(store: &Store, concept: &str, by: Approver) -> Result<Recorded, BuildError> {
+    let concept = concept.trim();
+    let bound = crate::frame::list_judgments_in_force(store)?
+        .into_iter()
+        .rfind(|judgment| judgment.action == "bind_concept" && judgment.target == concept)
+        .ok_or_else(|| refuse(format!("the concept `{concept}` is not bound to a term")))?;
+    let term = bound
+        .details
+        .get("term")
+        .map(|text| TermId::make(text))
+        .transpose()?;
+    if let Some(term) = term {
+        if bound
+            .details
+            .get("created")
+            .is_some_and(|text| text == "true")
+        {
+            crate::frame::withdraw_term_from_proposed_kinds(store, &term)?;
+            store.remove_term(&term)?;
+        } else if let Some(stored) = store.load()?.find_term(&term) {
+            let wanted = Ontology::fold_name(concept);
+            let mut changed = stored.make_term();
+            changed
+                .aliases
+                .retain(|alias| Ontology::fold_name(alias.trim()) != wanted);
+            store.publish_term(&Published::wrap_original(changed))?;
+        }
+    }
+    let made = Recorded {
+        at: bound.at,
+        action: bound.action,
+        target: bound.target,
+    };
+    undo(store, std::slice::from_ref(&made), by)?;
+    Ok(made)
 }

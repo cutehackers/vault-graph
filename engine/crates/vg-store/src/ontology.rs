@@ -149,6 +149,23 @@ impl Ontology {
     }
 
     #[must_use]
+    pub fn fold_name(text: &str) -> String {
+        text.to_lowercase()
+            .chars()
+            .map(|c| if matches!(c, '-' | '_') { ' ' } else { c })
+            .collect()
+    }
+
+    #[must_use]
+    pub fn find_named_term(&self, name: &str) -> Option<&StoredTerm> {
+        let wanted = Self::fold_name(name.trim());
+        self.terms.iter().find(|term| {
+            term.list_names()
+                .any(|known| Self::fold_name(known.trim()) == wanted)
+        })
+    }
+
+    #[must_use]
     pub fn find_kind_of(&self, id: &TermId) -> Option<&KindId> {
         self.find_term(id).and_then(|term| term.kind.as_ref())
     }

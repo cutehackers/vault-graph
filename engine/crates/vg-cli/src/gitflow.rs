@@ -295,21 +295,24 @@ fn write_new_link_section(out: &mut String, review: &NewLinkReview) {
     }
     out.push_str(&format!("\n### New links outside the specs ({open})\n"));
     for group in &review.groups {
-        out.push_str(&format!(
-            "\n{}\n\n",
-            new_links::read_frame_name(group.frame)
-        ));
-        for line in &group.lines {
+        out.push_str(&format!("\n{}\n", new_links::read_frame_name(group.frame)));
+        for (from, lines) in group.list_concepts() {
             out.push_str(&format!(
-                "- {} in {}: {}",
-                new_links::format_pair(&line.link.from, &line.link.to),
-                clean_field(&line.link.file),
-                clean_field(&line.link.evidence)
+                "\n{}\n\n",
+                new_links::format_concept_heading(&clean_field(from))
             ));
-            if !line.reasons.is_empty() {
-                out.push_str(&format!(" ({})", line.reasons.join("; ")));
+            for line in lines {
+                out.push_str(&format!(
+                    "- {} in {}: {}",
+                    new_links::format_pair(&line.link.from, &line.link.to),
+                    clean_field(&line.link.file),
+                    clean_field(&line.link.evidence)
+                ));
+                if !line.reasons.is_empty() {
+                    out.push_str(&format!(" ({})", line.reasons.join("; ")));
+                }
+                out.push('\n');
             }
-            out.push('\n');
         }
     }
     out.push_str(&format!(
@@ -468,5 +471,32 @@ pub(crate) fn verify(
     }
     let failed = report.failed + print_intent_section(&dir, base, report_text.as_deref())?;
     anyhow::ensure!(failed == 0, "{failed} check(s) failed");
+    record_verified_commit(&store, &dir)?;
+    Ok(())
+}
+
+pub(crate) const VERIFIED_COMMIT_FILE: &str = "verified-commit";
+
+pub(crate) fn has_changed_code(dir: &Path) -> bool {
+    run_git(
+        dir,
+        &[
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--",
+            ":/",
+            ":(top,exclude).vg",
+        ],
+    )
+    .is_none_or(|status| !status.trim().is_empty())
+}
+
+fn record_verified_commit(store: &Store, dir: &Path) -> anyhow::Result<()> {
+    let head = new_links::read_head(dir);
+    if head.is_empty() || has_changed_code(dir) {
+        return Ok(());
+    }
+    store.write_cache(VERIFIED_COMMIT_FILE, &format!("{head}\n"))?;
     Ok(())
 }

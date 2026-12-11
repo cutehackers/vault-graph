@@ -51,6 +51,7 @@ fn writes_a_detail_line_with_target_and_details() {
         "결제",
         "src/refund.rs",
         "use crate::payment;",
+        "",
     )
     .unwrap();
     let judgments = store.read_judgments().unwrap();
@@ -82,19 +83,48 @@ fn writes_a_to_spec_line() {
         "재고",
         "src/order.rs",
         "stock::reserve",
+        "vg review open",
     )
     .unwrap();
     let judgments = store.read_judgments().unwrap();
     assert_eq!(judgments[0].action, "new_link_to_spec");
     assert_eq!(judgments[0].target, "주문 -> 재고");
     assert_eq!(judgments[0].by, Approver::Viewer);
+    assert_eq!(
+        judgments[0].details.get("words").map(String::as_str),
+        Some("vg review open")
+    );
+}
+
+#[test]
+fn keeps_the_words_of_the_person_with_the_file_and_evidence() {
+    let (_dir, store) = make_store();
+    settle_new_link(
+        &store,
+        Approver::Conversation,
+        NewLinkAnswer::ToSpec,
+        "환불",
+        "결제",
+        "src/refund.rs",
+        "use crate::payment;",
+        "1번은 스펙에 추가",
+    )
+    .unwrap();
+    assert_eq!(
+        store.read_judgments().unwrap()[0].details,
+        BTreeMap::from([
+            ("file".to_owned(), "src/refund.rs".to_owned()),
+            ("evidence".to_owned(), "use crate::payment;".to_owned()),
+            ("words".to_owned(), "1번은 스펙에 추가".to_owned()),
+        ])
+    );
 }
 
 #[test]
 fn keeps_each_writer_kind() {
     let (_dir, store) = make_store();
     for by in [Approver::Terminal, Approver::Conversation, Approver::Viewer] {
-        settle_new_link(&store, by, NewLinkAnswer::Detail, "a", "b", "f", "e").unwrap();
+        settle_new_link(&store, by, NewLinkAnswer::Detail, "a", "b", "f", "e", "").unwrap();
     }
     let writers: Vec<&str> = store
         .read_judgments()
@@ -198,6 +228,7 @@ fn undo_of_a_written_line_removes_it() {
         "결제",
         "src/refund.rs",
         "payment::charge",
+        "vg new-links settle",
     )
     .unwrap();
     undo(&store, &[recorded], Approver::Terminal).unwrap();

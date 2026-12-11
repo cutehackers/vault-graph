@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use vg_build::{
-    BatchDecision, BatchOutcome, ChatModel, Conflict, Embedder, FrameOptions, HttpChatModel,
-    HttpEmbedder, vault,
+    BatchAnswer, BatchChoice, BatchEntry, BatchOutcome, ChatModel, Conflict, Embedder,
+    FrameOptions, HttpChatModel, HttpEmbedder, vault,
 };
-use vg_model::{Approval, Approver, FactId, KindId, Proposal, ProposalItem, Source, VaultPage};
+use vg_model::{Approval, Approver, FactId, ProposalItem, Source, VaultPage};
 use vg_store::{Config, FrameConfig, Ontology, Store, VaultRef, read_clock};
 use vg_verify::Lookup;
 
@@ -36,47 +36,62 @@ pub(crate) fn connect_models(config: &Config) -> (HttpEmbedder, HttpChatModel) {
     )
 }
 
-pub(crate) fn format_batch(entries: &[Proposal]) -> String {
-    let mut out = String::new();
-    let (frame, choices): (Vec<_>, Vec<_>) = entries
-        .iter()
-        .enumerate()
-        .partition(|(_, proposal)| !matches!(proposal.item, ProposalItem::KindChoice { .. }));
-    if !frame.is_empty() {
-        out.push_str("Proposed kinds and relation definitions:\n");
-        for (index, proposal) in frame {
-            out.push_str(&format!("  {}. {}\n", index + 1, proposal.summarize()));
-        }
+const BATCH_SECTIONS: [&str; 3] = [
+    "Proposed kinds and relation definitions:",
+    "The two models judged these differently. Approving takes the answer of the large model:",
+    "Concepts of the concept map that match no term:",
+];
+
+fn find_batch_section(entry: &BatchEntry) -> usize {
+    match entry {
+        BatchEntry::Proposal(proposal) => match proposal.item {
+            ProposalItem::KindChoice { .. } => 1,
+            _ => 0,
+        },
+        BatchEntry::Concept(_) => 2,
     }
-    if !choices.is_empty() {
-        out.push_str(
-            "The two models judged these differently. Approving takes the answer of the large model:\n",
-        );
-        for (index, proposal) in choices {
-            out.push_str(&format!("  {}. {}\n", index + 1, proposal.summarize()));
+}
+
+pub(crate) fn has_a_concept_line(entries: &[BatchEntry]) -> bool {
+    entries
+        .iter()
+        .any(|entry| matches!(entry, BatchEntry::Concept(_)))
+}
+
+pub(crate) const CONCEPT_ANSWER: &str = "A concept line is answered only by what the user says about it: `<number>=term:<term>` in `choose` when the user says it is another spelling of a term, or `<number>=new:<kind>` when the user says it is a new term of that kind. A concept line the user does not answer stays in the list.";
+
+pub(crate) fn format_batch(entries: &[BatchEntry]) -> String {
+    let mut out = String::new();
+    for (section, title) in BATCH_SECTIONS.iter().enumerate() {
+        let lines: Vec<(usize, &BatchEntry)> = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| find_batch_section(entry) == section)
+            .collect();
+        if lines.is_empty() {
+            continue;
+        }
+        out.push_str(title);
+        out.push('\n');
+        for (index, entry) in lines {
+            out.push_str(&format!("  {}. {}\n", index + 1, entry.summarize()));
         }
     }
     out
 }
 
-pub(crate) fn parse_choices(texts: &[String]) -> anyhow::Result<Vec<(usize, Option<KindId>)>> {
+pub(crate) fn parse_choices(texts: &[String]) -> anyhow::Result<Vec<(usize, BatchChoice)>> {
     texts
         .iter()
         .map(|text| {
-            let (number, kind) = text
+            let (number, choice) = text
                 .split_once('=')
-                .with_context(|| format!("`{text}` is not `<number>=<kind>`"))?;
+                .with_context(|| format!("`{text}` is not `<number>=<choice>`"))?;
             let number: usize = number
                 .trim()
                 .parse()
                 .with_context(|| format!("`{number}` is not a number of the list"))?;
-            let kind = kind.trim();
-            let kind = if kind.eq_ignore_ascii_case("none") {
-                None
-            } else {
-                Some(KindId::make(kind)?)
-            };
-            Ok((number, kind))
+            Ok((number, BatchChoice::parse(choice)?))
         })
         .collect()
 }
@@ -104,18 +119,20 @@ pub(crate) fn approve_all(
     by: Approver,
     except: Vec<usize>,
     choose: &[String],
+    words: &str,
 ) -> anyhow::Result<BatchOutcome> {
-    let decision = BatchDecision {
+    let answer = BatchAnswer {
         except,
         choose: parse_choices(choose)?,
+        words: words.to_owned(),
     };
-    Ok(vg_build::approve_batch(
+    Ok(vg_build::answer_batch(
         store,
         Approval {
             by,
             at: read_clock(),
         },
-        &decision,
+        &answer,
     )?)
 }
 
@@ -132,10 +149,10 @@ pub(crate) fn propose_after_build(
     for statement in &report.settled.published {
         println!("  published now that it fits the frame: {statement}");
     }
-    let waiting = vg_build::list_batch(store)?;
+    let waiting = vg_build::list_batch_entries(store)?;
     if !waiting.is_empty() {
         println!(
-            "{} proposal(s) for kinds and relation definitions wait. Run `vg review`, then `vg review approve --all`.",
+            "{} entries for kinds, relation definitions and concepts wait. Run `vg review`, then `vg review approve --all`.",
             waiting.len()
         );
     }
@@ -422,7 +439,7 @@ pub(crate) fn check_untyped(report: &mut Report, store: &Store) {
     let (embedder, chat) = connect_models(&config);
     let proposed =
         vg_build::propose_kinds(store, &embedder, &chat, read_frame_options(&config.frame));
-    let waiting = vg_build::list_batch(store).unwrap_or_default();
+    let waiting = vg_build::list_batch_entries(store).unwrap_or_default();
     let shown: Vec<&str> = untyped
         .iter()
         .take(SHOWN_IN_A_LIST)

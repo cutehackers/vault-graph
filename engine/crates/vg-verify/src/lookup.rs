@@ -56,10 +56,7 @@ pub fn has_mention(haystack: &str, name: &str) -> bool {
 }
 
 pub(crate) fn fold_text(text: &str) -> String {
-    text.to_lowercase()
-        .chars()
-        .map(|c| if matches!(c, '-' | '_') { ' ' } else { c })
-        .collect()
+    Ontology::fold_name(text)
 }
 
 fn cover_mentions(haystack: &str, name: &str) -> String {

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use vg_build::{NewLinkAnswer, Recorded};
-use vg_model::{Approver, BlockKind, SettledLinks, SpecBlock, SpecExport, SpecField};
-use vg_store::{Ontology, Store, read_clock};
+use vg_model::{Approver, BlockKind, Judgment, SettledLinks, SpecBlock, SpecExport, SpecField};
+use vg_store::{Ontology, Store, format_date, read_clock};
 use vg_verify::{
     AstGrepReader, FrameFit, NewLink, NewLinkReview, ProjectState, check_relations, find_new_links,
     list_new_link_review,
@@ -378,6 +378,10 @@ pub(crate) fn format_pair(from: &str, to: &str) -> String {
     format!("{from}{ARROW}{to}")
 }
 
+pub(crate) fn format_concept_heading(from: &str) -> String {
+    format!("From {from}")
+}
+
 pub(crate) fn format_unmapped(review: &NewLinkReview) -> Vec<String> {
     review
         .unmapped
@@ -400,19 +404,22 @@ pub(crate) fn format_review(review: &NewLinkReview) -> String {
         let _ = writeln!(out, "New links to settle ({count})");
         for group in &review.groups {
             let _ = writeln!(out, "\n{}", read_frame_name(group.frame));
-            for line in &group.lines {
-                let _ = write!(
-                    out,
-                    "{}. {} in {}: {}",
-                    line.number,
-                    format_pair(&line.link.from, &line.link.to),
-                    line.link.file,
-                    line.link.evidence
-                );
-                if !line.reasons.is_empty() {
-                    let _ = write!(out, " ({})", line.reasons.join("; "));
+            for (from, lines) in group.list_concepts() {
+                let _ = writeln!(out, "{}", format_concept_heading(from));
+                for line in lines {
+                    let _ = write!(
+                        out,
+                        "{}. {} in {}: {}",
+                        line.number,
+                        format_pair(&line.link.from, &line.link.to),
+                        line.link.file,
+                        line.link.evidence
+                    );
+                    if !line.reasons.is_empty() {
+                        let _ = write!(out, " ({})", line.reasons.join("; "));
+                    }
+                    out.push('\n');
                 }
-                out.push('\n');
             }
         }
     }
@@ -445,21 +452,35 @@ Undo:    vg new-links reopen \"<from> -> <to>\"\n",
     out
 }
 
-fn make_draft_block(from: &str, rel: &str, to: &str) -> SpecBlock {
-    let field = |name: &str, value: &str| SpecField {
+fn make_field(name: &str, value: &str) -> SpecField {
+    SpecField {
         name: name.to_owned(),
         value: value.to_owned(),
-        line: 1,
+        line: 0,
+    }
+}
+
+fn make_draft_block(from: &str, rel: &str, to: &str, at: &str, by: &str) -> SpecBlock {
+    let title = if rel.is_empty() {
+        String::new()
+    } else {
+        format!("{from} {rel} {to}")
     };
     SpecBlock {
-        id: "M1".to_owned(),
+        id: String::new(),
         kind: BlockKind::M,
-        title: String::new(),
+        title,
         text: String::new(),
         file: String::new(),
-        line: 1,
+        line: 0,
         hash: String::new(),
-        fields: vec![field("from", from), field("rel", rel), field("to", to)],
+        fields: vec![
+            make_field("from", from),
+            make_field("rel", rel),
+            make_field("to", to),
+            make_field("at", at),
+            make_field("by", by),
+        ],
     }
 }
 
@@ -468,13 +489,13 @@ fn is_fitting(ontology: &Ontology, from: &str, rel: &str, to: &str) -> bool {
         format: 1,
         spec: String::new(),
         file: String::new(),
-        blocks: vec![make_draft_block(from, rel, to)],
+        blocks: vec![make_draft_block(from, rel, to, "", "")],
         work: Vec::new(),
     };
     check_relations(ontology, &export).fitting == 1
 }
 
-pub(crate) fn draft_spec_block(ontology: &Ontology, link: &ShownLink) -> String {
+fn pick_relation(ontology: &Ontology, from: &str, to: &str) -> (String, String, String) {
     let names: BTreeSet<&str> = ontology
         .relation_definitions
         .iter()
@@ -483,9 +504,9 @@ pub(crate) fn draft_spec_block(ontology: &Ontology, link: &ShownLink) -> String 
     let fitting: Vec<(&str, bool)> = names
         .into_iter()
         .filter_map(|name| {
-            if is_fitting(ontology, &link.from, name, &link.to) {
+            if is_fitting(ontology, from, name, to) {
                 Some((name, true))
-            } else if is_fitting(ontology, &link.to, name, &link.from) {
+            } else if is_fitting(ontology, to, name, from) {
                 Some((name, false))
             } else {
                 None
@@ -493,22 +514,75 @@ pub(crate) fn draft_spec_block(ontology: &Ontology, link: &ShownLink) -> String 
         })
         .collect();
     match fitting.as_slice() {
-        [(rel, forward)] => {
-            let (from, to) = if *forward {
-                (&link.from, &link.to)
-            } else {
-                (&link.to, &link.from)
-            };
-            format!(
-                "M block draft: from: {from}, rel: {rel}, to: {to}, at: {}",
-                link.file
-            )
-        }
-        _ => format!(
-            "M block draft: from: {}, to: {}, at: {}",
-            link.from, link.to, link.file
-        ),
+        [(rel, true)] => (from.to_owned(), (*rel).to_owned(), to.to_owned()),
+        [(rel, false)] => (to.to_owned(), (*rel).to_owned(), from.to_owned()),
+        _ => (from.to_owned(), String::new(), to.to_owned()),
     }
+}
+
+fn has_relation(ontology: &Ontology, from: &str, to: &str) -> bool {
+    !pick_relation(ontology, from, to).1.is_empty()
+}
+
+fn describe_person(judgment: &Judgment) -> String {
+    let date = format_date(judgment.at);
+    let words = judgment
+        .details
+        .get("words")
+        .map(|words| words.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_default();
+    if words.is_empty() {
+        format!("사람 (vg new-links {date})")
+    } else {
+        format!("사람 (vg new-links {date}: \"{words}\")")
+    }
+}
+
+pub(crate) fn draft_spec_blocks(
+    store: &Store,
+    pair: Option<&str>,
+) -> anyhow::Result<Vec<SpecBlock>> {
+    let wanted = match pair {
+        Some(pair) => {
+            let Some((from, to)) = split_pair(pair) else {
+                anyhow::bail!("write the pair as \"<from> -> <to>\", for example \"환불 -> 결제\"");
+            };
+            Some(order_pair(&from, &to))
+        }
+        None => None,
+    };
+    let ontology = store.load()?;
+    let settled = vg_build::read_settled_links(store)?;
+    let layer = store.read_intent_layer()?;
+    let map = store.read_concept_map()?;
+    let review = list_new_link_review(&[], &ontology, &settled, &layer, &map);
+    let answers = vg_build::list_new_link_answers(store)?;
+    let mut blocks = Vec::new();
+    for waiting in &review.waiting {
+        let key = order_pair(&waiting.from, &waiting.to);
+        if wanted.as_ref().is_some_and(|wanted| *wanted != key) {
+            continue;
+        }
+        let Some(judgment) = answers.get(&key).and_then(|list| list.last()) else {
+            continue;
+        };
+        let (from, rel, to) = pick_relation(&ontology, &waiting.from, &waiting.to);
+        let at = judgment.details.get("file").map_or("", String::as_str);
+        blocks.push(make_draft_block(
+            &from,
+            &rel,
+            &to,
+            at,
+            &describe_person(judgment),
+        ));
+    }
+    if let (Some(pair), true) = (pair, blocks.is_empty()) {
+        anyhow::bail!(
+            "{} is not waiting for a spec change, so there is no draft for it",
+            pair.trim()
+        );
+    }
+    Ok(blocks)
 }
 
 fn check_choice(choice: &NewLinkChoice, count: usize) -> anyhow::Result<()> {
@@ -573,6 +647,7 @@ pub(crate) fn settle_shown_new_links(
     dir: &Path,
     store: &Store,
     by: Approver,
+    words: &str,
     choice: &NewLinkChoice,
 ) -> anyhow::Result<Vec<String>> {
     let mut remembered = read_shown_new_links(store)?;
@@ -601,6 +676,7 @@ pub(crate) fn settle_shown_new_links(
             &link.to,
             &link.file,
             &link.evidence,
+            words,
         )?;
         let mut line = match answer {
             NewLinkAnswer::ToSpec => format!("{number}. {pair}: add to the spec"),
@@ -614,12 +690,18 @@ pub(crate) fn settle_shown_new_links(
         }
         out.push(line);
         if answer == NewLinkAnswer::ToSpec {
-            out.push(format!("   {}", draft_spec_block(&ontology, link)));
+            out.push(format!("   draft: vg new-links draft \"{pair}\""));
+            if !has_relation(&ontology, &link.from, &link.to) {
+                out.push(
+                    "   rel is empty: no single relation definition fits, so fill rel in the draft before piping it"
+                        .to_owned(),
+                );
+            }
         }
     }
     if !choice.to_spec.is_empty() || choice.rest == Some(NewLinkAnswer::ToSpec) {
         out.push(
-            "Add each draft to the spec of this change and import the spec again. Until an imported spec has the pair, it waits and is not asked again.".to_owned(),
+            "Add the drafts to the spec of this change: `vg new-links draft | bake spec amend`. bake imports the spec again. Until an imported spec has the pair, it waits and is not asked again.".to_owned(),
         );
     }
     remembered.shown.clear();
@@ -699,9 +781,19 @@ pub(crate) fn run_new_links(
                 detail: parse_numbers(&detail, NewLinkAnswer::Detail, &mut rest)?,
                 rest,
             };
-            for line in settle_shown_new_links(&dir, &store, Approver::Terminal, &choice)? {
+            for line in settle_shown_new_links(
+                &dir,
+                &store,
+                Approver::Terminal,
+                "vg new-links settle",
+                &choice,
+            )? {
                 println!("{line}");
             }
+        }
+        Some(NewLinksAction::Draft { pair }) => {
+            let blocks = draft_spec_blocks(&store, pair.as_deref())?;
+            println!("{}", serde_json::to_string_pretty(&blocks)?);
         }
         Some(NewLinksAction::Reopen { pair }) => {
             println!("{}", reopen_new_link(&store, Approver::Terminal, &pair)?);

@@ -674,3 +674,15 @@ The first recording and the recording after one new commit were timed in a made-
   3. A later Stop of a session that was already shown the list: 5, 5 and 4 ms, with no output.
 - The first computation stays under one second here. A repository with more or larger changed concept files was not measured.
 - Not yet seen: a person settling a list of five lines in a real Claude Code session, and how long that takes against the one-minute aim of step 6.
+
+## Concepts bound to terms, and new links added to a spec (decision 0073)
+
+Run on 2026-12-11 with the release binary in the same clone as above: ten concepts, five new links, no terms. bake ran from its working tree with its own `BAKE_HOME`.
+
+- Before binding, `vg new-links` put all five links under "Frame not checked:", each with "no term is named …". `vg review` listed the ten concepts as numbered lines.
+- `vg review approve --all --choose N=new:module` for the ten lines created ten terms and a proposal for the kind `module`. The links stayed under "Frame not checked:", with the reason "the term … has no kind".
+- After `vg review approve --all` published `module`, all five links moved to "Not in the frame:". The frame has no relation definition between two modules, so this is the group the plan puts first. Five of five lines changed group (R5).
+- `vg new-links settle --spec 5 --detail rest` printed the draft command and said that `rel` was empty. `vg new-links draft` printed one M block with `by: 사람 (vg new-links 2026-12-11: "vg new-links settle")`.
+- With `rel` filled in, the draft went through `bake spec amend` into an approved spec of a bake task. bake added it as M2, wrote one line in `amendments.jsonl`, and imported the spec into vg.
+- After the import, `vg new-links draft` printed `[]`, and `vg new-links` showed no link to settle. One of the four "implementation detail" pairs was no longer a new link, because M1 of the same spec already had it.
+- The first run showed that a draft with an empty `rel` carried the title "viewer links", which bake kept after `rel` was filled. The draft now leaves the title empty when `rel` is empty, and bake writes "from rel to".

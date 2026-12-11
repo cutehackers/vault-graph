@@ -1155,10 +1155,11 @@ fn a11_adding_a_new_link_to_the_spec_shows_its_draft() {
     assert_eq!(drafts.len(), 1, "{after}");
     assert_eq!(drafts[0]["pair"], json!(pair));
     let text = drafts[0]["text"].as_str().unwrap();
-    assert!(
-        text.contains("M block draft") && text.contains("src/refund.rs"),
-        "{text}"
-    );
+    let blocks: Value = serde_json::from_str(text).unwrap();
+    let blocks = blocks.as_array().unwrap();
+    assert_eq!(blocks.len(), 1, "{text}");
+    assert_eq!(blocks[0]["kind"], json!("M"), "{text}");
+    assert!(text.contains("src/refund.rs"), "{text}");
     assert_eq!(
         read_judgments(&Store::open(dir.path())),
         [format!("viewer new_link_to_spec {pair}")]
@@ -1175,4 +1176,44 @@ fn a11_adding_a_new_link_to_the_spec_shows_its_draft() {
         "no draft box in the page"
     );
     review.close();
+}
+
+#[test]
+fn a7_the_view_groups_each_frame_group_under_from_concepts_without_numbers() {
+    let dir = make_linked_project();
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "use crate::payment::Payment;\nuse crate::order::Order;\n\npub fn validate() {}\n",
+    );
+    commit_all(dir.path());
+    run_vg(dir.path(), &["view"]);
+    let page = std::fs::read_to_string(dir.path().join(".vg/cache/graph.html")).unwrap();
+    let new_links = &read_page_json(&page)["new_links"];
+    let mut grouped = Vec::new();
+    for group in new_links["groups"].as_array().unwrap() {
+        let concepts = group["concepts"].as_array().unwrap();
+        let mut in_concepts = Vec::new();
+        for concept in concepts {
+            let from = concept["from"].as_str().unwrap();
+            let lines = concept["lines"].as_array().unwrap();
+            assert!(!lines.is_empty(), "{new_links}");
+            for line in lines {
+                assert_eq!(line["from"], json!(from), "{new_links}");
+                assert!(line.get("number").is_none(), "{new_links}");
+                in_concepts.push(line.clone());
+            }
+            grouped.push((from.to_owned(), lines.len()));
+        }
+        assert_eq!(
+            &in_concepts,
+            group["lines"].as_array().unwrap(),
+            "{new_links}"
+        );
+    }
+    assert!(grouped.contains(&("환불".to_owned(), 2)), "{new_links}");
+    assert!(
+        page.contains("group.concepts"),
+        "the page does not draw the headings"
+    );
 }

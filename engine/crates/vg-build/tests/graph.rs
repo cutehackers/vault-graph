@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 
 use serde_json::json;
 use vg_build::{
-    BatchDecision, BuildError, BuildReport, Builder, ChatModel, ChunkOptions, Embedder,
-    EmbeddingMerger, FrameOptions, RuleTester, approve_batch, cluster, cluster_a_small_set,
-    list_batch, propose_frame, propose_kinds, remove_the_shared_part, show_batch, vault,
+    BatchAnswer, BatchChoice, BatchEntry, BuildError, BuildReport, Builder, ChatModel,
+    ChunkOptions, Embedder, EmbeddingMerger, FrameOptions, RuleTester, answer_batch, cluster,
+    cluster_a_small_set, list_batch_entries, propose_frame, propose_kinds, remove_the_shared_part,
+    show_batch_entries, vault,
 };
 use vg_model::{
     Approval, Approver, ExtractedRelation, ExtractedTerm, Extraction, Kind, KindId, Proposal,
@@ -251,8 +252,8 @@ fn read_frame_file(dir: &tempfile::TempDir) -> String {
 }
 
 fn approve_everything(store: &Store) -> usize {
-    let shown = show_batch(store).unwrap();
-    let outcome = approve_batch(store, approve_from_terminal(), &BatchDecision::default()).unwrap();
+    let shown = show_batch_entries(store).unwrap();
+    let outcome = answer_batch(store, approve_from_terminal(), &BatchAnswer::default()).unwrap();
     assert!(outcome.failed.is_empty(), "{:?}", outcome.failed);
     assert_eq!(outcome.approved.len(), shown.len());
     shown.len()
@@ -317,10 +318,10 @@ fn the_first_kinds_are_proposed_and_approved_without_anyone_writing_the_frame_fi
     let report = propose_frame(&store, &WordEmbedder, &chat, FrameOptions::default()).unwrap();
     assert_eq!(report.kinds.len(), 2);
     assert_eq!(read_frame_file(&dir), untouched);
-    let lines: Vec<String> = list_batch(&store)
+    let lines: Vec<String> = list_batch_entries(&store)
         .unwrap()
         .iter()
-        .map(Proposal::summarize)
+        .map(BatchEntry::summarize)
         .collect();
     assert_eq!(
         lines,
@@ -340,7 +341,7 @@ fn the_first_kinds_are_proposed_and_approved_without_anyone_writing_the_frame_fi
     assert_eq!(kinds, vec!["service", "team"]);
     assert!(ontology.terms.iter().all(|term| term.kind.is_some()));
 
-    let definitions = list_batch(&store).unwrap();
+    let definitions = list_batch_entries(&store).unwrap();
     assert_eq!(definitions.len(), 1);
     assert!(
         definitions[0]
@@ -418,17 +419,17 @@ fn a_term_the_two_models_judge_differently_stays_without_a_kind_and_waits_apart(
         .unwrap();
     assert_eq!(redis.kind, None);
 
-    let waiting = show_batch(&store).unwrap();
+    let waiting = show_batch_entries(&store).unwrap();
     assert_eq!(waiting.len(), 1);
     assert_eq!(
         waiting[0].summarize(),
         "kind of redis: the large model says none, the embedding model says service"
     );
-    let decision = BatchDecision {
-        except: vec![],
-        choose: vec![(1, Some(KindId::make("service").unwrap()))],
+    let decision = BatchAnswer {
+        choose: vec![(1, BatchChoice::Kind(Some(KindId::make("service").unwrap())))],
+        ..BatchAnswer::default()
     };
-    approve_batch(&store, approve_from_terminal(), &decision).unwrap();
+    answer_batch(&store, approve_from_terminal(), &decision).unwrap();
     let ontology = store.load().unwrap();
     assert_eq!(
         ontology
@@ -474,17 +475,17 @@ fn propose_ten_kinds(store: &Store) {
 fn ten_proposals_are_decided_at_once_and_the_one_named_is_rejected() {
     let (_dir, store) = make_store();
     propose_ten_kinds(&store);
-    let shown = show_batch(&store).unwrap();
+    let shown = show_batch_entries(&store).unwrap();
     assert_eq!(shown.len(), 10);
     assert_eq!(
         shown[2].summarize(),
         "kind kind03: Things of kind03. e.g. a, b, c (+1 more)"
     );
-    let decision = BatchDecision {
+    let decision = BatchAnswer {
         except: vec![3],
-        choose: vec![],
+        ..BatchAnswer::default()
     };
-    let outcome = approve_batch(&store, approve_from_terminal(), &decision).unwrap();
+    let outcome = answer_batch(&store, approve_from_terminal(), &decision).unwrap();
     assert_eq!(outcome.approved.len(), 9);
     assert_eq!(outcome.rejected.len(), 1);
     assert!(store.list_proposals().unwrap().is_empty());
@@ -498,7 +499,7 @@ fn ten_proposals_are_decided_at_once_and_the_one_named_is_rejected() {
     assert_eq!(kinds.len(), 9);
     assert!(!kinds.contains(&"kind03".to_owned()));
     assert_eq!(store.read_judgments().unwrap().len(), 10);
-    assert!(approve_batch(&store, approve_from_terminal(), &BatchDecision::default()).is_err());
+    assert!(answer_batch(&store, approve_from_terminal(), &BatchAnswer::default()).is_err());
 }
 
 #[test]
@@ -506,7 +507,7 @@ fn proposals_nobody_answered_do_not_stop_a_build() {
     let (_dir, store) = make_store();
     let chat = run_first_build(&store);
     propose_frame(&store, &WordEmbedder, &chat, FrameOptions::default()).unwrap();
-    assert_eq!(list_batch(&store).unwrap().len(), 2);
+    assert_eq!(list_batch_entries(&store).unwrap().len(), 2);
 
     let more = ScriptedChat {
         extraction: make_second_extraction(),
@@ -516,7 +517,7 @@ fn proposals_nobody_answered_do_not_stop_a_build() {
     assert_eq!(report.published_terms, vec!["search-api", "redis"]);
     assert_eq!(report.published_facts.len(), 2);
     assert!(report.held_facts.is_empty());
-    assert_eq!(list_batch(&store).unwrap().len(), 2);
+    assert_eq!(list_batch_entries(&store).unwrap().len(), 2);
 }
 
 #[test]

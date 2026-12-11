@@ -32,6 +32,16 @@ pub struct ReviewGroup {
     pub lines: Vec<ReviewLine>,
 }
 
+impl ReviewGroup {
+    #[must_use]
+    pub fn list_concepts(&self) -> Vec<(&str, &[ReviewLine])> {
+        self.lines
+            .chunk_by(|left, right| left.link.from == right.link.from)
+            .filter_map(|lines| lines.first().map(|first| (first.link.from.as_str(), lines)))
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NewLinkReview {
     pub groups: Vec<ReviewGroup>,

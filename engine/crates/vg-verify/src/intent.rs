@@ -1,8 +1,6 @@
 use vg_model::{BlockKind, KindId, SpecBlock, SpecExport, TermId, Triple};
 use vg_store::{FrameVerdict, Ontology, StoredTerm};
 
-use crate::lookup::fold_text;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unresolved {
     NoField(String),
@@ -134,11 +132,7 @@ fn read_field<'a>(block: &'a SpecBlock, name: &str) -> &'a str {
 }
 
 pub(crate) fn find_term<'a>(ontology: &'a Ontology, name: &str) -> Option<&'a StoredTerm> {
-    let wanted = fold_text(name.trim());
-    ontology.terms.iter().find(|term| {
-        term.list_names()
-            .any(|known| fold_text(known.trim()) == wanted)
-    })
+    ontology.find_named_term(name)
 }
 
 fn resolve_term<'a>(

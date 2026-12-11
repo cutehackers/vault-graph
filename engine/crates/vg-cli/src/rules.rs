@@ -156,23 +156,43 @@ fn read_edit(args: EditArgs) -> anyhow::Result<RuleEdit> {
     Ok(edit)
 }
 
+fn format_approve_command(except: &[usize], choose: &[String]) -> String {
+    let mut words = String::from("vg review approve --all");
+    if !except.is_empty() {
+        let numbers: Vec<String> = except.iter().map(usize::to_string).collect();
+        words.push_str(&format!(" --except {}", numbers.join(",")));
+    }
+    if !choose.is_empty() {
+        words.push_str(&format!(" --choose {}", choose.join(",")));
+    }
+    words
+}
+
 pub(crate) fn review(explicit: Option<&Path>, action: ReviewAction) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
     match action {
         ReviewAction::List => {
             let pending = store.list_proposals()?;
-            if pending.is_empty() {
+            let batch = vg_build::show_batch_entries(&store)?;
+            if pending.is_empty() && batch.is_empty() {
                 println!("Nothing is waiting for review.");
                 return Ok(());
             }
-            let batch = vg_build::show_batch(&store)?;
             if !batch.is_empty() {
                 print!("{}", crate::graph::format_batch(&batch));
                 println!(
                     "Approve all:    vg review approve --all\n\
 Leave some out: vg review approve --all --except 3      (they are rejected)\n\
-Pick a kind:    vg review approve --all --choose 4=service\n"
+Pick a kind:    vg review approve --all --choose 4=service"
                 );
+                if crate::graph::has_a_concept_line(&batch) {
+                    println!(
+                        "Bind a concept: vg review approve --all --choose 5=term:<term>   (another spelling of a term)\n\
+New term:       vg review approve --all --choose 5=new:<kind>    (a new term of that kind)\n\
+Take it back:   vg review unbind <concept>"
+                    );
+                }
+                println!();
             }
             let single: Vec<&Proposal> = pending
                 .iter()
@@ -197,8 +217,9 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
             choose,
         } => {
             if all {
+                let words = format_approve_command(&except, &choose);
                 let outcome =
-                    crate::graph::approve_all(&store, Approver::Terminal, except, &choose)?;
+                    crate::graph::approve_all(&store, Approver::Terminal, except, &choose, &words)?;
                 println!("{}", crate::graph::format_outcome(&outcome));
                 return Ok(());
             }
@@ -209,6 +230,13 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
             };
             let proposal = vg_build::approve(&store, &find_pending_id(&store, &id)?, approval)?;
             println!("Approved and in effect now: {}", proposal.summarize());
+        }
+        ReviewAction::Unbind { concept } => {
+            let made = vg_build::unbind(&store, &concept, Approver::Terminal)?;
+            println!(
+                "Unbound: the concept {} matches no term again. The judgment is undone.",
+                made.target
+            );
         }
         ReviewAction::Open { port, no_browser } => {
             return crate::viewer::serve_review(explicit, port, no_browser);
