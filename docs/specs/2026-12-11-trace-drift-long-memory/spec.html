@@ -213,7 +213,7 @@ table.compare th { background: var(--panel); }
 <tr><td>R2</td><td>Trace는 commit하지 않으므로 CI와 새 clone에서는 Drift가 보이지 않는다</td><td></td><td>basis X5, D1</td><td></td><td></td><td>6cd941d9</td><td>7-docs-adr-0072-measure-record.md</td></tr>
 <tr><td>R3</td><td>줄 글만 보므로 사라진 구현을 살아 있다고 볼 수 있다</td><td></td><td>basis X2, X12, D2</td><td></td><td></td><td>4eece847</td><td>7-docs-adr-0072-measure-record.md</td></tr>
 <tr><td>R4</td><td>백그라운드 기록이 끝나기 전에는 낡은 Trace로 판정한다</td><td></td><td>basis X5, D1, D7</td><td></td><td></td><td>ca4bf731</td><td>7-docs-adr-0072-measure-record.md</td></tr>
-<tr><td>R5</td><td>hook이 파일을 읽는 시간과 Trace 파일이 많을 때의 fingerprint 시간은 재지 않았다</td><td></td><td>basis D9, D14, I5</td><td></td><td></td><td>a5489a30</td><td>7-docs-adr-0072-measure-record.md</td></tr>
+<tr><td>R5</td><td>hook이 파일을 읽는 시간과 Trace 파일이 많을 때의 fingerprint 시간은 재지 않았다</td><td></td><td>basis D9, D14, I5</td><td></td><td></td><td>a5cf001e</td><td>7-docs-adr-0072-measure-record.md</td></tr>
 <tr><td>R6</td><td>코드를 읽지 않고 만든 약속된 자리 목록이 검사 결과의 자리와 어긋날 수 있다</td><td></td><td>basis X10, D12</td><td></td><td></td><td>370d0145</td><td>7-docs-adr-0072-measure-record.md</td></tr>
 <tr><td>A1</td><td>근거 줄이 바뀐 연결은 모두 Drift 줄로 나오고 exit code는 그대로다</td><td></td><td>covers I2, I3, D1, D2, D3</td><td></td><td></td><td>85b04506</td><td>3-verify-doctor-drift-output.md</td></tr>
 <tr><td>A2</td><td>어떤 명령과 hook을 돌려도 Trace 파일은 바이트까지 그대로다</td><td></td><td>covers I1</td><td></td><td></td><td>5b98f669</td><td>5-trace-show-places.md</td></tr>
@@ -644,7 +644,7 @@ table.compare th { background: var(--panel); }
 <article class="block" id="R5"
   data-basis="D9, D14, I5">
 <h3>R5. hook이 파일을 읽는 시간과 Trace 파일이 많을 때의 fingerprint 시간은 재지 않았다</h3>
-<p>D9(파일 한 번 읽기)의 1 MB 한도는 잰 값이 아니다. fingerprint는 스펙마다 Trace 파일 하나를 더 확인한다. 스펙이 수백 개일 때 I5(10 ms)를 지키는지는 D14(측정)가 처음 보여 준다. 넘으면 한도를 낮추거나 표시를 빼야 한다.</p>
+<p>D9(파일 한 번 읽기)의 1 MB 한도는 잰 값이 아니다. fingerprint는 스펙마다 Trace 파일 하나를 더 확인한다. 스펙이 수백 개일 때 I5(10 ms)를 지키는지는 D14(측정)가 처음 보여 준다. 넘으면 한도를 낮추거나 표시를 빼야 한다. 줄이 없는 파일 열기는 10.4 ms였고 사람이 받아들였다(2026-12-11).</p>
 </article>
 <article class="block" id="R6"
   data-basis="X10, D12">
