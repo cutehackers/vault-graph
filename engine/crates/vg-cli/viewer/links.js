@@ -8,7 +8,7 @@ async function settleNewLink(line, answer) {
   if (isSaving) return;
   isSaving = true;
   try {
-    const answered = await request("POST", "/new-links", { answer, number: line.number, pair: line.pair });
+    const answered = await request("POST", "/new-links", { answer, pair: line.pair });
     showCorrected(answered, keepSelection());
     showToast(answer === "spec" ? "스펙에 추가로 정했습니다. 초안을 스펙에 더하세요" : "구현 세부로 정했습니다", "되돌리기", () => reopenNewLink(line.pair));
   } catch (error) {
@@ -77,14 +77,13 @@ function renderNewLinks() {
   if (!groups.length) parts.push(buildElement("h4", { class: "frameTitle" }, "새 연결"), buildElement("div", { class: "more" }, "정리할 새 연결이 없습니다."));
   for (const group of groups) {
     const rows = group.lines.map((line) => [
-      String(line.number),
       line.pair,
       line.file,
       line.evidence,
       line.reasons.join("; "),
       editable && buildNewLinkActions(line),
     ]);
-    parts.push(...buildPlainTable(FRAME_NAMES[group.frame] || group.frame, withActions(["번호", "연결", "파일", "근거 줄", "까닭"]), rows, ""));
+    parts.push(...buildPlainTable(FRAME_NAMES[group.frame] || group.frame, withActions(["연결", "파일", "근거 줄", "까닭"]), rows, ""));
   }
   const pairRows = (pairs) => pairs.map((pair) => [pair.pair, editable && buildReopenAction(pair)]);
   const reopenColumns = (columns) => (editable ? [...columns, "되돌리기"] : columns);

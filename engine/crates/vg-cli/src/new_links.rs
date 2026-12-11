@@ -27,7 +27,7 @@ pub(crate) struct ShownLink {
 }
 
 impl ShownLink {
-    fn wrap(link: &NewLink) -> Self {
+    pub(crate) fn wrap(link: &NewLink) -> Self {
         Self {
             from: link.from.clone(),
             to: link.to.clone(),
