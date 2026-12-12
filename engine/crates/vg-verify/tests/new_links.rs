@@ -205,6 +205,95 @@ fn a_replaced_item_and_an_outside_place_give_no_concept() {
         &make_now(IMPORT_REFUND),
         &make_base(),
     );
+    assert_eq!(
+        links,
+        vec![make_path_link(
+            REFUND_FILE,
+            "use crate::refund::RefundRequest;"
+        )]
+    );
+}
+
+fn make_path_link(to: &str, evidence: &str) -> NewLink {
+    NewLink {
+        from: "주문".to_owned(),
+        to: to.to_owned(),
+        file: ORDER_FILE.to_owned(),
+        evidence: evidence.to_owned(),
+    }
+}
+
+fn make_order_only() -> IntentLayer {
+    make_layer(vec![make_m_item("M1", "주문", "", &["src/order.rs#order"])])
+}
+
+#[test]
+fn a22_a_spec_file_reaching_a_file_outside_every_spec_is_named_by_the_path() {
+    let links = find_links(
+        &make_order_only(),
+        &ConceptMap::default(),
+        &make_now(IMPORT_STORE),
+        &make_base(),
+    );
+    assert_eq!(
+        links,
+        vec![make_path_link(STORE_FILE, "use crate::store::Store;")]
+    );
+}
+
+#[test]
+fn a22_a_file_outside_every_spec_reaching_a_spec_file_is_no_new_link() {
+    let layer = make_layer(vec![make_m_item(
+        "M2",
+        "환불 요청",
+        "",
+        &["src/refund.rs#RefundRequest"],
+    )]);
+    let links = find_links(
+        &layer,
+        &ConceptMap::default(),
+        &make_now(IMPORT_REFUND),
+        &make_base(),
+    );
+    assert!(links.is_empty(), "{links:?}");
+}
+
+#[test]
+fn a22_an_outside_file_the_base_already_reached_is_no_new_link() {
+    let mut base = make_base();
+    base.insert(ORDER_FILE.to_owned(), IMPORT_STORE.to_owned());
+    let now = make_now(&format!("{IMPORT_STORE}pub fn order() {{}}\n"));
+    let links = find_links(&make_order_only(), &ConceptMap::default(), &now, &base);
+    assert!(links.is_empty(), "{links:?}");
+}
+
+#[test]
+fn a22_a_spec_pair_that_names_the_path_is_known() {
+    let layer = make_layer(vec![make_m_item(
+        "M1",
+        "주문",
+        STORE_FILE,
+        &["src/order.rs#order"],
+    )]);
+    let links = find_links(
+        &layer,
+        &ConceptMap::default(),
+        &make_now(IMPORT_STORE),
+        &make_base(),
+    );
+    assert!(links.is_empty(), "{links:?}");
+}
+
+#[test]
+fn a22_a_file_that_is_no_code_is_no_new_link() {
+    let mut now = make_now("pub fn order() -> &'static str {\n    \"conf/app.toml\"\n}\n");
+    now.insert("conf/app.toml".to_owned(), "name = 1\n".to_owned());
+    let links = find_links(
+        &make_order_only(),
+        &ConceptMap::default(),
+        &now,
+        &make_base(),
+    );
     assert!(links.is_empty(), "{links:?}");
 }
 

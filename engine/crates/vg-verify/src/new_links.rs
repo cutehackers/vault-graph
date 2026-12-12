@@ -86,11 +86,27 @@ impl<'a> ConceptFinder<'a> {
         concepts
     }
 
+    fn list_names(&self, path: &str) -> BTreeSet<String> {
+        let concepts = self.list_concepts(path);
+        if concepts.is_empty() {
+            BTreeSet::from([path.to_owned()])
+        } else {
+            concepts.into_iter().map(str::to_owned).collect()
+        }
+    }
+
     fn pick_concept(&self, path: &str, concepts: &BTreeSet<&'a str>) -> Option<&'a str> {
         self.map
             .find_concept(path)
             .or_else(|| concepts.first().copied())
     }
+}
+
+fn is_code_file<R: CodeReader>(reader: &R, path: &str) -> bool {
+    matches!(
+        reader.find_language(Path::new(path)),
+        LanguageSupport::Compiled(_)
+    )
 }
 
 fn draw_file_arrows<R, F>(
@@ -103,10 +119,7 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
-    if !matches!(
-        reader.find_language(Path::new(path)),
-        LanguageSupport::Compiled(_)
-    ) {
+    if !is_code_file(reader, path) {
         return Vec::new();
     }
     let Ok(source) = read_text_file(read_file, path) else {
@@ -148,27 +161,32 @@ where
         let Some(from) = finder.pick_concept(path, &from_concepts) else {
             continue;
         };
-        let before: BTreeSet<&str> = if base_files.contains(path.as_str()) {
+        let before: BTreeSet<String> = if base_files.contains(path.as_str()) {
             draw_file_arrows(reader, &base_resolver, &base.read_file, path)
                 .iter()
-                .flat_map(|arrow| finder.list_concepts(&arrow.to))
+                .flat_map(|arrow| finder.list_names(&arrow.to))
                 .collect()
         } else {
             BTreeSet::new()
         };
         for arrow in draw_file_arrows(reader, &now_resolver, &now.read_file, path) {
             let to_concepts = finder.list_concepts(&arrow.to);
-            let Some(to) = finder.pick_concept(&arrow.to, &to_concepts) else {
+            if to_concepts.is_empty() && !is_code_file(reader, &arrow.to) {
                 continue;
-            };
+            }
+            let to = finder
+                .pick_concept(&arrow.to, &to_concepts)
+                .unwrap_or(arrow.to.as_str());
+            let to_names = finder.list_names(&arrow.to);
             let is_known = from_concepts.iter().any(|from| {
-                to_concepts
+                to_names
                     .iter()
                     .any(|to| known.contains(&order_pair(from, to)))
             });
             if is_known
+                || arrow.to == *path
                 || !from_concepts.is_disjoint(&to_concepts)
-                || !before.is_disjoint(&to_concepts)
+                || !before.is_disjoint(&to_names)
             {
                 continue;
             }

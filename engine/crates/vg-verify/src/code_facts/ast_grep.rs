@@ -1,4 +1,7 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::str::FromStr;
 
@@ -33,8 +36,19 @@ struct ParserLanguage {
     outline: CombinedExtractors<SupportLang>,
 }
 
+const PARSED_LIMIT: usize = 4096;
+
+type ParsedKey = (&'static str, usize, u64);
+
 pub struct AstGrepReader {
     languages: Vec<ParserLanguage>,
+    parsed: RefCell<HashMap<ParsedKey, FileFacts>>,
+}
+
+fn hash_source(source: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    source.hash(&mut hasher);
+    hasher.finish()
 }
 
 struct PendingRules {
@@ -123,7 +137,10 @@ impl AstGrepReader {
                 outline,
             });
         }
-        Ok(Self { languages })
+        Ok(Self {
+            languages,
+            parsed: RefCell::new(HashMap::new()),
+        })
     }
 
     fn find_parser_language(&self, path: &Path) -> Result<&ParserLanguage, CodeReadError> {
@@ -153,6 +170,14 @@ impl CodeReader for AstGrepReader {
 
     fn read_facts(&self, path: &Path, source: &str) -> Result<FileFacts, CodeReadError> {
         let parser_language = self.find_parser_language(path)?;
+        let key = (
+            parser_language.table.name,
+            source.len(),
+            hash_source(source),
+        );
+        if let Some(facts) = self.parsed.borrow().get(&key) {
+            return Ok(facts.clone());
+        }
         let root = AstGrep::<StrDoc<SupportLang>>::try_new(source, parser_language.language)
             .map_err(|message| CodeReadError::Parse {
                 path: path.display().to_string(),
@@ -185,6 +210,12 @@ impl CodeReader for AstGrepReader {
             }
         }
         facts.sort();
+        let mut parsed = self.parsed.borrow_mut();
+        if parsed.len() >= PARSED_LIMIT {
+            parsed.clear();
+        }
+        parsed.insert(key, facts.clone());
+        drop(parsed);
         Ok(facts)
     }
 }

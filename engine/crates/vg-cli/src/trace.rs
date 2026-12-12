@@ -8,12 +8,13 @@ use vg_model::{IntentId, is_spec_id};
 use vg_store::read_trace_text;
 use vg_store::{ConceptMap, IntentLayer, Sharing, Store, read_concept_text, read_intent_text};
 use vg_verify::{
-    AstGrepReader, IntentFinding, IntentVerdict, RuleChecker, ShaclChecker, ShapeViolation,
-    TraceJudgment, TraceState, check_intent, check_trace_shape, find_broken_links,
-    judge_trace_links, split_item_name,
+    IntentFinding, IntentVerdict, RuleChecker, ShaclChecker, ShapeViolation, TraceJudgment,
+    TraceState, check_intent, check_trace_shape, find_broken_links, judge_trace_links,
+    split_item_name,
 };
 
 use crate::TraceAction;
+use crate::code_reader::load_code_reader;
 use crate::gitflow::run_git;
 use crate::links::{IntentStart, find_intent_start};
 use crate::project;
@@ -221,7 +222,8 @@ fn check_commits(
         .locate_root()
         .parent()
         .context("the .vg folder has no project folder")?;
-    let reader = AstGrepReader::load().context("cannot load the code readers")?;
+    let reader = load_code_reader()?;
+    let reader = reader.as_ref();
     let folder_intent = (sharing == Sharing::Solo)
         .then(|| read_folder_intent(store))
         .transpose()?;
@@ -243,7 +245,7 @@ fn check_commits(
             &layer,
             &map,
             Some(&files),
-            &reader,
+            reader,
             |path: &Path| tree.read_file(project, &cache, path),
             None,
             commit,

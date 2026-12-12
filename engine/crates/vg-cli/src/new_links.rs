@@ -7,11 +7,13 @@ use vg_build::{NewLinkAnswer, Recorded};
 use vg_model::{Approver, BlockKind, Judgment, SettledLinks, SpecBlock, SpecExport, SpecField};
 use vg_store::{Ontology, Store, format_date, read_clock};
 use vg_verify::{
-    AstGrepReader, FrameFit, NewLink, NewLinkReview, ProjectState, check_relations, find_new_links,
+    FrameFit, NewLink, NewLinkReview, ProjectState, check_relations, find_new_links,
     list_new_link_review,
 };
 
 use crate::NewLinksAction;
+use crate::code_reader::load_code_reader;
+use crate::git_blobs::BlobReader;
 use crate::gitflow::run_git;
 
 const SHOWN_FILE: &str = "new-links.json";
@@ -166,10 +168,8 @@ fn list_base_files(dir: &Path, base: &str) -> Option<Vec<String>> {
     run_git(dir, &["ls-tree", "-r", "-z", "--name-only", base]).map(|listed| split_names(&listed))
 }
 
-fn read_base_file(dir: &Path, base: &str, path: &Path) -> std::io::Result<Vec<u8>> {
-    run_git(dir, &["show", &format!("{base}:./{}", path.display())])
-        .map(String::into_bytes)
-        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
+fn read_base_file(blobs: &BlobReader, base: &str, path: &Path) -> std::io::Result<Vec<u8>> {
+    blobs.read_object(&format!("{base}:./{}", path.display()))
 }
 
 fn describe_file(path: &Path) -> String {
@@ -196,7 +196,11 @@ pub(crate) fn compute_fingerprint(
     base: &str,
     changed: &[String],
 ) -> anyhow::Result<String> {
-    let mut text = format!("head {}\nbase {base}\n", read_head(dir));
+    let mut text = format!(
+        "vg {}\nhead {}\nbase {base}\n",
+        env!("CARGO_PKG_VERSION"),
+        read_head(dir)
+    );
     let mut names: Vec<&String> = changed.iter().collect();
     names.sort();
     names.dedup();
@@ -251,7 +255,9 @@ fn compute_links(
     }
     let layer = store.read_intent_layer()?;
     let map = store.read_concept_map()?;
-    let reader = AstGrepReader::load()?;
+    let reader = load_code_reader()?;
+    let reader = reader.as_ref();
+    let blobs = BlobReader::open(dir);
     let links = find_new_links(
         &layer,
         &map,
@@ -262,9 +268,9 @@ fn compute_links(
         },
         ProjectState {
             files: &base_files,
-            read_file: |path: &Path| read_base_file(dir, &base, path),
+            read_file: |path: &Path| read_base_file(&blobs, &base, path),
         },
-        &reader,
+        reader,
     );
     Ok(Ok(NewLinkScan { fingerprint, links }))
 }

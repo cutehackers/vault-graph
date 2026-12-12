@@ -100,6 +100,13 @@ fn has_concept(map: &ConceptMap, concept: &str) -> bool {
     map.lines.iter().any(|line| line.concept == concept)
 }
 
+fn is_file_name(name: &str) -> bool {
+    !name.contains(char::is_whitespace)
+        && std::path::Path::new(name)
+            .extension()
+            .is_some_and(|extension| extension.len() <= 5)
+}
+
 fn list_unique_links(links: &[NewLink]) -> BTreeMap<(String, String), &NewLink> {
     let mut unique: BTreeMap<(String, String), &NewLink> = BTreeMap::new();
     for link in links {
@@ -161,15 +168,18 @@ pub fn list_new_link_review(
         let (frame, reasons) = judge_frame(ontology, link);
         judged.push((frame, link, reasons));
     }
-    let placed: BTreeSet<&str> = list_placed_concepts(layer)
-        .into_values()
-        .flatten()
-        .collect();
-    let is_known = |concept: &str| has_concept(map, concept) || placed.contains(concept);
+    let places = list_placed_concepts(layer);
+    let placed: BTreeSet<&str> = places.values().flatten().copied().collect();
+    let is_known = |concept: &str| {
+        has_concept(map, concept) || placed.contains(concept) || is_file_name(concept)
+    };
     let is_mapped = |pair: &SettledPair| is_known(&pair.from) && is_known(&pair.to);
+    let is_named_since = |pair: &SettledPair| {
+        places.contains_key(pair.from.as_str()) || places.contains_key(pair.to.as_str())
+    };
     let mut waiting_lines: Vec<SettledPair> = waiting
         .iter()
-        .filter(|(key, pair)| !approved.contains(*key) && is_mapped(pair))
+        .filter(|(key, pair)| !approved.contains(*key) && is_mapped(pair) && !is_named_since(pair))
         .map(|(_, pair)| pair.clone())
         .collect();
     waiting_lines.sort();

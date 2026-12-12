@@ -1,4 +1,6 @@
+mod code_reader;
 mod commands;
+mod git_blobs;
 mod gitflow;
 mod graph;
 mod hooks;
