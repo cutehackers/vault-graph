@@ -1,4 +1,4 @@
-# 0023. What decision 0075 left open
+# 0023. What decisions 0075 and 0076 left open
 
 - Status: Open
 - Area: Intent layer
@@ -7,10 +7,12 @@
 
 ## What is missing
 
-- The new hook text and `vg why` were not seen in a real Claude Code session, and no release has them. The installed `vg` 0.1.0 has no `intent` command.
+- No release has the new hook text, `vg why`, or the rules of 0076. The installed `vg` 0.1.0 has no `intent` command. (Seen in a real Claude Code session with the built binary on 2026-12-12.)
 - Only commits `vg verify` passed should tie items to files; today every `work` record does.
-- New links still need the concept map; they could use the places of the specs as the relation check does.
-- A call written as `crate::x::f()` without a `use` is not a link, and `M` blocks with `from` and no `to` give no place.
+- A new link is named by one of the several concepts a file can carry; the first in sort order may not be the one a person expects.
+- The four new links this branch shows in this repository wait for a sentence of the user.
+- A relation kept only by a method call on a value (`store.read_intent_layer()`) stays `Unchecked`, and `M` blocks with `from` and no `to` give no place to the relation check.
+- A test named `a<n>_` in a check file shared by two specs can count for the wrong spec when only one of them claims the file.
 - `vg why` reads the spec file path from the intent file text, because `IntentEntry` does not carry it.
 - The trace as a ledger of answers ("who accepted this line") is not built; the trace stays uncommitted.
 - This repository's `.claude/settings.json` has no `vg` hooks, so a teammate's session gets the hook only after `vg setup`.
@@ -26,5 +28,6 @@ Each line is closed by a change or by a sentence of the user that it stays as it
 ## Where it is written
 
 - [decision 0075](../decisions/0075-intent-reaches-the-file.md)
+- [decision 0076](../decisions/0076-reach-without-work-and-new-links-without-the-map.md)
 
 ## Notes

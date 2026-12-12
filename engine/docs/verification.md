@@ -713,3 +713,12 @@ Measured and checked on 2026-12-12 on the development Mac (Apple M5 Max, 36 GB).
 - `cargo xtask measure`: file open 7.2 ms in the median when nothing was named, 7.5 ms when items were told, 7.2 ms when already told (worst 7.8). The measure now fails if a recorded line that is still in the file is printed.
 - `vg why engine/crates/vg-cli/src/trace.rs:240` in the copy printed `Definition: check_commits`, the commit of the line, and the items of the file with `by` and `source`.
 - Not yet seen: the hook text and `vg why` in a real Claude Code session. The installed `vg` is 0.1.0 and has no `intent` command, so bake skipped its Intent layer step for this spec.
+
+## Reach without work, one-hop names, new links without the map (decision 0076)
+
+Checked on 2026-12-12 on the development Mac, in this repository with ten specs and no concept map.
+
+- `vg verify`: `Intent layer: 0 failed, 26 unchecked` with 160 `Convergence` lines (before: 34 and 152). Eight relations moved from `Unchecked` to `Convergence`, each on a line that names a type defined in a place file of `to` and imported through `vg-store/src/lib.rs` or `vg-verify/src/lib.rs`; each line was read by hand and none is false. Of 87 relations 27 converge, 14 are `Unchecked` and 46 print no line. No `Absence`.
+- The rule as first written (any name defined in a `to` file) moved 13 relations, most falsely, on names such as `text`, `from` and `file`; counting `impl` blocks moved three more on `Store`. Both were taken out and each has a test.
+- New links: `vg verify` prints 4 `Divergence` lines for this branch against `main` (`vg why -> 코드 읽기`, `vg why -> PR 요약`, `vg why -> Drift 검사`, `스펙 수정 대기 -> 경로표`), each a real new import between files of two specs, and exits 0. Before, the list was always empty here. They are left for a person to settle.
+- Real session: a clone of this branch, `vg setup --absolute` with the release binary, and `claude -p` (Claude Code 2.1.345) asked to read `engine/crates/vg-cli/src/trace.rs`, edit it once, and run `vg why` for line 240. The read and the first edit each got `[vg] Approved spec items that this file implements. Keep them true when you change it:` with five invariants and `- 25 more: vg why engine/crates/vg-cli/src/trace.rs`; `vg why` printed `Definition: check_commits`, the commit, and the items with `by` and `source`.

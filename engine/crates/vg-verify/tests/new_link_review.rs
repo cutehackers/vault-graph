@@ -510,3 +510,56 @@ fn verify_crate_has_no_build_or_model_dependency() {
         }
     }
 }
+
+#[test]
+fn review_counts_a_concept_with_spec_places_as_mapped() {
+    let settled = SettledLinks {
+        detail: make_pairs(&[("환불", "결제")]),
+        waiting: make_pairs(&[("배송", "창고"), ("배송", "주문")]),
+    };
+    let placed = |iri: &str, from: &str, place: &str| {
+        let mut block = make_m_block(iri, from, "");
+        block.places = vec![place.to_owned()];
+        block
+    };
+    let layer = IntentLayer {
+        items: vec![
+            placed("spec#M1", "환불", "src/refund.rs#refund"),
+            placed("spec#M2", "결제", "src/pay.rs"),
+            placed("spec#M3", "배송", "src/ship.rs"),
+            placed("spec#M4", "창고", "../outside/stock.rs"),
+            make_m_block("spec#M5", "주문", ""),
+        ],
+        ..IntentLayer::default()
+    };
+    let review = list_new_link_review(
+        &[],
+        &make_ontology(),
+        &settled,
+        &layer,
+        &ConceptMap::default(),
+    );
+    assert_eq!(
+        review.unmapped,
+        vec![make_pair("배송", "주문"), make_pair("배송", "창고")]
+    );
+    let layer = IntentLayer {
+        items: vec![
+            placed("spec#M3", "배송", "src/ship.rs"),
+            placed("spec#M4", "창고", "src/stock.rs"),
+        ],
+        ..IntentLayer::default()
+    };
+    let review = list_new_link_review(
+        &[],
+        &make_ontology(),
+        &settled,
+        &layer,
+        &make_map(&["주문"]),
+    );
+    assert_eq!(
+        review.waiting,
+        vec![make_pair("배송", "주문"), make_pair("배송", "창고")]
+    );
+    assert_eq!(review.unmapped, vec![make_pair("환불", "결제")]);
+}

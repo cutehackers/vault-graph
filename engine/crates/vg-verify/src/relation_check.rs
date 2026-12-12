@@ -5,9 +5,9 @@ use std::rc::Rc;
 
 use vg_store::{ConceptLine, ConceptMap, is_pattern_match};
 
-use crate::code_facts::{CodeReader, FileFacts, LinkKind};
+use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, Link, LinkKind};
 use crate::code_graph::{FileArrows, draw_arrows};
-use crate::import_resolve::ImportResolver;
+use crate::import_resolve::{ImportResolver, Resolution};
 use crate::intent_check::{
     FileText, IntentFinding, IntentVerdict, ProjectReading, describe_intent_file,
     describe_language, is_outside_project, read_last_segment, sort_findings, split_place,
@@ -17,6 +17,12 @@ use crate::intent_places::normalize_place;
 pub const CONCEPT_MAP_FILE: &str = ".vg/ontology/concepts";
 
 const NO_AT: &str = "at 없음";
+
+const PATH_SEPARATOR: &str = "::";
+
+const SHORTEST_REACHED_NAME: usize = 4;
+
+const EXTENSION_KIND: &str = "impl";
 
 const NOT_LISTED: &str = "git cannot list the project files here, so the concept map and design relations are not checked";
 
@@ -140,6 +146,35 @@ impl RelationJudgment {
     }
 }
 
+fn is_path_letter(letter: char) -> bool {
+    letter.is_alphanumeric() || letter == '_' || letter == ':'
+}
+
+fn read_last_name(target: &str) -> &str {
+    target
+        .rsplit(|letter: char| !(letter.is_alphanumeric() || letter == '_'))
+        .next()
+        .unwrap_or_default()
+}
+
+fn read_inline_path<'l>(line: &'l str, name: &str) -> Option<&'l str> {
+    line.match_indices(name).find_map(|(at, _)| {
+        let end = at + name.len();
+        if line[end..].starts_with(is_path_letter) {
+            return None;
+        }
+        let start = line[..at]
+            .char_indices()
+            .rev()
+            .find(|(_, letter)| !is_path_letter(*letter))
+            .map_or(0, |(before, letter)| before + letter.len_utf8());
+        let path = line[start..end].trim_start_matches(':');
+        path.strip_suffix(name)
+            .is_some_and(|head| head.ends_with(PATH_SEPARATOR))
+            .then_some(path)
+    })
+}
+
 struct FileView {
     lines: Vec<String>,
     facts: FileFacts,
@@ -182,6 +217,21 @@ impl FileView {
     fn has_name_use_outside_imports(&self, symbols: &BTreeSet<String>) -> bool {
         self.list_name_uses(symbols)
             .any(|line| !self.is_import_line(line))
+    }
+
+    fn list_imports_of<'s>(&'s self, name: &'s str) -> impl Iterator<Item = String> + 's {
+        self.drawn
+            .arrows
+            .iter()
+            .filter(move |arrow| read_last_name(&arrow.target) == name)
+            .map(|arrow| arrow.to.clone())
+    }
+
+    fn has_arrow_to(&self, files: &[String]) -> bool {
+        self.drawn
+            .arrows
+            .iter()
+            .any(|arrow| files.contains(&arrow.to))
     }
 
     fn find_import<'s>(&'s self, files: &BTreeSet<String>) -> Option<&'s str> {
@@ -267,6 +317,104 @@ where
         None
     }
 
+    fn list_reached_names(
+        &mut self,
+        from: &ConceptPlaces,
+        own_names: &BTreeSet<&str>,
+        to: &ConceptPlaces,
+    ) -> BTreeMap<String, Vec<String>> {
+        let mut owners: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for file in to.files.difference(&from.files) {
+            let Ok(target) = self.read_view(file) else {
+                continue;
+            };
+            let named = target.facts.definitions.iter().filter(|definition| {
+                definition.scope == DefinitionScope::TopLevel && definition.kind != EXTENSION_KIND
+            });
+            for definition in named {
+                let name = definition.name.as_str();
+                if name.chars().count() >= SHORTEST_REACHED_NAME && !own_names.contains(name) {
+                    owners
+                        .entry(name.to_owned())
+                        .or_default()
+                        .push(file.clone());
+                }
+            }
+        }
+        owners
+    }
+
+    fn resolve_inline_path(&self, path: &str, line: &str, name: &str) -> Vec<String> {
+        let Some(target) = read_inline_path(line, name) else {
+            return Vec::new();
+        };
+        let link = Link {
+            line: 0,
+            end_line: 0,
+            kind: LinkKind::Import,
+            text: target.to_owned(),
+            targets: vec![target.to_owned()],
+        };
+        self.resolver
+            .resolve(path, &link)
+            .into_iter()
+            .filter_map(|(_, resolution)| match resolution {
+                Resolution::Files(files) => Some(files),
+                Resolution::Outside | Resolution::Unresolved(_) => None,
+            })
+            .flatten()
+            .collect()
+    }
+
+    fn find_reached_name(
+        &mut self,
+        path: &str,
+        view: &FileView,
+        from: &ConceptPlaces,
+        owners: &BTreeMap<String, Vec<String>>,
+    ) -> Option<RelationJudgment> {
+        let mut uses: Vec<(bool, usize, &str)> = view
+            .facts
+            .code_names
+            .iter()
+            .filter(|used| owners.contains_key(&used.name))
+            .map(|used| {
+                (
+                    view.is_import_line(used.line),
+                    used.line,
+                    used.name.as_str(),
+                )
+            })
+            .collect();
+        uses.sort_unstable();
+        for (_, at, name) in uses {
+            let (Some(line), Some(targets)) = (view.lines.get(at), owners.get(name)) else {
+                continue;
+            };
+            let mut reached = self.resolve_inline_path(path, line, name);
+            reached.extend(view.list_imports_of(name));
+            for file in reached {
+                if targets.contains(&file) {
+                    return Some(RelationJudgment::converge(path, line, line.clone()));
+                }
+                if from.files.contains(&file) {
+                    continue;
+                }
+                let Ok(bridge) = self.read_view(&file) else {
+                    continue;
+                };
+                if bridge.has_arrow_to(targets) {
+                    return Some(RelationJudgment::converge(
+                        path,
+                        line,
+                        format!("{line} via {file}"),
+                    ));
+                }
+            }
+        }
+        None
+    }
+
     fn has_no_code_file(&self, to: &ConceptPlaces) -> bool {
         to.files
             .iter()
@@ -315,6 +463,17 @@ where
                     .iter()
                     .map(|link| format!("{path}: {link}")),
             );
+        }
+        let own_names: BTreeSet<&str> = views
+            .iter()
+            .flat_map(|(_, view)| &view.facts.definitions)
+            .map(|definition| definition.name.as_str())
+            .collect();
+        let owners = self.list_reached_names(from, &own_names, to);
+        for (path, view) in &views {
+            if let Some(judgment) = self.find_reached_name(path, view, from, &owners) {
+                return judgment;
+            }
         }
         let Some(first) = views.first().map(|(path, _)| (*path).to_owned()) else {
             return RelationJudgment::new(

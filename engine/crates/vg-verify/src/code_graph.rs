@@ -7,6 +7,7 @@ use crate::import_resolve::{ImportResolver, Resolution};
 pub(crate) struct Arrow {
     pub(crate) to: String,
     pub(crate) evidence: String,
+    pub(crate) target: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -59,6 +60,7 @@ pub(crate) fn draw_arrows(
                         drawn.arrows.push(Arrow {
                             to: file,
                             evidence: find_evidence(&lines, link, &target),
+                            target: target.clone(),
                         });
                     }
                 }

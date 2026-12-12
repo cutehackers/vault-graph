@@ -421,13 +421,64 @@ fn a2_without_work_records_at_and_observed_links_hang_as_before() {
     let places = IntentPlaces::build(&layer, &observed, &[]);
     assert_eq!(
         list_blocks(&places, "src/refund.rs"),
-        [(SPEC.to_owned(), "D1".to_owned())]
+        [
+            (SPEC.to_owned(), "I3".to_owned()),
+            (SPEC.to_owned(), "D1".to_owned())
+        ]
     );
     assert_eq!(
         list_blocks(&places, "src/renamed.rs"),
         [(SPEC.to_owned(), "I3".to_owned())]
     );
     assert!(places.find("src/old_name.rs").is_empty());
+}
+
+#[test]
+fn a19_a_spec_without_work_records_hangs_its_invariants_on_every_file_it_names() {
+    let mut old = make_item(SPEC, "I1", "Refund is logged", &[]);
+    old.kind = "I".into();
+    let mut newer = make_item(SPEC, "I2", "Refund is logged twice", &[]);
+    newer.supersedes = vec![make_iri(SPEC, "I1")];
+    let mut relation = make_relation(SPEC, "M2", "Refund", "uses", "Payment");
+    relation.places = vec!["./src/refund.rs#refund".into(), "../other/x.rs".into()];
+    let layer = make_items_layer(vec![
+        old,
+        newer,
+        make_item(SPEC, "D4", "Refund is a function", &[]),
+        relation,
+        make_item(OLD_SPEC, "I7", "An older promise", &[]),
+    ]);
+    let places = IntentPlaces::build(&layer, &[], &[]);
+    assert_eq!(
+        list_blocks(&places, "src/refund.rs"),
+        [
+            (SPEC.to_owned(), "I2".to_owned()),
+            (SPEC.to_owned(), "M2".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn a19_a_spec_with_a_work_record_hangs_invariants_only_where_the_record_says() {
+    let mut relation = make_relation(SPEC, "M2", "Refund", "uses", "Payment");
+    relation.places = vec!["src/refund.rs".into()];
+    let layer = IntentLayer {
+        items: vec![
+            make_item(SPEC, "I3", "Refund never exceeds the payment", &[]),
+            relation,
+        ],
+        work: vec![make_work(SPEC, &["I3"], &["src/check.rs"])],
+        ..IntentLayer::default()
+    };
+    let places = IntentPlaces::build(&layer, &[], &[]);
+    assert_eq!(
+        list_blocks(&places, "src/refund.rs"),
+        [(SPEC.to_owned(), "M2".to_owned())]
+    );
+    assert_eq!(
+        list_blocks(&places, "src/check.rs"),
+        [(SPEC.to_owned(), "I3".to_owned())]
+    );
 }
 
 #[test]

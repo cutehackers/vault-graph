@@ -1306,3 +1306,26 @@ fn a7_the_four_places_group_lines_under_from_concepts_with_running_numbers() {
     let view = read_view_new_links(dir.path());
     assert_eq!(read_view_concept_groups(&view), expected, "{view}");
 }
+
+#[test]
+fn spec_places_without_a_concept_map_give_new_links() {
+    let dir = make_project(false);
+    fs::remove_file(dir.path().join(".vg/ontology/concepts")).unwrap();
+    import(
+        dir.path(),
+        vec![
+            make_block("M1", &[("from", "환불"), ("at", "src/refund.rs#validate")]),
+            make_block("M2", &[("from", "결제"), ("at", "src/payment.rs#Payment")]),
+        ],
+    );
+    let out = run_ok(dir.path(), &["new-links"]);
+    assert_eq!(list_numbered(&out), vec!["1. 환불 -> 결제"], "{out}");
+    assert!(
+        out.contains("1. 환불 -> 결제 in src/refund.rs: use crate::payment::Payment;"),
+        "{out}"
+    );
+    run_ok(dir.path(), &["new-links", "settle", "--detail", "1"]);
+    let again = run_ok(dir.path(), &["new-links"]);
+    assert!(list_numbered(&again).is_empty(), "{again}");
+    assert!(!again.contains("concept map"), "{again}");
+}

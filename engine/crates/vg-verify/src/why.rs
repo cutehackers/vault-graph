@@ -5,6 +5,7 @@ use vg_model::{IntentId, TraceLink};
 use vg_store::{IntentEntry, IntentLayer};
 
 use crate::code_facts::Definition;
+use crate::intent_check::read_last_segment;
 use crate::intent_places::{IntentPlaces, IntentShown, normalize_place};
 use crate::trace_drift::split_item_name;
 
@@ -98,13 +99,6 @@ pub fn read_source_paths(intent_text: &str) -> Vec<(String, String)> {
         }
     }
     paths
-}
-
-fn read_last_segment(symbol: &str) -> &str {
-    symbol
-        .rsplit(['.', ':'])
-        .find(|segment| !segment.is_empty())
-        .unwrap_or(symbol)
 }
 
 fn is_placed_at(entry: &IntentEntry, path: &str, definitions: &[String]) -> bool {

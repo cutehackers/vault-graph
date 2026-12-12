@@ -7,6 +7,8 @@ use vg_store::{ConceptMap, IntentEntry, IntentLayer};
 use crate::code_facts::{CodeReader, LanguageSupport};
 use crate::code_graph::{Arrow, draw_arrows};
 use crate::import_resolve::ImportResolver;
+use crate::intent_check::{is_outside_project, list_live_items};
+use crate::intent_places::normalize_place;
 use crate::relation_check::read_text_file;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -51,6 +53,44 @@ pub(crate) fn list_spec_pairs(layer: &IntentLayer) -> BTreeSet<(String, String)>
         .filter(|(from, to)| !from.is_empty() && !to.is_empty())
         .map(|(from, to)| order_pair(from, to))
         .collect()
+}
+
+pub(crate) fn list_placed_concepts(layer: &IntentLayer) -> BTreeMap<String, BTreeSet<&str>> {
+    let mut placed: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+    for item in list_live_items(layer) {
+        let from = read_field(item, "from");
+        if item.kind != "M" || from.is_empty() {
+            continue;
+        }
+        for place in &item.places {
+            if is_outside_project(place.split('#').next().unwrap_or("")) {
+                continue;
+            }
+            if let Some(path) = normalize_place(place) {
+                placed.entry(path).or_default().insert(from);
+            }
+        }
+    }
+    placed
+}
+
+struct ConceptFinder<'a> {
+    map: &'a ConceptMap,
+    placed: BTreeMap<String, BTreeSet<&'a str>>,
+}
+
+impl<'a> ConceptFinder<'a> {
+    fn list_concepts(&self, path: &str) -> BTreeSet<&'a str> {
+        let mut concepts = self.placed.get(path).cloned().unwrap_or_default();
+        concepts.extend(self.map.find_concept(path));
+        concepts
+    }
+
+    fn pick_concept(&self, path: &str, concepts: &BTreeSet<&'a str>) -> Option<&'a str> {
+        self.map
+            .find_concept(path)
+            .or_else(|| concepts.first().copied())
+    }
 }
 
 fn draw_file_arrows<R, F>(
@@ -98,25 +138,38 @@ where
         read_text_file(&base.read_file, path)
     });
     let base_files: BTreeSet<&str> = base.files.iter().map(String::as_str).collect();
+    let finder = ConceptFinder {
+        map,
+        placed: list_placed_concepts(layer),
+    };
     let mut found: BTreeMap<(String, String), NewLink> = BTreeMap::new();
     for path in changed {
-        let Some(from) = map.find_concept(path) else {
+        let from_concepts = finder.list_concepts(path);
+        let Some(from) = finder.pick_concept(path, &from_concepts) else {
             continue;
         };
-        let concept_of = |arrow: &Arrow| map.find_concept(&arrow.to).filter(|to| *to != from);
         let before: BTreeSet<&str> = if base_files.contains(path.as_str()) {
             draw_file_arrows(reader, &base_resolver, &base.read_file, path)
                 .iter()
-                .filter_map(concept_of)
+                .flat_map(|arrow| finder.list_concepts(&arrow.to))
                 .collect()
         } else {
             BTreeSet::new()
         };
         for arrow in draw_file_arrows(reader, &now_resolver, &now.read_file, path) {
-            let Some(to) = concept_of(&arrow) else {
+            let to_concepts = finder.list_concepts(&arrow.to);
+            let Some(to) = finder.pick_concept(&arrow.to, &to_concepts) else {
                 continue;
             };
-            if before.contains(to) || known.contains(&order_pair(from, to)) {
+            let is_known = from_concepts.iter().any(|from| {
+                to_concepts
+                    .iter()
+                    .any(|to| known.contains(&order_pair(from, to)))
+            });
+            if is_known
+                || !from_concepts.is_disjoint(&to_concepts)
+                || !before.is_disjoint(&to_concepts)
+            {
                 continue;
             }
             found
