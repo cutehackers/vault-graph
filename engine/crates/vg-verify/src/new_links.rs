@@ -102,10 +102,19 @@ impl<'a> ConceptFinder<'a> {
     }
 }
 
+const SETTINGS_LANGUAGE: &str = "YAML";
+
 fn is_code_file<R: CodeReader>(reader: &R, path: &str) -> bool {
     matches!(
         reader.find_language(Path::new(path)),
         LanguageSupport::Compiled(_)
+    )
+}
+
+fn is_outside_target<R: CodeReader>(reader: &R, path: &str) -> bool {
+    matches!(
+        reader.find_language(Path::new(path)),
+        LanguageSupport::Compiled(name) if name != SETTINGS_LANGUAGE
     )
 }
 
@@ -171,7 +180,7 @@ where
         };
         for arrow in draw_file_arrows(reader, &now_resolver, &now.read_file, path) {
             let to_concepts = finder.list_concepts(&arrow.to);
-            if to_concepts.is_empty() && !is_code_file(reader, &arrow.to) {
+            if to_concepts.is_empty() && !is_outside_target(reader, &arrow.to) {
                 continue;
             }
             let to = finder

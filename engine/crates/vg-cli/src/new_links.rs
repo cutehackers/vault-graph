@@ -8,7 +8,7 @@ use vg_model::{Approver, BlockKind, Judgment, SettledLinks, SpecBlock, SpecExpor
 use vg_store::{Ontology, Store, format_date, read_clock};
 use vg_verify::{
     FrameFit, NewLink, NewLinkReview, ProjectState, check_relations, find_new_links,
-    list_new_link_review,
+    list_new_link_review_with_files,
 };
 
 use crate::NewLinksAction;
@@ -329,9 +329,21 @@ pub(crate) fn review_new_links(store: &Store, links: &[NewLink]) -> anyhow::Resu
     let settled = vg_build::read_settled_links(store)?;
     let layer = store.read_intent_layer()?;
     let map = store.read_concept_map()?;
-    Ok(list_new_link_review(
-        links, &ontology, &settled, &layer, &map,
+    Ok(list_new_link_review_with_files(
+        links,
+        &ontology,
+        &settled,
+        &layer,
+        &map,
+        &|name| is_project_file(store, name),
     ))
+}
+
+fn is_project_file(store: &Store, name: &str) -> bool {
+    store
+        .locate_root()
+        .parent()
+        .is_some_and(|dir| dir.join(name).is_file())
 }
 
 fn list_numbered_links(review: &NewLinkReview) -> Vec<ShownLink> {
@@ -561,7 +573,9 @@ pub(crate) fn draft_spec_blocks(
     let settled = vg_build::read_settled_links(store)?;
     let layer = store.read_intent_layer()?;
     let map = store.read_concept_map()?;
-    let review = list_new_link_review(&[], &ontology, &settled, &layer, &map);
+    let review = list_new_link_review_with_files(&[], &ontology, &settled, &layer, &map, &|name| {
+        is_project_file(store, name)
+    });
     let answers = vg_build::list_new_link_answers(store)?;
     let mut blocks = Vec::new();
     for waiting in &review.waiting {
@@ -632,12 +646,13 @@ fn list_current_pairs(
     let ontology = store.load()?;
     let layer = store.read_intent_layer()?;
     let map = store.read_concept_map()?;
-    let review = list_new_link_review(
+    let review = list_new_link_review_with_files(
         &scan.links,
         &ontology,
         &SettledLinks::default(),
         &layer,
         &map,
+        &|name| is_project_file(store, name),
     );
     Ok(Some(
         review

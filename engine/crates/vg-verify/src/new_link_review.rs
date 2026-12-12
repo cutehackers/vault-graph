@@ -100,13 +100,6 @@ fn has_concept(map: &ConceptMap, concept: &str) -> bool {
     map.lines.iter().any(|line| line.concept == concept)
 }
 
-fn is_file_name(name: &str) -> bool {
-    !name.contains(char::is_whitespace)
-        && std::path::Path::new(name)
-            .extension()
-            .is_some_and(|extension| extension.len() <= 5)
-}
-
 fn list_unique_links(links: &[NewLink]) -> BTreeMap<(String, String), &NewLink> {
     let mut unique: BTreeMap<(String, String), &NewLink> = BTreeMap::new();
     for link in links {
@@ -152,6 +145,18 @@ pub fn list_new_link_review(
     layer: &IntentLayer,
     map: &ConceptMap,
 ) -> NewLinkReview {
+    list_new_link_review_with_files(links, ontology, settled, layer, map, &|_| false)
+}
+
+#[must_use]
+pub fn list_new_link_review_with_files(
+    links: &[NewLink],
+    ontology: &Ontology,
+    settled: &SettledLinks,
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    is_file: &dyn Fn(&str) -> bool,
+) -> NewLinkReview {
     let approved = list_spec_pairs(layer);
     let detail = order_settled(&settled.detail);
     let waiting = order_settled(&settled.waiting);
@@ -170,9 +175,8 @@ pub fn list_new_link_review(
     }
     let places = list_placed_concepts(layer);
     let placed: BTreeSet<&str> = places.values().flatten().copied().collect();
-    let is_known = |concept: &str| {
-        has_concept(map, concept) || placed.contains(concept) || is_file_name(concept)
-    };
+    let is_known =
+        |concept: &str| has_concept(map, concept) || placed.contains(concept) || is_file(concept);
     let is_mapped = |pair: &SettledPair| is_known(&pair.from) && is_known(&pair.to);
     let is_named_since = |pair: &SettledPair| {
         places.contains_key(pair.from.as_str()) || places.contains_key(pair.to.as_str())

@@ -42,6 +42,7 @@ pub use invariant_check::check_invariants;
 pub use lookup::{Lookup, look_up, look_up_for_a_path, look_up_for_a_prompt};
 pub use new_link_review::{
     FrameFit, NewLinkReview, ReviewGroup, ReviewLine, SettledPair, list_new_link_review,
+    list_new_link_review_with_files,
 };
 pub use new_links::{NewLink, ProjectState, find_new_links};
 pub use relation_check::{CONCEPT_MAP_FILE, DesignRelation, check_design_relations};

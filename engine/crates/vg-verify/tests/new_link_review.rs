@@ -9,6 +9,7 @@ use vg_store::{ConceptLine, ConceptMap, IntentEntry, IntentLayer, Ontology, Stor
 use vg_verify::{
     FrameFit, NewLink, NewLinkReview, RelationVerdict, ReviewGroup, ReviewLine, SettledLinks,
     SettledPair, Unresolved, check_relations, list_new_link_review,
+    list_new_link_review_with_files,
 };
 
 fn make_term(name: &str, kind: Option<&str>) -> StoredTerm {
@@ -568,7 +569,7 @@ fn review_counts_a_concept_with_spec_places_as_mapped() {
 fn a22_review_keeps_a_pair_named_by_a_file_out_of_the_unmapped_lines() {
     let settled = SettledLinks {
         detail: make_pairs(&[("환불", "src/log.rs")]),
-        waiting: make_pairs(&[("환불", "src/ledger.ts")]),
+        waiting: make_pairs(&[("환불", "src/my ledger.ts"), ("환불", "Node.js")]),
     };
     let mut block = make_m_block("spec#M1", "환불", "");
     block.places = vec!["src/refund.ts".to_owned()];
@@ -576,15 +577,16 @@ fn a22_review_keeps_a_pair_named_by_a_file_out_of_the_unmapped_lines() {
         items: vec![block],
         ..IntentLayer::default()
     };
-    let review = list_new_link_review(
+    let review = list_new_link_review_with_files(
         &[],
         &make_ontology(),
         &settled,
         &layer,
         &ConceptMap::default(),
+        &|name| ["src/log.rs", "src/my ledger.ts", "src/ledger.ts"].contains(&name),
     );
-    assert!(review.unmapped.is_empty(), "{:?}", review.unmapped);
-    assert_eq!(review.waiting, vec![make_pair("환불", "src/ledger.ts")]);
+    assert_eq!(review.unmapped, vec![make_pair("환불", "Node.js")]);
+    assert_eq!(review.waiting, vec![make_pair("환불", "src/my ledger.ts")]);
 }
 
 #[test]
@@ -605,12 +607,13 @@ fn a22_review_drops_a_waiting_pair_once_a_spec_places_a_concept_on_its_file() {
         ],
         ..IntentLayer::default()
     };
-    let review = list_new_link_review(
+    let review = list_new_link_review_with_files(
         &[],
         &make_ontology(),
         &settled,
         &layer,
         &ConceptMap::default(),
+        &|name| ["src/log.rs", "src/my ledger.ts", "src/ledger.ts"].contains(&name),
     );
     assert!(review.waiting.is_empty(), "{:?}", review.waiting);
     assert!(review.unmapped.is_empty(), "{:?}", review.unmapped);
