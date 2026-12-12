@@ -1,0 +1,1350 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix vg: <urn:vg:ns:> .
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d1>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d1> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D1" ;
+    vg:blockKind "D" ;
+    rdfs:label "어떤 용어에도 맞지 않는 개념은 일괄 목록의 번호 줄이 된다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 412 ;
+    vg:hash "0a61c614" ;
+    vg:text "개념 지도의 모든 개념이 대상이다. 새 연결에 나온 개념만이 아니다. M 블록 확인도 같은 이름을 쓰기 때문이다. 줄은 \"개념 알림: 맞는 용어 없음, 파일 src/notify/\"처럼 개념 이름과 지도의 경로 패턴을 보인다. 용어에 맞추는 규칙은 2026-12-11-divergence-review:D3(접은 이름 맞춤)을 그대로 쓴다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x1> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x3> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-review-d3> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답1: 개념을 용어에 묶는 답을 받음)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d1>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d2>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d2> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D2" ;
+    vg:blockKind "D" ;
+    rdfs:label "개념 줄의 답은 \"있는 용어의 다른 표기\" 아니면 \"새 용어와 그 종류\"다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 420 ;
+    vg:hash "5a9ba984" ;
+    vg:text "대화에서는 approve_batch의 choose에 4=term:결제나 4=new:서비스를 넘긴다. 터미널은 vg review approve --choose 4=term:결제다. 없는 종류를 말하면 결정 0046처럼 그 종류가 제안으로 목록에 들어간다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답1: 있는 용어의 별칭, 또는 사람이 말한 종류의 새 용어), 가정 (choose 값의 모양)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d2>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d3>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d3> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D3" ;
+    vg:blockKind "D" ;
+    rdfs:label "묶음은 용어 파일에 별칭이나 새 용어로 들어가고, 판단 기록에 bind_concept 줄을 남긴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 428 ;
+    vg:hash "a0f9a9a0" ;
+    vg:text "보정에 bind_concept를 더한다. 다른 표기면 그 용어의 aliases에 개념 이름을 더하고, 새 용어면 사람의 말을 근거로 용어를 만든다. 그래서 질의와 prompt hook도 개념 이름을 안다. 판단 줄의 details는 개념, 고른 용어나 종류, 사람의 말이다. 지금의 undo 판단은 용어 파일을 되돌리지 않으므로, vg review unbind <개념>이 별칭이나 만든 용어를 지우고 undo 줄을 쓴다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x5> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (브리프: 별칭이나 새 용어로 저장하고, 판단 줄이라 되돌릴 수 있다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d3>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d4>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d4> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D4" ;
+    vg:blockKind "D" ;
+    rdfs:label "개념 줄은 읽을 때 만들어 목록 끝에 두고, 거절한 개념은 다시 묻지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 436 ;
+    vg:hash "11ad3298" ;
+    vg:text "proposed/에 파일로 두지 않는다. 그래서 지도에서 개념이 사라지면 줄도 저절로 사라진다. 보인 목록 기억에는 concept:<이름>으로 남는다. 종류 제안과 관계 정의 뒤에 온다. 제안이 없어도 개념 줄이 있으면 Stop hook이 세션에 한 번 목록을 보인다. 빼라고 한 번호는 거절 판단이 되고 다시 나오지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (일괄 목록의 순서와 거절 규칙을 따른다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d4>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d5>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d5> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D5" ;
+    vg:blockKind "D" ;
+    rdfs:label "고른 것이 없는 개념 줄은 \"승인\"에 들지 않고 목록에 남는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 444 ;
+    vg:hash "a37aae33" ;
+    vg:text "종류 제안은 승인할 것이 정해져 있지만, 개념 줄은 사람이 용어나 종류를 말해야 뜻이 있다. \"승인, 3번은 빼고\"만 들으면 개념 줄은 판단을 쓰지 않고 다음 목록에 다시 나온다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 O1: 판단 없이 남김)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d5>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d6>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d6> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D6" ;
+    vg:blockKind "D" ;
+    rdfs:label "용어 이름 맞춤을 vg-store로 내리고, 틀 무리, M 블록 확인, 일괄 목록이 함께 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 452 ;
+    vg:hash "e96f4498" ;
+    vg:text "vg-build는 vg-verify를 부를 수 없다. 그래서 find_term과 fold_text의 접는 규칙을 vg-store의 Ontology 함수 하나로 옮긴다. 세 자리가 다른 규칙을 쓰면 줄이 목록에서 사라지고도 틀 확인은 못 하는 일이 생긴다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x1> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x9> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-i1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (AGENTS.md 층 순서)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d6>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d7>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d7> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D7" ;
+    vg:blockKind "D" ;
+    rdfs:label "Stop hook은 지금 코드가 검증을 통과한 commit과 같을 때만 새 연결 목록을 보인다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 460 ;
+    vg:hash "157729c9" ;
+    vg:text "같은지 먼저 보고, 같을 때만 목록을 계산하고 세션 표시를 남긴다. 지문이 같으면 지난 결과를 쓰는 일과 세션에 한 번 규칙은 앞과 같다. vg new-links, vg diff, 뷰어는 언제든 목록을 보인다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x7> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d8> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d9> ;
+    vg:supersedes <urn:vg:intent:2026-12-11-divergence-review-d12> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답3: 검증을 통과한 뒤에만)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d7>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d8>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d8> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D8" ;
+    vg:blockKind "D" ;
+    rdfs:label "vg verify는 실패가 0이고 코드가 바뀌지 않았을 때만 HEAD를 cache/verified-commit에 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 469 ;
+    vg:hash "254f5e87" ;
+    vg:text "실패가 있거나 코드가 바뀌었으면 파일을 그대로 둔다. 바뀐 코드를 통과시킨 commit은 그 코드가 아니기 때문이다. bake verify도 바뀐 트리의 검증을 handoff에 쓰지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x6> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x15> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-i2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답3: vg verify가 그 commit을 cache에 한 줄 남긴다), 가정 (깨끗할 때만 쓴다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d8>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d9>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d9> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D9" ;
+    vg:blockKind "D" ;
+    rdfs:label "\"코드가 바뀌지 않았다\"는 .vg/ 밖에 바뀐 추적 파일과 무시되지 않은 새 파일이 없다는 뜻이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 477 ;
+    vg:hash "b81030a4" ;
+    vg:text "팀 모드에서는 판단 기록이 추적된다. .vg/를 넣으면 개념을 묶거나 연결을 정리하는 순간 목록이 다음 commit과 검증까지 숨는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x15> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d8> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 O2: .vg 밖만 봄)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d9>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d10>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d10> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D10" ;
+    vg:blockKind "D" ;
+    rdfs:label "틀 무리 안에서 from 개념마다 제목 줄을 두고, 번호는 무리를 넘어 이어진다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 485 ;
+    vg:hash "4370f032" ;
+    vg:text "Stop hook, vg new-links, vg diff, 뷰어 탭이 같은 묶음을 보인다. 정렬은 이미 from 순이라 번호는 바뀌지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x2> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-review-d2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (브리프 발견2: 계획의 \"개념으로 묶어\")" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d10>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d11>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d11> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D11" ;
+    vg:blockKind "D" ;
+    rdfs:label "스펙에 추가의 초안은 SpecBlock 모양의 JSON 배열이고, vg new-links draft가 낸다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 493 ;
+    vg:hash "0132e44d" ;
+    vg:text "대기 쌍마다 블록 하나다. kind는 M, id는 빈 값이다. title은 \"from rel to\" 한 줄이다. fields는 by, from, rel, to, at이고, rel은 지금처럼 맞는 관계 정의가 하나일 때만 채운다. 쌍을 주면 그 쌍만 낸다. 정리 결과는 글 초안 대신 이 명령을 알려 준다. 대기는 import된 M 블록이 쌍을 덮을 때 끝나는 것이 앞과 같다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x8> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-i4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d12> ;
+    vg:supersedes <urn:vg:intent:2026-12-11-divergence-review-d11> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답2: spec-export 블록 모양의 JSON 초안), 가정 (명령 이름과 필드 값)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d11>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d12>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d12> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D12" ;
+    vg:blockKind "D" ;
+    rdfs:label "스펙에 추가 판단은 사람의 말을 words로 남기고, 초안의 by가 그 말을 싣는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 502 ;
+    vg:hash "3f2455b7" ;
+    vg:text "대화는 확인한 말을, 터미널과 뷰어는 \"vg new-links settle\"과 \"vg review open\"을 적는다. by는 사람 (vg new-links 2026-12-11: \"1번은 스펙에 추가\") 모양이다. 옛 줄에는 words가 없어 by에 날짜만 적는다. 판단 줄에 detail 하나가 늘 뿐이라 옛 줄도 읽힌다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-review-d9> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (초안의 by에 사람의 말을 싣는다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "vg" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d12>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d13>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d13> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D13" ;
+    vg:blockKind "D" ;
+    rdfs:label "bake spec amend는 표준 입력의 M 블록을 지금 작업의 승인된 스펙에 더하고 다시 import한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 510 ;
+    vg:hash "1a9b6fc5" ;
+    vg:text "모양은 bake spec amend [--task <id>]이고, 없으면 BAKE_TASK_ID를 쓴다. 스펙은 작업 기록의 마지막 spec 줄이다. 순서는 이렇다. 입력 확인, 다음 M 번호 매기기, 그 스펙의 형식(HTML이나 Markdown)으로 Design 절 끝에 쓰기, index, check, 기록, vg intent import." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x10> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x12> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x13> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x14> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-i3> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-i4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d11> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답2: bake spec amend가 M 블록만 더하고, by에 말을 남기고, 지금 작업의 스펙에 넣고, index와 check를 돌리고, 기록하고, 다시 import한다), 가정 (입력과 순서)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d13>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d14>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d14> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D14" ;
+    vg:blockKind "D" ;
+    rdfs:label "보충 기록은 bake 스펙 폴더의 amendments.jsonl이고, amend만 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 518 ;
+    vg:hash "d534e716" ;
+    vg:text "자리는 $BAKE_HOME/<project>/specs/<spec-id>/amendments.jsonl이다. 한 줄에 시각, 작업, 블록 id, from, rel, to, by가 있다. status.jsonl은 spec mark만 쓰므로 그대로 둔다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x14> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (bake 자료는 저장소 밖, 파일마다 쓰는 쪽 하나)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d14>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d15>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d15> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D15" ;
+    vg:blockKind "D" ;
+    rdfs:label "bake는 M 블록에 선택 필드 by를 받고, SPEC과 specifier 지시문에 보충을 적는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 526 ;
+    vg:hash "6f9fe8d3" ;
+    vg:text "by는 at 다음 자리다. SPEC §5에 새 D 번호로 \"승인된 스펙에는 bake spec amend로 M 블록만 더한다\"를 적는다. specifier 지시문의 \"the approved spec stays as it is\"에 이 예외를 붙인다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x11> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x12> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x14> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (by 없이는 사람의 말을 블록에 남길 수 없다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d15>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-d16>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-d16> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "D16" ;
+    vg:blockKind "D" ;
+    rdfs:label "ARCHITECTURE와 결정 파일 0072를 쓰고, cargo xtask ci와 bake의 npm run check를 통과한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 534 ;
+    vg:hash "01973b3c" ;
+    vg:text "ARCHITECTURE의 일괄 목록, verify, Stop hook, 정리 절과 cache 목록이 바뀐다. 0072는 세 고침의 까닭을 적는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x14> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (AGENTS.md: 동작이 바뀌면 ARCHITECTURE와 결정 파일을 고친다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-d16>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-i1>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-i1> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "I1" ;
+    vg:blockKind "I" ;
+    rdfs:label "묶음과 목록은 모델을 부르지 않고, 개념 묶음은 사람의 말이나 직접 조작으로만 생긴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 381 ;
+    vg:hash "55f4eda5" ;
+    vg:text "항목을 만들고 줄을 세우는 일은 개념 지도, 용어, 판단 기록만 본다. 대화의 답은 일괄 목록과 같이, 목록을 보인 뒤의 최근 프롬프트에 그 말이 있어야 받는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-review-i2> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-review-i3> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답1: 확인은 여전히 모델을 부르지 않는다)" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-i1>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-i2>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-i2> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "I2" ;
+    vg:blockKind "I" ;
+    rdfs:label "vg verify가 쓰는 것은 cache/verified-commit 한 파일뿐이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 388 ;
+    vg:hash "58b3633a" ;
+    vg:text "이 파일은 commit되지 않고 지워도 된다. 지우면 다음 검증까지 Stop hook이 새 연결을 묻지 않는다. 판단 기록과 그 밖의 .vg 파일은 읽기만 한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x6> ;
+    vg:supersedes <urn:vg:intent:2026-12-11-divergence-review-i4> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답3: vg verify가 그 commit을 cache에 한 줄 남긴다), 가정 (cache 밖은 여전히 쓰지 않는다)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-i2>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-i3>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-i3> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "I3" ;
+    vg:blockKind "I" ;
+    rdfs:label "bake spec amend는 M 블록을 더하기만 하고, 스펙의 다른 글은 그대로 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 395 ;
+    vg:hash "a74d51f3" ;
+    vg:text "있던 블록, 산문, 다른 스펙은 바이트까지 같다. 바뀌는 것은 더한 블록과 bake가 다시 쓰는 색인뿐이다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x10> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x11> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답2: 승인된 스펙에 M 블록만 더한다)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-i3>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-i4>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-i4> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "I4" ;
+    vg:blockKind "I" ;
+    rdfs:label "vg와 bake는 표준 입력과 출력의 JSON으로만 만난다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 401 ;
+    vg:hash "4437970f" ;
+    vg:text "vg는 bake 명령을 실행하지 않고 bake 파일을 쓰지 않는다. bake는 .vg 아래를 쓰지 않고, 다시 넣는 일은 지금처럼 vg intent import -에 넘긴다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x10> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (interview 2026-12-11 답2: vg는 bake를 부르지 않고 Claude가 파이프로 잇는다)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-i4>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a1>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a1> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A1" ;
+    vg:blockKind "A" ;
+    rdfs:label "용어에 맞지 않는 개념만 일괄 목록 끝에 번호 줄로 나온다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 624 ;
+    vg:hash "9df7f39a" ;
+    vg:text "개념 셋 중 하나는 용어 이름에, 하나는 대소문자만 다른 별칭에 맞고, 하나는 맞지 않는다. 목록에는 셋째만 종류 제안 뒤에 나온다. 거절한 개념과 지도에서 지운 개념은 나오지 않는다. 같은 이름 쌍에 대해 vg-store의 맞춤 함수, 틀 무리, M 블록 확인이 같은 용어를 고른다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d1> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d4> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d6> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-build/tests/concept_binding.rs, engine/crates/vg-verify/tests/new_link_review.rs" ]
+        [ vg:name "evidence" ; vg:value "test engine/crates/vg-build/tests/concept_binding.rs \"only_a_concept_without_a_term_is_a_line_after_the_kind_proposals\", \"a_rejected_concept_and_a_concept_removed_from_the_map_never_come_back\"; engine/crates/vg-verify/tests/new_link_review.rs \"store_matching_frame_grouping_and_m_block_check_pick_the_same_term\" (bake-verify.log: test result ok, 0 failed)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a1>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a2>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a2> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A2" ;
+    vg:blockKind "A" ;
+    rdfs:label "\"3번은 결제의 다른 표기\" 한 문장으로 개념이 별칭이 되고, 틀 확인이 일한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 631 ;
+    vg:hash "5fecaf7f" ;
+    vg:text "그 말과 3=term:결제를 넘기면 결제 용어의 aliases에 개념 이름이 생기고 bind_concept 줄이 하나 생긴다. 그 개념의 새 연결 줄은 \"틀 확인 못 함\"을 떠나고, M 블록 확인은 unchecked가 아니다. 결제에 종류가 없으면 까닭이 \"has no kind\"로 바뀐다. 최근 프롬프트에 없는 말은 거절이다. vg review unbind 뒤에는 별칭이 없고 줄이 돌아온다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d2> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d3> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-f1> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-i1> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/concept_binding.rs" ]
+        [ vg:name "evidence" ; vg:value "test engine/crates/vg-cli/tests/concept_binding.rs \"a2_one_sentence_binds_the_concept_and_the_frame_checks_work_until_unbind\", \"f1_a_term_without_a_kind_gives_the_reason_has_no_kind_after_the_terminal_binds_it\" (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a2>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a3>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a3> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A3" ;
+    vg:blockKind "A" ;
+    rdfs:label "새 용어는 있는 종류를 바로 얻고, 없는 종류는 제안이 되며, 틀린 번호만 실패한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 638 ;
+    vg:hash "003a3182" ;
+    vg:text "new:서비스는 종류 서비스인 용어를 만든다. new:큐는 종류 없는 용어와 종류 큐의 제안을 만든다. 없는 용어를 고른 번호와 이미 쓰인 이름의 번호는 실패 줄이고, 같은 답의 다른 번호는 처리된다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d2> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-f2> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-f3> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-build/tests/concept_binding.rs" ]
+        [ vg:name "evidence" ; vg:value "test engine/crates/vg-build/tests/concept_binding.rs \"a_new_term_takes_a_known_kind_and_an_unknown_kind_becomes_a_proposal\", \"only_the_wrong_numbers_fail_and_the_rest_of_the_answer_is_done\" (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a3>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a4>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a4> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A4" ;
+    vg:blockKind "A" ;
+    rdfs:label "고른 것이 없는 개념 줄은 \"승인\" 뒤에도 남는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 645 ;
+    vg:hash "ad1310a3" ;
+    vg:text "종류 제안 하나와 개념 줄 하나인 목록에 except 없이 승인하면 종류만 승인된다. 개념 줄은 판단 줄 없이 다음 목록에 다시 나온다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d5> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-build/tests/concept_binding.rs" ]
+        [ vg:name "evidence" ; vg:value "test engine/crates/vg-build/tests/concept_binding.rs \"a_concept_line_with_no_choice_stays_after_approve_and_writes_no_judgment\" (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a4>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a5>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a5> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A5" ;
+    vg:blockKind "A" ;
+    rdfs:label "vg verify는 통과한 깨끗한 commit만 cache/verified-commit에 쓰고, 다른 파일은 쓰지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 652 ;
+    vg:hash "03a76ec5" ;
+    vg:text "실패 0이고 바뀐 코드가 없으면 파일 내용이 HEAD다. 실패가 있거나 코드 파일 하나를 고친 뒤면 파일이 그대로다. 돌리기 전과 뒤에 그 파일 밖의 .vg 파일과 git status가 같다. 앞 스펙의 \"아무 파일도 쓰지 않는다\" 기준을 이것이 대신하고, 정한 쌍 빼기와 셈 줄 기준은 그대로다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d8> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-i2> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/verify.rs" ]
+        [ vg:name "evidence" ; vg:value "test engine/crates/vg-cli/tests/verify.rs \"a5_clean_passing_verify_writes_head_and_nothing_else\", \"a5_failed_verify_leaves_the_verified_commit_alone\", \"a5_edited_or_new_code_file_leaves_the_verified_commit_alone\", \"a5_ignored_files_and_changes_under_vg_do_not_count_as_changed_code\" (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a5>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a6>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a6> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A6" ;
+    vg:blockKind "A" ;
+    rdfs:label "Stop hook은 검증한 commit에서만 목록을 보이고, 검증 전 Stop은 다음 Stop을 막지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 659 ;
+    vg:hash "2959e618" ;
+    vg:text "검증 기록이 없으면 첫 Stop은 아무것도 내지 않고, vg verify가 통과한 뒤 같은 세션의 다음 Stop이 목록을 낸다. 코드 파일을 고치거나 새 commit을 만들면 내지 않고, 판단 기록만 바뀌었으면 낸다. 기록 파일이 깨졌으면 exit 0이고 아무것도 내지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d7> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d9> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-f4> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-f5> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/new_links.rs" ]
+        [ vg:name "evidence" ; vg:value "test engine/crates/vg-cli/tests/new_links.rs \"a6_before_verify_the_stop_says_nothing_and_after_a_pass_the_next_stop_shows_the_list\", \"a6_changed_code_or_a_new_commit_hides_the_list_until_the_next_pass\", \"a6_a_change_only_inside_vg_still_shows_the_list\", \"a6_a_broken_or_strange_record_says_nothing_and_names_no_doctor\" (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a6>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a7>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a7> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A7" ;
+    vg:blockKind "A" ;
+    rdfs:label "네 자리의 목록이 틀 무리 안에서 from 개념 제목으로 묶인다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 666 ;
+    vg:hash "8ff1a3fe" ;
+    vg:text "from이 환불인 줄 둘과 주문인 줄 하나가 한 무리에 있으면 \"주문\"과 \"환불\" 제목 아래 놓이고 번호는 1, 2, 3으로 이어진다. Stop hook 글, vg new-links, vg diff, 뷰어 자료가 같다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d10> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-verify/tests/new_link_review.rs, engine/crates/vg-cli/tests/new_links.rs, engine/crates/vg-cli/tests/viewer.rs" ]
+        [ vg:name "evidence" ; vg:value "test engine/crates/vg-verify/tests/new_link_review.rs \"review_groups_lines_under_from_concepts_with_running_numbers\"; engine/crates/vg-cli/tests/new_links.rs \"a7_the_four_places_group_lines_under_from_concepts_with_running_numbers\"; engine/crates/vg-cli/tests/viewer.rs \"a7_the_view_groups_each_frame_group_under_from_concepts_without_numbers\" (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a7>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a8>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a8> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A8" ;
+    vg:blockKind "A" ;
+    rdfs:label "vg new-links draft는 schema에 맞는 M 블록 JSON을 내고, by에 사람의 말이 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 673 ;
+    vg:hash "8c2c6e3e" ;
+    vg:text "대화로 \"1번은 스펙에 추가\"를 정한 뒤 출력은 SpecBlock schema에 맞는 배열이다. 블록의 kind는 M이고 by에 그 말이 있다. 쌍을 주면 그 쌍만 나온다. 옛 판단 줄은 날짜만 든 by를 낸다. vg-cli 소스에 bake를 실행하는 곳이 없다. 앞 스펙의 \"초안 글\" 기준을 이것이 대신한다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d11> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d12> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-i4> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/new_links.rs" ]
+        [ vg:name "evidence" ; vg:value "test engine/crates/vg-cli/tests/new_links.rs \"a8_the_draft_carries_the_words_said_in_the_conversation\", \"a8_a_named_pair_gives_only_that_block_in_either_direction\", \"a8_an_old_judgment_line_without_words_gives_only_the_date\", \"a8_vg_cli_runs_no_bake_command\", \"a8_to_spec_gives_a_draft_waits_and_ends_when_the_same_spec_is_imported_again\" (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a8>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a9>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a9> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A9" ;
+    vg:blockKind "A" ;
+    rdfs:label "bake spec amend가 승인된 스펙에 다음 번호의 M 블록을 더하고, 기록하고, 다시 import한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 680 ;
+    vg:hash "d42149d9" ;
+    vg:text "M 블록이 셋인 승인된 HTML 스펙과 Markdown 스펙에 각각 블록 하나를 넣는다. 넷째 번호의 M 블록이 Design 절 끝에 그 형식으로 by와 함께 생긴다. 다른 바이트는 색인 밖에서 같다. check가 by를 오류로 내지 않는다. amendments.jsonl에 한 줄이 생기고, 가짜 vg가 import 입력으로 그 블록이 든 JSON을 받는다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d14> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d15> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-i3> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: bake 저장소에서 npm run check를 돌려 test/spec-amend.spec.ts가 통과하는지 본다" ]
+        [ vg:name "evidence" ; vg:value "command run by reviewer: `npm run check` in $HOME/workspace/bake at 7dfb5ad, result \"ℹ pass 961 / ℹ fail 0\", including test/spec-amend.spec.ts \"A9: amend puts M4 at the end of the HTML Design section with by, records it and passes the spec to vg intent import -\" and the Markdown and several-block A9 tests (수동 check satisfied)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a9>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a10>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a10> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A10" ;
+    vg:blockKind "A" ;
+    rdfs:label "받을 수 없는 입력과 check 오류는 아무것도 남기지 않고, import 실패는 블록을 남긴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 687 ;
+    vg:hash "e7e508f4" ;
+    vg:text "F6의 각 경우마다 exit 1이고 스펙 파일과 기록이 그대로다. check가 새 블록에 오류를 내면 스펙 파일이 원래 바이트다. vg가 없으면 블록과 기록은 있고 건너뛴다는 줄이 나온다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-f6> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-f7> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-f8> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: bake 저장소에서 npm run check를 돌려 test/spec-amend.spec.ts의 거절 경우가 통과하는지 본다" ]
+        [ vg:name "evidence" ; vg:value "command run by reviewer: `npm run check` in $HOME/workspace/bake at 7dfb5ad, result \"ℹ pass 961 / ℹ fail 0\", including test/spec-amend.spec.ts \"A10/F6: input amend cannot take prints one reason, exits 1 and writes nothing\", \"A10/F7: a block check refuses leaves the spec bytes as they were, writes no record and does not call vg\", \"A10/F8: without vg the block and the record stay and the skip line is printed\" (수동 check satisfied)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a10>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a11>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a11> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A11" ;
+    vg:blockKind "A" ;
+    rdfs:label "두 저장소의 검사가 통과하고 문서가 코드와 맞는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 694 ;
+    vg:hash "96d75e82" ;
+    vg:text "ARCHITECTURE의 cache 목록에 verified-commit이 있고, verify 절의 \"writes nothing\"이 바뀐다. bake SPEC §5에 보충의 D 번호가 있다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d16> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: engine에서 cargo xtask ci를, bake에서 npm run check를 돌리고, ARCHITECTURE와 결정 파일 0072를 코드와 대조해 읽는다" ]
+        [ vg:name "evidence" ; vg:value "bake-verify.log (cargo fmt/clippy/test all ok, cargo deny \"advisories ok, bans ok, licenses ok, sources ok\") and reviewer's bake `npm run check` \"ℹ pass 961 / ℹ fail 0\"; ARCHITECTURE.md:115 (verified-commit in cache list), :196 and :294 (verify now writes cache/verified-commit), bake docs/SPEC.md D141 present; decision 0072 matches code as read" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a11>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-a12>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-a12> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "A12" ;
+    vg:blockKind "A" ;
+    rdfs:label "복제본에서 \"틀 확인 못 함\" 줄이 줄고, 스펙에 추가한 쌍의 대기가 끝난다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 701 ;
+    vg:hash "f5531e40" ;
+    vg:text "발견1의 다섯 줄 중 묶은 개념의 줄이 다른 무리로 옮긴다. 파이프 뒤 그 쌍은 대기 줄에도 Divergence 줄에도 없다. 결과는 engine/docs/verification.md에 적는다." ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d1> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d11> ;
+    vg:covers <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: 이 저장소의 복제본에서 개념을 한 문장으로 묶고 vg new-links를 다시 본 뒤, 한 쌍을 스펙에 추가해 vg new-links draft를 bake spec amend에 파이프로 넘긴다" ]
+        [ vg:name "evidence" ; vg:value "수동: 복제본 실측(engine/docs/verification.md 결정 0072 절): 묶은 뒤 5줄 중 5줄이 무리를 옮김, draft | bake spec amend 뒤 draft는 [], vg verify는 그 쌍을 Divergence 없이 M2 Convergence로 보고(2026-12-11 메인 세션 실행)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-a12>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-f1>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-f1> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "F1" ;
+    vg:blockKind "F" ;
+    rdfs:label "묶은 용어에 종류가 없다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 545 ;
+    vg:hash "76f4cbf2" ;
+    vg:text "개념은 용어에 맞지만 그 줄은 여전히 \"틀 확인 못 함\"이고, 까닭은 \"the term 결제 has no kind\"다. 종류는 지금의 종류 제안 길로 정해진다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d3> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-review-d3> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-f1>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-f2>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-f2> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "F2" ;
+    vg:blockKind "F" ;
+    rdfs:label "사람이 말한 종류가 아직 없다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 550 ;
+    vg:hash "87ca23c3" ;
+    vg:text "새 용어는 종류 없이 만들어지고, 그 종류가 제안으로 일괄 목록에 들어간다. 제안이 승인되면 용어가 그 종류를 얻는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d2> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-f2>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-f3>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-f3> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "F3" ;
+    vg:blockKind "F" ;
+    rdfs:label "고른 용어가 없거나, 새 용어의 이름이 이미 다른 용어의 이름이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 555 ;
+    vg:hash "74207209" ;
+    vg:text "그 번호만 실패 줄에 까닭과 함께 나오고 아무것도 쓰지 않는다. 다른 번호는 지금의 일괄 승인처럼 처리된다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d2> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d3> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-f3>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-f4>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-f4> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "F4" ;
+    vg:blockKind "F" ;
+    rdfs:label "검증이 실패했거나, HEAD가 옮겨졌거나, 검증 뒤 코드가 바뀌었다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 560 ;
+    vg:hash "d37e23d2" ;
+    vg:text "Stop hook은 새 연결을 말하지 않고 세션 표시도 남기지 않는다. 그래서 같은 세션에서 검증을 통과하면 다음 Stop에서 목록이 나온다. vg new-links는 그대로 쓸 수 있다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d7> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d8> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d9> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-f4>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-f5>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-f5> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "F5" ;
+    vg:blockKind "F" ;
+    rdfs:label "검증 기록 파일이 없거나 읽을 수 없다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 565 ;
+    vg:hash "4ff6b88e" ;
+    vg:text "검증한 commit이 없는 것으로 보고 아무것도 묻지 않는다. hook의 실패로 세지 않고 vg doctor도 권하지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d7> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-i2> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-f5>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-f6>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-f6> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "F6" ;
+    vg:blockKind "F" ;
+    rdfs:label "bake spec amend가 받을 수 없는 입력이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 570 ;
+    vg:hash "24a346c1" ;
+    vg:text "작업이 없거나 끝났다. 작업에 spec 줄이 없다. 스펙이 approved가 아니다. 스펙이 섹션 형식이다. JSON이 아니다. M이 아닌 블록이나 by, from, to가 빈 블록이 있다. 그 쌍이 이미 그 스펙의 M 블록에 있다. 어느 경우든 까닭 한 줄을 찍고 exit 1이며 아무것도 쓰지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-f6>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-f7>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-f7> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "F7" ;
+    vg:blockKind "F" ;
+    rdfs:label "블록을 더한 뒤 check가 새 블록에 오류를 낸다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 575 ;
+    vg:hash "01688bf0" ;
+    vg:text "스펙 파일을 원래 바이트로 되돌리고 기록을 쓰지 않는다. check의 줄을 찍고 exit 1이다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-i3> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-f7>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-f8>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-f8> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "F8" ;
+    vg:blockKind "F" ;
+    rdfs:label "vg가 없거나 다시 import가 실패한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 580 ;
+    vg:hash "e2e408af" ;
+    vg:text "더한 블록과 기록은 남는다. 지금의 건너뛴다는 한 줄을 찍는다. 그 쌍은 bake spec intent <spec-id> import가 성공할 때까지 대기 줄로 남는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x10> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-f8>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-r1>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-r1> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "R1" ;
+    vg:blockKind "R" ;
+    rdfs:label "bake 코드는 merge되지 않은 branch의 작업 폴더에서 읽었고 commit을 확인하지 못했다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 589 ;
+    vg:hash "76d3000a" ;
+    vg:text "bake verify가 vg verify를 부르는 코드는 아직 main에 없다. 어느 branch에서 amend를 만들지에 따라 spec.ts의 모양이 다를 수 있다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x15> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-r1>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-r2>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-r2> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "R2" ;
+    vg:blockKind "R" ;
+    rdfs:label "처음 목록이 길 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 594 ;
+    vg:hash "d80e8571" ;
+    vg:text "개념 지도의 모든 개념이 대상이라, 용어가 적은 저장소에서는 개념 수만큼 줄이 한 번에 나온다. 이 저장소의 개념 수와 맞는 용어 수를 세지 않았다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d1> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d4> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-r2>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-r3>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-r3> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "R3" ;
+    vg:blockKind "R" ;
+    rdfs:label "대화형 세션의 Claude가 작업 id를 모를 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 599 ;
+    vg:hash "1bcb69d8" ;
+    vg:text "BAKE_TASK_ID는 무인 실행에서만 정해진다. /bake 밖의 세션이면 Claude가 --task를 찾아야 하고, 못 찾으면 거절된다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x13> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-r3>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-r4>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-r4> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "R4" ;
+    vg:blockKind "R" ;
+    rdfs:label "bake가 Design 절의 끝을 찾는 법을 확인하지 않았다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 604 ;
+    vg:hash "393f291a" ;
+    vg:text "HTML은 data-section=\"4\"의 닫는 태그 앞, Markdown은 다음 ## 앞으로 본다. 손으로 고친 스펙에서 이 자리가 다르면 check가 잡는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-r4>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-r5>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-r5> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "R5" ;
+    vg:blockKind "R" ;
+    rdfs:label "묶은 뒤 틀에 있음과 틀에 없음이 얼마나 나뉠지 모른다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 609 ;
+    vg:hash "8b945e21" ;
+    vg:text "발견1의 다섯 줄은 다시 재지 않았다. 묶은 용어들에 종류가 없거나 틀에 관계 정의가 적으면 여전히 순서가 주는 도움이 작다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-x3> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d1> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-r5>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-r6>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-r6> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "R6" ;
+    vg:blockKind "R" ;
+    rdfs:label "앞 스펙이 하지 않기로 한 \"개념 이름으로 용어 만들기\"를 이번에는 한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 614 ;
+    vg:hash "900f2fdd" ;
+    vg:text "앞 스펙의 2026-12-11-divergence-review:F8(용어 없는 개념)은 용어를 만들지 않았다. 이번에는 사람의 말이 있을 때만 만든다. 리뷰가 앞 스펙과 어긋난다고 볼 수 있다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-intent-fix-d3> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-divergence-review-f8> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-r6>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x1>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x1> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X1" ;
+    vg:blockKind "X" ;
+    rdfs:label "개념 이름은 접은 이름이 용어 이름이나 별칭과 같을 때만 용어에 맞는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/engine.md" ;
+    vg:line 3 ;
+    vg:hash "9e1bfcbf" ;
+    vg:text "`find_term`은 이름을 소문자로 바꾸고 `-`와 `_`를 공백으로 접은 뒤, 용어 이름과 별칭 중 같은 것을 찾는다. 없으면 M 블록 확인은 `NoTerm`, 종류가 없으면 `NoKind`로 unchecked다. `fold_text`는 vg-verify 안에만 있다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/intent.rs:136-163@85110fb, engine/crates/vg-verify/src/lookup.rs:58-63@85110fb" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x1>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x2>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x2> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X2" ;
+    vg:blockKind "X" ;
+    rdfs:label "정리 목록은 틀 무리 안에서 from, to 순으로만 줄을 세우고 개념 제목 줄이 없다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/engine.md" ;
+    vg:line 8 ;
+    vg:hash "3670c8a5" ;
+    vg:text "`judge_frame`은 두 끝 중 하나라도 `find_term`이 못 찾으면 \"no term is named X\"를 까닭으로 `Unchecked`를 낸다. `number_groups`는 (무리, from, to)로 정렬하고 번호를 1부터 잇는다. `format_review`는 무리 이름 한 줄 다음에 번호 줄만 찍는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/new_link_review.rs:43-74@85110fb, engine/crates/vg-verify/src/new_link_review.rs:108-128@85110fb, engine/crates/vg-cli/src/new_links.rs:394-446@85110fb" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x2>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x3>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x3> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X3" ;
+    vg:blockKind "X" ;
+    rdfs:label "이 저장소의 복제본에서 새 연결 다섯 개가 모두 \"Frame not checked\"였다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/engine.md" ;
+    vg:line 13 ;
+    vg:hash "d299b797" ;
+    vg:text "다섯 줄의 까닭은 모두 \"no term is named X\"였다. 개념 지도의 이름이 용어와 다른 말이기 때문이다. 같은 까닭으로 M 블록의 틀 확인도 unchecked였다. 이 값은 다시 재지 않았다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "브리프 발견1 (메인 세션이 이 저장소의 복제본에서 vg new-links를 돌려 잰 값)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x3>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x4>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x4> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X4" ;
+    vg:blockKind "X" ;
+    rdfs:label "일괄 목록은 종류, 관계 정의, 종류 선택 세 가지 제안만 담고, 승인이 기본이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/engine.md" ;
+    vg:line 18 ;
+    vg:hash "19dbc42c" ;
+    vg:text "`list_batch`는 `proposed/`의 제안 중 `is_in_a_batch`인 것만 종류, 관계 정의, 그 밖 순으로 세운다. 보인 id는 `cache/batch.json`에 남는다. `approve_batch`는 `except` 번호를 거절하고 나머지를 승인하며, `choose`는 번호마다 종류 하나를 받는다. 거절한 항목은 다시 제안되지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-model/src/state.rs:74-126@85110fb, engine/crates/vg-build/src/review.rs:226-356@85110fb, engine/docs/decisions/0040-batch-review-by-the-users-words.md:5-16@85110fb" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x4>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x5>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x5> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X5" ;
+    vg:blockKind "X" ;
+    rdfs:label "별칭을 더하거나 용어를 만드는 보정은 없고, 빌드는 이미 있는 용어를 덮지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/engine.md" ;
+    vg:line 23 ;
+    vg:hash "f80084d0" ;
+    vg:text "보정 종류 열여섯에 별칭 추가와 용어 추가가 없다. 별칭은 이름 바꾸기와 합치기가 옛 이름을 남길 때만 생긴다. 빌드는 새 이름의 용어만 publish하므로 저장된 별칭은 남는다. `undo`는 판단 줄을 쓸 뿐 용어 파일을 되돌리지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-build/src/correct.rs:47-112@85110fb, engine/crates/vg-build/src/correct.rs:698-726@85110fb, engine/crates/vg-build/src/correct.rs:1018-1039@85110fb, engine/crates/vg-build/src/pipeline.rs:273-353@85110fb" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x5>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x6>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x6> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X6" ;
+    vg:blockKind "X" ;
+    rdfs:label "vg verify는 실패 수를 세어 exit code를 정하고 아무 파일도 쓰지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/engine.md" ;
+    vg:line 28 ;
+    vg:hash "25422844" ;
+    vg:text "온톨로지 점검의 실패와 Intent layer의 실패를 더해 0이 아니면 exit 1이다. ARCHITECTURE는 \"writes nothing\"이라고 적는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/gitflow.rs:321-384@85110fb, engine/ARCHITECTURE.md:191@85110fb" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x6>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x7>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x7> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X7" ;
+    vg:blockKind "X" ;
+    rdfs:label "Stop hook은 세션의 첫 Stop에서 검증 여부와 상관없이 새 연결 목록을 보인다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/engine.md" ;
+    vg:line 33 ;
+    vg:hash "0df84604" ;
+    vg:text "`tell_the_new_links`는 세션 표시가 없으면 목록을 계산하고, 줄이 있으면 표시를 남기고 글을 낸다. 코드가 검증을 통과했는지는 보지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/hooks.rs:925-989@85110fb" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x7>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x8>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x8> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X8" ;
+    vg:blockKind "X" ;
+    rdfs:label "스펙에 추가의 초안은 한 줄 글이고, SpecBlock은 id, kind, title, text, file, line, hash, fields를 모두 요구한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/engine.md" ;
+    vg:line 38 ;
+    vg:hash "d5b0703a" ;
+    vg:text "`draft_spec_block`은 \"M block draft: from: …, rel: …, to: …, at: …\" 글을 돌려준다. rel은 맞는 관계 정의 이름이 하나일 때만 채운다. SpecBlock의 schema는 여덟 필드를 required로 둔다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/new_links.rs:448-512@85110fb, engine/crates/vg-model/src/intent.rs:87-119@85110fb, engine/docs/schema/spec-export.schema.json:43-93@85110fb" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x8>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x9>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x9> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X9" ;
+    vg:blockKind "X" ;
+    rdfs:label "vg-build는 vg-verify를 테스트에서만 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/engine.md" ;
+    vg:line 43 ;
+    vg:hash "13a9ecdd" ;
+    vg:text "`[dependencies]`에 vg-verify가 없고 `[dev-dependencies]`에만 있다. 그래서 vg-build의 일괄 목록은 vg-verify의 `find_term`을 부를 수 없다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-build/Cargo.toml:12-27@85110fb" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x9>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x10>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x10> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X10" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake spec에는 승인된 스펙에 블록을 더하는 하위 명령이 없다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/bake.md" ;
+    vg:line 3 ;
+    vg:hash "8d1229bc" ;
+    vg:text "하위 명령은 new, skeleton, mark, list, show, text, check, impact, index, evidence, export, intent다. index와 evidence만 스펙 파일을 쓴다. `intentToVg`는 스펙을 SpecExport JSON으로 만들어 `vg intent import -`에 넘기고, vg가 없거나 늦으면 건너뛴다는 한 줄만 찍는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "$HOME/workspace/bake/lib/node/commands/spec.ts:166-181, $HOME/workspace/bake/lib/node/commands/spec.ts:241-256, $HOME/workspace/bake/lib/node/commands/spec.ts:313-348" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x10>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x11>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x11> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X11" ;
+    vg:blockKind "X" ;
+    rdfs:label "승인된 스펙을 고치지 못하게 하는 것은 지시문 한 줄과 편집 도구에 대한 경고뿐이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/bake.md" ;
+    vg:line 8 ;
+    vg:hash "409965d3" ;
+    vg:text "specifier 지시문은 \"the approved spec stays as it is\"라고 쓴다. 코드는 slice 뒤에 메인 세션이 스펙 경로를 편집하면 다음 implement 호출에 경고 하나를 한 번 낼 뿐이다. bake SPEC의 결정 표 652행이 이 판정을 적는다. 막지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "$HOME/workspace/bake/agents/bake-specifier.md:77-79, $HOME/workspace/bake/lib/mixedflow.ts:49-70, $HOME/workspace/bake/lib/node/stagefile.ts:323-326, $HOME/workspace/bake/docs/SPEC.md:652" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x11>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x12>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x12> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X12" ;
+    vg:blockKind "X" ;
+    rdfs:label "M 블록의 필드는 from, rel, to, at뿐이고, 다른 필드는 check 오류다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/bake.md" ;
+    vg:line 13 ;
+    vg:hash "4f579509" ;
+    vg:text "`FIELD_ORDER.M`에 `by`가 없다. 목록에 없는 필드는 \"모르는 필드\" 오류다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "$HOME/workspace/bake/lib/specblocks.ts:101-113, $HOME/workspace/bake/lib/specblocks.ts:600-617" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x12>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x13>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x13> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X13" ;
+    vg:blockKind "X" ;
+    rdfs:label "작업 기록의 마지막 spec 줄이 그 작업의 스펙이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/bake.md" ;
+    vg:line 18 ;
+    vg:hash "38c7a696" ;
+    vg:text "`bake spec new --task <id>`가 작업 기록에 spec 줄을 더하고, 읽을 때 마지막 줄이 `specId`가 된다. `requireOpenTask`는 끝난 작업을 거절한다. `BAKE_TASK_ID`는 무인 실행에서만 정해진다(task.ts:679)." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "$HOME/workspace/bake/lib/record/fold.ts:40, $HOME/workspace/bake/lib/record/fold.ts:148-149, $HOME/workspace/bake/lib/node/commands/spec.ts:52-58, $HOME/workspace/bake/lib/node/commands/task.ts:68-72" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x13>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x14>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x14> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X14" ;
+    vg:blockKind "X" ;
+    rdfs:label "스펙 상태는 status.jsonl에 있고 그 파일은 spec mark만 쓰며, bake 자료는 저장소 밖에 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/bake.md" ;
+    vg:line 23 ;
+    vg:hash "d6cc6773" ;
+    vg:text "상태는 draft, approved, implemented, abandoned다. 실행 기록과 상태는 `$BAKE_HOME`에만 쓰고, 파일마다 쓰는 쪽은 하나다. 동작을 바꾸면 SPEC §5에 D 번호를 먼저 더하고 테스트를 먼저 붙인다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "$HOME/workspace/bake/lib/node/commands/spec.ts:312-328, $HOME/workspace/bake/lib/spec.ts:4-38, $HOME/workspace/bake/CLAUDE.md:12-13, $HOME/workspace/bake/CLAUDE.md:21, $HOME/workspace/bake/CLAUDE.md:57" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x14>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-x15>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-x15> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "X15" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake verify는 깨끗한 작업 트리에서 vg verify를 돌리고 그 결과를 실패에 넣는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/research/bake.md" ;
+    vg:line 28 ;
+    vg:hash "5fdc7376" ;
+    vg:text "intent 파일이 있으면 `vg verify`를 부르고 exit 1을 실패로 센다. 기록에는 commit과 dirty 여부가 남고, handoff는 dirty인 검증을 받지 않는다. 이 코드는 아직 merge되지 않은 branch feat/vg-verify-in-bake-verify의 작업 폴더에서 읽었다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "$HOME/workspace/bake/lib/node/commands/delivery.ts:81-116, $HOME/workspace/bake/lib/node/commands/delivery.ts:233-256" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-x15>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-o1>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-o1> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "O1" ;
+    vg:blockKind "O" ;
+    rdfs:label "개념 줄에 용어나 종류를 말하지 않고 목록 전체를 \"승인\"하면, 그 개념 줄은 어떻게 될까?" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 713 ;
+    vg:hash "49e8bc69" ;
+    vg:text "답(스펙 게이트): 추천 \"판단 없이 남김\"을 골랐다.\n\n일괄 목록은 승인이 기본이고, 사람은 틀린 번호만 말한다. 종류 제안은 승인할 내용이 정해져 있다. 개념 줄은 사람이 \"결제의 다른 표기\"나 \"새 용어, 종류 서비스\"를 말해야 뜻이 생긴다. 그래서 말이 없을 때를 정해야 한다. 고르면 D5(선택 없는 개념 줄)가 바뀐다.\n\n추천: 판단 없이 목록에 남긴다. 승인은 다른 줄에만 적용되고, 개념 줄은 다음 목록에 다시 나온다.\n\n전: 목록에 \"1. 종류 서비스 제안\", \"2. 개념 알림: 맞는 용어 없음\". 사람이 \"승인\"이라고 답한다. 후: 서비스는 승인되고, 다음 세션 목록에 \"1. 개념 알림\"이 다시 있다.\n\n잃는 것: 답할 때까지 그 개념이 세션마다 목록에 남는다. 묻지 말라면 \"2번은 빼고\"를 말해야 한다.\n\nengine/crates/vg-build/src/review.rs:307-356@85110fb에서 approve_batch는 except가 아닌 번호를 모두 승인한다. 0040-batch-review-by-the-users-words.md:12는 대답 없는 목록이 기다린다고 적는다.\n\n거절로 센다. 말하지 않은 개념 줄은 빼라고 한 것처럼 기록되고 다시 나오지 않는다.\n\n전: 위와 같은 목록에 \"승인\". 후: 알림은 거절 판단이 남아 다시 묻지 않고, 알림의 새 연결은 계속 \"틀 확인 못 함\"이다.\n\n잃는 것: 무심코 한 \"승인\" 한 마디로 개념이 묶일 기회가 사라진다. 되돌리려면 거절 판단을 찾아 undo해야 한다.\n\n0040-batch-review-by-the-users-words.md:12@85110fb는 뺀 번호를 거절하고 다시 제안하지 않는다고 적는다. 말하지 않은 번호를 거절로 세는 규칙은 지금 없다." ;
+    vg:decides <urn:vg:intent:2026-12-11-divergence-intent-fix-d5> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-o1>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-o2>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-o2> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "O2" ;
+    vg:blockKind "O" ;
+    rdfs:label "검증 뒤에 판단 기록(.vg 아래)만 바뀌어도 \"코드가 바뀌었다\"고 볼까?" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 731 ;
+    vg:hash "d5cfd443" ;
+    vg:text "답(스펙 게이트): 추천 \".vg 밖만 봄\"을 골랐다.\n\n사람은 \"검증을 통과한 뒤에만\" 새 연결을 묻기로 했다. Stop hook은 지금 코드가 검증한 commit과 같은지 본다. 팀 모드에서는 개념을 묶거나 연결을 정리하면 .vg 아래의 판단 기록과 용어 파일이 바뀌어 git에 바뀐 파일로 보인다. 고르면 D9(코드가 같다는 뜻)가 바뀐다.\n\n추천: .vg/ 밖만 본다. 코드와 문서가 그대로면 .vg 아래가 바뀌어도 검증한 commit으로 본다.\n\n전: 검증 뒤 \"3번은 결제의 다른 표기\"로 개념을 묶었다. 후: commit하지 않아도 다음 세션의 Stop에서 새 연결 목록이 나오고, 묶은 덕에 줄이 다른 무리에 있다.\n\n잃는 것: 검증 뒤 개념 지도나 intent 파일을 고쳐도 검증한 것으로 본다. 목록은 그 파일로 다시 계산되지만, 검증 결과와 같다는 보장은 없다.\n\nengine/ARCHITECTURE.md:122@85110fb에서 팀 모드는 judgments.jsonl과 용어 파일을 commit한다. 솔로 모드에서는 .vg가 git 밖이라 두 안이 같다.\n\n바뀐 파일 전부를 본다. git이 보는 바뀐 파일이 하나라도 있으면 묻지 않는다.\n\n전: 위와 같이 개념을 묶었다. 후: 판단 기록을 commit하고 다시 vg verify를 통과할 때까지 Stop hook은 새 연결을 묻지 않는다.\n\n잃는 것: 정리하자마자 다음 목록이 commit과 검증 뒤로 밀린다. 팀 모드에서만 그렇다.\n\nbake의 lib/node/commands/delivery.ts:110은 트리 전체로 dirty를 정하고, 그 검증을 handoff에 쓰지 않는다. bake commit은 확인하지 못했다." ;
+    vg:decides <urn:vg:intent:2026-12-11-divergence-intent-fix-d9> .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-o2>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-m1>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-m1> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "M1" ;
+    vg:blockKind "M" ;
+    rdfs:label "일괄 목록은 개념 묶음 항목을 담는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 311 ;
+    vg:hash "163e1b16" ;
+    vg:text "개념 지도의 개념 중 어떤 용어에도 맞지 않는 것이 항목이 된다. 파일로 저장하지 않고 읽을 때 만든다." ;
+    vg:at "engine/crates/vg-build/src/review.rs#list_batch_entries" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "일괄 목록" ]
+        [ vg:name "rel" ; vg:value "includesConceptEntry" ]
+        [ vg:name "to" ; vg:value "개념 묶음 항목" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-m1>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-m2>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-m2> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "M2" ;
+    vg:blockKind "M" ;
+    rdfs:label "개념 묶음은 개념을 용어에 잇는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 319 ;
+    vg:hash "46d85abf" ;
+    vg:text "있는 용어의 별칭을 더하거나, 사람이 이름 붙인 종류로 새 용어를 만든다." ;
+    vg:at "engine/crates/vg-build/src/correct.rs#Correction" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "개념 묶음" ]
+        [ vg:name "rel" ; vg:value "bindsConceptTo" ]
+        [ vg:name "to" ; vg:value "용어" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-m2>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-m3>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-m3> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "M3" ;
+    vg:blockKind "M" ;
+    rdfs:label "용어 이름 맞춤은 개념 이름을 용어로 푼다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 327 ;
+    vg:hash "0408b39f" ;
+    vg:text "새 연결의 틀 무리, M 블록 확인, 일괄 목록이 같은 함수를 쓴다." ;
+    vg:at "engine/crates/vg-store/src/ontology.rs#find_named_term" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "용어 이름 맞춤" ]
+        [ vg:name "rel" ; vg:value "resolvesConceptTo" ]
+        [ vg:name "to" ; vg:value "용어" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-m3>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-m4>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-m4> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "M4" ;
+    vg:blockKind "M" ;
+    rdfs:label "vg verify는 검증한 commit을 남긴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 335 ;
+    vg:hash "009c26ce" ;
+    vg:text "cache/verified-commit에 commit 한 줄을 쓴다." ;
+    vg:at "engine/crates/vg-cli/src/gitflow.rs#verify" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "vg verify" ]
+        [ vg:name "rel" ; vg:value "recordsVerifiedCommit" ]
+        [ vg:name "to" ; vg:value "검증한 commit" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-m4>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-m5>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-m5> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "M5" ;
+    vg:blockKind "M" ;
+    rdfs:label "Stop hook은 검증한 commit에서만 새 연결 목록을 보인다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 343 ;
+    vg:hash "88d9800b" ;
+    vg:text "지금 HEAD가 검증한 commit이고 코드가 바뀌지 않았을 때만 계산하고 보인다." ;
+    vg:at "engine/crates/vg-cli/src/hooks.rs#tell_the_new_links" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "Stop hook" ]
+        [ vg:name "rel" ; vg:value "showsNewLinksOnlyAt" ]
+        [ vg:name "to" ; vg:value "검증한 commit" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-m5>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-m6>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-m6> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "M6" ;
+    vg:blockKind "M" ;
+    rdfs:label "정리 목록은 무리 안에서 from 개념으로 묶인다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 351 ;
+    vg:hash "27d54b68" ;
+    vg:text "틀 무리 안에 from 개념마다 제목 줄이 붙는다." ;
+    vg:at "engine/crates/vg-verify/src/new_link_review.rs#number_groups" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "정리 목록" ]
+        [ vg:name "rel" ; vg:value "groupsByConcept" ]
+        [ vg:name "to" ; vg:value "개념" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-m6>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-m7>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-m7> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "M7" ;
+    vg:blockKind "M" ;
+    rdfs:label "스펙 초안은 대기 쌍을 M 블록 JSON으로 낸다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 359 ;
+    vg:hash "f6152958" ;
+    vg:text "vg new-links draft가 SpecBlock 모양의 JSON 배열을 표준 출력에 낸다." ;
+    vg:at "engine/crates/vg-cli/src/new_links.rs#draft_spec_blocks" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "스펙 초안" ]
+        [ vg:name "rel" ; vg:value "draftsBlockFor" ]
+        [ vg:name "to" ; vg:value "스펙 수정 대기" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-m7>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-m8>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-m8> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "M8" ;
+    vg:blockKind "M" ;
+    rdfs:label "스펙 보충은 M 블록을 승인된 스펙에 더한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 367 ;
+    vg:hash "60c1b182" ;
+    vg:text "bake 저장소의 lib/node/commands/spec.ts에 bake spec amend로 생긴다. 이 저장소 밖이라 at을 적지 않는다." ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "스펙 보충" ]
+        [ vg:name "rel" ; vg:value "addsMBlockTo" ]
+        [ vg:name "to" ; vg:value "승인된 스펙" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-m8>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-m9>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-m9> a vg:IntentItem ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:blockId "M9" ;
+    vg:blockKind "M" ;
+    rdfs:label "스펙 보충은 보충 기록에 한 줄을 남긴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-divergence-intent-fix/spec.html" ;
+    vg:line 374 ;
+    vg:hash "931d809d" ;
+    vg:text "bake 자료 폴더의 스펙 폴더에 있는 amendments.jsonl이다." ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "스펙 보충" ]
+        [ vg:name "rel" ; vg:value "recordsIn" ]
+        [ vg:name "to" ; vg:value "보충 기록" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-m9>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work1>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work1> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d6> ;
+    vg:changesFile "engine/crates/vg-store/src/ontology.rs" ;
+    vg:changesFile "engine/crates/vg-verify/src/intent.rs" ;
+    vg:changesFile "engine/crates/vg-verify/src/lookup.rs" ;
+    vg:changesFile "engine/crates/vg-store/tests/concepts.rs" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work1>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work2>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work2> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d1> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d2> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d3> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d4> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d5> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-f2> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-f3> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-r2> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-r6> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a1> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a3> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a4> ;
+    vg:changesFile "engine/crates/vg-build/src/review.rs" ;
+    vg:changesFile "engine/crates/vg-build/src/correct.rs" ;
+    vg:changesFile "engine/crates/vg-build/src/lib.rs" ;
+    vg:changesFile "engine/crates/vg-build/tests/concept_binding.rs" ;
+    vg:changesFile "engine/crates/vg-verify/tests/new_link_review.rs" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work2>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work3>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work3> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-i1> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-f1> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a2> ;
+    vg:changesFile "engine/crates/vg-cli/src/graph.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/mcp.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/hooks.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/concept_binding.rs" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work3>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work4>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work4> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d8> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d9> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-i2> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a5> ;
+    vg:changesFile "engine/crates/vg-cli/src/gitflow.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/verify.rs" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work4>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work5>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work5> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d7> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-f4> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-f5> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a6> ;
+    vg:changesFile "engine/crates/vg-cli/src/hooks.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/new_links.rs" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work5>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work6>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work6> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d10> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a7> ;
+    vg:changesFile "engine/crates/vg-verify/src/new_link_review.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/new_links.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/viewer.rs" ;
+    vg:changesFile "engine/crates/vg-verify/tests/new_link_review.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/new_links.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/viewer.rs" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work6>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work7>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work7> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d11> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d12> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-i4> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a8> ;
+    vg:changesFile "engine/crates/vg-cli/src/new_links.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/new_links.rs" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work7>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work8>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work8> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d16> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-r5> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a11> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a12> ;
+    vg:changesFile "engine/ARCHITECTURE.md" ;
+    vg:changesFile "engine/docs/decisions/0072-concepts-bind-to-terms-and-new-links-wait-for-verify.md" ;
+    vg:changesFile "engine/docs/verification.md" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work8>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work9>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work9> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d15> ;
+    vg:changesFile "/Users/jhlee/workspace/bake/lib/specblocks.ts" ;
+    vg:changesFile "/Users/jhlee/workspace/bake/test/specblocks.spec.ts" ;
+    vg:changesFile "/Users/jhlee/workspace/bake/docs/SPEC.md" ;
+    vg:changesFile "/Users/jhlee/workspace/bake/agents/bake-specifier.md" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work9>
+
+# vg:begin <urn:vg:intent:2026-12-11-divergence-intent-fix-work10>
+<urn:vg:intent:2026-12-11-divergence-intent-fix-work10> a vg:WorkRecord ;
+    vg:spec "2026-12-11-divergence-intent-fix" ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d13> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-d14> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-i3> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-i4> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-f6> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-f7> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-f8> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-r1> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-r3> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-r4> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a9> ;
+    vg:implements <urn:vg:intent:2026-12-11-divergence-intent-fix-a10> ;
+    vg:changesFile "/Users/jhlee/workspace/bake/lib/node/commands/spec.ts" ;
+    vg:changesFile "/Users/jhlee/workspace/bake/lib/node/commands/spec-amend.ts" ;
+    vg:changesFile "/Users/jhlee/workspace/bake/test/spec-amend.spec.ts" ;
+    vg:changesFile "/Users/jhlee/workspace/bake/test/cli-golden.spec.ts" .
+# vg:end <urn:vg:intent:2026-12-11-divergence-intent-fix-work10>

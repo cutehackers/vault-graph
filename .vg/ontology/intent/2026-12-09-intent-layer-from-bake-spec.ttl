@@ -1,0 +1,2014 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix vg: <urn:vg:ns:> .
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d1>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d1> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D1" ;
+    vg:blockKind "D" ;
+    rdfs:label "bake가 스펙 블록을 JSON으로 내보내고 vg는 JSON만 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 515 ;
+    vg:hash "253886a2" ;
+    vg:text "스펙 형식은 bake가 바꾼다. vg가 HTML이나 마크다운을 직접 읽으면 bake 형식이 바뀔 때마다 vg가 깨진다. 지금 bake에는 내보내기가 없다. X14(bake에 JSON 내보내기 없음)" ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x14> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 결정4)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d1>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d2>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d2> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D2" ;
+    vg:blockKind "D" ;
+    rdfs:label "frame과 어긋난 설계 관계는 보고만 하고 막지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 523 ;
+    vg:hash "5a494e06" ;
+    vg:text "사람은 보고를 보고 스펙을 고치거나 frame에 관계 정의를 더한다. 관계 정의는 지금의 한 문장 승인 목록으로 더한다. X10(승인 목록) vg intent 명령은 관계 정의를 제안하지 않는다. 판정은 지금의 frame 확인 함수가 낸다. X1(frame 판정 네 가지)" ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x1> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x10> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 결정9)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "report" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d2>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d3>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d3> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D3" ;
+    vg:blockKind "D" ;
+    rdfs:label "이 층의 이름은 Intent layer이고, 폴더와 명령은 intent다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 531 ;
+    vg:hash "6bfbecc1" ;
+    vg:text "문서, 명령 이름, 폴더 이름이 같은 낱말을 쓴다. 명령은 vg intent, 폴더는 .vg/ontology/intent/, Turtle 클래스는 vg:IntentItem이다." ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 결정8)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d3>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D4" ;
+    vg:blockKind "D" ;
+    rdfs:label "JSON 계약은 vg-model의 SpecExport 타입이고 schema 파일을 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 538 ;
+    vg:hash "21b126da" ;
+    vg:text "칸은 format, spec, file, blocks다. 블록은 id, kind, title, text, file, line, hash, fields를 가진다. 블록의 file은 그 블록이 든 파일이라서, research 파일의 사실 블록도 제 파일의 제목 줄을 가리킨다. bake의 블록 구조와 같은 이름을 쓴다. X12(bake 블록 구조) hash는 bake 색인의 값을 그대로 받는다. X17(블록 hash) at, from, rel, to는 fields 안의 값이다. X13(at과 rel의 모양) cargo xtask schema가 schema 파일을 쓰고 cargo xtask ci가 오래됨을 잡는다. X8(schema 생성) 계약에는 시각 칸이 없다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x8> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x12> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x13> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x17> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (vg-model에 한 번 정의하는 규칙을 따른다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "contract" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d5>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d5> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D5" ;
+    vg:blockKind "D" ;
+    rdfs:label "항목 IRI는 스펙 id와 블록 ID를 이은 것이고 원문 ID도 따로 남긴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 546 ;
+    vg:hash "7e5af73b" ;
+    vg:text "IRI는 urn:vg:intent: 뒤에 <spec-id>:<ID>의 Slug를 붙인다. 예를 들면 urn:vg:intent:2026-12-09-refund-m12다. bake도 다른 스펙 블록을 이 꼴로 부른다. X16(블록 ID의 범위) Slug는 소문자로 접으므로 원문 M12와 스펙 id를 글 그대로 따로 둔다. X7(vg 항목 ID의 모양) 그래서 두 스펙의 같은 ID가 겹치지 않고, 원문 ID로도 찾을 수 있다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x7> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x16> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (bake 참조 꼴을 따른다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "contract, intent-file" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d5>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D6" ;
+    vg:blockKind "D" ;
+    rdfs:label "스펙 하나가 파일 하나이고, import는 그 파일을 정해진 순서로 통째 다시 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 554 ;
+    vg:hash "f2a26aee" ;
+    vg:text "파일은 .vg/ontology/intent/<spec-id>.ttl이다. 항목 순서는 종류 글자(D, I, A, F, R, X, O, M) 다음 번호의 수 크기다. 항목마다 vg:begin과 vg:end 표시 줄이 있다. 잠금을 잡고 임시 파일에 쓴 뒤 이름을 바꾼다. 기존 put_block을 쓰면 다시 쓴 항목이 끝으로 가서 바이트가 달라진다. X5(표시 줄 쓰기) 이 폴더는 personal 목록에 없어서 team mode에서 commit되고, solo mode에서는 .vg 전체와 함께 빠진다. X6(commit 범위) 스펙이 다르면 파일이 달라서 두 branch가 다른 스펙을 넣어도 충돌하지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x5> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (같은 입력에 같은 바이트)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "intent-file" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d7>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d7> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D7" ;
+    vg:blockKind "D" ;
+    rdfs:label "replaces 필드는 대상 항목으로 가는 vg:supersedes 링크가 된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 562 ;
+    vg:hash "13c36d0f" ;
+    vg:text "사실이 옛 사실을 대체할 때와 같은 낱말을 쓴다. X4(사실의 대체) 맨 ID는 같은 스펙 안의 블록으로, <spec-id>:<ID>는 그 스펙의 블록으로 푼다. X16 대상 IRI는 D5(항목 이름) 규칙으로 만든다. 옛 항목은 그대로 두고, 뒤 단계가 링크를 보고 현재 항목만 쓴다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x4> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x16> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d5> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 3단계 \"supersedes로 이전 항목을 잇는다\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "intent-file" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d7>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d8>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d8> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D8" ;
+    vg:blockKind "D" ;
+    rdfs:label "관계 필드는 링크로, at은 글 그대로, 나머지 필드는 이름과 값 그대로 담는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 570 ;
+    vg:hash "c19df0d2" ;
+    vg:text "basis, depends, covers, decides는 쉼표로 나눈 뒤 D5(항목 이름) 규칙으로 항목 링크가 된다. at은 쉼표로 나눈 위치마다 글 하나로 남긴다. vg는 at이 가리키는 파일을 확인하지 않는다. 그 밖의 필드(by, status, area, check, from, rel, to, source 등)는 이름과 값 쌍으로 쓰인 순서대로 남긴다. X12(bake 블록 구조), X13(at의 모양)" ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x12> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x13> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d5> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (뒤 단계가 쓸 것을 잃지 않는다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "intent-file" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d8>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d9>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d9> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D9" ;
+    vg:blockKind "D" ;
+    rdfs:label "설계 관계는 이름을 맞춘 뒤 지금의 frame 확인 함수로 판정한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 579 ;
+    vg:hash "aac60505" ;
+    vg:text "from과 to는 term의 이름과 별칭 중 접었을 때 통째로 같은 것에 맞춘다. 접기는 찾기와 같은 규칙이다. X9(이름 접기) rel은 대문자 앞에서 낱말을 나눈 뒤 넘긴다. 그래서 runsOn은 runs on이 되고 frame의 runs on과 같아진다. X2(관계 이름 비교), X3(frame 관계 이름) 판정은 check_against_frame이 낸다. X1(frame 판정 네 가지) 보고 이름은 다섯이다: 맞음(개수만), 방향 반대, 두 kind 사이 정의 없음, 관계 정의 없음, 확인 못 함(term이나 kind 없음). D2(보고만 한다)에 따라 아무것도 막지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x1> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x2> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x3> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x9> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (지금의 frame 확인을 그대로 쓴다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "report" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d9>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d10>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d10> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D10" ;
+    vg:blockKind "D" ;
+    rdfs:label "vg는 check와 import 두 명령으로 JSON을 받는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 587 ;
+    vg:hash "dd149380" ;
+    vg:text "vg intent check <file|->는 보고만 하고 쓰지 않는다. 스펙 게이트 전에 부르는 자리다. vg intent import <file|->는 같은 보고를 내고 파일을 쓴 뒤 쓴 경로를 한 줄로 알린다. 승인 뒤에 부르는 자리다. -는 표준 입력이다. D2(보고만 한다)에 따라 보고가 있어도 0으로 끝난다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 2026-12-09)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "cli" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d10>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d11>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d11> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D11" ;
+    vg:blockKind "D" ;
+    rdfs:label "계약은 vg-model, 파일은 vg-store, 보고는 vg-verify, 명령은 vg-cli에 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 595 ;
+    vg:hash "790b3d66" ;
+    vg:text "데이터 구조는 vg-model에 한 번 정의한다. X8(schema 생성) 이름 접기 함수는 vg-verify 안에 있다. X9(이름 접기) 그래서 보고 모듈을 vg-verify에 두면 새 의존이 생기지 않는다. vg-verify는 vg-build에 기대지 않으므로 모델 호출이 들어올 길이 없다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x8> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x9> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (층 규칙을 따른다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d11>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d12>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d12> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D12" ;
+    vg:blockKind "D" ;
+    rdfs:label "같은 스펙을 다시 넣으면 파일은 새 JSON을 따르고, 빠진 블록과 그것을 가리키던 링크를 경고한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 603 ;
+    vg:hash "19a69208" ;
+    vg:text "import는 승인 뒤에만 돈다. 승인된 스펙은 고치지 않는다. X19(승인된 스펙은 그대로) 그래서 빠진 블록은 누군가 승인 뒤에 스펙을 고쳤다는 뜻이다. 바꾸는 정상 길은 새 스펙의 블록이 옛 블록을 replaces로 대체하고 링크로 남기는 것이다. import는 파일을 새 JSON대로 쓴다. 옛 파일에 있고 새 JSON에 없는 ID마다 경고: 빠진 블록 <spec-id>:<ID> 줄을 낸다. 다른 스펙의 intent 파일에서 그 항목을 가리키던 링크마다 경고: <가리키던 항목>이 빠진 블록을 가리킨다 줄을 낸다. 종료 코드는 0이다. D6(통째 다시 쓰기)과 같이 간다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x19> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 2026-12-09)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "intent-file" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d12>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d13>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d13> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D13" ;
+    vg:blockKind "D" ;
+    rdfs:label "여덟 종류의 블록을 모두 담는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 612 ;
+    vg:hash "6b459409" ;
+    vg:text "vg는 블록을 고르지 않는다. 결정, 불변 조건, 수용 기준, 실패, 위험, 사실, 질문, 설계 관계가 모두 항목이 된다. 무엇을 쓸지는 읽는 쪽(4, 5, 7단계)이 정한다. X12(블록 종류 여덟)" ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x12> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 2026-12-09)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "contract" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d13>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d14>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d14> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D14" ;
+    vg:blockKind "D" ;
+    rdfs:label "at은 어느 종류의 블록에 있어도 받는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 620 ;
+    vg:hash "5d24f5a8" ;
+    vg:text "지금 bake는 M 블록에만 at을 쓴다. X13(at의 모양) 계약은 at을 fields의 한 값으로 받으므로 종류를 묻지 않는다. bake가 나중에 불변 조건에 at을 더해도 vg는 바뀌지 않는다. D8(필드 담기)과 같이 간다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x13> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d8> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 2026-12-09)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "contract" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d14>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d15>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d15> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D15" ;
+    vg:blockKind "D" ;
+    rdfs:label "이번 변경은 vg 저장소와 bake 저장소를 같이 바꾼다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 629 ;
+    vg:hash "750307d8" ;
+    vg:text "vg 쪽은 계약, 두 명령, 파일 쓰기, 보고를 만든다. bake 쪽은 JSON 내보내기, 스펙 게이트에서 vg intent check 부르기, 승인 뒤 vg intent import 부르기를 만든다. 지금 bake에는 내보내기가 없다. X14(내보내기 없음) 승인은 hook이 bake spec mark를 돌려 bake 폴더에 기록한다. X15(승인 기록), X20(승인 hook) 두 저장소는 JSON과 명령 출력으로만 만난다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x14> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x15> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x20> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 2026-12-09)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d15>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d16>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d16> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D16" ;
+    vg:blockKind "D" ;
+    rdfs:label "설계 개념 이름이 term에 없으면 term을 만들지 않고 확인 못 함으로 보고한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 637 ;
+    vg:hash "db8f4b78" ;
+    vg:text "설계의 개념은 아직 만들지 않은 코드의 이름일 수 있다. 그것으로 term을 만들면 문서에서 온 사실과 설계가 섞인다. 보고 줄은 어느 이름이 없는지 적는다. 접기 규칙은 X9(이름 접기)를 따른다. 비슷한 이름을 맞추는 일은 backlog로 미룬다. D9(이름 맞추기)와 같이 간다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x9> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d9> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 2026-12-09)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "report" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d16>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d17>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d17> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D17" ;
+    vg:blockKind "D" ;
+    rdfs:label "계약 형식 번호가 vg가 아는 것보다 크면 읽지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 646 ;
+    vg:hash "bddbac83" ;
+    vg:text "지금 번호는 1이다. ontology 형식 번호와 같은 규칙이다. X11(형식 번호) bake가 계약을 바꾸면 번호를 올리고, 옛 vg는 아무것도 쓰지 않고 멈춘다. D4(계약 타입)와 같이 간다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x11> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (형식 번호 규칙을 따른다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "contract" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d17>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d18>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d18> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D18" ;
+    vg:blockKind "D" ;
+    rdfs:label "ARCHITECTURE.md에 Intent layer 절을 더하고 결정 0067 파일과 README 행을 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 655 ;
+    vg:hash "cbd29c23" ;
+    vg:text "행동이 바뀌면 같은 변경에서 ARCHITECTURE.md를 고친다. 새 결정은 decisions 폴더의 파일과 README 행이 된다. ARCHITECTURE.md의 Not built yet에는 bake 쪽 내보내기가 아직 없다고 적는다." ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (AGENTS.md Documents)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "docs" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d18>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d19>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d19> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D19" ;
+    vg:blockKind "D" ;
+    rdfs:label "bake의 순수 함수 exportSpec이 파싱한 스펙을 SpecExport JSON으로 바꾼다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 662 ;
+    vg:hash "fd89f49c" ;
+    vg:text "함수는 lib/specexport.ts에 둔다. lib의 다른 파일처럼 node 내장 모듈을 쓰지 않는다. X22(bake 코드 규칙) 블록마다 id, kind, title, file, line, hash, fields, text를 낸다. X12(블록 구조) fields는 bake가 읽은 순서대로 이름과 값을 내고, HTML 표기(&amp; 등)는 글자로 되돌린다. at, from, rel, to, basis, replaces는 다른 필드처럼 값 그대로다. hash는 색인과 같은 blockHash다. X17(블록 hash) text는 제목 줄과 필드 줄을 뺀 본문을 htmlToText로 바꾼 글이다. X26(본문 글로 바꾸기) 맨 위 file은 저장소 루트 기준 스펙 경로이고, 블록의 file은 그 블록이 든 파일의 경로다. 스펙 파일의 블록을 파일 순서로 낸 뒤 research 파일의 블록을 낸다. 결정의 basis가 research 파일의 사실(X)을 가리키므로, 이 블록이 빠지면 근거 연결이 끊긴다. 시각 칸은 없다. 계약 모양은 D4(계약 타입)를 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x12> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x17> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x22> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x26> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (bake 블록 구조를 그대로 옮긴다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d19>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d20>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d20> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D20" ;
+    vg:blockKind "D" ;
+    rdfs:label "bake spec export는 JSON을 찍고, bake spec intent는 그 JSON을 vg에 넘긴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 670 ;
+    vg:hash "1f621fa3" ;
+    vg:text "bake spec export <spec-id>는 JSON을 표준 출력에 찍는다. bake spec intent <spec-id> check|import는 같은 JSON을 만들어 run의 표준 입력으로 vg intent check -나 vg intent import -에 넘긴다. X21(run 도우미) vg는 저장소 루트에서 돈다. vg가 찍은 줄은 그대로 보인다. 두 명령은 lib/node/commands/spec.ts에 둔다. X22 vg 쪽 명령 모양은 D10(두 명령)이 정했다. 지금 bake에는 이런 명령이 없다. X14(내보내기 없음)" ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x14> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x21> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x22> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d10> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (명령은 spec.ts에 모은다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d20>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D21" ;
+    vg:blockKind "D" ;
+    rdfs:label "vg가 없거나 실패하면 bake는 한 줄을 보이고 0으로 끝난다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 678 ;
+    vg:hash "c7e42e7c" ;
+    vg:text "run이 127을 내면 vg not found: Intent layer skipped를 찍는다. 124면 vg timed out: Intent layer skipped를 찍는다. vg가 다른 0 아닌 코드로 끝나면 vg 출력의 첫 줄 뒤에 (Intent layer skipped)를 붙여 찍는다. X21(run 도우미의 종료 코드) 어느 경우든 bake spec intent는 0으로 끝난다. 1은 사용법 오류와 스펙을 찾지 못했을 때뿐이다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x21> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (bake는 vg 없이도 돈다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d22>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d22> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D22" ;
+    vg:blockKind "D" ;
+    rdfs:label "bake spec mark approved는 상태 줄을 쓴 뒤 import를 부른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 686 ;
+    vg:hash "0ecdbe8d" ;
+    vg:text "승인은 hook이 부르는 bake spec mark <id> approved 한 곳을 지난다. X20(승인 hook) 사람이 직접 돌릴 때도 같은 명령이다. 그래서 import를 이 명령에 붙이면 두 길이 모두 Intent layer를 쓴다. 상태 줄을 먼저 쓴다. X15(승인 기록) 그 다음 D20(intent 명령)과 같은 함수로 import를 부르고 줄을 찍는다. vg가 실패해도 D21(건너뛰기)에 따라 mark의 종료 코드는 바뀌지 않는다. 다른 상태(implemented 등)에는 vg를 부르지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x15> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x20> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d20> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (승인 기록이 먼저다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d22>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d23>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d23> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D23" ;
+    vg:blockKind "D" ;
+    rdfs:label "스펙 게이트 요약에 bake spec intent check의 줄을 넣는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 695 ;
+    vg:hash "56c8087a" ;
+    vg:text "SKILL.md 3단계의 게이트 요약 목록에 \"bake spec intent <spec-id> check가 찍은 줄\"을 더한다. X24(게이트 요약 목록) 프롬프트 층 예산이 약 1,380바이트 남았으므로 한 구절만 더한다. X25(프롬프트 층 예산) 보고 줄이 있어도 게이트는 막히지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x24> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x25> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (게이트 요약 목록에 한 항목을 더한다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d23>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d24>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d24> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D24" ;
+    vg:blockKind "D" ;
+    rdfs:label "bake 쪽은 SPEC.md 결정 행과 테스트를 먼저 쓰고 npm run check로 확인한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 703 ;
+    vg:hash "9aaa0ffe" ;
+    vg:text "docs/SPEC.md §5에 새 결정 행을 더한다. 테스트는 test/specexport.spec.ts와 test/spec-intent.spec.ts에 먼저 쓴다. vg는 PATH에 둔 가짜 vg 스크립트로 흉내 낸다. X22(bake 코드 규칙) vg 저장소의 cargo xtask ci는 bake를 돌리지 않으므로 bake 쪽은 bake 저장소의 npm run check로 따로 확인한다. X23(bake 검증 명령)" ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x22> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x23> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (bake CLAUDE.md 개선 단계)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d24>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d25>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d25> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D25" ;
+    vg:blockKind "D" ;
+    rdfs:label "bake는 설정 없이 vg가 PATH에 있으면 언제나 부른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 711 ;
+    vg:hash "6048b3c8" ;
+    vg:text "adapter에 칸을 더하지 않는다. X22(adapter 칸은 SPEC에서만) vg를 쓰지 않는 프로젝트에서는 vg가 vg init을 하라는 줄로 1을 내고, bake는 D21(건너뛰기)대로 그 줄을 한 번 보이고 넘어간다. X21(run 도우미)" ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x21> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x22> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 2026-12-09)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d25>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d26>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d26> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "D26" ;
+    vg:blockKind "D" ;
+    rdfs:label "스펙 파일이 저장소 밖에 있으면 bake는 vg를 부르지 않고 한 줄을 보인다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 720 ;
+    vg:hash "eda2adc8" ;
+    vg:text "bake는 스펙을 사용자 폴더에 둘 수 있다. X18(스펙 위치) 그 경로를 commit되는 intent 파일에 쓰면 팀원은 원문을 열 수 없고, 홈 경로가 저장소에 남는다. 그래서 bake spec intent와 mark의 import는 spec outside the repository: Intent layer skipped를 찍고 0으로 끝난다. bake spec export는 file을 D19(직렬화) 규칙으로 만들 수 없으므로 이유를 찍고 1로 끝난다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x18> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d19> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 2026-12-09)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d26>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i1>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i1> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "I1" ;
+    vg:blockKind "I" ;
+    rdfs:label "Intent 파일의 바이트는 JSON만으로 정해진다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 376 ;
+    vg:hash "aa8ad604" ;
+    vg:text "같은 JSON을 몇 번 넣어도 intent/<spec-id>.ttl의 바이트가 같다. JSON 안 블록 순서가 달라도 같다. 파일은 시각, frame, term, 다른 스펙 상태를 담지 않는다. D6(저장 파일과 쓰는 순서)이 이것을 지킨다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 3단계 \"같은 스펙은 언제나 같은 결과\")" ]
+        [ vg:name "area" ; vg:value "intent-file" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i1>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i2>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i2> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "I2" ;
+    vg:blockKind "I" ;
+    rdfs:label "Intent 확인과 넣기는 모델을 부르지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 383 ;
+    vg:hash "4f1f08e5" ;
+    vg:text "두 명령은 파일만 읽고 쓴다. frame 보고를 만드는 vg-verify 모듈은 vg-build와 vg-reason에 기대지 않는다. D11(코드 자리)이 층을 정한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d11> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (AGENTS.md Boundaries \"Checking never calls a model\")" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i2>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i3>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i3> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "I3" ;
+    vg:blockKind "I" ;
+    rdfs:label "frame 보고는 종료 코드를 바꾸지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 390 ;
+    vg:hash "30048647" ;
+    vg:text "설계 관계가 frame과 어긋나도 두 명령은 0으로 끝난다. 종료 코드 1은 JSON을 읽지 못했거나 파일을 쓰지 못했을 때뿐이다. D2(보고만 한다)에 기댄다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 결정9)" ]
+        [ vg:name "area" ; vg:value "report" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i3>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i4>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i4> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "I4" ;
+    vg:blockKind "I" ;
+    rdfs:label "vg는 bake 스펙 원문을 읽지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 397 ;
+    vg:hash "f83b278d" ;
+    vg:text "vg 코드에는 HTML이나 마크다운 스펙을 해석하는 부분이 없다. 입력은 SpecExport JSON 하나다. D1(JSON 경계)에 기댄다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 결정4)" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i4>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i5>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i5> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "I5" ;
+    vg:blockKind "I" ;
+    rdfs:label "항목마다 원문 자리와 코드 위치가 그대로 남는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 404 ;
+    vg:hash "4a03f272" ;
+    vg:text "항목은 스펙 id, 블록 ID 원문, 블록이 든 파일 경로, 제목 줄, hash, at을 JSON에 쓰인 글 그대로 가진다. 그래서 블록 ID 하나로 원문 줄을 찾고, 뒤 단계가 at을 쓴다. D5(항목 이름)와 D8(필드 담기)에 기댄다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d5> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d8> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 3단계 끝 기준 2)" ]
+        [ vg:name "area" ; vg:value "intent-file" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i5>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i6>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i6> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "I6" ;
+    vg:blockKind "I" ;
+    rdfs:label "import는 intent 폴더 밖 파일을 바꾸지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 411 ;
+    vg:hash "4936d7e3" ;
+    vg:text "terms.ttl, facts.ttl, frame.ttl, rules.ttl, actions.ttl, judgments.jsonl은 import 전후 바이트가 같다. 쓰는 파일은 .vg/ontology/intent/<spec-id>.ttl 하나다. D6(저장 파일)에 기댄다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (Intent layer는 사실과 다른 층이다)" ]
+        [ vg:name "area" ; vg:value "intent-file" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i6>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i7>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i7> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "I7" ;
+    vg:blockKind "I" ;
+    rdfs:label "vg가 없거나 실패해도 bake의 승인과 게이트는 그대로 돈다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 418 ;
+    vg:hash "c88e8eb2" ;
+    vg:text "승인 상태 줄은 vg를 부르기 전에 쓰인다. bake spec mark와 bake spec intent의 종료 코드는 vg 결과에 따라 바뀌지 않는다. D21(건너뛰기), D22(승인 뒤 import)에 기댄다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d22> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 2026-12-09 \"bake must keep working\")" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i7>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i8>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i8> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "I8" ;
+    vg:blockKind "I" ;
+    rdfs:label "bake spec export의 출력은 스펙 파일과 research 파일만으로 정해진다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 425 ;
+    vg:hash "9dfba572" ;
+    vg:text "같은 스펙 파일과 research 파일에서 두 번 찍은 JSON은 바이트가 같다. 시각, 환경 변수, 작업 상태를 담지 않는다. D19(직렬화)에 기댄다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d19> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 3단계 \"같은 스펙은 언제나 같은 결과\")" ]
+        [ vg:name "area" ; vg:value "bake" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i8>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i9>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i9> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "I9" ;
+    vg:blockKind "I" ;
+    rdfs:label "vg는 bake 폴더를 읽지 않고, bake는 .vg 파일을 직접 읽거나 쓰지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 432 ;
+    vg:hash "c4ded77b" ;
+    vg:text "두 도구는 JSON과 명령 출력으로만 만난다. vg는 bake의 status.jsonl이나 스펙 폴더를 찾지 않는다. bake는 intent 파일을 직접 쓰지 않고 vg 명령을 부른다. D1(JSON 경계), D20(intent 명령)에 기댄다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d1> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d20> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (지난 답 \"다른 에이전트 설정 파일을 건드리지 않는다\", 스펙 게이트 2026-12-09)" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i9>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a1>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a1> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A1" ;
+    vg:blockKind "A" ;
+    rdfs:label "같은 JSON을 두 번 넣으면 intent 파일 바이트가 같다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 847 ;
+    vg:hash "e206ef58" ;
+    vg:text "여덟 종류의 블록을 모두 가진 fixture JSON을 import한 뒤 파일을 읽고, 다시 import해 바이트를 비교한다. 블록 순서를 뒤섞은 JSON을 넣어도 같은 바이트다. 파일에는 여덟 종류가 모두 항목으로 있다. I1(JSON만으로 정해짐), D6(정해진 순서로 통째 쓰기), D13(여덟 종류)를 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i1> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d13> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/intent.rs `importing_twice_or_in_another_order_gives_the_same_bytes_with_all_eight_kinds`, bake-verify.log:192 `test result: ok. 10 passed; 0 failed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a1>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a2>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a2> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A2" ;
+    vg:blockKind "A" ;
+    rdfs:label "블록 ID로 원문 자리와 at을 찾는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 854 ;
+    vg:hash "43d6498b" ;
+    vg:text "import 뒤 <spec-id>:M12의 항목이 스펙 id, 원문 ID M12, file, line, hash, at을 JSON 글 그대로 가진다. 불변 조건 블록에 넣은 at도 남는다. 저장소에 없는 파일을 가리키는 at도 그대로 남고 오류가 없다. 두 스펙이 같은 ID를 가져도 항목 두 개가 된다. I5(원문 자리), D5(항목 이름), D8(필드 담기), D14(at은 어느 블록이든), F9(없는 파일의 at)를 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i5> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d5> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d8> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d14> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f9> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/intent.rs `a_block_id_finds_the_source_place_and_at_and_two_specs_keep_their_own_items` (research 항목의 vg:sourceFile과 basedOn 링크 포함), bake-verify.log:192 `test result: ok. 10 passed; 0 failed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a2>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a3>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a3> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A3" ;
+    vg:blockKind "A" ;
+    rdfs:label "frame과 맞지 않는 설계 관계는 모두 보고된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 861 ;
+    vg:hash "8b4813c4" ;
+    vg:text "frame에 runs on 정의 하나와 kind 두 개를 둔다. 설계 관계를 여섯 개 넣는다: 맞음(runsOn), 방향 반대, 두 kind 사이 정의 없음, 관계 정의 없음, 없는 term, kind 없는 term. 맞음을 뺀 다섯이 정해진 이름으로 한 줄씩 나오고, 맞음은 개수로만 나온다. terms.ttl은 바뀌지 않는다. D2(보고만), D9(판정 방법), D16(term을 만들지 않음), F5(이름이나 kind 없음)를 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d2> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d9> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d16> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f5> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-verify/tests/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-verify/tests/intent.rs `every_relation_that_does_not_fit_gets_one_named_line_and_fits_are_counted`, 5aabd6c의 bake-verify.log:347 `test result: ok. 5 passed; 0 failed` (vg-verify는 7d39c1f에서 바뀌지 않았다)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a3>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a4>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a4> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A4" ;
+    vg:blockKind "A" ;
+    rdfs:label "어긋남이 있어도 0으로 끝나고 check는 아무것도 쓰지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 868 ;
+    vg:hash "08873e74" ;
+    vg:text "어긋난 관계가 있는 JSON으로 vg intent check를 부르면 0으로 끝나고 .vg 아래 파일이 하나도 바뀌지 않는다. 같은 JSON으로 import를 부르면 0으로 끝나고, 출력은 check의 보고에 쓴 파일 경로 줄 하나를 더한 것이다. -로 표준 입력을 받아도 같다. I3(종료 코드), D10(두 명령), D2(보고만)를 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i3> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d10> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d2> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/intent.rs `check_reports_a_mismatch_ends_with_zero_and_writes_nothing`, `import_prints_the_check_report_and_one_path_line_from_a_file_or_standard_input`, bake-verify.log:192 `test result: ok. 10 passed; 0 failed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a4>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a5>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a5> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A5" ;
+    vg:blockKind "A" ;
+    rdfs:label "replaces는 supersedes 링크가 되고, 없는 대상은 보고된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 875 ;
+    vg:hash "110ad76e" ;
+    vg:text "같은 스펙 안의 맨 ID와 다른 스펙의 <spec-id>:<ID>를 replaces로 가진 블록을 넣는다. 두 경우 모두 대상 IRI로 가는 vg:supersedes가 쓰인다. 다른 스펙이 아직 없으면 대체 대상 없음 줄이 나오고 종료 코드는 0이다. D7(대체 링크)과 F4(대상 없음)를 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d7> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f4> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/intent.rs `replaces_becomes_a_supersedes_link_and_a_missing_target_is_reported`, bake-verify.log:192 `test result: ok. 10 passed; 0 failed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a5>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a6>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a6> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A6" ;
+    vg:blockKind "A" ;
+    rdfs:label "잘못된 JSON은 1로 끝나고 아무것도 쓰지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 882 ;
+    vg:hash "9e85db63" ;
+    vg:text "다섯 경우를 넣는다: JSON 문법 오류, kind 칸 빠짐, format 2, 같은 ID 두 번, ../x 같은 스펙 id. 모두 1로 끝나고, 오류 줄이 문제 칸을 적고, intent 폴더가 바뀌지 않는다. D4(계약 타입), D17(형식 번호), F1(계약 위반), F2(큰 형식 번호), F3(겹친 ID와 위험한 스펙 id)를 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d17> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f1> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f2> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f3> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/intent.rs `broken_exports_end_with_one_name_the_field_and_change_nothing`, bake-verify.log:192 `test result: ok. 10 passed; 0 failed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a6>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a7>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a7> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A7" ;
+    vg:blockKind "A" ;
+    rdfs:label "schema 파일이 생기고 CI가 그것을 지킨다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 889 ;
+    vg:hash "3e0f12bf" ;
+    vg:text "계약 타입을 바꾸고 schema를 다시 쓰지 않으면 CI가 실패해야 한다. D4(계약 타입)와 D11(계약은 vg-model)을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d11> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: engine/에서 cargo xtask schema 뒤 docs/schema/spec-export.schema.json이 생기고, cargo xtask ci가 이 파일의 오래됨까지 확인하며 통과한다" ]
+        [ vg:name "evidence" ; vg:value "수동: engine/에서 `cargo xtask schema`를 돌린 뒤 `git status`가 깨끗한지 보고, `cargo xtask ci`가 통과하는지 본다" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a7>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a8>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a8> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A8" ;
+    vg:blockKind "A" ;
+    rdfs:label "층 경계가 지켜지고 vg는 스펙 원문을 읽지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 896 ;
+    vg:hash "3b30bf05" ;
+    vg:text "보고 모듈은 vg-verify에, 계약은 vg-model에, 파일 쓰기는 vg-store에, 명령은 vg-cli에 있다. I2(모델 없음), I4(원문 안 읽음), D1(JSON 경계), D11(코드 자리)을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i2> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i4> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d1> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d11> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: vg-verify의 Cargo.toml에 vg-build와 vg-reason이 없고, intent 코드에 모델 호출과 HTML·마크다운 해석 코드가 없는지 읽어 본다" ]
+        [ vg:name "evidence" ; vg:value "수동: vg-verify의 Cargo.toml에 vg-build와 vg-reason이 없는지, intent 코드 네 파일에 모델 호출과 HTML·마크다운 해석이 없는지 읽어 본다" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a8>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a9>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a9> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A9" ;
+    vg:blockKind "A" ;
+    rdfs:label "import는 intent 폴더 밖 파일을 바꾸지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 903 ;
+    vg:hash "dbb82cb2" ;
+    vg:text "term, 사실, frame, 규칙, action, judgments가 있는 프로젝트에서 import 전후로 다섯 Turtle 파일과 judgments.jsonl의 바이트를 비교한다. 바뀐 파일은 intent 폴더의 그 스펙 파일 하나다. I6(intent 폴더만 씀)을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i6> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/intent.rs `import_changes_no_file_outside_the_intent_folder`, bake-verify.log:192 `test result: ok. 10 passed; 0 failed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a9>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a10>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a10> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A10" ;
+    vg:blockKind "A" ;
+    rdfs:label "다시 넣을 때 빠진 블록은 사라지고, 그 블록과 그것을 가리키던 링크가 경고된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 910 ;
+    vg:hash "602f5014" ;
+    vg:text "스펙 둘을 넣는다. 둘째 스펙의 블록 하나가 첫째 스펙의 블록 하나를 basis로 가리킨다. 첫째 스펙을 그 블록을 뺀 JSON으로 다시 넣는다. 파일에서 그 항목이 사라지고, 빠진 ID 경고 한 줄과 가리키던 링크 경고 한 줄이 나오고, 종료 코드는 0이다. D12(새 JSON을 따르고 경고)와 F8(빠진 블록)을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d12> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f8> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/intent.rs `importing_again_without_a_block_warns_about_it_and_the_link_to_it`, bake-verify.log:192 `test result: ok. 10 passed; 0 failed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a10>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a11>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a11> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A11" ;
+    vg:blockKind "A" ;
+    rdfs:label "잠금이 잡혀 있거나 .vg가 없으면 1로 끝나고 파일은 그대로다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 917 ;
+    vg:hash "57b5a594" ;
+    vg:text "다른 프로세스가 .vg/.lock을 쥔 채 import를 부르면 2초 뒤 1로 끝나고 intent 파일이 그대로다. .vg가 없는 폴더에서 두 명령은 1로 끝나고 vg init을 알린다. F6(잠금)과 F7(.vg 없음)을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f6> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f7> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/intent.rs `a_held_lock_ends_import_with_one_and_leaves_the_file`, `without_vg_both_commands_end_with_one_and_point_to_vg_init`, bake-verify.log:192 `test result: ok. 10 passed; 0 failed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a11>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a12>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a12> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A12" ;
+    vg:blockKind "A" ;
+    rdfs:label "vg 문서에 Intent layer가 적힌다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 924 ;
+    vg:hash "4d145cb7" ;
+    vg:text "절은 파일 위치, 두 명령, 보고 이름 다섯, 경고 줄, 형식 번호를 적는다. 낱말은 Intent layer와 intent를 쓴다. D3(이름)과 D18(vg 문서)을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d3> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d18> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: ARCHITECTURE.md의 Intent layer 절, decisions/0067 파일과 README 행을 읽는다" ]
+        [ vg:name "evidence" ; vg:value "수동: engine/ARCHITECTURE.md의 `## Intent layer` 절, engine/docs/decisions/0067-intent-layer-from-a-bake-spec.md, decisions/README.md의 0067 행을 읽는다" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a12>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a13>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a13> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A13" ;
+    vg:blockKind "A" ;
+    rdfs:label "bake spec export가 여덟 종류의 블록을 계약대로 내보낸다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 931 ;
+    vg:hash "8f413484" ;
+    vg:text "여덟 종류와 at, replaces, HTML 표기가 든 값을 가진 fixture HTML 스펙을 내보낸다. 결과는 미리 적은 JSON과 바이트가 같고, 두 번 찍어도 같다. hash는 blockHash와 같고 line은 제목 줄이다. 시각 칸이 없다. research 파일의 블록은 스펙 블록 뒤에 나오고, 제 파일 경로와 그 파일의 제목 줄을 가진다. D19(직렬화)와 I8(스펙 파일과 research 파일만으로 정해짐)을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d19> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i8> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: $HOME/workspace/bake에서 npm run check (test/specexport.spec.ts)" ]
+        [ vg:name "evidence" ; vg:value "bake f18bc2c에서 `node --test test/specexport.spec.ts test/spec-intent.spec.ts` → `pass 18, fail 0`. test/specexport.spec.ts \"the fixture spec exports to the written JSON byte for byte, twice\"와 \"research blocks follow the spec blocks, each with its own file and line, so a basis link to them resolves\"" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a13>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a14>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a14> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A14" ;
+    vg:blockKind "A" ;
+    rdfs:label "bake spec intent는 vg 결과와 상관없이 0으로 끝나고 건너뛸 때 한 줄을 보인다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 938 ;
+    vg:hash "36650a10" ;
+    vg:text "PATH에 가짜 vg를 두어 받은 표준 입력을 파일로 남기고 정한 줄과 코드를 내게 한다. 0이면 vg 줄이 그대로 나온다. 1이면 첫 줄에 (Intent layer skipped)가 붙는다. PATH에 vg가 없으면 vg not found 한 줄이 나온다. 넘긴 표준 입력은 export 결과와 같다. adapter 설정 없이 부른다. 모두 0으로 끝난다. D20(intent 명령), D21(건너뛰기), D25(설정 없이 부름), I7(bake는 그대로 돎), F10(vg 없음), F11(vg 실패)을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d20> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d25> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i7> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f10> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f11> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: $HOME/workspace/bake에서 npm run check (test/spec-intent.spec.ts)" ]
+        [ vg:name "evidence" ; vg:value "bake f18bc2c에서 `node --test test/specexport.spec.ts test/spec-intent.spec.ts` → `pass 18, fail 0`. test/spec-intent.spec.ts \"A14: …\" 테스트들, \"A14/F10: …\", \"D25: with an adapter that names no vg setting, …\", \"F10: run stops a command …\"" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a14>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a15>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a15> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A15" ;
+    vg:blockKind "A" ;
+    rdfs:label "mark approved는 상태 줄을 먼저 쓰고 import를 부른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 945 ;
+    vg:hash "9a0bc99d" ;
+    vg:text "가짜 vg가 1로 끝나게 하고 bake spec mark <id> approved를 돌린다. status.jsonl에 approved 줄이 있고, mark는 0으로 끝나고, 실패 줄이 출력에 있다. 가짜 vg가 받은 인자는 intent import -다. implemented로 mark하면 vg를 부르지 않는다. D22(승인 뒤 import)와 F12(import 실패)를 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d22> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f12> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: $HOME/workspace/bake에서 npm run check (test/spec-intent.spec.ts)" ]
+        [ vg:name "evidence" ; vg:value "bake f18bc2c에서 `node --test test/specexport.spec.ts test/spec-intent.spec.ts` → `pass 18, fail 0`. test/spec-intent.spec.ts \"A15/F12: mark approved writes the status line…\", \"A15: mark with another status does not call vg\"" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a15>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a16>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a16> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A16" ;
+    vg:blockKind "A" ;
+    rdfs:label "스펙 게이트 요약 목록에 vg 보고가 들어가고 예산을 넘지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 952 ;
+    vg:hash "8c2099a7" ;
+    vg:text "SKILL.md 3단계 게이트 요약 목록에 bake spec intent <spec-id> check 줄이 있다. 프롬프트 층 합계는 65,536바이트 아래다. D23(게이트 요약 항목)을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d23> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: bake의 SKILL.md 3단계를 읽고, bake retro prepare의 prompt_layer에서 over가 거짓인지 본다" ]
+        [ vg:name "evidence" ; vg:value "bake f18bc2c에서 `cat skills/*/SKILL.md agents/*.md | wc -c` → `64205`(상한 65,536 아래). skills/bake/SKILL.md:215에 `bake spec intent <spec-id> check` 구절이 있다" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a16>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a17>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a17> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A17" ;
+    vg:blockKind "A" ;
+    rdfs:label "bake 저장소의 검증이 통과하고 SPEC에 결정이 적힌다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 959 ;
+    vg:hash "7035ce68" ;
+    vg:text "bake 저장소에서 npm run check가 통과한다. docs/SPEC.md §5에 export, intent 명령, 승인 뒤 import를 적은 결정 행이 있다. vg 저장소의 검증과 따로 돈다. D24(bake 문서와 테스트)와 D15(두 저장소)를 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d24> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d15> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: $HOME/workspace/bake에서 npm run check (SPEC.md §5의 새 결정 행을 읽는다)" ]
+        [ vg:name "evidence" ; vg:value "bake f18bc2c에서 `npm run check` → `exit=0`. docs/SPEC.md:721-722에 D139, D140 행이 있다" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a17>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a18>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a18> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A18" ;
+    vg:blockKind "A" ;
+    rdfs:label "실제 스펙 하나가 게이트 보고와 승인을 거쳐 Intent layer가 된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 966 ;
+    vg:hash "e5e66fd8" ;
+    vg:text "이 스펙으로 check를 돌리면 보고 줄이 나오고 .vg가 바뀌지 않는다. 승인하면 .vg/ontology/intent/2026-12-09-intent-layer-from-bake-spec.ttl이 생긴다. vg 코드에 bake 폴더 경로가 없고 bake 코드에 .vg 파일 쓰기가 없다. I9(JSON으로만 만남), D1(JSON 경계), D15(두 저장소)를 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i9> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d1> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d15> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: vg 저장소에서 bake spec intent 2026-12-09-intent-layer-from-bake-spec check와 import를 돌리고, 스펙 게이트를 한 번 승인해 intent 파일이 생기는지 본다" ]
+        [ vg:name "evidence" ; vg:value "수동: vault-graph 저장소에서 `bake spec intent 2026-12-09-intent-layer-from-bake-spec check`와 `import`를 돌리고, 스펙 게이트를 한 번 승인해 intent 파일이 생기는지 본다. 리뷰어는 5aabd6c의 scratchpad 프로젝트에서 export, check, import만 확인했다. 블록 111개가 나왔고, 같은 스펙 안을 가리키는 링크 164개가 모두 풀렸고, 두 번 import한 파일의 sha1이 같았다" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a18>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a19>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a19> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "A19" ;
+    vg:blockKind "A" ;
+    rdfs:label "저장소 밖 스펙은 vg를 부르지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 973 ;
+    vg:hash "416ec282" ;
+    vg:text "사용자 폴더 layout의 fixture 스펙으로 intent와 mark approved를 돌린다. 가짜 vg는 불리지 않고, spec outside the repository 한 줄이 나오고, 0으로 끝난다. export는 1로 끝난다. D26(저장소 밖 스펙)과 F13을 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d26> ;
+    vg:covers <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f13> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: $HOME/workspace/bake에서 npm run check (test/spec-intent.spec.ts)" ]
+        [ vg:name "evidence" ; vg:value "bake f18bc2c에서 `node --test test/specexport.spec.ts test/spec-intent.spec.ts` → `pass 18, fail 0`. test/spec-intent.spec.ts \"A19/F13: a spec outside the repository skips vg for intent and mark; export ends with 1\"" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a19>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f1>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f1> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F1" ;
+    vg:blockKind "F" ;
+    rdfs:label "JSON을 읽지 못하거나 계약 칸이 빠졌다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 731 ;
+    vg:hash "192bb435" ;
+    vg:text "두 명령은 1로 끝나고 아무것도 쓰지 않는다. 오류 줄은 어느 칸이 문제인지 적는다. 예: blocks[3].kind: unknown kind \"Z\". D4(계약 타입)가 칸을 정한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f1>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f2>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f2> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F2" ;
+    vg:blockKind "F" ;
+    rdfs:label "계약 형식 번호가 vg가 아는 것보다 크다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 736 ;
+    vg:hash "b23551dc" ;
+    vg:text "1로 끝나고 아무것도 쓰지 않는다. 오류 줄은 찾은 번호와 아는 번호를 적고 vg를 새로 설치하라고 한다. D17(형식 번호)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d17> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f2>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f3>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f3> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F3" ;
+    vg:blockKind "F" ;
+    rdfs:label "한 JSON에 같은 블록 ID가 두 번 있거나 스펙 id가 파일 이름으로 쓸 수 없는 꼴이다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 741 ;
+    vg:hash "32896f19" ;
+    vg:text "같은 ID 두 개는 한 IRI로 겹치므로 1로 끝나고 쓰지 않는다. D5(항목 이름) 스펙 id가 날짜-slug 꼴이 아니거나 /, ..를 품으면 intent 폴더 밖에 쓸 수 있으므로 거절한다. D6(저장 파일)" ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d5> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f3>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f4>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f4> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F4" ;
+    vg:blockKind "F" ;
+    rdfs:label "replaces가 가리키는 항목이 Intent layer에 없다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 746 ;
+    vg:hash "93b8bb24" ;
+    vg:text "다른 스펙이 아직 들어오지 않았을 수 있다. 링크는 그대로 쓰고 보고에 대체 대상 없음 줄을 더한다. 종료 코드는 0이다. D7(대체 링크)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d7> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f4>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f5>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f5> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F5" ;
+    vg:blockKind "F" ;
+    rdfs:label "설계 관계의 개념 이름이 term에 없거나 term에 kind가 없다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 751 ;
+    vg:hash "4a549911" ;
+    vg:text "그 관계는 확인 못 함으로 보고된다. 줄은 없는 이름이나 kind 없는 term을 적는다. term은 만들지 않는다. D9(판정 방법)와 D16(term을 만들지 않음)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d9> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d16> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f5>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f6>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f6> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F6" ;
+    vg:blockKind "F" ;
+    rdfs:label "다른 프로세스가 잠금을 2초 넘게 쥐고 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 756 ;
+    vg:hash "dc7fe387" ;
+    vg:text "import는 지금의 잠금 오류로 1로 끝난다. intent 파일은 그대로다. check는 쓰지 않으므로 잠금을 잡지 않는다. D6(통째 쓰기)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f6>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f7>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f7> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F7" ;
+    vg:blockKind "F" ;
+    rdfs:label "프로젝트에 .vg가 없다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 761 ;
+    vg:hash "68de1933" ;
+    vg:text "두 명령은 1로 끝나고 vg init을 먼저 하라고 알린다. frame이 없으면 보고할 기준이 없기 때문이다. D10(두 명령)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d10> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f7>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f8>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f8> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F8" ;
+    vg:blockKind "F" ;
+    rdfs:label "다시 넣은 JSON에 전에 있던 블록이 없다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 766 ;
+    vg:hash "5d96d0d9" ;
+    vg:text "새 파일에서 그 항목이 사라진다. 빠진 ID마다 경고 줄이 나오고, 다른 스펙의 intent 파일에서 그 항목을 가리키던 링크마다 경고 줄이 하나 더 나온다. 종료 코드는 0이다. D12(새 JSON을 따르고 경고)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d12> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f8>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f9>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f9> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F9" ;
+    vg:blockKind "F" ;
+    rdfs:label "at이 가리키는 파일이나 symbol이 저장소에 없다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 771 ;
+    vg:hash "0ba334c6" ;
+    vg:text "vg는 at을 글 그대로 담고 확인하지 않는다. 아직 만들지 않은 코드일 수 있다. 확인은 5단계 ripgrep 검증이 한다. D8(필드 담기)과 D14(at은 어느 블록이든)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d8> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d14> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f9>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f10>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f10> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F10" ;
+    vg:blockKind "F" ;
+    rdfs:label "vg가 PATH에 없거나 시간 안에 끝나지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 776 ;
+    vg:hash "8200fc17" ;
+    vg:text "bake는 vg not found 또는 vg timed out으로 시작하는 한 줄을 찍고 0으로 끝난다. 게이트와 승인은 그대로 이어진다. D21(건너뛰기)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f10>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f11>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f11> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F11" ;
+    vg:blockKind "F" ;
+    rdfs:label "vg가 0이 아닌 코드로 끝난다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 781 ;
+    vg:hash "69958f6f" ;
+    vg:text ".vg가 없는 프로젝트, 깨진 JSON, 잠금 실패가 여기에 든다. bake는 vg 출력의 첫 줄에 (Intent layer skipped)를 붙여 찍고 0으로 끝난다. D21(건너뛰기), D25(설정 없이 부름)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d25> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f11>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f12>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f12> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F12" ;
+    vg:blockKind "F" ;
+    rdfs:label "승인은 기록됐는데 import가 실패한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 786 ;
+    vg:hash "d2f1f9d5" ;
+    vg:text "status.jsonl의 approved 줄은 남는다. mark는 0으로 끝나고 실패 줄을 함께 찍는다. 사람은 고친 뒤 bake spec intent <spec-id> import로 다시 넣는다. D22(승인 뒤 import)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d22> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f12>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f13>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f13> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "F13" ;
+    vg:blockKind "F" ;
+    rdfs:label "스펙 파일이 저장소 밖에 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 791 ;
+    vg:hash "f7bf3418" ;
+    vg:text "intent 명령과 mark의 import는 한 줄을 찍고 vg를 부르지 않는다. export는 1로 끝난다. D26(저장소 밖 스펙)에 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d26> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f13>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r1>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r1> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "R1" ;
+    vg:blockKind "R" ;
+    rdfs:label "rel을 낱말로 나눠도 frame 관계 이름과 거의 맞지 않을 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 799 ;
+    vg:hash "66f848c6" ;
+    vg:text "bake의 rel은 hasRefund처럼 목적어까지 품는 일이 많다. frame의 이름은 has나 uses처럼 짧다. X2(관계 이름 비교), X3(frame 관계 이름) 그러면 많은 설계 관계가 관계 정의 없음으로 나와 보고가 시끄럽다. 실제 스펙과 frame으로 재 보지 않았다. D9(판정 방법)가 이 비교에 기댄다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x2> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x3> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d9> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r1>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r2>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r2> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "R2" ;
+    vg:blockKind "R" ;
+    rdfs:label "두 branch가 같은 스펙의 다른 판을 넣으면 union merge가 줄을 겹친다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 804 ;
+    vg:hash "41e0e428" ;
+    vg:text "ontology의 *.ttl은 union merge다. X6(commit 범위) 같은 intent 파일을 두 branch가 다르게 쓰면 git은 두 판의 줄을 모두 남긴다. 표시 줄이 겹친 블록이 생긴다. 승인 뒤 스펙은 고치지 않으므로 드물 것으로 보지만 확인하지 않았다. D6(스펙당 파일 하나)에 걸린다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x6> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r2>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r3>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r3> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "R3" ;
+    vg:blockKind "R" ;
+    rdfs:label "hook의 60초 안에 import가 끝나지 않으면 승인 줄이 두 번 쓰일 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 809 ;
+    vg:hash "a4da70f3" ;
+    vg:text "승인 hook은 mark를 60초 제한으로 돌리고, 실패하면 모델에게 mark를 직접 돌리라고 한다. X20(승인 hook) mark가 상태 줄을 쓴 뒤 import에서 시간이 넘으면 hook은 실패로 보고, 모델이 mark를 다시 돌려 approved 줄이 두 번 생긴다. vg import는 파일 하나를 쓰므로 짧을 것으로 보지만 재 보지 않았다. D22(승인 뒤 import)에 걸린다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x20> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d22> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r3>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r4>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r4> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "R4" ;
+    vg:blockKind "R" ;
+    rdfs:label "불변 조건과 결정에 at이 없어서 4단계가 건넬 설계가 적을 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 814 ;
+    vg:hash "addc766a" ;
+    vg:text "설계문서 예시는 불변 조건에 at을 붙였지만 bake 형식에는 M 블록에만 at이 있다. X13(at의 모양) M 블록은 다른 블록이 참조하지 않으므로, 파일 경로에서 불변 조건으로 가는 길이 없다. D14(at은 어느 블록이든)는 받을 자리만 만든다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x13> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d14> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r4>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r5>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r5> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "R5" ;
+    vg:blockKind "R" ;
+    rdfs:label "스펙을 사용자 폴더에 두는 프로젝트는 Intent layer를 얻지 못한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 819 ;
+    vg:hash "30b19959" ;
+    vg:text "bake는 스펙을 저장소 밖에 둘 수 있다. X18(스펙 위치) D26(저장소 밖 스펙)에 따라 그런 프로젝트에서는 vg를 부르지 않는다. 이 저장소는 docs/specs/를 쓰므로 지금은 문제가 아니다. D4(계약 타입)의 file 칸이 저장소 안 경로를 전제한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x18> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d26> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r5>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r6>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r6> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "R6" ;
+    vg:blockKind "R" ;
+    rdfs:label "bake가 본문을 글로 바꾸는 방식이 바뀌면 스펙이 같아도 파일이 바뀐다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 824 ;
+    vg:hash "93f0d292" ;
+    vg:text "text와 hash는 bake가 만든다. X17(블록 hash) bake가 태그 걷어 내기를 바꾸면 같은 스펙에서 다른 JSON이 나오고, 다시 넣은 파일의 바이트가 달라진다. vg 쪽 결정성은 JSON 기준이다. D4(계약 타입)에 걸린다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x17> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r6>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r7>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r7> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "R7" ;
+    vg:blockKind "R" ;
+    rdfs:label "블록 하나만 htmlToText에 넣으면 본문 글이 스펙 전체를 바꿀 때와 다를 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 829 ;
+    vg:hash "a5694111" ;
+    vg:text "htmlToText는 스펙 전체를 받도록 만들어졌다. X26(본문 글로 바꾸기) 블록 조각에서 표, 그림, 옵션 상자가 어떻게 나오는지 확인하지 않았다. D19(직렬화)의 text 칸이 여기에 기댄다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x26> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d19> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r7>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r8>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r8> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "R8" ;
+    vg:blockKind "R" ;
+    rdfs:label "SKILL.md에 한 구절을 더하면 프롬프트 층 예산에 더 가까워진다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 834 ;
+    vg:hash "880c259f" ;
+    vg:text "남은 자리는 약 1,380바이트다. X25(프롬프트 층 예산) 다른 작업이 먼저 자리를 쓰면 D23(게이트 요약 항목)을 넣을 때 다른 규칙을 지워야 한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x25> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d23> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r8>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r9>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r9> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "R9" ;
+    vg:blockKind "R" ;
+    rdfs:label "bake core 코드에 vg 이름을 쓰면 \"core는 프로젝트를 모른다\" 규칙과 부딪친다고 볼 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 839 ;
+    vg:hash "afd42046" ;
+    vg:text "vg는 프로젝트가 아니라 도구지만, 프로젝트별 값은 adapter에 두라는 규칙이 있다. X22(bake 코드 규칙) bake 리뷰가 이를 지적하면 D25(설정 없이 부름)를 adapter 칸으로 바꿔야 한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x22> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d25> .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-r9>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x1>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x1> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X1" ;
+    vg:blockKind "X" ;
+    rdfs:label "frame 확인은 네 가지 판정을 낸다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 5 ;
+    vg:hash "54e5d127" ;
+    vg:text "`check_against_frame`은 triple 하나를 받는다. 주어 term이나 목적어 term에 kind가 없으면 `Unchecked`를 낸다. 같은 이름의 관계 정의가 하나도 없어도 `Unchecked`를 낸다. 주어 kind에서 목적어 kind로 정의가 있으면 `Fits`를 낸다. 반대 방향 정의만 있으면 `Reversed`를 낸다. 같은 이름의 정의는 있지만 두 kind 사이가 아니면 `Undefined`를 낸다. 이 함수는 모델을 부르지 않고 파일도 쓰지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/ontology.rs:61-67, 171-205 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x1>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x2>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x2> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X2" ;
+    vg:blockKind "X" ;
+    rdfs:label "관계 이름은 Slug로 접어 비교한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 10 ;
+    vg:hash "fbb17a6a" ;
+    vg:text "`normalize_predicate`는 `Slug::make`를 쓴다. Slug는 소문자로 바꾸고, 공백과 `-`, `_`, `/`, `:`를 `-` 하나로 바꾸고, 글자와 숫자와 점이 아닌 것은 버린다. 대문자 자리에서 낱말을 나누지 않는다. 그래서 `runsOn`은 `runson`이 되고 `runs on`은 `runs-on`이 된다. 둘은 같은 관계로 보지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-model/src/item.rs:86-90, engine/crates/vg-model/src/ids.rs:16-42 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x2>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x3>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x3> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X3" ;
+    vg:blockKind "X" ;
+    rdfs:label "frame의 관계 이름은 모델이 문장에서 뽑은 짧은 영어 동사구다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 15 ;
+    vg:hash "1ef672d7" ;
+    vg:text "추출 지시문은 관계 이름을 \"uses\", \"owns\", \"writes\", \"runs on\" 같은 짧은 동사구로 달라고 한다. 관계 정의는 같은 관계가 같은 kind 쌍 사이에 여러 번 보일 때 제안된다(ARCHITECTURE.md:152). 그래서 frame에 있는 관계 이름은 공백으로 나뉜 소문자 영어가 대부분이다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-build/src/extract.rs:23-28 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x3>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x4>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x4> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X4" ;
+    vg:blockKind "X" ;
+    rdfs:label "사실의 대체는 supersedes 필드 하나로 잇는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 20 ;
+    vg:hash "263205ad" ;
+    vg:text "`Fact`는 `supersedes: Option<FactId>`를 가진다. Turtle에는 `vg:supersedes <옛 사실 IRI>`로 쓴다. ARCHITECTURE는 같은 것을 \"the fact it replaces\"라고 부른다. 대체된 사실은 찾기에서 빠진다. 한 사실은 최대 하나를 대체하고, 순환은 막는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-model/src/item.rs:99-112, engine/crates/vg-model/src/turtle.rs:132-134, engine/ARCHITECTURE.md:160 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x4>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x5>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x5> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X5" ;
+    vg:blockKind "X" ;
+    rdfs:label "엔진이 쓰는 항목은 표시 줄 사이에 있고, 다시 쓰면 파일 끝으로 간다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 25 ;
+    vg:hash "6394b1bf" ;
+    vg:text "`put_block`은 같은 IRI의 블록을 지운 뒤 파일 끝에 다시 붙인다. 항목은 `# vg:begin <iri>`와 `# vg:end <iri>` 줄 사이에 있다. 파일 통째 쓰기는 `.vg/.lock`을 잡고 임시 파일에 쓴 뒤 이름을 바꾼다. 그래서 같은 항목 여러 개를 다른 순서로 넣으면 파일의 바이트가 달라진다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/store.rs:575-597, engine/ARCHITECTURE.md:113 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x5>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x6>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x6> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X6" ;
+    vg:blockKind "X" ;
+    rdfs:label "committed 파일과 personal 파일은 .vg/.gitignore가 가른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 30 ;
+    vg:hash "1d641b2d" ;
+    vg:text "personal로 빠지는 것은 sessions/, cache/, .lock, local.toml, ontology/log/, ontology/proposed/, ontology/held/ 일곱 개다. 그 밖의 ontology/ 아래 파일은 team mode에서 commit된다. solo mode에서는 .gitignore 첫 줄이 `*`라서 .vg/ 전체가 빠진다. ontology/.gitattributes는 `*.ttl merge=union`을 둔다. 이 패턴에는 `/`가 없어서 하위 폴더의 .ttl에도 걸린다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/store.rs:29-45, 460-481, engine/ARCHITECTURE.md:109, 115 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x6>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x7>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x7> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X7" ;
+    vg:blockKind "X" ;
+    rdfs:label "항목 ID는 소문자 Slug이고 96자에서 자른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 35 ;
+    vg:hash "09bdf6d3" ;
+    vg:text "ID 타입은 모두 Slug를 감싼다. Slug는 96자에서 끊는다. 대문자 블록 ID와 그 소문자 꼴은 같은 Slug가 된다. 이름 공간은 `urn:vg:term:`, `urn:vg:fact:`처럼 종류마다 따로 있다. 스펙 블록을 위한 이름 공간은 아직 없다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-model/src/ids.rs:9-48, 121-127 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x7>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x8>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x8> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X8" ;
+    vg:blockKind "X" ;
+    rdfs:label "데이터 구조는 vg-model에 한 번 정의하고 schema 파일을 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 40 ;
+    vg:hash "b4f914b4" ;
+    vg:text "`cargo xtask schema`는 `docs/schema/`에 `graph.schema.json`과 `rules.schema.json`을 쓴다. `cargo xtask ci`는 마지막에 두 파일이 지금 정의와 같은지 확인하고, 다르면 실패한다. 목록에 파일을 더하면 같은 확인을 받는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/ARCHITECTURE.md:42, engine/xtask/src/main.rs:49-75 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x8>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x9>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x9> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X9" ;
+    vg:blockKind "X" ;
+    rdfs:label "term 이름 비교는 소문자로 바꾸고 하이픈과 밑줄을 공백으로 본다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 45 ;
+    vg:hash "ef93afe0" ;
+    vg:text "`fold_text`는 소문자로 바꾸고 `-`와 `_`를 공백으로 바꾼다. 찾기와 파일 hook이 이 규칙을 쓴다. 이 함수는 vg-verify 안에서만 보인다(`pub(crate)`)." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/lookup.rs:58-63 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x9>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x10>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x10> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X10" ;
+    vg:blockKind "X" ;
+    rdfs:label "관계 정의 추가는 한 문장 승인 목록으로 받는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 50 ;
+    vg:hash "0cb8c384" ;
+    vg:text "제안된 kind, 관계 정의, 엇갈린 판단은 번호 붙은 한 목록이 된다. `vg review`가 보여 주고 `vg review approve --all`이 정한다. 대화에서는 사람이 최근 프롬프트에 쓴 말이 있어야 받아들인다(결정 0040). 답하지 않은 목록은 아무것도 막지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/ARCHITECTURE.md:152-156 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x10>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x11>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x11> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X11" ;
+    vg:blockKind "X" ;
+    rdfs:label "더 높은 형식 번호를 만나면 읽지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/engine-today.md" ;
+    vg:line 55 ;
+    vg:hash "237d0325" ;
+    vg:text "`check_format`은 ontology/format의 숫자가 엔진이 아는 것보다 크면 오류를 낸다. 결정 0032가 이 동작을 정했다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/store.rs:552-564, engine/ARCHITECTURE.md:115 @9f4c397" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x11>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x12>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x12> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X12" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake는 블록을 ID, 종류, 제목, 필드, 본문, 파일, 줄로 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 5 ;
+    vg:hash "5869c69c" ;
+    vg:text "`Block`은 spec, id, kind, title, file, line, end, fields, text, section을 가진다. kind는 D, I, A, F, R, X, O, M 여덟 가지다. fields는 이름과 값과 줄 번호의 목록이다. text는 제목 줄부터 끝 줄까지의 원문이다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/specblocks.ts:8-31 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x12>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x13>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x13> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X13" ;
+    vg:blockKind "X" ;
+    rdfs:label "코드 위치(at)는 M 블록에만 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 10 ;
+    vg:hash "5ffd8e38" ;
+    vg:text "필드 순서표에서 at은 M의 from, rel, to, at에만 있다. I와 D에는 at이 없다. rel은 소문자로 시작하는 lowerCamel 영어여야 한다(`hasRefund`). from과 to는 파일 경로가 아닌 개념 이름이어야 한다. at은 `path`, `path#Symbol`, `path:줄-줄@sha`를 쉼표로 잇는다. M 블록은 다른 블록이 참조하지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/specblocks.ts:101-127 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x13>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x14>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x14> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X14" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake CLI에는 블록을 JSON으로 내보내는 명령이 없다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 15 ;
+    vg:hash "dc4548a5" ;
+    vg:text "`bake spec`의 하위 명령은 new, skeleton, mark, list, show, text, check, impact, index, evidence다. 출력은 모두 사람이 읽는 글이다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/node/commands/spec.ts:256-287 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x14>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x15>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x15> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X15" ;
+    vg:blockKind "X" ;
+    rdfs:label "스펙 승인은 bake spec mark가 bake 쪽 status.jsonl에 한 줄 붙이는 일이다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 20 ;
+    vg:hash "0258f199" ;
+    vg:text "스펙 게이트에서 사람이 Approve를 고르면 bake는 `bake spec mark <spec-id> approved`를 돌린다. 이 명령은 bake의 specs 폴더 아래 `<spec-id>/status.jsonl`에 시각과 상태를 붙인다. vg 저장소의 파일은 건드리지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/node/commands/spec.ts:256-272, lib/approval.ts:19-20 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x15>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x16>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x16> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X16" ;
+    vg:blockKind "X" ;
+    rdfs:label "블록 ID는 스펙 안에서만 유일하고, 다른 스펙 블록은 spec id를 붙여 부른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 25 ;
+    vg:hash "d7b50577" ;
+    vg:text "참조는 `<ID>` 또는 `<spec-id>:<ID>` 꼴이다. 맨 ID는 그 참조가 있는 스펙 안에서 푼다. 그래서 두 스펙이 같은 결정 블록 ID(예: 첫 결정 블록)를 가질 수 있다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/specblocks.ts:175-204 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x16>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x17>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x17> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X17" ;
+    vg:blockKind "X" ;
+    rdfs:label "블록 hash는 evidence 줄을 뺀 본문의 FNV-1a 32비트다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 30 ;
+    vg:hash "91873488" ;
+    vg:text "`blockHash`는 evidence 필드 줄을 빼고 블록 원문을 이어 FNV-1a 32비트 16진 8자로 만든다. 스펙 색인 표의 hash 열이 이 값이다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/specblocks.ts:152-171 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x17>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x18>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x18> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X18" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake는 스펙을 저장소 안이나 사용자 폴더에 둘 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 35 ;
+    vg:hash "76de7140" ;
+    vg:text "어댑터 승인 질문 \"Spec location\"에 User를 고르면 `--specs user`, Project를 고르면 `--specs project`가 된다. User면 스펙 파일이 저장소 밖에 있다. 이 저장소의 스펙은 docs/specs/ 아래에 있어서 Project 쪽이다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/approval.ts:31-32 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x18>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x19>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x19> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X19" ;
+    vg:blockKind "X" ;
+    rdfs:label "승인된 스펙은 고치지 않고, 새 작업은 새 스펙이 replaces로 잇는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 40 ;
+    vg:hash "ff4ee511" ;
+    vg:text "bake 스펙 작성 규칙은 승인된 스펙에 새로 일하려면 새 스펙을 만들고, 옛 블록에 basis로 기대거나 replaces로 대체하라고 한다. 승인된 스펙은 그대로 둔다. 다만 승인 전에 스펙 게이트를 여러 번 돌면 같은 스펙이 고쳐진다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "agents/bake-specifier.md:77-79 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x19>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x20>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x20> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X20" ;
+    vg:blockKind "X" ;
+    rdfs:label "스펙 게이트 승인은 hook이 bake spec mark를 60초 안에 돌려 기록한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 45 ;
+    vg:hash "033d4c71" ;
+    vg:text "사람이 AskUserQuestion의 `Spec gate` 질문에 Approve로 답하면, PostToolUse의 stage-detect hook이 `recordApprovals`를 부른다. 이 함수는 `node bin/bake.ts spec mark <spec-id> approved`를 60초 제한으로 돌린다. 실패하면 모델에게 \"직접 돌리라\"는 줄을 넘긴다. 스킬은 그 줄이 나올 때만 사람이 `bake spec mark`를 직접 돌리게 한다(skills/bake/SKILL.md:218-221)." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/node/approvals.ts:14-30, lib/approval.ts:19-20, hooks/hooks.json @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x20>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x21>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x21> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X21" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake의 run 도우미는 프로그램이 없으면 127, 시간이 넘으면 124를 낸다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 50 ;
+    vg:hash "69c5b32f" ;
+    vg:text "`run`은 `spawnSync`로 명령을 돌리고 예외를 던지지 않는다. 표준 입력을 `input`으로 넘길 수 있다. 제한 시간 기본값은 60초다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/node/git.ts:12-24 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x21>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x22>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x22> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X22" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake는 동작을 바꾸면 SPEC과 테스트부터 고치고, lib/*.ts는 순수 함수로 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 55 ;
+    vg:hash "87ddcefb" ;
+    vg:text "새 결정은 docs/SPEC.md §5에 번호를 붙여 더한다. 고친 동작에는 테스트를 먼저 붙인다. lib/*.ts는 node 내장 모듈을 쓰지 않는 순수 함수이고, 파일과 프로세스는 lib/node/에서 다룬다. core 코드에는 프로젝트 이름을 쓰지 않고, 프로젝트별 값은 adapter에만 둔다. adapter 필드는 SPEC §4.9 표에서만 정의한다. bake 코드는 Claude Code 설정 파일을 쓰지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "CLAUDE.md:12-13, 23-28, 38, 45 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x22>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x23>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x23> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X23" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake의 검증 명령은 npm run check이고, 단위 테스트는 node --test다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 60 ;
+    vg:hash "047c3fd3" ;
+    vg:text "`npm test`는 `node --test 'test/**/*.spec.ts'`를 돌린다. `npm run check`는 typecheck, test, `claude plugin test .`, `bake check-core`, `bake check-arch`를 차례로 돌린다. vg 저장소의 `cargo xtask ci`는 이것을 돌리지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "package.json:7-13 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x23>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x24>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x24> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X24" ;
+    vg:blockKind "X" ;
+    rdfs:label "스펙 게이트 요약에 들어갈 것은 SKILL.md 3단계가 정한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 65 ;
+    vg:hash "aacfd09c" ;
+    vg:text "게이트는 요약, check 경고 줄, 틀릴 수 있는 점, 열린 결정을 보인다. 이 목록에 한 항목을 더하면 게이트 요약에 들어간다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "skills/bake/SKILL.md:213-221 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x24>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x25>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x25> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X25" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake 프롬프트 층은 64KB 예산에 거의 찼다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 70 ;
+    vg:hash "7ca64c9e" ;
+    vg:text "bake 결정 134는 이 파일들의 합계 예산을 65,536바이트로 둔다. 2026-12-09 합계는 64,152바이트다. 남은 자리는 약 1,380바이트다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "docs/SPEC.md:716 @953eb2a, 2026-12-09에 skills/*/SKILL.md와 agents/*.md 10개 파일의 UTF-8 바이트를 더해 잼" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x25>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x26>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x26> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "X26" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake 블록의 text는 원문 줄이고, 스펙 전체를 글로 바꾸는 함수가 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/research/bake-today.md" ;
+    vg:line 75 ;
+    vg:hash "7f9c084a" ;
+    vg:text "`Block.text`는 제목 줄부터 끝 줄까지 원문(HTML 스펙이면 태그 포함)이다. `htmlToText`는 HTML 스펙 전체를 마크다운 꼴 글로 바꾸고 `bake spec text`가 쓴다. 블록 하나만 넣었을 때 같은 결과가 나오는지는 확인하지 않았다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "lib/specblocks.ts:25-26, lib/spechtml.ts:102, lib/node/commands/spec.ts:159-163 @953eb2a" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-x26>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m1>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m1> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "M1" ;
+    vg:blockKind "M" ;
+    rdfs:label "스펙 내보내기는 스펙 블록을 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 439 ;
+    vg:hash "8e61f76a" ;
+    vg:text "JSON 계약의 바깥 틀과 블록 하나다." ;
+    vg:at "engine/crates/vg-model/src/intent.rs#SpecExport" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "스펙 내보내기" ]
+        [ vg:name "rel" ; vg:value "hasBlock" ]
+        [ vg:name "to" ; vg:value "스펙 블록" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m1>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m2>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m2> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "M2" ;
+    vg:blockKind "M" ;
+    rdfs:label "Intent 항목은 스펙 블록에서 온다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 447 ;
+    vg:hash "cd0c2bed" ;
+    vg:text "블록 하나가 항목 하나가 된다." ;
+    vg:at "engine/crates/vg-store/src/intent.rs#import_intent" ;
+    vg:at "engine/crates/vg-model/src/turtle.rs#write_intent_item" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "Intent 항목" ]
+        [ vg:name "rel" ; vg:value "isImportedFrom" ]
+        [ vg:name "to" ; vg:value "스펙 블록" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m2>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m3>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m3> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "M3" ;
+    vg:blockKind "M" ;
+    rdfs:label "Intent 항목은 옛 Intent 항목을 대체한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 455 ;
+    vg:hash "d092faf4" ;
+    vg:text "스펙의 replaces 필드에서 온다." ;
+    vg:at "engine/crates/vg-model/src/turtle.rs#write_intent_item" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "Intent 항목" ]
+        [ vg:name "rel" ; vg:value "supersedes" ]
+        [ vg:name "to" ; vg:value "Intent 항목" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m3>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m4>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m4> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "M4" ;
+    vg:blockKind "M" ;
+    rdfs:label "설계 관계는 frame에 대어 확인된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 463 ;
+    vg:hash "c44611f8" ;
+    vg:text "M 블록마다 보고 한 줄이 나온다." ;
+    vg:at "engine/crates/vg-verify/src/intent.rs#check_relations" ;
+    vg:at "engine/crates/vg-store/src/ontology.rs#check_against_frame" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "설계 관계" ]
+        [ vg:name "rel" ; vg:value "isCheckedAgainst" ]
+        [ vg:name "to" ; vg:value "frame" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m4>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m5>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m5> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "M5" ;
+    vg:blockKind "M" ;
+    rdfs:label "설계 개념은 term 이름에 맞춰진다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 471 ;
+    vg:hash "48a06582" ;
+    vg:text "from과 to를 term의 이름이나 별칭에 맞춘다." ;
+    vg:at "engine/crates/vg-verify/src/intent.rs#find_term" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "설계 개념" ]
+        [ vg:name "rel" ; vg:value "matchesNameOf" ]
+        [ vg:name "to" ; vg:value "term" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m5>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m6>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m6> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "M6" ;
+    vg:blockKind "M" ;
+    rdfs:label "vg intent 명령은 frame 보고를 낸다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 479 ;
+    vg:hash "0dbf5f61" ;
+    vg:text "check와 import 둘 다 같은 보고를 낸다." ;
+    vg:at "engine/crates/vg-cli/src/intent.rs#print_report" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "vg intent 명령" ]
+        [ vg:name "rel" ; vg:value "printsReport" ]
+        [ vg:name "to" ; vg:value "frame 보고" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m6>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m7>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m7> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "M7" ;
+    vg:blockKind "M" ;
+    rdfs:label "스펙 블록은 bake spec export가 JSON으로 바꾼다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 487 ;
+    vg:hash "ce122f74" ;
+    vg:text "bake 저장소의 경로다." ;
+    vg:at "../bake/lib/specexport.ts#exportSpec" ;
+    vg:at "../bake/lib/node/commands/spec.ts" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "스펙 블록" ]
+        [ vg:name "rel" ; vg:value "isSerializedBy" ]
+        [ vg:name "to" ; vg:value "bake spec export" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m7>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m8>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m8> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "M8" ;
+    vg:blockKind "M" ;
+    rdfs:label "스펙 승인은 Intent 넣기를 일으킨다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 495 ;
+    vg:hash "eb8df518" ;
+    vg:text "mark approved가 상태 줄 뒤에 import를 부른다." ;
+    vg:at "../bake/lib/node/commands/spec.ts#spec" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "스펙 승인" ]
+        [ vg:name "rel" ; vg:value "triggers" ]
+        [ vg:name "to" ; vg:value "Intent 넣기" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m8>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m9>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m9> a vg:IntentItem ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:blockId "M9" ;
+    vg:blockKind "M" ;
+    rdfs:label "스펙 게이트는 frame 보고를 보인다" ;
+    vg:sourceFile "docs/specs/2026-12-09-intent-layer-from-bake-spec/spec.html" ;
+    vg:line 503 ;
+    vg:hash "1e7270bf" ;
+    vg:text "게이트 요약에 check 줄이 들어간다." ;
+    vg:at "../bake/skills/bake/SKILL.md" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "스펙 게이트" ]
+        [ vg:name "rel" ; vg:value "shows" ]
+        [ vg:name "to" ; vg:value "frame 보고" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-m9>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work1>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work1> a vg:WorkRecord ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d4> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d5> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d13> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d14> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d17> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f1> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f2> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f3> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a7> ;
+    vg:changesFile "engine/crates/vg-model/src/intent.rs" ;
+    vg:changesFile "engine/crates/vg-model/src/lib.rs" ;
+    vg:changesFile "engine/xtask/src/main.rs" ;
+    vg:changesFile "engine/docs/schema/spec-export.schema.json" .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work1>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work2>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work2> a vg:WorkRecord ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d15> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d24> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a17> ;
+    vg:changesFile "$HOME/workspace/bake/docs/SPEC.md" .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work2>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work3>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work3> a vg:WorkRecord ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d2> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d9> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d16> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i2> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f5> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a3> ;
+    vg:changesFile "engine/crates/vg-verify/src/intent.rs" ;
+    vg:changesFile "engine/crates/vg-verify/src/lib.rs" ;
+    vg:changesFile "engine/crates/vg-verify/tests/intent.rs" .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work3>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work4>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work4> a vg:WorkRecord ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i1> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i5> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i6> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d6> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d7> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d8> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d12> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f4> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f6> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f8> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f9> ;
+    vg:changesFile "engine/crates/vg-model/src/turtle.rs" ;
+    vg:changesFile "engine/crates/vg-model/src/vocab.rs" ;
+    vg:changesFile "engine/crates/vg-store/src/intent.rs" ;
+    vg:changesFile "engine/crates/vg-store/src/lib.rs" .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work4>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work5>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work5> a vg:WorkRecord ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d19> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i8> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a13> ;
+    vg:changesFile "$HOME/workspace/bake/lib/specexport.ts" ;
+    vg:changesFile "$HOME/workspace/bake/test/specexport.spec.ts" ;
+    vg:changesFile "$HOME/workspace/bake/test/fixtures/specexport/spec.html" ;
+    vg:changesFile "$HOME/workspace/bake/test/fixtures/specexport/expected.json" .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work5>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work6>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work6> a vg:WorkRecord ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d1> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d10> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d11> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i3> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i4> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f7> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a1> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a2> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a4> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a5> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a6> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a8> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a9> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a10> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a11> ;
+    vg:changesFile "engine/crates/vg-cli/src/intent.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/intent.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/fixtures/spec-export.json" .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work6>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work7>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work7> a vg:WorkRecord ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d20> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d21> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d22> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d25> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d26> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i7> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f10> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f11> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f12> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-f13> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a14> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a15> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a19> ;
+    vg:changesFile "$HOME/workspace/bake/lib/node/commands/spec.ts" ;
+    vg:changesFile "$HOME/workspace/bake/test/spec-intent.spec.ts" ;
+    vg:changesFile "$HOME/workspace/bake/test/fixtures/fake-vg/vg" .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work7>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work8>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work8> a vg:WorkRecord ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d23> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a16> ;
+    vg:changesFile "$HOME/workspace/bake/skills/bake/SKILL.md" .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work8>
+
+# vg:begin <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work9>
+<urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work9> a vg:WorkRecord ;
+    vg:spec "2026-12-09-intent-layer-from-bake-spec" ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d3> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-d18> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-i9> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a12> ;
+    vg:implements <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-a18> ;
+    vg:changesFile "engine/ARCHITECTURE.md" ;
+    vg:changesFile "engine/docs/decisions/0067-intent-layer-from-a-bake-spec.md" ;
+    vg:changesFile "engine/docs/decisions/README.md" .
+# vg:end <urn:vg:intent:2026-12-09-intent-layer-from-bake-spec-work9>

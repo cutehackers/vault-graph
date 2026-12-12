@@ -143,7 +143,7 @@ impl Judgment {
     }
 }
 
-fn split_place(place: &str) -> (&str, Option<&str>) {
+pub(crate) fn split_place(place: &str) -> (&str, Option<&str>) {
     match place.split_once('#') {
         Some((path, symbol)) if !symbol.trim().is_empty() => (path, Some(symbol.trim())),
         Some((path, _)) => (path, None),
@@ -167,7 +167,7 @@ pub(crate) fn is_outside_project(place: &str) -> bool {
             .any(|component| matches!(component, Component::ParentDir | Component::Prefix(_)))
 }
 
-fn read_last_segment(symbol: &str) -> &str {
+pub(crate) fn read_last_segment(symbol: &str) -> &str {
     symbol
         .rsplit(['.', ':'])
         .find(|segment| !segment.is_empty())

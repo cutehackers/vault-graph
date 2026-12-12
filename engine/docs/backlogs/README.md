@@ -29,6 +29,8 @@ What is decided or wanted and not built. One file per item.
 | [0019](0019-hooks-in-a-session-that-starts-in-a-subfolder.md) | Hooks in a session that starts in a subfolder | Tools | Open |
 | [0020](0020-deleting-the-python-code-the-engine-replaces.md) | Deleting the Python code the engine replaces | Cleanup | Done |
 | [0021](0021-bake-specifier-calls-vg-trace-places.md) | bake specifier calls vg trace places | Intent layer | Open |
+| [0022](0022-bake-exports-work-and-passes-the-test-report.md) | bake exports work from task files and passes the test report | Intent layer | Open |
+| [0023](0023-what-intent-reach-left-open.md) | What decision 0075 left open | Intent layer | Open |
 
 ## Status
 

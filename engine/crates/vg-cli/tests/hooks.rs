@@ -267,6 +267,18 @@ fn open_file(project: &Path, session: &str, path: &str) -> String {
     )
 }
 
+fn use_tool(project: &Path, session: &str, tool: &str, input: &Value) -> String {
+    run_hook(
+        project,
+        "pre-tool",
+        &json!({ "session_id": session, "tool_name": tool, "tool_input": input }),
+    )
+}
+
+fn read_file(project: &Path, session: &str, path: &str) -> String {
+    use_tool(project, session, "Read", &json!({ "file_path": path }))
+}
+
 fn locate_index(project: &Path) -> std::path::PathBuf {
     project.join(".vg/cache/file-index")
 }
@@ -530,18 +542,18 @@ fn each_spec_item_is_told_once_per_session_across_files() {
         ));
     }
     import_spec(dir.path(), blocks, json!([]));
-    let refund = open_file(dir.path(), "e1", "src/refund.rs");
+    let refund = read_file(dir.path(), "e1", "src/refund.rs");
     assert!(refund.contains("invariant I3"), "{refund}");
-    let pay = open_file(dir.path(), "e1", "src/pay.rs");
+    let pay = read_file(dir.path(), "e1", "src/pay.rs");
     assert!(!pay.contains("invariant I3"), "{pay}");
     for n in 1..=5 {
         assert!(pay.contains(&format!("decision D{n} ")), "{pay}");
     }
     assert!(!pay.contains("decision D6 "), "{pay}");
-    let again = open_file(dir.path(), "e1", "src/pay.rs");
+    let again = read_file(dir.path(), "e1", "src/pay.rs");
     assert!(again.contains("decision D6 "), "{again}");
     assert!(!again.contains("decision D1 "), "{again}");
-    assert!(!tell_intent(&open_file(dir.path(), "e1", "src/pay.rs")));
+    assert!(!tell_intent(&read_file(dir.path(), "e1", "src/pay.rs")));
 }
 
 #[test]
@@ -601,6 +613,7 @@ const REFUND_SPEC: &str = "2026-12-10-refund";
 const TRACE_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 const IMPORT_LINE: &str = "use crate::refund::Request;";
 const NO_LONGER: &str = "recorded line is no longer in this file";
+const RECORDED_LINE: &str = "recorded line";
 
 fn make_trace_link(block: &str, place: &str, file: &str, line: &str) -> vg_model::TraceLink {
     vg_model::TraceLink {
@@ -663,7 +676,7 @@ fn make_order_project(order_text: &str) -> tempfile::TempDir {
 }
 
 #[test]
-fn a_file_with_only_a_trace_link_tells_the_item_with_its_recorded_line_once() {
+fn a6_a_file_with_only_a_trace_link_tells_the_item_once_without_a_living_recorded_line() {
     let dir = make_order_project("mod order {\n    use crate::refund::Request;\n}\n");
     let before = read_trace_folder(dir.path());
     let first = open_file(dir.path(), "t1", "src/order.rs");
@@ -671,45 +684,35 @@ fn a_file_with_only_a_trace_link_tells_the_item_with_its_recorded_line_once() {
         first.contains("design relation M12 (2026-12-10-refund): Order has refund requests"),
         "{first}"
     );
-    assert!(
-        first.contains(&format!("recorded line: {IMPORT_LINE}")),
-        "{first}"
-    );
-    assert!(!first.contains(NO_LONGER), "{first}");
+    assert!(!first.contains(RECORDED_LINE), "{first}");
     assert!(!tell_intent(&open_file(dir.path(), "t1", "src/order.rs")));
     assert_eq!(read_trace_folder(dir.path()), before);
 }
 
 #[test]
-fn a_recorded_line_that_left_the_file_is_said_to_be_gone() {
+fn a6_a_recorded_line_that_left_the_file_is_said_to_be_gone_with_the_line() {
     let dir = make_order_project("use crate::refund::Other;\n");
     let before = read_trace_folder(dir.path());
-    let out = open_file(dir.path(), "t2", "src/order.rs");
+    let out = find_additional_context(&open_file(dir.path(), "t2", "src/order.rs"));
     assert!(
-        out.contains(&format!("recorded line: {IMPORT_LINE}")),
+        out.contains(&format!("\n  {NO_LONGER}: {IMPORT_LINE}")),
         "{out}"
     );
-    assert!(out.contains(NO_LONGER), "{out}");
+    assert_eq!(out.matches(RECORDED_LINE).count(), 1, "{out}");
     assert_eq!(read_trace_folder(dir.path()), before);
 }
 
 #[test]
-fn a_file_the_hook_cannot_read_gets_the_recorded_line_without_the_gone_mark() {
+fn a6_a_file_the_hook_cannot_read_gets_the_item_without_a_recorded_line() {
     let missing = make_order_project("");
     std::fs::remove_file(missing.path().join("src/order.rs")).unwrap();
     let out = open_file(missing.path(), "t3", "src/order.rs");
-    assert!(
-        out.contains(&format!("recorded line: {IMPORT_LINE}")),
-        "{out}"
-    );
-    assert!(!out.contains(NO_LONGER), "{out}");
+    assert!(out.contains("design relation M12"), "{out}");
+    assert!(!out.contains(RECORDED_LINE), "{out}");
     let large = make_order_project(&"x".repeat(1024 * 1024 + 1));
     let out = open_file(large.path(), "t3", "src/order.rs");
-    assert!(
-        out.contains(&format!("recorded line: {IMPORT_LINE}")),
-        "{out}"
-    );
-    assert!(!out.contains(NO_LONGER), "{out}");
+    assert!(out.contains("design relation M12"), "{out}");
+    assert!(!out.contains(RECORDED_LINE), "{out}");
 }
 
 #[test]
@@ -740,11 +743,11 @@ fn a_replaced_item_with_a_trace_link_tells_nothing() {
 }
 
 #[test]
-fn trace_items_keep_the_limits_and_a_long_line_is_cut() {
+fn trace_drift_long_memory_i5_trace_items_keep_the_limits_and_a_long_gone_line_is_cut() {
     let dir = make_project();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let long_line = format!("fn decide() {{ {} }}", "a".repeat(400));
-    std::fs::write(dir.path().join("src/pay.rs"), format!("{long_line}\n")).unwrap();
+    std::fs::write(dir.path().join("src/pay.rs"), "fn decide() {}\n").unwrap();
     let mut blocks = Vec::new();
     let mut links = Vec::new();
     for n in 1..=7 {
@@ -763,20 +766,226 @@ fn trace_items_keep_the_limits_and_a_long_line_is_cut() {
     import_spec(dir.path(), blocks, json!([]));
     write_trace(dir.path(), &links);
     let out = open_file(dir.path(), "t5", "src/pay.rs");
-    let answer: Value = serde_json::from_str(&out).unwrap();
-    let context = answer["hookSpecificOutput"]["additionalContext"]
-        .as_str()
-        .unwrap();
-    assert!(tell_intent(context), "{context}");
-    assert_eq!(context.chars().count(), 1201, "{context}");
-    assert!(context.ends_with('…'), "{context}");
-    assert!(context.matches("\n- decision D").count() <= 5, "{context}");
-    assert!(
-        context.contains(&format!("{}…", "a".repeat(100))),
+    let context = find_additional_context(&out);
+    assert!(tell_intent(&context), "{context}");
+    assert!(context.chars().count() <= 1200, "{context}");
+    let told = context.matches("\n- decision D").count();
+    assert!((1..=5).contains(&told), "{context}");
+    assert_eq!(context.matches(NO_LONGER).count(), told, "{context}");
+    assert_eq!(
+        context.matches(&format!("{} (", "t".repeat(150))).count()
+            + context.matches(&format!("{}\n", "t".repeat(150))).count(),
+        told,
         "{context}"
     );
-    assert!(!context.contains(&"a".repeat(121)), "{context}");
-    assert!(!context.contains(NO_LONGER), "{context}");
+    let cut = format!("{NO_LONGER}: fn decide() {{ {}…", "a".repeat(105));
+    assert_eq!(context.matches(&cut).count(), told, "{context}");
+    assert!(!context.contains(&"a".repeat(106)), "{context}");
+    assert!(
+        context.ends_with(&format!("\n- {} more: vg why src/pay.rs", 7 - told)),
+        "{context}"
+    );
+    assert!(!context.contains("more come"), "{context}");
+}
+
+fn list_told(context: &str, kind: &str) -> Vec<String> {
+    context
+        .lines()
+        .filter_map(|line| line.strip_prefix(&format!("- {kind} ")))
+        .filter_map(|rest| rest.split(' ').next())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn make_long_project(titles: &[String]) -> tempfile::TempDir {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(dir.path().join("src/pay.rs"), "fn decide() {}\n").unwrap();
+    let blocks = titles
+        .iter()
+        .enumerate()
+        .map(|(at, title)| make_spec_block(&format!("D{}", at + 1), title, &[("at", "src/pay.rs")]))
+        .collect();
+    import_spec(dir.path(), blocks, json!([]));
+    dir
+}
+
+#[test]
+fn a4_items_that_do_not_fit_come_at_the_next_open_and_the_last_line_points_to_vg_why() {
+    let titles: Vec<String> = (1..=5)
+        .map(|n| format!("Pay decision {n} {} end{n}", "w".repeat(300)))
+        .collect();
+    let dir = make_long_project(&titles);
+    let absolute = dir.path().join("src/pay.rs").display().to_string();
+    let first = find_additional_context(&read_file(dir.path(), "a4", &absolute));
+    assert!(tell_intent(&first), "{first}");
+    assert!(first.chars().count() <= 1200, "{first}");
+    let told = list_told(&first, "decision");
+    assert_eq!(told, ["D1", "D2", "D3"], "{first}");
+    for n in 1..=3 {
+        assert!(first.contains(&format!(" end{n}\n")), "{first}");
+    }
+    assert!(!first.contains('…'), "{first}");
+    assert_eq!(first.lines().last(), Some("- 2 more: vg why src/pay.rs"));
+    let second = find_additional_context(&read_file(dir.path(), "a4", &absolute));
+    assert_eq!(list_told(&second, "decision"), ["D4", "D5"], "{second}");
+    assert!(second.ends_with(" end5"), "{second}");
+    assert!(!second.contains("vg why"), "{second}");
+    assert_eq!(read_file(dir.path(), "a4", &absolute), "");
+}
+
+#[test]
+fn a4_f2_a_first_item_that_is_too_long_is_carried_with_a_cut_title() {
+    let titles = vec![
+        format!("Huge decision {}", "h".repeat(2000)),
+        "Small decision".to_owned(),
+    ];
+    let dir = make_long_project(&titles);
+    let first = find_additional_context(&read_file(dir.path(), "f2", "src/pay.rs"));
+    assert!(first.chars().count() <= 1200, "{first}");
+    assert_eq!(list_told(&first, "decision"), ["D1"], "{first}");
+    assert!(first.contains("Huge decision hhh"), "{first}");
+    assert!(
+        first.ends_with("h…\n- 1 more: vg why src/pay.rs"),
+        "{first}"
+    );
+    let second = find_additional_context(&read_file(dir.path(), "f2", "src/pay.rs"));
+    assert_eq!(list_told(&second, "decision"), ["D2"], "{second}");
+    assert!(second.ends_with("Small decision"), "{second}");
+}
+
+fn make_edit_project(invariants: usize) -> tempfile::TempDir {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(dir.path().join("src/pay.rs"), "fn decide() {}\n").unwrap();
+    let mut blocks: Vec<Value> = (1..=invariants)
+        .map(|n| {
+            make_spec_block(
+                &format!("I{n}"),
+                &format!("Pay invariant {n}"),
+                &[("at", "src/pay.rs")],
+            )
+        })
+        .collect();
+    blocks.push(make_spec_block(
+        "D1",
+        "Pay decision",
+        &[("at", "src/pay.rs")],
+    ));
+    blocks.push(make_spec_block(
+        "M1",
+        "Order has payments",
+        &[
+            ("from", "Order"),
+            ("rel", "has"),
+            ("to", "Payment"),
+            ("at", "src/pay.rs#decide"),
+        ],
+    ));
+    import_spec(dir.path(), blocks, json!([]));
+    dir
+}
+
+fn list_edit_calls() -> Vec<(&'static str, Value)> {
+    vec![
+        (
+            "Edit",
+            json!({ "file_path": "src/pay.rs", "old_string": "a", "new_string": "b" }),
+        ),
+        (
+            "Write",
+            json!({ "file_path": "src/pay.rs", "content": "fn decide() {}\n" }),
+        ),
+        (
+            "MultiEdit",
+            json!({ "file_path": "src/pay.rs", "edits": [] }),
+        ),
+        (
+            "NotebookEdit",
+            json!({ "notebook_path": "src/pay.rs", "new_source": "x" }),
+        ),
+        (
+            "apply_patch",
+            json!({ "command": "*** Begin Patch\n*** Update File: src/pay.rs\n*** End Patch" }),
+        ),
+    ]
+}
+
+#[test]
+fn a5_the_first_edit_of_a_read_file_tells_only_the_invariants_again() {
+    let dir = make_edit_project(1);
+    for (tool, input) in list_edit_calls() {
+        let read = find_additional_context(&read_file(dir.path(), tool, "src/pay.rs"));
+        assert_eq!(list_told(&read, "invariant"), ["I1"], "{tool}: {read}");
+        assert_eq!(list_told(&read, "decision"), ["D1"], "{tool}: {read}");
+        assert_eq!(list_told(&read, "design"), ["relation"], "{tool}: {read}");
+        assert_eq!(read_file(dir.path(), tool, "src/pay.rs"), "");
+        let first = use_tool(dir.path(), tool, tool, &input);
+        assert!(!first.contains("permissionDecision"), "{tool}: {first}");
+        let first = find_additional_context(&first);
+        assert_eq!(list_told(&first, "invariant"), ["I1"], "{tool}: {first}");
+        assert!(!first.contains("decision D1"), "{tool}: {first}");
+        assert!(!first.contains("design relation"), "{tool}: {first}");
+        assert!(!first.contains("vg why"), "{tool}: {first}");
+        assert_eq!(use_tool(dir.path(), tool, tool, &input), "", "{tool}");
+        assert_eq!(read_file(dir.path(), tool, "src/pay.rs"), "", "{tool}");
+    }
+}
+
+#[test]
+fn a5_an_edit_without_a_read_tells_everything_once_and_sessions_count_apart() {
+    let dir = make_edit_project(1);
+    let (tool, input) = list_edit_calls().remove(0);
+    for session in ["one", "two"] {
+        let first = find_additional_context(&use_tool(dir.path(), session, tool, &input));
+        assert_eq!(list_told(&first, "invariant"), ["I1"], "{first}");
+        assert_eq!(list_told(&first, "decision"), ["D1"], "{first}");
+        assert_eq!(list_told(&first, "design"), ["relation"], "{first}");
+        assert_eq!(first.matches("invariant I1").count(), 1, "{first}");
+        assert_eq!(use_tool(dir.path(), session, tool, &input), "");
+    }
+}
+
+#[test]
+fn a5_f3_six_invariants_give_five_and_the_last_line_at_the_first_edit() {
+    let dir = make_edit_project(6);
+    let (tool, input) = list_edit_calls().remove(0);
+    let read = find_additional_context(&read_file(dir.path(), "six", "src/pay.rs"));
+    assert_eq!(
+        list_told(&read, "invariant"),
+        ["I1", "I2", "I3", "I4", "I5"],
+        "{read}"
+    );
+    assert!(read.ends_with("\n- 3 more: vg why src/pay.rs"), "{read}");
+    let rest = find_additional_context(&read_file(dir.path(), "six", "src/pay.rs"));
+    assert_eq!(list_told(&rest, "invariant"), ["I6"], "{rest}");
+    assert_eq!(list_told(&rest, "decision"), ["D1"], "{rest}");
+    let first = use_tool(dir.path(), "six", tool, &input);
+    assert!(!first.contains("permissionDecision"), "{first}");
+    let first = find_additional_context(&first);
+    assert_eq!(
+        list_told(&first, "invariant"),
+        ["I1", "I2", "I3", "I4", "I5"],
+        "{first}"
+    );
+    assert!(!first.contains("decision D1"), "{first}");
+    assert!(first.ends_with("\n- 1 more: vg why src/pay.rs"), "{first}");
+    assert_eq!(use_tool(dir.path(), "six", tool, &input), "");
+}
+
+#[test]
+fn a5_f3_a_mark_that_cannot_be_written_gives_nothing_and_never_blocks() {
+    let dir = make_edit_project(1);
+    let sessions = dir.path().join(".vg/sessions");
+    let _ = std::fs::remove_dir_all(&sessions);
+    std::fs::write(&sessions, "not a folder").unwrap();
+    let (tool, input) = list_edit_calls().remove(0);
+    let edit = use_tool(dir.path(), "f3", tool, &input);
+    assert!(!tell_intent(&edit), "{edit}");
+    assert!(!edit.contains("permissionDecision"), "{edit}");
+    let read = read_file(dir.path(), "f3", "src/pay.rs");
+    assert!(!tell_intent(&read), "{read}");
+    assert!(!read.contains("permissionDecision"), "{read}");
 }
 
 #[test]
@@ -808,15 +1017,12 @@ fn commit_project(project: &Path) -> String {
 }
 
 #[test]
-fn a_link_of_a_commit_the_branch_has_not_received_is_not_said_to_be_gone() {
+fn a6_a_link_of_a_commit_the_branch_has_not_received_is_not_said_to_be_gone() {
     let dir = make_order_project("use crate::refund::Other;\n");
     let head = commit_project(dir.path());
     let out = open_file(dir.path(), "u1", "src/order.rs");
-    assert!(
-        out.contains(&format!("recorded line: {IMPORT_LINE}")),
-        "{out}"
-    );
-    assert!(!out.contains(NO_LONGER), "{out}");
+    assert!(out.contains("design relation M12"), "{out}");
+    assert!(!out.contains(RECORDED_LINE), "{out}");
     let mut link = make_trace_link(
         "M12",
         "Order has Refund request",
@@ -830,7 +1036,7 @@ fn a_link_of_a_commit_the_branch_has_not_received_is_not_said_to_be_gone() {
 }
 
 #[test]
-fn a_line_that_moved_to_another_file_is_not_said_to_be_gone() {
+fn a6_a_line_that_moved_to_another_file_is_not_said_to_be_gone() {
     let dir = make_order_project("fn order() {}\n");
     std::fs::write(dir.path().join("src/cart.rs"), "use crate::refund::Cart;\n").unwrap();
     let place = "Order has Refund request";
@@ -843,11 +1049,8 @@ fn a_line_that_moved_to_another_file_is_not_said_to_be_gone() {
     );
     let before = read_trace_folder(dir.path());
     let out = open_file(dir.path(), "v1", "src/order.rs");
-    assert!(
-        out.contains(&format!("recorded line: {IMPORT_LINE}")),
-        "{out}"
-    );
-    assert!(!out.contains(NO_LONGER), "{out}");
+    assert!(out.contains("design relation M12"), "{out}");
+    assert!(!out.contains(RECORDED_LINE), "{out}");
     std::fs::write(dir.path().join("src/cart.rs"), "fn cart() {}\n").unwrap();
     let out = open_file(dir.path(), "v2", "src/order.rs");
     assert!(out.contains(NO_LONGER), "{out}");

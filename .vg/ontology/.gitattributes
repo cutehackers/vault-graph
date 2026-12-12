@@ -1,0 +1,2 @@
+*.ttl merge=union
+*.jsonl merge=union

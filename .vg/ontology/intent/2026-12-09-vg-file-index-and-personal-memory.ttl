@@ -1,0 +1,1657 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix vg: <urn:vg:ns:> .
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d1>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d1> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D1" ;
+    vg:blockKind "D" ;
+    rdfs:label "경로 색인은 .vg/cache/에 두고 commit하지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 462 ;
+    vg:hash "ff673846" ;
+    vg:text "색인은 .vg/cache/file-index에 둔다. cache/는 이미 git이 무시하는 폴더다(X11). 색인은 원본에서 언제든 다시 만들 수 있으므로 지워도 잃는 것이 없다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x11> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 1단계)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "file-index" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d1>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d2>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d2> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D2" ;
+    vg:blockKind "D" ;
+    rdfs:label "색인은 이름 표와 term별 묶음으로 나누고 필요한 묶음만 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 470 ;
+    vg:hash "cbfdf7d8" ;
+    vg:text "머리와 이름 표는 줄 단위 텍스트로 처음부터 읽는다. term별 묶음은 이름 표에 적힌 바이트 위치에서 그 길이만 읽는다. 찾기 결과는 찾은 term 묶음 전체에 기대므로(X6) 묶음에는 이웃 term ID와 사실의 원래 순서도 넣는다. conflict는 온톨로지 전체가 있어야 구하므로(X7) 색인을 만들 때 계산해 사실별로 넣는다. JSON 한 덩어리로 두지 않는 이유는 1만 건을 통째로 파싱하면 그것만으로 10ms에 가깝기 때문이다(X13)." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x6> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x7> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x13> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (artifact의 \"해당 항목만 읽는다\"를 파일 하나 안의 바이트 위치로 이룬다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "file-index" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d2>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D3" ;
+    vg:blockKind "D" ;
+    rdfs:label "색인이 낡았는지는 원본 파일들의 크기와 수정 시각으로 안다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 479 ;
+    vg:hash "48223a7d" ;
+    vg:text "지문에 드는 파일은 프로젝트 ontology의 다섯 원본, HOME의 personal 폴더(X20)의 같은 파일, cache/inferred.ttl, cache/vault.json이다(X8). 파일마다 있는지, 크기, 나노초 수정 시각을 적는다. 하나라도 다르면 낡은 색인이다. 내용 hash는 쓰지 않는다. 모든 원본을 읽어야 해서 색인을 둔 뜻이 사라진다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x8> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x20> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (브리프: 원본의 크기와 수정 시각으로 판단한다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "file-index" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d4>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d4> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D4" ;
+    vg:blockKind "D" ;
+    rdfs:label "hook은 이름 표로 term을 찾고, 한 번 확인을 한 뒤, 묶음을 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 487 ;
+    vg:hash "bbe7311e" ;
+    vg:text "순서는 이렇다. 지문을 확인한다. 이름 표에서 경로에 있는 term을 찾고 한 단어 소문자 이름만 있으면 끝낸다(X4의 지금 규칙). 찾은 term 모두에 묶음이 비어 있으면 끝낸다. 찾은 term ID 묶음의 hash로 mark_once를 부른다(X10). 이미 건넨 묶음이면 끝낸다. 그다음에만 찾은 term과 이웃 term의 묶음을 읽어 답을 만든다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x4> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x10> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 1단계: 세션당 한 번 확인을 먼저); 가정 (항목 없는 묶음은 표시하지 않는다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "file-index" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d4>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d5>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d5> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D5" ;
+    vg:blockKind "D" ;
+    rdfs:label "경로와 기억을 잇는 규칙은 지금 찾기와 똑같이 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 496 ;
+    vg:hash "0bd582f7" ;
+    vg:text "이름 접기, 긴 이름 먼저, 찾은 자리 가리기, 한 단어 소문자 거르기(X5)를 그대로 따른다. 사실의 무게 정렬, 이웃 사실, 페이지 점수(X6)도 같다. 색인 코드는 lookup.rs의 함수를 다시 쓰고 규칙을 새로 짜지 않는다. conflict는 X7의 방식으로 만들 때 계산한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x5> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x6> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x7> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (브리프: 연결 규칙은 바꾸지 않는다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "file-index" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d5>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d6>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d6> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D6" ;
+    vg:blockKind "D" ;
+    rdfs:label "낡은 색인은 읽는 쪽이 다시 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 504 ;
+    vg:hash "aa764c9b" ;
+    vg:text "파일 hook이 낡은 색인을 보면 전체를 읽어 답하고 색인을 다시 쓴다. session-start hook도 Vault를 읽은 뒤 색인을 다시 쓴다. 그래서 보통은 세션 첫 파일부터 빠르다. 쓰기는 write_cache로 잠금을 잡는다(X11). 잠금을 못 잡으면 쓰기를 건너뛴다. vg_state, vg build 같은 쓰는 명령은 색인을 건드리지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x11> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (쓰는 명령마다 색인을 고치면 고칠 곳이 많다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "file-index" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d6>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d7>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d7> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D7" ;
+    vg:blockKind "D" ;
+    rdfs:label "측정에 파일 열기 세 경우를 기억 1만 건으로 더하고 중앙값으로 판정한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 513 ;
+    vg:hash "8d31a737" ;
+    vg:text "cargo xtask measure에 term과 사실을 합쳐 1만 개 만든 프로젝트를 더한다. Read 호출로 \"걸린 것 없음\", \"처음 건넴\", \"이미 건넴\" 세 경우를 30번씩 잰다. 기준은 hook 프로세스 한 번(시작 포함)의 중앙값 10ms 이하다. 지금 있는 최악값 300ms 한계도 그대로 둔다(X12). 시작만 3.5ms라 한 번씩 튀는 값으로 실패하지 않게 중앙값을 쓴다(X13). 색인은 측정 전에 한 번 만들어 둔다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x12> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x13> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 1단계 끝난 기준); 사람 (스펙 게이트 답: \"중앙값 (Recommended)\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "file-index, measure" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d7>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d8>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d8> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D8" ;
+    vg:blockKind "D" ;
+    rdfs:label "git이 .vg/ontology를 추적하지 않으면 나만 쓰는 중이다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 521 ;
+    vg:hash "0f868f9d" ;
+    vg:text "find_sharing은 git ls-files .vg/ontology를 부른다(X24의 run_git). 출력이 비어 있으면 나만 쓰는 중이고, 하나라도 있으면 팀이다. 동료가 clone하면 처음부터 팀이다. 사용자가 고르는 옵션은 없다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x24> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 2단계 판단); 가정 (git ls-files로 판정한다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d8>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d9>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d9> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D9" ;
+    vg:blockKind "D" ;
+    rdfs:label ".vg/.gitignore는 공유 상태에 따라 다르게 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 529 ;
+    vg:hash "3c536a25" ;
+    vg:text "solo mode이면 첫 줄이 *이고 git은 .vg/ 전체를 무시한다. team mode이면 지금의 일곱 줄(X14)을 쓴다. Store::init은 공유 상태를 인자로 받는다. vg-store는 git을 모르기 때문이다(X15). team mode의 init은 남아 있는 * 줄을 지운다. .vg/.gitignore는 vg 자신의 폴더 파일이다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x14> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x15> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d8> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 2단계)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d9>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D10" ;
+    vg:blockKind "D" ;
+    rdfs:label "hook과 MCP 서버의 등록 위치는 공유 상태가 정한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 538 ;
+    vg:hash "7eb91d82" ;
+    vg:text "나만 쓰는 중이면 hook은 .claude/settings.local.json에 합친다. MCP 서버는 claude mcp add --scope local vg -- vg mcp로 등록한다(X2). 팀이면 지금처럼 settings.json과 .mcp.json에 쓴다(X16). claude 명령이 없거나 실패하면 install.rs처럼 사람이 칠 명령을 출력하고 계속한다(X19). setup이 끝에 출력하는 안내도 상태에 맞게 바꾼다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x2> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x16> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x19> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d8> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 2단계); 가정 (claude 명령이 실패하면 칠 명령을 출력한다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d11>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d11> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D11" ;
+    vg:blockKind "D" ;
+    rdfs:label "solo mode는 팀 파일에 남은 예전 vg 항목을 지우지 않고 경고한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 547 ;
+    vg:hash "ddf8a996" ;
+    vg:text "예전 vg는 언제나 settings.json과 .mcp.json에 썼다(X16). solo mode의 vg setup은 이 두 파일을 읽기만 한다. X17의 판별로 vg 항목을 찾으면 파일 이름을 대고 \"hook이 두 번 돌 수 있다\"고 경고한다. git 추적 여부와 상관없이 파일은 바이트 하나 바꾸지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x16> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x17> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 답: \"this one as well do not disturb other agents config file\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d11>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d12>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d12> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D12" ;
+    vg:blockKind "D" ;
+    rdfs:label "하위 폴더 등록도 같은 공유 상태를 따른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 556 ;
+    vg:hash "3e16076b" ;
+    vg:text "set_up_subfolder(X16)는 나만 쓰는 중이면 그 폴더의 settings.local.json에 hook을 쓰고, 그 폴더 경로로 local 범위 MCP를 등록한다. 팀이면 지금과 같다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x16> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (하위 폴더 등록도 팀 파일을 만든다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d12>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D13" ;
+    vg:blockKind "D" ;
+    rdfs:label "vg share는 등록과 무시 목록을 팀 상태로 옮긴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 565 ;
+    vg:hash "90222747" ;
+    vg:text "vg share는 새 하위 명령이다. 차례는 이렇다. .vg/.gitignore를 팀 목록으로 바꾼다(X14). hook을 settings.json에, MCP를 .mcp.json에 합친다. settings.local.json의 vg hook 항목을 지운다(X17). claude mcp remove --scope local vg를 부르고, 실패하면 칠 명령을 출력한다(X19). 마지막으로 commit할 파일을 출력한다. 몇 번을 불러도 결과는 같다. .codex/와 .cursor/ 파일은 건드리지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x14> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x17> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x19> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d9> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 2단계 vg share); 가정 (git 저장소가 아니면 거절하고 commit은 하지 않는다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d17>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d17> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D17" ;
+    vg:blockKind "D" ;
+    rdfs:label "vg doctor는 공유 상태에 맞는 등록 위치를 본다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 574 ;
+    vg:hash "c580b7f8" ;
+    vg:text "solo mode이면 check_hooks는 settings.local.json을, check_mcp는 ~/.claude.json의 이 프로젝트 local 등록을 본다. team mode이면 지금처럼 두 팀 파일을 본다(X18). 두 상태 모두에서 같은 hook이 두 파일에 다 있으면 \"hook이 두 번 돈다\"고 경고한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x18> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 답: \"Check by mode (Recommended)\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "sharing, doctor" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d17>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d18>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d18> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D18" ;
+    vg:blockKind "D" ;
+    rdfs:label "settings.local.json이 무시되지 않으면 안내만 출력한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 583 ;
+    vg:hash "05a8ee01" ;
+    vg:text "hook을 쓴 뒤 git check-ignore로 .claude/settings.local.json이 무시되는지 본다. 이 Mac에서는 전역 ignore가 숨긴다(X1). 무시되지 않으면 전역 ignore에 **/.claude/settings.local.json 줄을 더하는 방법을 출력한다. 다른 파일은 만들지도 바꾸지도 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x1> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 답: \"no. never, vg never touches other agents configs files at all. do not touch it.\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d18>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d19>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d19> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D19" ;
+    vg:blockKind "D" ;
+    rdfs:label "--codex와 --cursor는 지금처럼 쓰고 solo mode에서는 git에 보인다고 알린다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 592 ;
+    vg:hash "fe37972d" ;
+    vg:text ".codex/와 .cursor/ 파일은 지금과 같이 쓴다(X16). solo mode이면 쓴 파일 이름과 함께 \"이 파일들은 git status에 보인다\"고 출력한다. 그 폴더에 .gitignore를 만들지 않고, vg share도 그 파일을 건드리지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x16> ;
+    vg:dependsOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트 답: \"this one as well do not disturb other agents config file\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d19>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d20>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d20> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "D20" ;
+    vg:blockKind "D" ;
+    rdfs:label "ARCHITECTURE와 결정 문서를 같은 변경에서 고친다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 601 ;
+    vg:hash "5a562f78" ;
+    vg:text "engine/ARCHITECTURE.md의 \"Files (layer 2)\" 절에 cache/file-index와 공유 상태별 .gitignore를 적는다. hooks 표의 pre-tool 줄과 측정 절도 고친다. engine/docs/decisions/에 0065(파일 hook의 경로 색인)와 0066(solo mode와 team mode)을 더하고 README 표에 두 줄을 더한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x12> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x14> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (AGENTS.md: 동작이 바뀌면 같은 변경에서 문서를 고친다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d20>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i1>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i1> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "I1" ;
+    vg:blockKind "I" ;
+    rdfs:label "색인으로 찾은 답은 전체를 읽어 찾은 답과 같다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 333 ;
+    vg:hash "8e1d5f3d" ;
+    vg:text "같은 원본과 같은 경로라면 색인 쪽 답의 term, 규칙, 사실과 그 순서, Vault 페이지, conflict가 look_up_for_a_path와 list_conflicts_about로 구한 답과 같다. D5(연결 규칙은 그대로 둔다)가 이 성질의 근거다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d5> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (색인은 같은 답을 더 빨리 내는 수단이다)" ]
+        [ vg:name "area" ; vg:value "file-index" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i1>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i2>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i2> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "I2" ;
+    vg:blockKind "I" ;
+    rdfs:label "색인에 문제가 있어도 hook의 답은 달라지지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 340 ;
+    vg:hash "429c8840" ;
+    vg:text "색인이 없거나, 낡았거나, 깨졌거나, 쓸 수 없으면 hook은 지금처럼 전체를 읽어 답한다. 색인 때문에 hook이 실패하거나 다른 답을 내는 일은 없다. 낡았는지는 D3(원본 지문)으로 알고, 다시 만드는 때는 D6(다시 만드는 때)이 정한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (색인은 언제든 지우고 다시 만들 수 있는 cache다)" ]
+        [ vg:name "area" ; vg:value "file-index" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i2>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i3>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i3> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "I3" ;
+    vg:blockKind "I" ;
+    rdfs:label "이미 건넨 term 묶음이면 묶음도 원본도 읽지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 347 ;
+    vg:hash "002e4f85" ;
+    vg:text "같은 세션에서 같은 term 묶음은 한 번만 건넨다. 두 번째부터는 이름 표만 읽고 끝난다. 순서는 D4(hook의 순서)가 정한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d4> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 1단계: 세션당 한 번 확인을 먼저 한다)" ]
+        [ vg:name "area" ; vg:value "file-index" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i3>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i4>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i4> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "I4" ;
+    vg:blockKind "I" ;
+    rdfs:label "solo mode에서 vg setup이 git에 보이는 파일을 만들지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 354 ;
+    vg:hash "737be00f" ;
+    vg:text "solo mode(나만 쓰는 중)에서 vg setup은 git status에 새로 보이는 파일을 만들거나 바꾸지 않는다. 단, 이 기기의 git이 settings.local.json을 무시한다는 조건이 있다. D9(.vg 무시 목록), D10(등록 위치), D11(예전 항목 경고), D12(하위 폴더), D18(settings.local.json 안내)이 함께 이 성질을 만든다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d9> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d11> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d12> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d18> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 2단계 끝난 기준)" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i4>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i5>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i5> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "I5" ;
+    vg:blockKind "I" ;
+    rdfs:label "vg는 프로젝트와 다른 에이전트 폴더에 ignore 파일을 만들지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 361 ;
+    vg:hash "943d4288" ;
+    vg:text "어떤 명령도 저장소 맨 위 .gitignore와 .git/info/exclude를 만들거나 바꾸지 않는다. .claude/, .codex/, .cursor/ 안에도 ignore 파일을 만들지 않는다." ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 2단계: 프로젝트 .gitignore와 .git/info/exclude는 건드리지 않는다); 사람 (스펙 게이트 답: \"no. never, vg never touches other agents configs files at all. do not touch it.\")" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i5>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i6>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i6> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "I6" ;
+    vg:blockKind "I" ;
+    rdfs:label "vg가 새로 쓰는 hook 항목은 settings 파일 한 곳에만 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 367 ;
+    vg:hash "72beaca7" ;
+    vg:text "vg share가 끝나면 hook 종류마다 vg 항목은 settings.json에만 있다(D13). vg setup은 공유 상태가 고른 한 파일에만 쓴다. 예전 vg가 다른 파일에 남긴 항목은 지우지 않고 경고한다(D11)." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d11> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (artifact 2단계 끝난 기준: vg share 뒤 hook이 한 번만 돈다)" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i6>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i8>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i8> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "I8" ;
+    vg:blockKind "I" ;
+    rdfs:label "vg는 git add도 commit도 하지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 374 ;
+    vg:hash "22e62636" ;
+    vg:text "vg share(D13)를 포함해 어느 명령도 git 색인이나 이력을 바꾸지 않는다. commit할 파일 이름만 출력한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (commit은 사람이 한다)" ]
+        [ vg:name "area" ; vg:value "sharing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i8>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i9>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i9> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "I9" ;
+    vg:blockKind "I" ;
+    rdfs:label "이번 변경은 engine/ 안의 1단계와 2단계뿐이다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 381 ;
+    vg:hash "8c166e59" ;
+    vg:text "바뀌는 파일은 engine/ 아래에 있다. artifact의 3~8단계 기능은 하나도 들어가지 않는다." ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (요청: 1,2단계를 구현하라; artifact: 엔진만 바꾼다)" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i9>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a1>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a1> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A1" ;
+    vg:blockKind "A" ;
+    rdfs:label "색인으로 찾은 답이 전체 찾기의 답과 같다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 698 ;
+    vg:hash "61c2816f" ;
+    vg:text "이웃 사실, 한 단어 소문자 이름, 대체된 사실, 규칙 문장 매칭, Vault 페이지, conflict가 든 기억으로 경로 스무 개 이상을 비교한다. 경로마다 색인 쪽 답과 look_up_for_a_path 쪽 답의 term, 규칙, 사실 순서, 페이지, conflict가 같다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i1> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d2> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d5> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-verify/tests/file_index.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-verify/tests/file_index.rs `the_index_answers_every_path_as_the_whole_lookup_does`, `the_memory_covers_every_case_the_index_must_keep" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a1>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a2>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a2> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A2" ;
+    vg:blockKind "A" ;
+    rdfs:label "기억 1만 건에서 파일 열기 중앙값이 10ms 이하다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 705 ;
+    vg:hash "2d396339" ;
+    vg:text "\"걸린 것 없음\", \"처음 건넴\", \"이미 건넴\" 세 경우의 중앙값이 모두 10ms 이하이고 최악값은 300ms 미만이다. 측정이 끝난 뒤 .vg/cache/file-index가 있고 git 추적 대상이 아니다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d1> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d7> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: engine/에서 cargo xtask measure를 실행해 파일 열기 세 경우의 출력을 읽는다" ]
+        [ vg:name "evidence" ; vg:value "engine/에서 직접 실행한 `cargo xtask measure`가 exit 0으로 끝남. 결과 줄: \"file open, nothing named: median 4.1ms, worst 4.4ms\", \"first told: median 4.3ms, worst 4.8ms\", \"already told: median 4.1ms, worst 4.3ms\", \"file index: .vg/cache/file-index exists and git ignores it\"" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a2>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a3>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a3> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A3" ;
+    vg:blockKind "A" ;
+    rdfs:label "색인이 없거나 낡거나 깨져도 hook의 답은 같다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 712 ;
+    vg:hash "570f9b3d" ;
+    vg:text "색인 없음, 원본을 바꾼 뒤, 색인 파일을 반으로 자른 뒤, 형식 번호를 바꾼 뒤의 네 경우에서 hook 출력이 전체 읽기 출력과 같다. 각 경우 뒤에 색인이 다시 만들어져 있다. .vg/.lock을 다른 프로세스가 잡고 있어도 답은 같다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i2> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d6> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f1> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f2> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/hooks.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/hooks.rs `the_file_hook_answers_the_same_from_the_index_and_from_a_full_read`, `the_file_hook_answers_the_same_while_another_process_holds_the_lock" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a3>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a4>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a4> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A4" ;
+    vg:blockKind "A" ;
+    rdfs:label "같은 묶음은 한 번만 건네고 빈 묶음은 표시하지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 719 ;
+    vg:hash "b80d46ea" ;
+    vg:text "같은 세션에서 같은 term 묶음의 두 번째 파일은 출력이 없다. 이때 원본 파일을 읽을 수 없게 해 두어도 hook은 오류 없이 끝난다. 항목이 없는 term만 걸린 경로는 sessions 폴더에 표시 파일을 만들지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i3> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d4> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f4> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/hooks.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/hooks.rs `a_term_group_already_told_ends_without_reading_the_originals`, `a_path_whose_terms_have_nothing_to_show_leaves_no_mark" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a4>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a5>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a5> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A5" ;
+    vg:blockKind "A" ;
+    rdfs:label "원본의 크기나 수정 시각이 바뀌면 색인이 낡은 것으로 판정된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 726 ;
+    vg:hash "e84d856e" ;
+    vg:text "원본 일곱 종류 각각에 대해 크기를 바꾸거나 수정 시각만 바꾸면 낡음으로 판정한다. 파일이 새로 생기거나 사라져도 낡음이다. 크기와 시각을 모두 되돌리면 낡지 않음으로 판정하는 것도 시험에 적어 둔다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f3> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-verify/tests/file_index.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-verify/tests/file_index.rs `every_source_changed_in_size_or_time_makes_the_index_stale_and_a_restore_does_not" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a5>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a6>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a6> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A6" ;
+    vg:blockKind "A" ;
+    rdfs:label "혼자 쓰는 저장소에서 vg setup 뒤 git status가 비어 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 733 ;
+    vg:hash "8186aeed" ;
+    vg:text "시험은 이 Mac처럼 **/.claude/settings.local.json 줄이 든 전역 ignore 파일을 git 설정으로 준다. 가짜 claude 명령을 PATH에 둔다. 새 저장소에서 vg setup을 하면 git status --porcelain 출력이 비어 있다. .vg/.gitignore 첫 줄은 *이다. hook은 settings.local.json에 있다. 가짜 claude가 mcp add --scope local을 받았다. 프로젝트 .gitignore와 .git/info/exclude는 그대로이고 .claude/.gitignore는 없다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i4> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i5> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d8> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d9> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `setup_in_a_solo_repository_leaves_git_status_empty" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a6>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a7>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a7> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A7" ;
+    vg:blockKind "A" ;
+    rdfs:label "claude 명령이 없어도 setup은 성공하고 칠 명령을 출력한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 740 ;
+    vg:hash "41810a1a" ;
+    vg:text "PATH에 claude가 없을 때 vg setup은 0으로 끝나고 출력에 claude mcp add --scope local 줄이 있다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f6> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `setup_without_claude_ends_well_and_prints_the_commands" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a7>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a8>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a8> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A8" ;
+    vg:blockKind "A" ;
+    rdfs:label "git 저장소가 아닌 폴더는 나만 쓰는 중으로 설치된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 747 ;
+    vg:hash "95b25ec1" ;
+    vg:text "git 저장소가 아닌 폴더에서 vg setup을 하면 .vg/.gitignore 첫 줄이 *이고 hook은 settings.local.json에 있다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f5> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `setup_outside_a_repository_is_solo" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a8>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a9>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a9> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A9" ;
+    vg:blockKind "A" ;
+    rdfs:label "ontology가 commit된 저장소는 팀으로 설치된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 754 ;
+    vg:hash "fb6ee3a7" ;
+    vg:text ".vg/ontology를 commit한 저장소를 clone한 뒤 vg setup을 하면 hook은 settings.json에, MCP는 .mcp.json에 있다. .vg/.gitignore에는 * 줄이 없고 개인 파일 일곱 줄이 있다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d8> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d9> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `setup_in_a_clone_of_a_shared_repository_writes_the_team_files" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a9>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a10>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a10> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A10" ;
+    vg:blockKind "A" ;
+    rdfs:label "vg share 뒤 hook은 한 곳에만 있고 commit은 생기지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 761 ;
+    vg:hash "b4538681" ;
+    vg:text "혼자 쓰는 저장소에서 vg setup 뒤 vg share를 한다. hook 종류마다 vg 항목은 settings.json에 하나만 있고 settings.local.json에는 없다. .mcp.json에 vg 서버가 있고 가짜 claude가 mcp remove --scope local vg를 받았다. .vg/.gitignore는 팀 목록이다. HEAD commit과 git 색인은 그대로다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i6> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i8> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `share_after_solo_setup_moves_vg_to_the_team_files_and_commits_nothing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a10>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a11>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a11> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A11" ;
+    vg:blockKind "A" ;
+    rdfs:label "vg share는 저장소가 아니면 거절하고 두 번 불러도 같다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 768 ;
+    vg:hash "e743b9f5" ;
+    vg:text "git 저장소가 아닌 폴더에서 vg share는 0이 아닌 값으로 끝나고 파일을 바꾸지 않는다. 팀 저장소에서 두 번째 vg share는 어떤 파일의 내용도 바꾸지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f8> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f9> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `share_outside_a_repository_fails_and_changes_nothing`, `share_twice_in_a_team_repository_changes_no_file" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a11>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a12>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a12> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A12" ;
+    vg:blockKind "A" ;
+    rdfs:label "solo mode는 팀 파일의 예전 vg 항목을 지우지 않고 경고한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 775 ;
+    vg:hash "7f2b019a" ;
+    vg:text "추적되지 않는 settings.json과 .mcp.json에 예전 vg 항목이 있는 저장소에서 vg setup을 한다. 두 파일은 바이트 하나 바뀌지 않는다. 출력에는 파일 이름과 hook이 두 번 돌 수 있다는 경고가 있다. 추적되는 파일로 해도 같다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d11> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f7> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `solo_setup_keeps_old_vg_entries_of_team_files_and_warns" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a12>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a13>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a13> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A13" ;
+    vg:blockKind "A" ;
+    rdfs:label "하위 폴더에서 setup해도 팀 파일이 생기지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 782 ;
+    vg:hash "31ef090a" ;
+    vg:text "혼자 쓰는 저장소의 하위 폴더에서 vg setup을 하면 그 폴더에 settings.local.json이 생기고 settings.json과 .mcp.json은 생기지 않는다. 가짜 claude는 그 폴더에서 local 등록을 받았다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d12> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `solo_setup_in_a_subfolder_registers_only_for_that_folder" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a13>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a16>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a16> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A16" ;
+    vg:blockKind "A" ;
+    rdfs:label "vg doctor는 상태에 맞는 등록을 보고 두 번 도는 hook을 알린다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 789 ;
+    vg:hash "cdad8254" ;
+    vg:text "나만 쓰는 중에 setup한 저장소에서 vg doctor는 hook과 MCP를 성공으로 보고한다. 같은 hook을 두 settings 파일에 넣으면 경고가 나온다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d17> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `doctor_after_solo_setup_finds_the_local_hooks_and_the_local_server`, `doctor_warns_when_a_hook_is_in_both_settings_files" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a16>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a17>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a17> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A17" ;
+    vg:blockKind "A" ;
+    rdfs:label "solo mode의 --codex와 --cursor는 지금처럼 쓰고 git에 보인다고 알린다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 796 ;
+    vg:hash "eb3fec3e" ;
+    vg:text "혼자 쓰는 저장소에서 vg setup --codex --cursor를 하면 .codex/와 .cursor/ 파일이 지금과 같은 내용으로 생긴다. 출력에 그 파일들이 git status에 보인다는 문장이 있다. 두 폴더에 .gitignore는 없다. 이어서 vg share를 해도 두 폴더의 파일은 바이트 하나 바뀌지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d19> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `solo_setup_for_codex_and_cursor_writes_as_before_and_says_git_shows_them`, `share_after_solo_setup_moves_vg_to_the_team_files_and_commits_nothing" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a17>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a18>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a18> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A18" ;
+    vg:blockKind "A" ;
+    rdfs:label "문서가 새 동작을 적는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 803 ;
+    vg:hash "b31554db" ;
+    vg:text "Files 절에 cache/file-index와 공유 상태별 .gitignore가 있다. 결정 0065와 0066 파일과 README 두 줄이 있다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d20> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: engine/ARCHITECTURE.md의 Files 절, hooks 표, 측정 절과 engine/docs/decisions/README.md를 읽는다" ]
+        [ vg:name "evidence" ; vg:value "수동: engine/ARCHITECTURE.md의 Files 절, hooks 표, 측정 설명과 engine/docs/decisions/README.md를 사람이 읽는다. HEAD 08f82a1에서 cache/file-index, 공유 상태별 .gitignore, 결정 0065와 0066, README 두 줄, measure 설명, session-start 줄이 모두 있다" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a18>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a19>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a19> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A19" ;
+    vg:blockKind "A" ;
+    rdfs:label "변경은 engine/ 안의 1·2단계뿐이고 CI가 통과한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 810 ;
+    vg:hash "02a1620e" ;
+    vg:text "바뀐 파일은 모두 engine/ 아래에 있다. Intent layer, Trace layer, ripgrep 검증, Divergence, Drift에 해당하는 코드가 없다. cargo xtask ci가 통과한다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i9> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: 이 변경의 diff 파일 목록을 보고, engine/에서 cargo xtask ci를 돌린다" ]
+        [ vg:name "evidence" ; vg:value "bake-verify.log(/Users/jhlee/workspace/vault-graph/.git/worktrees/feat-jh-engine-graph/bake-verify.log, 15:20에 쓰임): cargo xtask ci의 모든 단계가 통과했다. 마지막 줄은 \"advisories ok, bans ok, licenses ok, sources ok\"이다. 코드 변경은 모두 engine/ 아래에 있다" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a19>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a20>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a20> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "A20" ;
+    vg:blockKind "A" ;
+    rdfs:label "settings.local.json이 무시되지 않으면 안내만 나오고 파일은 생기지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 817 ;
+    vg:hash "ab656430" ;
+    vg:text "전역 ignore가 없는 git 설정으로 새 저장소에서 vg setup을 한다. 출력에 전역 ignore에 **/.claude/settings.local.json 줄을 더하라는 안내가 있다. .claude/.gitignore, 프로젝트 .gitignore, .git/info/exclude는 생기거나 바뀌지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d18> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f10> ;
+    vg:covers <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i5> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs `solo_setup_prints_how_to_ignore_local_settings_when_git_does_not" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a20>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f1>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f1> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F1" ;
+    vg:blockKind "F" ;
+    rdfs:label "색인이 없거나 낡았다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 612 ;
+    vg:hash "4d4eae56" ;
+    vg:text "hook은 전체를 읽어 지금과 같은 답을 내고 색인을 다시 쓴다. 이 한 번은 느리다. 잠금을 2초 안에 못 잡으면 쓰기를 건너뛰고 답은 그대로 낸다. D3(원본 지문)과 D6(다시 만드는 때)을 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d6> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f1>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f2>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f2> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F2" ;
+    vg:blockKind "F" ;
+    rdfs:label "색인 파일이 깨졌거나 형식 번호가 다르다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 617 ;
+    vg:hash "7e4a9ae6" ;
+    vg:text "머리를 읽지 못하거나, 형식 번호가 다르거나, 묶음 위치가 파일 길이를 넘으면 낡은 색인과 똑같이 다룬다. D2(색인 형식)의 머리에는 형식 번호가 있다. D6(다시 만드는 때)대로 다시 만든다. 오류 문장은 stderr에만 쓴다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d2> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d6> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f2>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f3>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f3> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F3" ;
+    vg:blockKind "F" ;
+    rdfs:label "원본이 크기와 수정 시각을 그대로 둔 채 바뀌었다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 622 ;
+    vg:hash "613a3461" ;
+    vg:text "D3(원본 지문)으로는 알아채지 못하고 낡은 답을 낸다. 다음에 원본이 바뀌거나 세션이 새로 열리면 고쳐진다. 이런 일은 파일 시각을 일부러 되돌릴 때만 생긴다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f3>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f4>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f4> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F4" ;
+    vg:blockKind "F" ;
+    rdfs:label "경로에서 term을 찾았지만 건넬 항목이 없다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 627 ;
+    vg:hash "d6243cf6" ;
+    vg:text "찾은 term 모두의 묶음이 비어 있으면 세션 표시를 만들지 않고 끝낸다. 그래서 세션 중에 그 term에 사실이 생기면 다음 파일에서 건넨다. 지금 동작과 같다. 묶음 각각은 비어 있지 않지만 합친 결과가 비는 드문 경우에는 표시가 남는다. D4(hook의 순서)를 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d4> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f4>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f5>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f5> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F5" ;
+    vg:blockKind "F" ;
+    rdfs:label "git이 없거나 git 저장소가 아니다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 632 ;
+    vg:hash "be90d9a8" ;
+    vg:text "git ls-files가 실패하면 나만 쓰는 중으로 본다. D8(나만 쓰는 중 판정)을 따른다. .vg/.gitignore 첫 줄은 *가 된다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d8> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f5>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f6>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f6> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F6" ;
+    vg:blockKind "F" ;
+    rdfs:label "claude 명령이 없거나 MCP 등록이 실패한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 637 ;
+    vg:hash "1cbc38dc" ;
+    vg:text "setup과 share는 실패로 끝나지 않는다. 사람이 칠 claude mcp 명령을 출력하고 나머지 일을 마친다. D10(등록 위치)과 D13(vg share)을 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f6>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f7>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f7> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F7" ;
+    vg:blockKind "F" ;
+    rdfs:label "solo mode인데 settings.json이나 .mcp.json에 예전 vg 항목이 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 642 ;
+    vg:hash "d9b19387" ;
+    vg:text "파일은 추적 여부와 상관없이 그대로 둔다. 파일 이름을 대고 hook이 두 번 돌 수 있다고 경고하고, vg share를 하거나 그 항목을 손으로 지우라고 말한다. D11(예전 항목 경고)을 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d11> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f7>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f8>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f8> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F8" ;
+    vg:blockKind "F" ;
+    rdfs:label "git 저장소가 아닌 곳에서 vg share를 부른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 647 ;
+    vg:hash "af911489" ;
+    vg:text "아무것도 바꾸지 않고 \"git 저장소에서만 팀과 나눌 수 있다\"고 말하며 실패한다. D13(vg share)을 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f8>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f9>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f9> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F9" ;
+    vg:blockKind "F" ;
+    rdfs:label "이미 팀인 저장소에서 vg share를 다시 부른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 652 ;
+    vg:hash "56bb8ff1" ;
+    vg:text "파일 내용이 이미 팀 상태와 같으면 아무것도 쓰지 않는다. 남은 local hook이나 local MCP 등록이 있으면 그것만 지운다. D13(vg share)을 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f9>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f10>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f10> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "F10" ;
+    vg:blockKind "F" ;
+    rdfs:label "settings.local.json이 전역 ignore에 없는 기기" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 657 ;
+    vg:hash "1b65e537" ;
+    vg:text "D18(안내 출력)대로 전역 ignore에 줄을 더하는 방법을 출력한다. 파일은 만들지 않는다. 그 기기에서는 git status에 settings.local.json이 보인다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d18> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f10>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r1>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r1> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "R1" ;
+    vg:blockKind "R" ;
+    rdfs:label "Claude Code가 두 settings 파일의 같은 hook을 한 번만 돌리는지 모른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 665 ;
+    vg:hash "706bc12b" ;
+    vg:text "같은 명령이 settings.json과 settings.local.json에 다 있을 때 Claude Code가 하나로 합치는지 확인하지 못했다. D13(vg share)은 합치지 않는다고 보고 local 쪽을 지운다. D11(예전 항목 경고)은 경고만 하므로, 합치지 않는다면 사람이 고칠 때까지 두 번 돈다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d11> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r1>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r2>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r2> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "R2" ;
+    vg:blockKind "R" ;
+    rdfs:label "local 등록과 .mcp.json 등록이 함께 있으면 어느 쪽이 쓰이는지 확인하지 못했다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 670 ;
+    vg:hash "419452e5" ;
+    vg:text "Claude Code는 같은 이름이면 local 범위를 앞세운다고 알려져 있으나 이번에 실행해 보지 않았다. D13(vg share)은 local 등록을 지우므로 둘이 오래 함께 있지는 않다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r2>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r3>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r3> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "R3" ;
+    vg:blockKind "R" ;
+    rdfs:label "10ms 안에 들지 아직 재지 않았다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 675 ;
+    vg:hash "28930245" ;
+    vg:text "프로세스 시작 3.5ms, actions.ttl 판정과 기록 한 줄(X9), 이름 표 1만 줄 읽기와 훑기가 모두 10ms 안에 들어야 한다. 이름 표 훑기는 이름마다 문자열 찾기를 하므로 이름 수에 비례한다. D2(색인 형식)로 모자라면 이름 표를 첫 글자로 나누는 일이 더 필요하다. D7(측정)이 이를 드러낸다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d2> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d7> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x9> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r3>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r4>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r4> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "R4" ;
+    vg:blockKind "R" ;
+    rdfs:label "파일 시스템의 수정 시각 단위가 거칠 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 680 ;
+    vg:hash "d06b528a" ;
+    vg:text "APFS는 나노초 단위지만 다른 파일 시스템은 초 단위일 수 있다. 그러면 1초 안에 같은 크기로 두 번 바뀐 원본을 D3(원본 지문)이 놓친다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r4>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r5>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r5> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "R5" ;
+    vg:blockKind "R" ;
+    rdfs:label "전역 ignore 줄을 Claude Code가 넣는다는 것은 짐작이다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 685 ;
+    vg:hash "34e5b7b3" ;
+    vg:text "X1의 줄을 누가 넣었는지 확인하지 못했다. 다른 기기에 이 줄이 없으면 D18(안내 출력)은 안내만 하므로 git status에 settings.local.json이 보인다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x1> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d18> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r5>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r6>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r6> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "R6" ;
+    vg:blockKind "R" ;
+    rdfs:label "local 범위 MCP는 등록한 폴더 경로에만 걸린다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 690 ;
+    vg:hash "0156cb00" ;
+    vg:text "X2에 따르면 local 등록은 ~/.claude.json의 폴더 경로 아래에 저장된다. 심볼릭 링크로 연 경로나 등록하지 않은 하위 폴더에서 Claude Code를 열면 MCP 서버가 안 보일 수 있다. D10(등록 위치)과 D12(하위 폴더)는 setup을 실행한 폴더만 등록한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d12> ;
+    vg:basedOn <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x2> .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-r6>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x1>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x1> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X1" ;
+    vg:blockKind "X" ;
+    rdfs:label "이 Mac의 전역 git ignore는 settings.local.json을 숨긴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 270 ;
+    vg:hash "b10af42a" ;
+    vg:text "~/.config/git/ignore 3행의 **/.claude/settings.local.json 줄이 이 파일을 무시하게 한다. Claude Code가 넣은 줄로 보인다. 모든 기기에 이 줄이 있다는 보장은 없다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "git check-ignore -v .claude/settings.local.json (브리프 [확인])" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x1>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x2>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x2> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X2" ;
+    vg:blockKind "X" ;
+    rdfs:label "claude mcp add는 local 범위를 기본값으로 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 275 ;
+    vg:hash "cb901ec7" ;
+    vg:text "-s, --scope는 local, user, project를 받고 기본값은 local이다. local 범위 등록은 ~/.claude.json의 projects.<경로> 아래에 저장된다. 이 파일은 저장소 밖에 있다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "claude mcp add --help, Claude Code 2.1.340 (브리프 [확인])" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x2>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x4>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x4> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X4" ;
+    vg:blockKind "X" ;
+    rdfs:label "파일 hook은 온톨로지 전체를 읽은 뒤에야 세션당 한 번 확인을 한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 5 ;
+    vg:hash "1b59b7f2" ;
+    vg:text "`tell_about_the_file`은 경로를 꺼낸 뒤 `store.load()`로 온톨로지 전체를 파싱한다. 이어서 `read_vault_pages`와 `look_up_for_a_path`를 부른다. 찾은 것이 있을 때만 term ID 묶음의 hash를 key로 `mark_once`를 부른다. 그래서 이미 건넨 묶음이어도, 건넬 것이 없어도 전체 파싱 비용을 낸다. 브리프는 이 함수를 516-546행으로 적었지만 같은 commit에서 실제 위치는 472행부터다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/hooks.rs:472-504 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x4>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x5>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x5> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X5" ;
+    vg:blockKind "X" ;
+    rdfs:label "경로와 항목의 연결은 경로 안에 term 이름이 있는지로 정한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 10 ;
+    vg:hash "d5042de7" ;
+    vg:text "`look_up`은 경로를 접는다(소문자로 바꾸고 `-`, `_`를 공백으로). 모든 term의 모든 이름을 긴 것부터 훑어 경로에 있으면 그 term을 찾은 것으로 하고, 찾은 이름 자리는 가린다. `look_up_for_a_path`는 찾은 이름이 모두 소문자 한 단어(`is_one_plain_word`)면 빈 결과를 낸다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/lookup.rs:58-67, 70-176, 178-180, 205-218 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x5>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x6>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x6> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X6" ;
+    vg:blockKind "X" ;
+    rdfs:label "찾기 결과는 찾은 term 묶음 전체에 기대어 계산된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 15 ;
+    vg:hash "5f3086da" ;
+    vg:text "결과의 사실은 세 갈래다. 찾은 term이 주어나 목적어인 사실, triple이 없고 문장에 찾은 이름이 있는 사실, 한 단계 건너 이웃 term에 걸린 사실이다. 앞 두 갈래는 찾은 이름의 가장 긴 길이로 무게를 매겨 정렬한다. 대체된 사실은 뺀다. 규칙은 문장에 찾은 이름이 있으면 들어간다. Vault 페이지는 찾은 term과 몇 개 이어졌는지로 점수를 매겨 정렬한다. 그래서 term 하나씩 미리 계산한 결과를 그냥 이어 붙이면 같은 결과가 나오지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/lookup.rs:96-175 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x6>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x7>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x7> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X7" ;
+    vg:blockKind "X" ;
+    rdfs:label "겹치는 두 답(conflict)을 고르려면 온톨로지 전체가 필요하다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 20 ;
+    vg:hash "fa516035" ;
+    vg:text "`list_conflicts_about`은 `vg_build::list_conflicts_in(store, ontology)`로 온톨로지 전체의 conflict를 구한 뒤 보여 줄 사실에 걸린 것만 남긴다. 파일 hook의 출력(`format_context`, hooks.rs:308-350)은 이 conflict를 최대 두 개 넣는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/graph.rs:270-284 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x7>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x8>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x8> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X8" ;
+    vg:blockKind "X" ;
+    rdfs:label "온톨로지 읽기는 원본 다섯 파일과 personal 폴더 하나, 추론 결과를 합친다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 25 ;
+    vg:hash "da5f0e59" ;
+    vg:text "`Store`는 `personal: Option<PathBuf>` 하나만 가진다. `read_original`은 프로젝트 ontology 폴더와 personal 폴더의 같은 이름 파일을 이어 붙인다. `load`는 terms, actions, rules, facts, frame과 `cache/inferred.ttl`을 파싱한다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/store.rs:97-101, 209-212, 476-508 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x8>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x9>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x9> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X9" ;
+    vg:blockKind "X" ;
+    rdfs:label "pre-tool hook은 파일 도구에도 규칙 검사를 먼저 한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 30 ;
+    vg:hash "ab15c49f" ;
+    vg:text "`handle_pre_tool`은 `check_and_log`로 판정을 먼저 구하고 막히지 않았을 때만 `tell_about_the_file`을 부른다. 판정은 `actions.ttl`을 읽고 맞는 action이 없으면 바로 끝난다(결정 0034). 이 비용과 판정 기록 한 줄 쓰기는 파일을 열 때마다 든다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/hooks.rs:506-518, engine/crates/vg-verify/src/gate.rs:37-55 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x9>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x10>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x10> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X10" ;
+    vg:blockKind "X" ;
+    rdfs:label "세션당 한 번은 sessions 폴더에 표시 파일을 만들어 지킨다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 35 ;
+    vg:hash "42a313ff" ;
+    vg:text "`mark_once`는 `sessions/<세션>.<key>` 파일을 `create_new`로 만든다. 처음이면 참, 이미 있으면 거짓이다. 파일 하나를 만드는 비용뿐이다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/store.rs:240-253 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x10>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x11>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x11> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X11" ;
+    vg:blockKind "X" ;
+    rdfs:label "cache 폴더 쓰기는 잠금을 잡고 통째로 바꿔 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 40 ;
+    vg:hash "2626c27b" ;
+    vg:text "`write_cache`는 `.vg/.lock`을 잡고 임시 파일에 쓴 뒤 이름을 바꾼다. 잠금은 최대 2초 기다리고 못 잡으면 `Busy` 오류를 낸다. `cache/`는 `.vg/.gitignore`에 들어 있어 commit되지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/store.rs:712-735, 37-38, 410-423 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x11>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x12>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x12> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X12" ;
+    vg:blockKind "X" ;
+    rdfs:label "지금 측정은 Bash 판정만 재고 최악값 300ms를 한계로 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 45 ;
+    vg:hash "005c54fa" ;
+    vg:text "`cargo xtask measure`는 규칙 200개와 term 301개, 사실 300개를 만든다. Bash 호출 세 경우를 각각 30번 재서 중앙값과 최악값을 출력한다. 최악값이 300ms 이상이면 실패한다. 파일 도구 경우는 없다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/xtask/src/main.rs:78-164 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x12>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x13>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x13> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X13" ;
+    vg:blockKind "X" ;
+    rdfs:label "결정 0034는 프로세스 시작 3.5ms와 전체 파싱 비용을 쟀다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/file-lookup.md" ;
+    vg:line 50 ;
+    vg:hash "0cbc6243" ;
+    vg:text "판정 한 번은 규칙 200개에서 4~5ms였고 그중 3.5ms가 프로세스 시작이다. 전체를 읽는 프롬프트 hook은 규칙 5,000개에서 73ms였다. 규칙 200개 옆에 개념과 사실 1만 개를 두면 전체 파싱만으로 82ms였다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/docs/decisions/0034-a-check-reads-only-what-the-call-needs.md" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x13>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x14>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x14> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X14" ;
+    vg:blockKind "X" ;
+    rdfs:label ".vg/.gitignore는 개인 파일 일곱 줄을 init이 채운다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 5 ;
+    vg:hash "2cc429d3" ;
+    vg:text "`IGNORED`는 `sessions/`, `cache/`, `.lock`, `local.toml`, `ontology/log/`, `ontology/proposed/`, `ontology/held/`다. `init`은 `ensure_lines`로 없는 줄만 덧붙이고 있는 줄은 지우지 않는다. 그래서 지금 init은 `*` 줄을 지울 수 없다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/store.rs:29-37, 425-474 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x14>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x15>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x15> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X15" ;
+    vg:blockKind "X" ;
+    rdfs:label "vg init과 vg setup이 모두 같은 init을 부른다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 10 ;
+    vg:hash "60527ee9" ;
+    vg:text "`vg init`은 `commands::init`을, `vg setup`은 `set_up` 안에서 `store.init()`을 부른다. vg-store는 git을 모르므로 나만 쓰는 중인지는 vg-cli가 정해서 넘겨야 한다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/main.rs:409, engine/crates/vg-cli/src/setup.rs:300-348 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x15>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x16>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x16> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X16" ;
+    vg:blockKind "X" ;
+    rdfs:label "vg setup은 언제나 팀 파일 두 개에 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 15 ;
+    vg:hash "cfbaa26c" ;
+    vg:text "`set_up`은 hook을 `.claude/settings.json`에, MCP 서버를 `.mcp.json`에 합쳐 쓴다. 지금 폴더가 프로젝트 하위 폴더면 `set_up_subfolder`가 그 폴더의 같은 두 파일에도 쓴다. `--codex`는 `.codex/`, `--cursor`는 `.cursor/` 파일에 쓴다. 끝에 \"팀과 나누려면 .vg/, settings.json, .mcp.json을 commit하라\"고 출력한다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/setup.rs:300-348, 350-381 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x16>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x17>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x17> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X17" ;
+    vg:blockKind "X" ;
+    rdfs:label "hook 항목은 명령 문자열로 vg 것인지 알아보고 바꾼다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 20 ;
+    vg:hash "06511c53" ;
+    vg:text "`is_vg_hook`은 명령에 `vg hook <종류>`가 단어로 있는지 본다. `merge_hooks`는 그런 항목이 있으면 명령만 바꾸고 없으면 덧붙인다. 같은 판별로 vg 항목만 골라 지울 수 있다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/setup.rs:63-70, 117-156 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x17>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x18>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x18> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X18" ;
+    vg:blockKind "X" ;
+    rdfs:label "vg doctor는 팀 파일 두 개만 보고 hook과 MCP를 판정한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 25 ;
+    vg:hash "51fa2d8f" ;
+    vg:text "`check_hooks`는 `.claude/settings.json`만, `check_mcp`는 `.mcp.json`만 읽는다. 없으면 실패로 보고한다. `check_dialog_hooks`는 이미 `settings.local.json`과 사용자 settings까지 읽는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/setup.rs:721-761, 763-789, 791-816 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x18>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x19>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x19> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X19" ;
+    vg:blockKind "X" ;
+    rdfs:label "claude mcp 명령을 불러 등록을 바꾸는 선례가 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 30 ;
+    vg:hash "f9a16d27" ;
+    vg:text "`repoint_user_mcp`는 `claude mcp remove --scope user`와 `claude mcp add --scope user`를 차례로 부른다. 둘 중 하나라도 실패하면 사람이 칠 명령 두 줄을 출력하고 오류 없이 넘어간다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/install.rs:53-101 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x19>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x20>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x20> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X20" ;
+    vg:blockKind "X" ;
+    rdfs:label "personal 폴더는 하나뿐이고 HOME 아래에 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 35 ;
+    vg:hash "41253f1b" ;
+    vg:text "`find_personal_dir`은 `$VG_PERSONAL_DIR` 또는 `$HOME/.vg/ontology`를 고르고 폴더가 있을 때만 붙인다. `add_personal`은 그 하나를 덮어쓴다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/project.rs:14-32, engine/crates/vg-store/src/store.rs:97-101, 209-212 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x20>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x21>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x21> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X21" ;
+    vg:blockKind "X" ;
+    rdfs:label "vg_state는 언제나 프로젝트 ontology에 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 39 ;
+    vg:hash "c16958aa" ;
+    vg:text "`StateParams`에는 범위를 고르는 매개변수가 없다. 발행되면 \"`.vg/ontology`에 기록되었고 PR로 merge되면 동료에게 간다\"고 말하라는 안내를 돌려준다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/mcp.rs:76-98, 325-372, engine/crates/vg-build/src/review.rs:424 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x21>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x22>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x22> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X22" ;
+    vg:blockKind "X" ;
+    rdfs:label "judgments.jsonl은 ontology 폴더에 있고 commit된다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 44 ;
+    vg:hash "ff63201d" ;
+    vg:text "사람의 결정은 `ontology/judgments.jsonl`에 한 줄씩 붙는다. 결정 0029는 이 파일을 commit 대상으로 정했다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/store.rs:666-668, engine/docs/decisions/0029-personal-files-and-union-merge.md" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x22>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x23>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x23> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X23" ;
+    vg:blockKind "X" ;
+    rdfs:label "승인을 사용자의 말로 받는 선례가 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 49 ;
+    vg:hash "8c7d9903" ;
+    vg:text "`vg_review`의 `approve_batch`는 Claude가 넘긴 말이 사용자의 마지막 기록된 프롬프트에 있고 그 프롬프트가 목록을 보인 뒤에 왔을 때만 받는다. 터미널에서는 `vg review approve`가 같은 일을 한다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/docs/decisions/0040-batch-review-by-the-users-words.md" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x23>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x24>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x24> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "X24" ;
+    vg:blockKind "X" ;
+    rdfs:label "git을 부르는 도우미가 vg-cli에 이미 있다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/research/setup-and-memory.md" ;
+    vg:line 54 ;
+    vg:hash "fb9b6089" ;
+    vg:text "`run_git`은 `git -C <폴더>`를 실행하고 성공했을 때만 출력을 돌려준다. 실패하거나 git이 없으면 `None`이다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/gitflow.rs:12-23 @e8c3ff4" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-x24>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m1>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m1> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "M1" ;
+    vg:blockKind "M" ;
+    rdfs:label "파일 hook은 경로 색인을 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 387 ;
+    vg:hash "afb84611" ;
+    vg:text "바꾼다." ;
+    vg:at "engine/crates/vg-cli/src/hooks.rs#tell_about_the_file" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "fileHook" ]
+        [ vg:name "rel" ; vg:value "readsIndex" ]
+        [ vg:name "to" ; vg:value "pathIndex" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m1>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m2>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m2> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "M2" ;
+    vg:blockKind "M" ;
+    rdfs:label "경로 색인은 term 이름 표를 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 395 ;
+    vg:hash "9a9d43c2" ;
+    vg:text "새로 둔다." ;
+    vg:at "engine/crates/vg-verify/src/file_index.rs" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "pathIndex" ]
+        [ vg:name "rel" ; vg:value "hasNameTable" ]
+        [ vg:name "to" ; vg:value "termNameTable" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m2>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m3>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m3> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "M3" ;
+    vg:blockKind "M" ;
+    rdfs:label "경로 색인은 term별 항목 묶음을 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 403 ;
+    vg:hash "c7bc4652" ;
+    vg:text "새로 둔다." ;
+    vg:at "engine/crates/vg-verify/src/file_index.rs" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "pathIndex" ]
+        [ vg:name "rel" ; vg:value "hasTermBundle" ]
+        [ vg:name "to" ; vg:value "termBundle" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m3>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m4>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m4> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "M4" ;
+    vg:blockKind "M" ;
+    rdfs:label "경로 색인은 원본 지문을 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 411 ;
+    vg:hash "a68f2ec5" ;
+    vg:text "새로 둔다." ;
+    vg:at "engine/crates/vg-verify/src/file_index.rs" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "pathIndex" ]
+        [ vg:name "rel" ; vg:value "hasFingerprint" ]
+        [ vg:name "to" ; vg:value "sourceFingerprint" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m4>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m5>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m5> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "M5" ;
+    vg:blockKind "M" ;
+    rdfs:label "측정은 파일 열기 경우를 잰다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 419 ;
+    vg:hash "bdfc3741" ;
+    vg:text "바꾼다." ;
+    vg:at "engine/xtask/src/main.rs#measure" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "measurement" ]
+        [ vg:name "rel" ; vg:value "measures" ]
+        [ vg:name "to" ; vg:value "fileOpenCase" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m5>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m6>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m6> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "M6" ;
+    vg:blockKind "M" ;
+    rdfs:label "프로젝트는 공유 상태를 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 427 ;
+    vg:hash "2bb653cc" ;
+    vg:text "새로 둔다." ;
+    vg:at "engine/crates/vg-cli/src/sharing.rs#find_sharing" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "project" ]
+        [ vg:name "rel" ; vg:value "hasSharingState" ]
+        [ vg:name "to" ; vg:value "sharingState" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m6>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m7>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m7> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "M7" ;
+    vg:blockKind "M" ;
+    rdfs:label "공유 상태는 등록 위치를 정한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 435 ;
+    vg:hash "5cc30b9f" ;
+    vg:text "바꾼다." ;
+    vg:at "engine/crates/vg-cli/src/setup.rs#set_up" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "sharingState" ]
+        [ vg:name "rel" ; vg:value "choosesRegistration" ]
+        [ vg:name "to" ; vg:value "registration" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m7>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m8>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m8> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "M8" ;
+    vg:blockKind "M" ;
+    rdfs:label "공유 상태는 .vg 무시 목록을 정한다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 443 ;
+    vg:hash "ddb1d8c3" ;
+    vg:text "바꾼다." ;
+    vg:at "engine/crates/vg-store/src/store.rs#init" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "sharingState" ]
+        [ vg:name "rel" ; vg:value "choosesIgnoreList" ]
+        [ vg:name "to" ; vg:value "vgIgnoreList" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m8>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m9>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m9> a vg:IntentItem ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:blockId "M9" ;
+    vg:blockKind "M" ;
+    rdfs:label "vg share는 공유 상태를 팀으로 바꾼다" ;
+    vg:sourceFile "docs/specs/2026-12-09-vg-file-index-and-personal-memory/spec.html" ;
+    vg:line 451 ;
+    vg:hash "518f1130" ;
+    vg:text "새로 둔다." ;
+    vg:at "engine/crates/vg-cli/src/share.rs" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "shareCommand" ]
+        [ vg:name "rel" ; vg:value "switchesToTeam" ]
+        [ vg:name "to" ; vg:value "sharingState" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-m9>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work1>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work1> a vg:WorkRecord ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i1> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d1> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d2> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d3> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d5> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f3> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a1> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a5> ;
+    vg:changesFile "engine/crates/vg-verify/src/file_index.rs" ;
+    vg:changesFile "engine/crates/vg-verify/src/lib.rs" ;
+    vg:changesFile "engine/crates/vg-verify/src/lookup.rs" ;
+    vg:changesFile "engine/crates/vg-verify/tests/file_index.rs" .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work1>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work2>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work2> a vg:WorkRecord ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i2> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i3> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d4> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d6> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f1> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f2> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f4> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a3> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a4> ;
+    vg:changesFile "engine/crates/vg-cli/src/hooks.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/hooks.rs" .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work2>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work3>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work3> a vg:WorkRecord ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d7> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a2> ;
+    vg:changesFile "engine/xtask/src/main.rs" .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work3>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work4>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work4> a vg:WorkRecord ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d8> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d9> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f5> ;
+    vg:changesFile "engine/crates/vg-cli/src/sharing.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/commands.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/graph.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/setup.rs" ;
+    vg:changesFile "engine/crates/vg-store/src/store.rs" ;
+    vg:changesFile "engine/crates/vg-build/src/answers.rs" ;
+    vg:changesFile "engine/crates/vg-build/tests/end_to_end.rs" ;
+    vg:changesFile "engine/crates/vg-build/tests/graph.rs" ;
+    vg:changesFile "engine/crates/vg-verify/tests/gate.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/sharing.rs" .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work4>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work5>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work5> a vg:WorkRecord ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i4> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i5> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d10> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d11> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d12> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d18> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d19> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f5> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f6> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f7> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f10> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a6> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a7> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a8> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a9> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a12> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a13> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a17> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a20> ;
+    vg:changesFile "engine/crates/vg-cli/src/setup.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/sharing.rs" .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work5>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work6>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work6> a vg:WorkRecord ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i6> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i8> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d13> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f8> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-f9> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a10> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a11> ;
+    vg:changesFile "engine/crates/vg-cli/src/share.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/setup.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/sharing.rs" .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work6>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work7>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work7> a vg:WorkRecord ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d17> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a16> ;
+    vg:changesFile "engine/crates/vg-cli/src/setup.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/sharing.rs" .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work7>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work8>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work8> a vg:WorkRecord ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-d20> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a18> ;
+    vg:changesFile "engine/ARCHITECTURE.md" ;
+    vg:changesFile "engine/docs/decisions/0065-file-hook-reads-a-path-index.md" ;
+    vg:changesFile "engine/docs/decisions/0066-solo-mode-and-team-mode.md" ;
+    vg:changesFile "engine/docs/decisions/README.md" .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work8>
+
+# vg:begin <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work9>
+<urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work9> a vg:WorkRecord ;
+    vg:spec "2026-12-09-vg-file-index-and-personal-memory" ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-i9> ;
+    vg:implements <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-a19> ;
+    vg:changesFile "(없음:" .
+# vg:end <urn:vg:intent:2026-12-09-vg-file-index-and-personal-memory-work9>

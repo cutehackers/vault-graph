@@ -724,7 +724,7 @@ fn a3_relative_import_path_names_the_target_file() {
 }
 
 #[test]
-fn a3_concept_missing_from_the_map_is_unchecked_with_candidates_from_at() {
+fn a3_concept_missing_from_the_map_is_unchecked_without_a_map_line_suggestion() {
     let reader = make_order_reader(&[]);
     let files = make_order_files(ORDER);
     let relations = [
@@ -750,9 +750,15 @@ fn a3_concept_missing_from_the_map_is_unchecked_with_candidates_from_at() {
     assert!(findings.iter().all(|finding| !finding.verdict.is_failure()));
     assert_eq!(findings[0].block, "M1");
     assert!(
-        findings[0].evidence.contains("결제: src/pay.rs (s)"),
+        findings[0].evidence.contains("src/pay.rs does not exist"),
         "{}",
         findings[0].evidence
+    );
+    assert!(
+        findings
+            .iter()
+            .all(|finding| !finding.evidence.contains("add a line like")),
+        "{findings:?}"
     );
     assert_eq!(findings[1].block, "M2");
     assert!(
@@ -1700,7 +1706,7 @@ fn f4_unlisted_project_files_leave_map_lines_and_relations_unchecked() {
         ],
         "{findings:?}"
     );
-    for finding in &findings[..4] {
+    for finding in &findings {
         assert!(
             finding
                 .evidence
@@ -1708,13 +1714,6 @@ fn f4_unlisted_project_files_leave_map_lines_and_relations_unchecked() {
             "{finding:?}"
         );
     }
-    assert!(
-        findings[4].evidence.starts_with(
-            "장부 is not in .vg/ontology/concepts; add a line like 장부: src/ledger.rs"
-        ),
-        "{:?}",
-        findings[4]
-    );
 }
 
 const SCREEN_MAP: &str = "화면: web/screen.ts\n환불: web/refund/\n";

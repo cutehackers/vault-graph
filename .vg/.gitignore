@@ -1,0 +1,8 @@
+sessions/
+cache/
+.lock
+local.toml
+ontology/log/
+ontology/proposed/
+ontology/held/
+ontology/trace/

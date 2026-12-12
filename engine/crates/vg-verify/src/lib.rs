@@ -16,6 +16,7 @@ mod relation_check;
 mod test_report;
 mod trace_drift;
 mod trace_shape;
+pub mod why;
 
 pub use checker::{RuleChecker, ShaclChecker, ShapeViolation};
 pub use code_facts::{
