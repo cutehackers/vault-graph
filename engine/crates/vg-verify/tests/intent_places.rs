@@ -3,7 +3,7 @@
 use std::fs;
 
 use vg_model::{IntentId, TraceLink};
-use vg_store::{IntentEntry, IntentLayer, Store};
+use vg_store::{IntentEntry, IntentLayer, Store, WorkEntry};
 use vg_verify::{Fingerprint, IntentPlaces, OtherEvidence, list_place_sources};
 
 const SPEC: &str = "2026-12-10-refund";
@@ -77,7 +77,7 @@ fn the_place_cache_reads_back_only_with_the_same_fingerprint_and_format() {
     let read = IntentPlaces::parse_fresh(&text, &measure()).unwrap();
     assert_eq!(read, places);
     assert_eq!(read.find("src/refund.rs")[0].block, "I3");
-    let other = text.replacen("vg-intent-places 3", "vg-intent-places 999", 1);
+    let other = text.replacen("vg-intent-places 4", "vg-intent-places 999", 1);
     assert_eq!(IntentPlaces::parse_fresh(&other, &measure()), None);
     assert_eq!(
         IntentPlaces::parse_fresh("vg-intent-places 1\n", &measure()),
@@ -256,9 +256,9 @@ fn a_cache_text_of_format_1_is_discarded() {
     let fingerprint = Fingerprint::measure(&[]);
     let places = IntentPlaces::build(&make_layer(), &[], &[]);
     let text = places.format(&fingerprint).unwrap();
-    assert!(text.starts_with("vg-intent-places 3\n"));
+    assert!(text.starts_with("vg-intent-places 4\n"));
     assert_eq!(IntentPlaces::parse_fresh(&text, &fingerprint), Some(places));
-    let old = text.replacen("vg-intent-places 3", "vg-intent-places 1", 1);
+    let old = text.replacen("vg-intent-places 4", "vg-intent-places 1", 1);
     assert_eq!(IntentPlaces::parse_fresh(&old, &fingerprint), None);
 }
 
@@ -329,4 +329,197 @@ fn a_trace_cell_carries_its_commit_and_the_other_files_of_the_same_place() {
     let fingerprint = Fingerprint::measure(&[]);
     let text = places.format(&fingerprint).unwrap();
     assert_eq!(IntentPlaces::parse_fresh(&text, &fingerprint), Some(places));
+}
+
+fn make_iri(spec: &str, block: &str) -> String {
+    IntentId::make(spec, block).unwrap().format_iri()
+}
+
+fn make_work(spec: &str, blocks: &[&str], files: &[&str]) -> WorkEntry {
+    WorkEntry {
+        iri: format!("urn:vg:work:{spec}-1"),
+        spec: spec.to_owned(),
+        items: blocks.iter().map(|block| make_iri(spec, block)).collect(),
+        files: files.iter().map(|file| (*file).to_owned()).collect(),
+    }
+}
+
+fn list_blocks(places: &IntentPlaces, path: &str) -> Vec<(String, String)> {
+    places
+        .find(path)
+        .iter()
+        .map(|shown| (shown.spec.clone(), shown.block.clone()))
+        .collect()
+}
+
+#[test]
+fn a1_a_work_record_hangs_its_live_invariants_and_decisions_on_each_file() {
+    let mut newer = make_item(SPEC, "D2", "Refund is a function", &[]);
+    newer.supersedes = vec![make_iri(SPEC, "D5")];
+    let layer = IntentLayer {
+        items: vec![
+            make_item(SPEC, "I3", "Refund never exceeds the payment", &[]),
+            newer,
+            make_item(SPEC, "D5", "Refund is a method", &[]),
+            make_relation(SPEC, "M2", "Refund", "uses", "Payment"),
+            make_item(SPEC, "D9", "Refund is audited", &[]),
+        ],
+        work: vec![make_work(
+            SPEC,
+            &["I3", "D2", "D5", "M2"],
+            &["./src/refund.rs", "src/gone.rs"],
+        )],
+        ..IntentLayer::default()
+    };
+    let places = IntentPlaces::build(&layer, &[], &[]);
+    let wanted = [
+        (SPEC.to_owned(), "I3".to_owned()),
+        (SPEC.to_owned(), "D2".to_owned()),
+    ];
+    assert_eq!(list_blocks(&places, "src/refund.rs"), wanted);
+    assert_eq!(list_blocks(&places, "src/gone.rs"), wanted);
+    for shown in places.find("src/refund.rs") {
+        assert_eq!(shown.evidence_line, "");
+        assert_eq!(shown.commit, "");
+        assert!(shown.other_files.is_empty());
+    }
+}
+
+#[test]
+fn a1_a_path_that_no_work_record_names_is_found_empty_without_an_error() {
+    let layer = IntentLayer {
+        items: vec![make_item(SPEC, "I3", "Refund never exceeds", &[])],
+        work: vec![
+            make_work(SPEC, &["I3"], &["src/refund.rs", ""]),
+            make_work(SPEC, &["I8"], &["src/other.rs"]),
+        ],
+        ..IntentLayer::default()
+    };
+    let places = IntentPlaces::build(&layer, &[], &[]);
+    assert!(places.find("src/missing.rs").is_empty());
+    assert!(places.find("").is_empty());
+    assert!(places.find("src/other.rs").is_empty());
+    assert_eq!(places.find("src/refund.rs").len(), 1);
+}
+
+#[test]
+fn a2_without_work_records_at_and_observed_links_hang_as_before() {
+    let layer = make_items_layer(vec![
+        make_item(
+            SPEC,
+            "D1",
+            "Refund is a function",
+            &["src/refund.rs#refund"],
+        ),
+        make_item(SPEC, "I3", "Refund never exceeds the payment", &[]),
+        make_relation(SPEC, "M2", "Refund", "uses", "Payment"),
+    ]);
+    let observed = [
+        (make_iri(SPEC, "I3"), "src/renamed.rs".to_owned()),
+        (make_iri(SPEC, "M2"), "src/renamed.rs".to_owned()),
+    ];
+    let places = IntentPlaces::build(&layer, &observed, &[]);
+    assert_eq!(
+        list_blocks(&places, "src/refund.rs"),
+        [(SPEC.to_owned(), "D1".to_owned())]
+    );
+    assert_eq!(
+        list_blocks(&places, "src/renamed.rs"),
+        [(SPEC.to_owned(), "I3".to_owned())]
+    );
+    assert!(places.find("src/old_name.rs").is_empty());
+}
+
+#[test]
+fn a2_a_work_record_adds_to_the_items_hung_by_at_and_observed_links() {
+    let mut layer = make_items_layer(vec![
+        make_item(
+            SPEC,
+            "D1",
+            "Refund is a function",
+            &["src/refund.rs#refund"],
+        ),
+        make_item(SPEC, "D2", "Refund is logged", &[]),
+        make_item(SPEC, "I3", "Refund never exceeds the payment", &[]),
+    ]);
+    layer.work = vec![make_work(SPEC, &["D1", "I3"], &["src/refund.rs"])];
+    let observed = [(make_iri(SPEC, "D2"), "src/refund.rs".to_owned())];
+    let links = [make_link(
+        SPEC,
+        "D1",
+        "src/refund.rs#refund",
+        "src/refund.rs",
+        "pub fn refund(amount: u64) {",
+    )];
+    let places = IntentPlaces::build(&layer, &observed, &links);
+    let found = places.find("src/refund.rs");
+    assert_eq!(
+        list_blocks(&places, "src/refund.rs"),
+        [
+            (SPEC.to_owned(), "I3".to_owned()),
+            (SPEC.to_owned(), "D1".to_owned()),
+            (SPEC.to_owned(), "D2".to_owned()),
+        ]
+    );
+    assert_eq!(found[1].evidence_line, "pub fn refund(amount: u64) {");
+}
+
+#[test]
+fn a3_a_file_lists_invariants_then_decisions_then_relations_newest_spec_first() {
+    let mut layer = make_items_layer(vec![
+        make_item(OLD_SPEC, "I1", "Old invariant", &[]),
+        make_item(OLD_SPEC, "D2", "Old decision", &[]),
+        make_item(SPEC, "D10", "New decision ten", &[]),
+        make_item(SPEC, "D2", "New decision two", &[]),
+        make_item(SPEC, "I7", "New invariant", &[]),
+        make_relation(OLD_SPEC, "M1", "Refund", "uses", "Ledger"),
+        make_relation(SPEC, "M4", "Refund", "uses", "Payment"),
+    ]);
+    layer.work = vec![
+        make_work(OLD_SPEC, &["I1", "D2"], &["src/refund.rs"]),
+        make_work(SPEC, &["D10", "D2", "I7"], &["src/refund.rs"]),
+    ];
+    let links = [
+        make_link(
+            OLD_SPEC,
+            "M1",
+            "Refund uses Ledger",
+            "src/refund.rs",
+            "use crate::ledger::Ledger;",
+        ),
+        make_link(
+            SPEC,
+            "M4",
+            "Refund uses Payment",
+            "src/refund.rs",
+            "use crate::payment::Payment;",
+        ),
+    ];
+    let places = IntentPlaces::build(&layer, &[], &links);
+    let wanted: Vec<(String, String)> = [
+        (SPEC, "I7"),
+        (OLD_SPEC, "I1"),
+        (SPEC, "D2"),
+        (SPEC, "D10"),
+        (OLD_SPEC, "D2"),
+        (SPEC, "M4"),
+        (OLD_SPEC, "M1"),
+    ]
+    .into_iter()
+    .map(|(spec, block)| (spec.to_owned(), block.to_owned()))
+    .collect();
+    assert_eq!(list_blocks(&places, "src/refund.rs"), wanted);
+}
+
+#[test]
+fn a3_a_cache_text_of_format_3_is_discarded_and_a_new_text_starts_with_format_4() {
+    let fingerprint = Fingerprint::measure(&[]);
+    let mut layer = make_layer();
+    layer.work = vec![make_work(SPEC, &["I3"], &["src/work.rs"])];
+    let places = IntentPlaces::build(&layer, &[], &[]);
+    let text = places.format(&fingerprint).unwrap();
+    assert_eq!(text.lines().next(), Some("vg-intent-places 4"));
+    assert_eq!(IntentPlaces::parse_fresh(&text, &fingerprint), Some(places));
+    let old = text.replacen("vg-intent-places 4", "vg-intent-places 3", 1);
+    assert_eq!(IntentPlaces::parse_fresh(&old, &fingerprint), None);
 }

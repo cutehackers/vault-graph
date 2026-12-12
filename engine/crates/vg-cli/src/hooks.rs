@@ -710,6 +710,11 @@ const FILE_TOOLS: [&str; 6] = [
     "NotebookEdit",
     "apply_patch",
 ];
+const READ_TOOL: &str = "Read";
+const INVARIANT_KIND: &str = "I";
+const INTENT_HEADING: &str =
+    "[vg] Approved spec items that this file implements. Keep them true when you change it:";
+const GONE_LINE: &str = "\n  recorded line is no longer in this file: ";
 const PATCH_FILE_LINES: [&str; 3] = ["*** Update File: ", "*** Add File: ", "*** Delete File: "];
 
 fn find_path_in_a_patch(call: &ToolCall) -> Option<&str> {
@@ -743,15 +748,16 @@ fn tell_about_the_file(
         Some(index) => tell_from_the_index(store, session_id, &index, path, &fingerprint),
         None => tell_from_the_ontology(store, session_id, path, &fingerprint, false),
     };
-    let relative = make_project_relative(store, cwd, path);
-    let items = relative
-        .as_deref()
-        .map(|relative| find_the_places(store).find(relative).to_vec())
-        .unwrap_or_default();
-    let opened = relative
-        .as_deref()
-        .and_then(|relative| Some(store.locate_root().parent()?.join(relative)));
-    let intent = tell_the_intent(store, session_id, &items, opened.as_deref());
+    let intent = make_project_relative(store, cwd, path).and_then(|relative| {
+        let places = find_the_places(store);
+        tell_the_intent(
+            store,
+            session_id,
+            places.find(&relative),
+            &relative,
+            call.tool != READ_TOOL,
+        )
+    });
     let parts: Vec<String> = [facts, intent].into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
@@ -901,68 +907,119 @@ fn shorten_line(line: &str) -> String {
     if line.chars().count() <= MAX_SENTENCE_CHARS {
         return line.to_owned();
     }
-    let mut cut: String = line.chars().take(MAX_SENTENCE_CHARS).collect();
+    let mut cut: String = line.chars().take(MAX_SENTENCE_CHARS - 1).collect();
     cut.push('…');
     cut
+}
+
+fn format_the_item(item: &IntentShown, title: &str) -> String {
+    format!(
+        "\n- {} {} ({}): {}",
+        describe_kind(&item.kind),
+        item.block,
+        item.spec,
+        title
+    )
+}
+
+fn format_the_rest(left: usize, relative: &str) -> String {
+    format!("\n- {left} more: vg why {relative}")
+}
+
+fn shorten_to_fit(item: &IntentShown, note: &str, room: usize) -> Option<String> {
+    let fixed = format_the_item(item, "").chars().count() + 1 + note.chars().count();
+    let kept = room.checked_sub(fixed)?;
+    let title: String = item.title.chars().take(kept).collect();
+    Some(format!("{}…{note}", format_the_item(item, &title)))
+}
+
+fn describe_a_gone_line(
+    store: &Store,
+    item: &IntentShown,
+    lines: &mut Option<Option<BTreeSet<String>>>,
+    opened: &Path,
+) -> String {
+    if item.evidence_line.is_empty() {
+        return String::new();
+    }
+    let lines = lines.get_or_insert_with(|| read_the_opened_lines(opened));
+    if !is_line_gone(store, item, lines.as_ref()) {
+        return String::new();
+    }
+    format!("{GONE_LINE}{}", shorten_line(&item.evidence_line))
+}
+
+fn mark_the_first_edit(store: &Store, session_id: &str, relative: &str) -> Option<bool> {
+    let key = format!("edit-{}", vg_build::hash_content(relative));
+    store.mark_once(session_id, &key).ok()
 }
 
 fn tell_the_intent(
     store: &Store,
     session_id: &str,
     items: &[IntentShown],
-    opened: Option<&Path>,
+    relative: &str,
+    is_edit: bool,
 ) -> Option<String> {
-    let mut shown: Vec<&IntentShown> = Vec::new();
-    let mut checked = 0;
-    for item in items {
-        if shown.len() == MAX_ITEMS {
-            break;
-        }
-        checked += 1;
-        let key = format!("intent-{}", vg_build::hash_content(&item.iri));
-        if store.mark_once(session_id, &key).unwrap_or(false) {
-            shown.push(item);
-        }
-    }
-    if shown.is_empty() {
+    if items.is_empty() {
         return None;
     }
-    let mut out = String::from(
-        "[vg] Approved spec items that this file implements. Keep them true when you change it:",
-    );
-    let lines = shown
-        .iter()
-        .any(|item| !item.evidence_line.is_empty())
-        .then(|| opened.and_then(read_the_opened_lines))
-        .flatten();
-    for item in shown {
-        out.push_str(&format!(
-            "\n- {} {} ({}): {}",
-            describe_kind(&item.kind),
-            item.block,
-            item.spec,
-            item.title
-        ));
-        if item.evidence_line.is_empty() {
+    let opened = store.locate_root().parent()?.join(relative);
+    let retells = is_edit
+        && items.iter().any(|item| item.kind == INVARIANT_KIND)
+        && mark_the_first_edit(store, session_id, relative)?;
+    let reserved =
+        INTENT_HEADING.chars().count() + format_the_rest(items.len(), relative).chars().count();
+    let room = MAX_CHARS.checked_sub(reserved)?;
+    let mut body = String::new();
+    let mut used = 0;
+    let mut shown = 0;
+    let mut left = 0;
+    let mut is_full = false;
+    let mut lines = None;
+    for item in items {
+        let key = format!("intent-{}", vg_build::hash_content(&item.iri));
+        let is_retold = retells && item.kind == INVARIANT_KIND;
+        if !is_retold && store.has_mark(session_id, &key) {
             continue;
         }
-        out.push_str(&format!(
-            "\n  recorded line: {}",
-            shorten_line(&item.evidence_line)
-        ));
-        if is_line_gone(store, item, lines.as_ref()) {
-            out.push_str("\n  recorded line is no longer in this file");
+        if is_full || shown == MAX_ITEMS {
+            left += 1;
+            continue;
         }
+        let note = describe_a_gone_line(store, item, &mut lines, &opened);
+        let mut text = format!("{}{note}", format_the_item(item, &item.title));
+        if used + text.chars().count() > room {
+            let shortened = (shown == 0)
+                .then(|| {
+                    shorten_to_fit(item, &note, room).or_else(|| shorten_to_fit(item, "", room))
+                })
+                .flatten();
+            let Some(shortened) = shortened else {
+                is_full = true;
+                left += 1;
+                continue;
+            };
+            text = shortened;
+        }
+        match store.mark_once(session_id, &key) {
+            Ok(is_fresh) if is_fresh || is_retold => {}
+            Ok(_) => continue,
+            Err(err) => {
+                eprintln!("vg hook: a spec item was not marked as told: {err}");
+                return None;
+            }
+        }
+        used += text.chars().count();
+        body.push_str(&text);
+        shown += 1;
     }
-    let left = items.len() - checked;
+    if shown == 0 {
+        return None;
+    }
+    let mut out = format!("{INTENT_HEADING}{body}");
     if left > 0 {
-        out.push_str(&format!(
-            "\n- up to {left} more come at the next open of this file."
-        ));
-    }
-    if out.chars().count() > MAX_CHARS {
-        out = out.chars().take(MAX_CHARS).collect();
-        out.push('…');
+        out.push_str(&format_the_rest(left, relative));
     }
     Some(out)
 }

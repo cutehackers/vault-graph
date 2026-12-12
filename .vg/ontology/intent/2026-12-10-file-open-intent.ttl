@@ -1,0 +1,578 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix vg: <urn:vg:ns:> .
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d1>
+<urn:vg:intent:2026-12-10-file-open-intent-d1> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D1" ;
+    vg:blockKind "D" ;
+    rdfs:label "경로표는 자기 지문을 가지고 파일 색인과 따로 다시 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 292 ;
+    vg:hash "e73c0478" ;
+    vg:text "경로표 지문은 intent 폴더의 .ttl 파일, .vg/cache/intent-links, 기본 브랜치 ref의 git 파일을 잰다. import, 삭제, 수정, 새 commit은 경로표만 오래된 것으로 만든다. 기억 파일이 바뀌면 파일 색인만 다시 만든다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-x1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (2026-12-10 구현 검토: 경로표가 기억 색인 안에 있어 commit 하나에도 둘 다 다시 만들었고, 오래된 색인으로 여는 첫 파일이 762ms 걸려 경로표를 따로 두기로 정함)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d1>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d2>
+<urn:vg:intent:2026-12-10-file-open-intent-d2> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D2" ;
+    vg:blockKind "D" ;
+    rdfs:label "hook 경로와 at 경로를 저장소 상대 경로로 맞춘다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 299 ;
+    vg:hash "6617b947" ;
+    vg:text "hook 경로는 상대 경로면 hook의 cwd에 붙인다. 그다음 실제 경로로 바꾸고, 파일이 없으면 부모 폴더만 바꾼다. 실제 경로로 바꾼 프로젝트 루트를 뗀다. at 값은 쉼표로 나눈 뒤 #와 : 뒤를 떼고, 앞의 ./를 뗀다. 두 값이 같을 때만 걸린 것으로 본다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-x2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "시험 (X2)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d2>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d3>
+<urn:vg:intent:2026-12-10-file-open-intent-d3> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D3" ;
+    vg:blockKind "D" ;
+    rdfs:label "같은 Intent 항목은 세션당 한 번만 건넨다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 306 ;
+    vg:hash "2be9d208" ;
+    vg:text "항목마다 그 ID로 만든 키로 기존 mark_once를 쓴다. 아직 건네지 않은 항목만 다섯 개까지 건넨다. 남은 항목은 다음에 파일을 열 때 나온다. 사실의 표시와 키가 겹치지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-x1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 4단계 \"같은 내용은 세션당 한 번\", 2026-12-10 구현 검토에서 묶음이 아니라 항목 하나 단위로 정함)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d3>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d4>
+<urn:vg:intent:2026-12-10-file-open-intent-d4> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D4" ;
+    vg:blockKind "D" ;
+    rdfs:label "다른 항목이 대체한 Intent 항목은 건네지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 313 ;
+    vg:hash "638af382" ;
+    vg:text "어느 intent 파일에서든 vg:supersedes의 대상이 된 항목은 경로표에 넣지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-x1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 3단계 \"supersedes로 이전 항목을 잇는다\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d4>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d5>
+<urn:vg:intent:2026-12-10-file-open-intent-d5> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D5" ;
+    vg:blockKind "D" ;
+    rdfs:label "at이 맞는 Intent 항목만 건넨다. 종류는 가리지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 320 ;
+    vg:hash "1e2e74d7" ;
+    vg:text "vg는 블록 종류로 거르지 않는다. 어떤 블록이 at을 가지면 그 블록이 나온다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-x1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (3단계 스펙에서 승인한 결정 \"at은 어느 블록이든\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d5>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d6>
+<urn:vg:intent:2026-12-10-file-open-intent-d6> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D6" ;
+    vg:blockKind "D" ;
+    rdfs:label "불변 조건과 설계 결정의 연결은 사람이 적지 않고 기본 브랜치에 들어간 작업에서 관찰한다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 327 ;
+    vg:hash "239a190c" ;
+    vg:text "스펙은 코드보다 먼저 쓰이므로 스펙의 코드 위치는 예측이고 사람이 고쳐야 한다. 구현한 작업은 실제로 어느 파일을 바꿨는지 안다. 관찰 시점은 설계문서 결정2와 같이 기본 브랜치에 들어간 때다. at에서 오는 연결(D5)은 그대로 둔다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-x4> ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-d5> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트: 관찰 방식을 4단계에서 같이 만든다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d6>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d7>
+<urn:vg:intent:2026-12-10-file-open-intent-d7> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D7" ;
+    vg:blockKind "D" ;
+    rdfs:label "관찰은 내보내기의 작업 기록과 commit의 Implements 줄, 두 곳에서 받는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 334 ;
+    vg:hash "c00550e7" ;
+    vg:text "작업 기록은 선택 칸이라 형식 번호는 1 그대로다. 지금의 vg는 이 칸을 무시한다(X3). bake는 task의 units와 files로 채운다(X4). 다른 도구나 사람도 같은 칸을 채울 수 있다. Implements 줄은 도구 없이 쓸 수 있다. 값은 쉼표로 이은 <spec-id>:<블록 ID>다. 두 곳의 연결은 합치고 겹친 것은 하나로 센다. 작업 기록의 items가 그 스펙에 없는 블록을 가리키면 import가 칸 경로와 함께 거절한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-x3> ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-x4> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트: JSON 작업 기록과 commit 줄 둘 다 받는다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d7>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d8>
+<urn:vg:intent:2026-12-10-file-open-intent-d8> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D8" ;
+    vg:blockKind "D" ;
+    rdfs:label "관찰한 연결은 commit하지 않고 cache에만 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 341 ;
+    vg:hash "7235aebf" ;
+    vg:text "vg는 기본 브랜치 끝 commit과 intent 파일이 바뀌었을 때만 .vg/cache/intent-links를 다시 만든다. 지난번 끝 commit 이후의 commit만 더 읽는다. cache를 지워도 같은 표가 다시 만들어진다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-d6> ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-d7> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트: cache에만 둔다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d8>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d9>
+<urn:vg:intent:2026-12-10-file-open-intent-d9> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D9" ;
+    vg:blockKind "D" ;
+    rdfs:label "작업 기록은 그 기록을 처음 들여온 기본 브랜치 commit이 바꾼 파일과 겹치는 파일에만 연결한다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 348 ;
+    vg:hash "b2c476ad" ;
+    vg:text "기본 브랜치의 first-parent commit을 오래된 순서로 본다. 어떤 작업 기록이 처음 나타난 commit에서, 그 기록의 files 중 그 commit이 바꾼 파일만 연결한다. 계획만 하고 바꾸지 않은 파일은 연결하지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-x4> ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-d7> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트에서 가정 그대로 승인: 스펙 승인 때 import한 intent 파일은 구현 코드와 같은 PR로 기본 브랜치에 들어간다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d9>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d10>
+<urn:vg:intent:2026-12-10-file-open-intent-d10> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D10" ;
+    vg:blockKind "D" ;
+    rdfs:label "Implements 줄은 그 줄이 든 commit이 바꾼 파일에 연결한다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 355 ;
+    vg:hash "b5a42985" ;
+    vg:text "기본 브랜치에 닿는 모든 commit을 본다. merge로 들어온 branch commit과 squash commit도 포함한다. 연결의 출발점은 그 commit을 기본 브랜치로 들여온 first-parent commit이다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-d7> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트에서 가정 그대로 승인: commit 하나가 바꾼 파일이 task보다 좁다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d10>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d11>
+<urn:vg:intent:2026-12-10-file-open-intent-d11> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D11" ;
+    vg:blockKind "D" ;
+    rdfs:label "파일 이름이 바뀌면 연결을 새 경로로 옮기고, 지워지면 표에서 뺀다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 362 ;
+    vg:hash "2d479894" ;
+    vg:text "연결의 출발점 뒤 first-parent commit마다 git diff -M의 이름 바뀜을 적용한다. at에서 온 연결은 옮기지 않는다. at은 사람이 적은 값이다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-d8> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트에서 가정 그대로 승인: git의 이름 바뀜 감지를 쓴다. 파일이 지워진 경우의 경고는 8단계 Drift다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d11>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d12>
+<urn:vg:intent:2026-12-10-file-open-intent-d12> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D12" ;
+    vg:blockKind "D" ;
+    rdfs:label "관찰한 연결로는 불변 조건과 설계 결정만 건넨다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 369 ;
+    vg:hash "f66e3870" ;
+    vg:text "at에서 온 연결은 종류를 가리지 않는다(D5). 출력은 지금처럼 다섯 개와 1200자에서 자른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-d5> ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-d6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트에서 가정 그대로 승인: 연결이 commit이나 task 단위라 거칠다. 사람은 Claude가 받을 핵심을 불변 조건으로 정했다)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d12>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-d13>
+<urn:vg:intent:2026-12-10-file-open-intent-d13> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "D13" ;
+    vg:blockKind "D" ;
+    rdfs:label "기본 브랜치는 origin/HEAD, origin/main, origin/master, main, master 순서로 찾는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 376 ;
+    vg:hash "5a4316fe" ;
+    vg:text "아무것도 없거나 git 저장소가 아니면 관찰하지 않고 at에서 온 연결만 쓴다." ;
+    vg:basedOn <urn:vg:intent:2026-12-10-file-open-intent-d6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (스펙 게이트에서 가정 그대로 승인: gitflow.rs의 기본 base 찾기와 같은 이름 순서)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-d13>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-a1>
+<urn:vg:intent:2026-12-10-file-open-intent-a1> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "A1" ;
+    vg:blockKind "A" ;
+    rdfs:label "at이 걸린 파일을 열면 그 항목이 한 번 건네진다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 406 ;
+    vg:hash "309dc865" ;
+    vg:text "at이 src/refund.rs#validate인 M 블록을 import한다. 절대 경로, symlink를 지난 경로, 상대 경로로 src/refund.rs를 열면 블록 ID와 제목이 건네진다. 같은 세션에서 다시 열면 아무것도 건네지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d2> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d3> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d5> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/hooks.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/hooks.rs a_file_with_spec_items_tells_them_once_by_any_path, a_new_file_in_a_new_folder_is_matched_by_its_code_location, each_spec_item_is_told_once_per_session_across_files (bake-verify.log at 593aabf: 287 passed, 0 failed)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-a1>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-a2>
+<urn:vg:intent:2026-12-10-file-open-intent-a2> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "A2" ;
+    vg:blockKind "A" ;
+    rdfs:label "걸린 것이 없는 파일과 대체된 항목은 아무것도 건네지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 413 ;
+    vg:hash "2f074169" ;
+    vg:text "연결이 없는 파일을 열면 출력이 없다. 다른 블록이 replaces로 대체한 블록은 나오지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d2> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d4> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/hooks.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/hooks.rs a_file_without_spec_items_and_a_replaced_item_tell_nothing (bake-verify.log at 593aabf: 287 passed, 0 failed)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-a2>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-a3>
+<urn:vg:intent:2026-12-10-file-open-intent-a3> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "A3" ;
+    vg:blockKind "A" ;
+    rdfs:label "새 import와 새 commit 뒤 경로표가 다시 만들어지고, cache를 지워도 같은 답이다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 420 ;
+    vg:hash "a48ea6c4" ;
+    vg:text "session-start로 색인을 만든 뒤 intent를 import하거나 기본 브랜치에 commit을 더하면 다음 파일 열기가 새 항목을 건넨다. .vg/cache를 지운 뒤에도 같은 출력이 나온다. 관찰 뒤 git status --short는 아무것도 보여 주지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d1> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d8> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/hooks.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/hooks.rs an_import_makes_the_index_stale_and_a_missing_index_gives_the_same_answer, a_new_commit_on_the_default_branch_is_told_at_the_next_file_open; engine/crates/vg-cli/tests/links.rs a_work_record_links_its_invariants_and_decisions_to_the_files_that_changed (bake-verify.log at 593aabf: 287 passed, 0 failed)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-a3>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-a4>
+<urn:vg:intent:2026-12-10-file-open-intent-a4> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "A4" ;
+    vg:blockKind "A" ;
+    rdfs:label "1단계의 10ms 기준을 지킨다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 427 ;
+    vg:hash "1eaea6bf" ;
+    vg:text "cargo xtask measure의 파일 열기 측정에 Intent 항목과 관찰한 연결을 더해도 중앙값 10ms 이하다." ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d1> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d3> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/xtask/src/main.rs" ]
+        [ vg:name "evidence" ; vg:value "cargo xtask measure at aad2bcd (engine code identical at 593aabf): file open, nothing named: median 6.7ms; first told: median 6.8ms; already told: median 6.6ms (10000 spec items, 5000 observed links, limit 10ms)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-a4>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-a5>
+<urn:vg:intent:2026-12-10-file-open-intent-a5> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "A5" ;
+    vg:blockKind "A" ;
+    rdfs:label "작업 기록은 실제로 바뀐 파일에만 불변 조건을 잇는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 434 ;
+    vg:hash "1183211e" ;
+    vg:text "임시 git 저장소의 main에 commit 하나로 intent 파일과 src/refund.rs를 함께 넣는다. 작업 기록은 예시 스펙의 불변 조건 I-3, 설계 결정 D-2와 files src/refund.rs, src/unused.rs다. src/refund.rs를 열면 I-3과 D-2가 건네지고 불변 조건이 먼저다. src/unused.rs를 열면 아무것도 없다. 같은 작업 기록의 M 블록은 관찰한 연결로 나오지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d6> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d7> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d9> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d12> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d13> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/links.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/links.rs a_work_record_links_its_invariants_and_decisions_to_the_files_that_changed (bake-verify.log at 593aabf: 287 passed, 0 failed)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-a5>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-a6>
+<urn:vg:intent:2026-12-10-file-open-intent-a6> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "A6" ;
+    vg:blockKind "A" ;
+    rdfs:label "Implements 줄은 그 commit이 바꾼 파일에 잇는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 441 ;
+    vg:hash "2af7d9a7" ;
+    vg:text "branch에서 Implements: <spec>:I-3 줄이 든 commit으로 src/pay.rs를 바꾸고 main에 merge한다. 그 commit이 바꾸지 않은 파일은 연결되지 않는다. 없는 항목을 가리키는 값은 건너뛴다. git 저장소가 아니면 hook은 at 연결만으로 답한다." ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d7> ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d10> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/links.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/links.rs an_implements_line_links_the_files_of_its_own_commit, a_squashed_implements_line_links_the_files_of_the_squash_commit, without_a_default_branch_only_code_locations_are_told (bake-verify.log at 593aabf: 287 passed, 0 failed)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-a6>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-a7>
+<urn:vg:intent:2026-12-10-file-open-intent-a7> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "A7" ;
+    vg:blockKind "A" ;
+    rdfs:label "파일 이름이 바뀌면 연결이 따라가고 지워지면 빠진다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 448 ;
+    vg:hash "a4fece5e" ;
+    vg:text "앞 기준(작업 기록 연결)의 저장소에서 main으로 src/refund.rs를 src/refunds/mod.rs로 옮기면 새 경로에서 I-3이 나오고 옛 경로에서는 없다. 그 파일을 지우면 표에서 빠진다." ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d11> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/links.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/links.rs a_renamed_file_keeps_its_links_and_a_removed_file_drops_them (bake-verify.log at 593aabf: 287 passed, 0 failed)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-a7>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-a8>
+<urn:vg:intent:2026-12-10-file-open-intent-a8> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "A8" ;
+    vg:blockKind "A" ;
+    rdfs:label "작업 기록 칸을 읽고 틀린 값은 칸 경로와 함께 거절한다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 455 ;
+    vg:hash "18add991" ;
+    vg:text "work가 없는 JSON은 지금처럼 읽힌다. items가 그 스펙에 없는 블록이면 work[0].items[1]처럼 칸 경로를 담은 오류다. 작업 기록은 intent 파일에 같은 순서로 저장되어 같은 JSON은 같은 바이트다. schema 파일이 새 칸을 보여 준다." ;
+    vg:covers <urn:vg:intent:2026-12-10-file-open-intent-d7> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-model/src/intent.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-model/src/intent.rs reads_an_export_without_work_as_before, reads_work_records_in_written_order, names_a_work_item_that_is_not_a_block_of_the_spec, the_schema_shows_the_work_field; engine/crates/vg-store/src/intent.rs work_records_are_written_after_the_items_in_order_and_read_back (bake-verify.log at 593aabf: 287 passed, 0 failed)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-a8>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-x1>
+<urn:vg:intent:2026-12-10-file-open-intent-x1> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "X1" ;
+    vg:blockKind "X" ;
+    rdfs:label "intent를 import해도 파일 색인은 그대로이고 hook은 아무것도 건네지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 201 ;
+    vg:hash "b3d1233f" ;
+    vg:text "색인 지문(list_fingerprint_sources)은 정해진 원본 파일 목록만 잰다. intent 폴더는 목록에 없다. 그래서 스펙을 새로 import해도 색인이 오래된 것으로 보이지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "vg intent import export.json; vg hook session-start; head -2 .vg/cache/file-index → 지문에 terms, actions, rules, facts, frame, judgments, inferred, vault.json만 있고 intent 파일이 없음. pre-tool hook 출력 없음, exit 0" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-x1>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-x2>
+<urn:vg:intent:2026-12-10-file-open-intent-x2> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "X2" ;
+    vg:blockKind "X" ;
+    rdfs:label "hook 경로를 at 경로로 바꾸려면 실제 경로로 바꾼 뒤 프로젝트 루트를 떼야 한다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 206 ;
+    vg:hash "c720f982" ;
+    vg:text "Claude Code는 절대 경로를 넘긴다. macOS의 /tmp는 /private/tmp를 가리킨다. vg가 아는 프로젝트 루트와 hook 경로의 앞부분이 다를 수 있다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "pre-tool hook에 file_path 세 가지(/private/tmp/…/src/refund.rs, /tmp/…/src/refund.rs, src/refund.rs)를 넣어 봄. python3 os.path.realpath 비교 → 프로젝트 루트 앞부분만 떼면 /tmp 경로는 맞지 않음(None). 실제 경로로 바꾸면 세 경우 모두 src/refund.rs. 아직 없는 파일 src/new.rs도 부모 폴더를 바꾸면 src/new.rs" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-x2>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-x3>
+<urn:vg:intent:2026-12-10-file-open-intent-x3> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "X3" ;
+    vg:blockKind "X" ;
+    rdfs:label "내보내기 읽기는 모르는 바깥 칸을 무시한다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 211 ;
+    vg:hash "e43191fe" ;
+    vg:text "read_spec_export는 format, spec, file, blocks만 꺼내고 다른 바깥 칸은 보지 않는다. 그래서 선택 칸을 더해도 지금의 vg는 그 칸을 무시하고 읽는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-model/src/intent.rs:307-330@c81b8c8" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-x3>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-x4>
+<urn:vg:intent:2026-12-10-file-open-intent-x4> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "X4" ;
+    vg:blockKind "X" ;
+    rdfs:label "bake task 파일은 구현할 블록과 고칠 파일을 이미 적는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 216 ;
+    vg:hash "e27966b8" ;
+    vg:text "task 파일의 units 칸에는 불변 조건과 설계 결정을 포함한 블록 ID가, files 칸에는 고칠 파일 경로가 있다. bake의 accept 단계는 실제로 바뀐 파일이 files 안에 있는지 확인한다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "docs/specs/2026-12-09-intent-layer-from-bake-spec/tasks/1-intent-contract.md:15-28@c81b8c8" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-x4>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-m1>
+<urn:vg:intent:2026-12-10-file-open-intent-m1> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "M1" ;
+    vg:blockKind "M" ;
+    rdfs:label "경로표 cache는 코드 위치 경로표를 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 249 ;
+    vg:hash "dd1260d5" ;
+    vg:text "경로표 한 줄은 \"저장소 상대 파일 경로 → 그 경로에 걸린 Intent 항목들\"이다. at에서 온 연결과 관찰한 연결을 함께 담는다. 경로표는 .vg/cache/intent-places에 파일 색인과 따로 둔다. 파일 색인의 형식은 1 그대로다." ;
+    vg:at "engine/crates/vg-verify/src/intent_places.rs#IntentPlaces" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "경로표 cache" ]
+        [ vg:name "rel" ; vg:value "hasPlaceTable" ]
+        [ vg:name "to" ; vg:value "코드 위치 경로표" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-m1>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-m2>
+<urn:vg:intent:2026-12-10-file-open-intent-m2> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "M2" ;
+    vg:blockKind "M" ;
+    rdfs:label "저장소는 Intent 항목의 코드 위치를 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 257 ;
+    vg:hash "e6f7b776" ;
+    vg:text "intent 폴더의 파일마다 항목의 ID, 스펙, 블록 ID, 종류, 제목, at, 대체하는 항목을 읽는다." ;
+    vg:at "engine/crates/vg-store/src/intent.rs#Store" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "저장소" ]
+        [ vg:name "rel" ; vg:value "readsPlacesOf" ]
+        [ vg:name "to" ; vg:value "Intent 항목" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-m2>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-m3>
+<urn:vg:intent:2026-12-10-file-open-intent-m3> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "M3" ;
+    vg:blockKind "M" ;
+    rdfs:label "파일 hook은 열린 파일에 걸린 Intent 항목을 건넨다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 265 ;
+    vg:hash "3716765e" ;
+    vg:text "기존 사실 출력과 같은 additionalContext에 줄을 더한다. 사실이 없고 Intent 항목만 있어도 건넨다. 불변 조건, 설계 결정, 설계 관계 순서다." ;
+    vg:at "engine/crates/vg-cli/src/hooks.rs#tell_about_the_file" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "파일 hook" ]
+        [ vg:name "rel" ; vg:value "tellsAbout" ]
+        [ vg:name "to" ; vg:value "Intent 항목" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-m3>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-m4>
+<urn:vg:intent:2026-12-10-file-open-intent-m4> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "M4" ;
+    vg:blockKind "M" ;
+    rdfs:label "스펙 내보내기는 작업 기록을 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 273 ;
+    vg:hash "1a6b8430" ;
+    vg:text "선택 칸 work. 한 줄은 블록 ID 목록 items와 저장소 상대 파일 경로 목록 files다. intent 파일에 함께 저장된다." ;
+    vg:at "engine/crates/vg-model/src/intent.rs#WorkRecord" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "스펙 내보내기" ]
+        [ vg:name "rel" ; vg:value "hasWorkRecord" ]
+        [ vg:name "to" ; vg:value "작업 기록" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-m4>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-m5>
+<urn:vg:intent:2026-12-10-file-open-intent-m5> a vg:IntentItem ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:blockId "M5" ;
+    vg:blockKind "M" ;
+    rdfs:label "관찰한 연결은 기본 브랜치 commit에서 온다" ;
+    vg:sourceFile "docs/specs/2026-12-10-file-open-intent/spec.html" ;
+    vg:line 281 ;
+    vg:hash "63afd47a" ;
+    vg:text "vg는 git을 불러 기본 브랜치의 commit, 바뀐 파일, 이름 바뀐 파일, Implements 줄을 읽는다. 결과는 .vg/cache/intent-links에 둔다." ;
+    vg:at "engine/crates/vg-cli/src/links.rs#refresh_links" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "관찰한 연결" ]
+        [ vg:name "rel" ; vg:value "comesFrom" ]
+        [ vg:name "to" ; vg:value "기본 브랜치 commit" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-m5>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-work1>
+<urn:vg:intent:2026-12-10-file-open-intent-work1> a vg:WorkRecord ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d7> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-a8> ;
+    vg:changesFile "engine/crates/vg-model/src/intent.rs" ;
+    vg:changesFile "engine/crates/vg-model/src/turtle.rs" ;
+    vg:changesFile "engine/crates/vg-model/src/vocab.rs" ;
+    vg:changesFile "engine/docs/schema/spec-export.schema.json" ;
+    vg:changesFile "engine/crates/vg-store/src/intent.rs" .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-work1>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-work2>
+<urn:vg:intent:2026-12-10-file-open-intent-work2> a vg:WorkRecord ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d1> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d2> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d3> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d4> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d5> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-a1> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-a2> ;
+    vg:changesFile "engine/crates/vg-verify/src/file_index.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/hooks.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/hooks.rs" .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-work2>
+
+# vg:begin <urn:vg:intent:2026-12-10-file-open-intent-work3>
+<urn:vg:intent:2026-12-10-file-open-intent-work3> a vg:WorkRecord ;
+    vg:spec "2026-12-10-file-open-intent" ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d6> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d7> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d8> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d9> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d10> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d11> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d12> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-d13> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-a3> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-a4> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-a5> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-a6> ;
+    vg:implements <urn:vg:intent:2026-12-10-file-open-intent-a7> ;
+    vg:changesFile "engine/crates/vg-cli/src/links.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/gitflow.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/hooks.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/links.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/hooks.rs" ;
+    vg:changesFile "engine/xtask/src/main.rs" .
+# vg:end <urn:vg:intent:2026-12-10-file-open-intent-work3>

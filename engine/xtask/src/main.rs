@@ -45,8 +45,33 @@ fn run_ci() -> anyhow::Result<()> {
         ],
     )?;
     run("cargo", &["test", "--workspace"])?;
+    check_own_specs()?;
     run("cargo", &["deny", "check"])?;
     write_schema(true)
+}
+
+fn check_own_specs() -> anyhow::Result<()> {
+    let Some(project) = find_root().parent().map(Path::to_owned) else {
+        return Ok(());
+    };
+    if !project.join(".vg").is_dir() {
+        println!("self-check skipped: this checkout has no .vg folder");
+        return Ok(());
+    }
+    let project = project.to_string_lossy().into_owned();
+    run(
+        "cargo",
+        &[
+            "run",
+            "--quiet",
+            "-p",
+            "vg-cli",
+            "--",
+            "verify",
+            "--project",
+            &project,
+        ],
+    )
 }
 
 fn write_schema(check_only: bool) -> anyhow::Result<()> {
@@ -317,7 +342,7 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
     if let Some(folder) = named.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    let recorded = format!("recorded line: {}", make_evidence_line(137));
+    let recorded = "recorded line";
     std::fs::write(&named, format!("{}\n", make_evidence_line(137)))?;
 
     let start = serde_json::json!({ "session_id": "measure-start", "cwd": project }).to_string();
@@ -340,8 +365,8 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
         "the first Read of {NAMED} told no spec items: {told}"
     );
     ensure!(
-        told.contains(&recorded) && !told.contains("no longer in this file"),
-        "the first Read of {NAMED} told no recorded line: {told}"
+        !told.contains(recorded),
+        "the first Read of {NAMED} told a recorded line that is still in the file: {told}"
     );
 
     let cases: [(&str, &str, bool); 3] = [
@@ -371,8 +396,8 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
                 "`{name}` told the wrong facts: {stdout}"
             );
             ensure!(
-                !expect_context || stdout.contains(&recorded),
-                "`{name}` told no recorded line: {stdout}"
+                !stdout.contains(recorded),
+                "`{name}` told a recorded line that is still in the file: {stdout}"
             );
             Ok(elapsed)
         })?;

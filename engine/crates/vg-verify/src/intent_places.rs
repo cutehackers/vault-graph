@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -12,9 +13,9 @@ pub const INTENT_LINKS: &str = "intent-links";
 
 pub const INTENT_PLACES: &str = "intent-places";
 
-pub const INTENT_PLACES_FORMAT: u32 = 3;
+pub const INTENT_PLACES_FORMAT: u32 = 4;
 
-const OBSERVED_KINDS: [&str; 2] = ["I", "D"];
+const LINKED_KINDS: [&str; 2] = ["I", "D"];
 
 #[must_use]
 pub fn list_place_sources(store: &Store) -> Vec<PathBuf> {
@@ -46,7 +47,7 @@ pub struct OtherEvidence {
 }
 
 impl IntentShown {
-    fn rank(&self) -> (usize, &str, u32, &str) {
+    fn rank(&self) -> (usize, Reverse<&str>, u32, &str) {
         let kind = match self.kind.as_str() {
             "I" => 0,
             "D" => 1,
@@ -58,7 +59,7 @@ impl IntentShown {
             .get(1..)
             .and_then(|digits| digits.parse().ok())
             .unwrap_or(0);
-        (kind, &self.spec, number, &self.block)
+        (kind, Reverse(self.spec.as_str()), number, &self.block)
     }
 }
 
@@ -164,11 +165,17 @@ impl IntentPlaces {
             }
             known.insert(item.iri.as_str(), shown);
         }
-        for (iri, path) in observed {
+        let worked = layer.work.iter().flat_map(|work| {
+            work.items
+                .iter()
+                .flat_map(|iri| work.files.iter().map(move |file| (iri, file)))
+        });
+        let observed = observed.iter().map(|(iri, path)| (iri, path));
+        for (iri, path) in worked.chain(observed) {
             let Some(shown) = known.get(iri.as_str()) else {
                 continue;
             };
-            if !OBSERVED_KINDS.contains(&shown.kind.as_str()) {
+            if !LINKED_KINDS.contains(&shown.kind.as_str()) {
                 continue;
             }
             if let Some(path) = normalize_place(path) {

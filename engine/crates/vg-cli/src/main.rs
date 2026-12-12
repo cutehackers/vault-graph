@@ -17,6 +17,7 @@ mod trace;
 mod trace_git;
 mod trace_status;
 mod viewer;
+mod why;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -175,6 +176,13 @@ enum Command {
     Trace {
         #[command(subcommand)]
         action: TraceCommand,
+    },
+    #[command(
+        about = "Show the approved spec items tied to a file: invariants, decisions and design relations, each with who decided it, its spec file and the items it replaced. With a line it also shows the definition around the line and the commit that brought the line in, and puts the items closest to them first. Reads only and calls no model"
+    )]
+    Why {
+        #[arg(help = "A file path, or `<file>:<line>`")]
+        target: String,
     },
     #[command(about = "Check one tool call and print the verdict")]
     Check {
@@ -597,6 +605,7 @@ fn main() -> ExitCode {
         Command::Trace {
             action: TraceCommand::Places { json },
         } => trace::show_trace_places(cli.project.as_deref(), json),
+        Command::Why { target } => why::show_why(cli.project.as_deref(), &target),
         Command::Check { tool, input } => commands::check(cli.project.as_deref(), tool, &input),
         Command::Models {
             action: ModelsAction::Start,

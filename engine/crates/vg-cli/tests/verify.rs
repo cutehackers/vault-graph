@@ -727,7 +727,7 @@ fn a4_test_name_with_the_id_converges_without_starting_a_test_process() {
 }
 
 #[test]
-fn a3_relation_converges_on_a_link_line_and_an_unmapped_concept_is_unchecked_with_a_candidate() {
+fn a3_relation_converges_on_a_link_line_and_a_concept_without_a_place_gets_no_line() {
     let dir = make_project();
     write_file(
         dir.path(),
@@ -757,7 +757,7 @@ fn a3_relation_converges_on_a_link_line_and_an_unmapped_concept_is_unchecked_wit
                 &[
                     ("from", "장부"),
                     ("rel", "records"),
-                    ("to", "환불 요청"),
+                    ("to", "배송"),
                     ("at", "src/ledger.rs#Ledger"),
                 ],
             ),
@@ -765,6 +765,7 @@ fn a3_relation_converges_on_a_link_line_and_an_unmapped_concept_is_unchecked_wit
     );
     let run = run_vg(dir.path(), &["verify"]);
     assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(!run.out.contains("add a line like"), "{}", run.out);
     let section = read_section(&run.out);
     assert!(
         section.contains(
@@ -774,11 +775,13 @@ fn a3_relation_converges_on_a_link_line_and_an_unmapped_concept_is_unchecked_wit
         "{}",
         run.out
     );
-    assert!(
-        section.contains(
-            &format!("Unchecked\t{SPEC}:M2\t.vg/ontology/concepts\t장부 is not in .vg/ontology/concepts; add a line like 장부: src/ledger.rs ({SPEC})")
-                .as_str()
-        ),
+    let ledger_lines: Vec<&&str> = section
+        .iter()
+        .filter(|line| line.contains(&format!("{SPEC}:M2\t")))
+        .collect();
+    assert_eq!(
+        ledger_lines,
+        vec![&format!("Convergence\t{SPEC}:M2\tsrc/ledger.rs\tpub struct Ledger;").as_str()],
         "{}",
         run.out
     );
@@ -792,6 +795,76 @@ fn a3_relation_converges_on_a_link_line_and_an_unmapped_concept_is_unchecked_wit
         "{}",
         run.out
     );
+}
+
+#[test]
+fn a10_without_a_concept_map_verify_prints_relation_lines_from_at() {
+    let dir = make_project();
+    assert!(!dir.path().join(".vg/ontology/concepts").exists());
+    write_file(
+        dir.path(),
+        "src/lib.rs",
+        "pub mod ledger;\npub mod order;\npub mod refund;\n",
+    );
+    write_file(
+        dir.path(),
+        "src/order.rs",
+        "pub struct Order {\n    pub refund: Option<crate::refund::RefundRequest>,\n}\n",
+    );
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub struct RefundRequest {\n    pub amount: u64,\n}\n",
+    );
+    write_file(dir.path(), "src/ledger.rs", "pub struct Ledger;\n");
+    let relate = |id: &str, from: &str, to: &str, at: &str| {
+        let mut fields = vec![("from", from), ("rel", "has"), ("to", to)];
+        if !at.is_empty() {
+            fields.push(("at", at));
+        }
+        make_block(id, &fields)
+    };
+    import(
+        dir.path(),
+        vec![
+            relate("M1", "주문", "환불 요청", "src/order.rs#Order"),
+            relate("M2", "환불 요청", "장부", "src/refund.rs#RefundRequest"),
+            relate("M3", "장부", "장부", "src/ledger.rs#Ledger"),
+            relate("M4", "장부", "배송", "src/ledger.rs#Ledger"),
+            relate("M5", "배송", "주문", ""),
+        ],
+    );
+    let run = run_vg(dir.path(), &["verify"]);
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert!(!run.out.contains("add a line like"), "{}", run.out);
+    let section = read_section(&run.out);
+    let relation_lines: Vec<&str> = section
+        .iter()
+        .copied()
+        .filter(|line| !line.contains("\tpub struct "))
+        .collect();
+    assert_eq!(
+        relation_lines,
+        vec![
+            format!(
+                "Convergence\t{SPEC}:M1\tsrc/order.rs\tpub refund: Option<crate::refund::RefundRequest>,"
+            ),
+            format!(
+                "Unchecked\t{SPEC}:M2\tsrc/refund.rs\tno line in src/refund.rs uses or links to 장부 (src/ledger.rs); the places of 환불 요청 come only from at; the places of 장부 come only from at"
+            ),
+            format!(
+                "Unchecked\t{SPEC}:M5\t.vg/ontology/intent/{SPEC}.ttl\t배송 has no place in an at or in .vg/ontology/concepts; at 없음"
+            ),
+        ],
+        "{}",
+        run.out
+    );
+    assert!(
+        section.iter().all(|line| !has_line_number(line)),
+        "{}",
+        run.out
+    );
+    assert!(!run.out.contains("Divergence"), "{}", run.out);
 }
 
 fn record_trace(project: &Path) -> String {

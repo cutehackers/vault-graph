@@ -1,0 +1,2023 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix vg: <urn:vg:ns:> .
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d1>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d1> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D1" ;
+    vg:blockKind "D" ;
+    rdfs:label "스펙 항목의 Convergence 결과만 기록한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 506 ;
+    vg:hash "d6e1bdf0" ;
+    vg:text "Absence, Invariant violation, Unchecked, Divergence는 기록하지 않는다. concept map 줄의 결과도 기록하지 않는다. X10(concept map 결과는 스펙 항목이 없음)에 따라 그 결과는 I1(연결마다 항목 하나)을 채울 수 없다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x10> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 7단계, 2026-12-11 요청)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d1>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d2>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d2> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D2" ;
+    vg:blockKind "D" ;
+    rdfs:label "검사 결과에 근거 줄 칸을 하나 더한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 514 ;
+    vg:hash "c6745e30" ;
+    vg:text "X9(근거 글이 언제나 한 줄은 아님) 때문에 지금 근거 글을 그대로 쓸 수 없다. 그래서 X1(검사 결과)에 줄 칸을 더한다. 정의 줄, 첫 시험 줄, import 줄을 담고, 없으면 비운다. 출력 형식은 그대로다. 이것이 I3(실제로 있는 한 줄)을 지킨다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x1> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x9> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i3> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (근거 글을 고치지 않고 줄을 따로 담는 편이 출력 형식을 지킨다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "vg-verify" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d2>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d3>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d3> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D3" ;
+    vg:blockKind "D" ;
+    rdfs:label "파일만 가리킨 Convergence는 근거 줄이 없으므로 기록하지 않고 센다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 522 ;
+    vg:hash "4f14f27f" ;
+    vg:text "at이 path만이면 \"파일이 있다\"가 판정의 전부다. D2(근거 줄 칸)가 비어 있다. 모양을 낮춰 이런 연결을 받으면 I1(근거 줄 하나)이 깨진다. 그래서 기록하지 않는다. 명령의 요약 줄에 \"근거 줄 없음 n개\"로 센다. 스펙 작성자가 path#Symbol로 쓰면 기록된다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x9> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (설계문서의 모양 \"근거 줄 하나\"를 낮추지 않는다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d3>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d4>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d4> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D4" ;
+    vg:blockKind "D" ;
+    rdfs:label "Trace는 스펙마다 .vg/ontology/trace/<spec-id>.ttl 하나에 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 529 ;
+    vg:hash "d3711dbb" ;
+    vg:text "X6(Intent layer 파일 형식)을 따른다. 연결마다 # vg:begin/# vg:end로 감싸고 항목, 자리, 파일 순으로 정렬해 lock 아래 통째로 원자적으로 쓴다. 연결이 없는 스펙은 파일이 없다. 이것이 I4(같은 입력이면 같은 바이트)를 지킨다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x6> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (brief의 가정: Intent처럼 ontology 아래 Turtle, 결정적 출력)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d4>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d5>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d5> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D5" ;
+    vg:blockKind "D" ;
+    rdfs:label "연결의 열쇠는 Intent 항목, 자리, 파일 셋이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 537 ;
+    vg:hash "2611ea20" ;
+    vg:text "한 항목이 a.rs#Foo와 a.rs#Bar 두 자리를 가질 수 있다. 그래서 항목과 파일만으로는 연결이 겹친다. 근거 줄과 commit은 열쇠가 아니라 값이다. 연결 IRI는 urn:vg:trace:<spec-id>-<block-id>-<열쇠 해시 8자리>로 열쇠에서만 만든다. 그래서 줄이 바뀌어도 IRI는 같다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11, 같은 연결의 갱신 질문에서 \"새 줄로 바꾼다\"를 고름)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d5>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D6" ;
+    vg:blockKind "D" ;
+    rdfs:label "commit C의 코드는 git에서 읽고, intent는 team이면 C에서 solo면 작업 폴더에서 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 544 ;
+    vg:hash "4ec0aee0" ;
+    vg:text "X2(읽기 함수를 받는 검사)에 git show C:./<path>를, 파일 목록은 git ls-tree -r C를 쓴다. X17(지금 verify는 작업 폴더를 읽음)과 달리 작업 폴더를 읽지 않아 I2(기록 브랜치 commit만)를 지킨다. team은 intent와 concept map도 C에서 글로 읽는다(X13). X12(solo는 intent가 기록에 없음) 때문에 solo는 작업 폴더에서 읽는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x2> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x12> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x13> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x17> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i2> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (5단계 검사를 바꾸지 않고 읽기 함수만 바꾼다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d7>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d7> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D7" ;
+    vg:blockKind "D" ;
+    rdfs:label "기록기는 하나이고, vg trace record 명령과 session-start hook이 부른다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 552 ;
+    vg:hash "1c88a781" ;
+    vg:text "X3(4단계의 이어 읽기)처럼 hook이 새 commit을 따라잡는다. hook은 D19(백그라운드로 띄우고 기다리지 않음)를 따른다. 명령이 있어 CI나 Claude Code 없는 사람도 돌린다. 이것이 I7(도구에 묶이지 않음)을 지킨다. hook은 X14(세션을 막지 않음)도 따른다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x3> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x14> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i7> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11: \"기본적으로 추천안을 승인한다. 하지만 hook은 agent 속에서 있으므로 성능을 고려하라.\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d7>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d8>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d8> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D8" ;
+    vg:blockKind "D" ;
+    rdfs:label "Trace 파일은 commit하지 않고, 팀원마다 같은 기록을 git 기록에서 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 560 ;
+    vg:hash "f3057ea3" ;
+    vg:text "I4(같은 입력이면 같은 바이트) 덕분에 team 모드의 팀원은 같은 기록 브랜치에서 같은 Trace를 얻는다. X11(4단계가 같은 이유로 cache에 둠)과 같은 판단이다. team 무시 목록(X16)에 ontology/trace/를 더한다. 기록기는 처음 쓰기 전에 그 줄이 없으면 더한다. solo는 .vg/ 전체가 이미 무시된다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x11> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x16> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11, 저장 질문에서 추천안 \"commit하지 않는다\"를 고름)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d8>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d9>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d9> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D9" ;
+    vg:blockKind "D" ;
+    rdfs:label "연결마다 따로 판정하고, commit 전체의 실패 수와 시험 보고서는 보지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 568 ;
+    vg:hash "0922ce97" ;
+    vg:text "한 commit에 다른 항목의 Absence가 있어도 Convergence인 연결은 기록한다. 기록기는 시험 보고서를 받지 않는다. 보고서는 git 기록에 없어서, 받으면 I4(같은 입력이면 같은 바이트)가 깨진다. 그래서 불변 조건의 연결은 X15(보고서 없이는 \"이름이 맞는 시험이 있다\")의 뜻으로 기록된다. 시험이 통과했는지는 기록 브랜치의 CI가 지킨다고 본다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x15> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11, 검증 통과의 뜻 질문에서 추천안을 고름)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d9>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D10" ;
+    vg:blockKind "D" ;
+    rdfs:label "새 first-parent commit은 하나도 건너뛰지 않고 오래된 순으로 검사한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 576 ;
+    vg:hash "8236026a" ;
+    vg:text "매 commit을 보아야 \"줄이 처음 확인된 commit\"이 누가 돌려도 같아 I4를 지킨다. team의 첫 실행은 intent가 처음 들어온 commit부터다(X3의 범위 찾기). solo는 X12와 D6(작업 폴더의 intent) 때문에 첫 실행 때의 tip부터다. 같은 git blob은 한 번만 분석한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x3> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x12> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11, 검사 범위 질문에서 추천안을 고름)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d11>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d11> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D11" ;
+    vg:blockKind "D" ;
+    rdfs:label "같은 줄이면 처음 commit을 두고, 다른 줄로 다시 Convergence이면 줄과 commit을 바꾸고, Convergence가 아니면 그대로 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 584 ;
+    vg:hash "9091f36c" ;
+    vg:text "열쇠는 D5(항목, 자리, 파일)다. 서명이 바뀌어 새 줄로 다시 맞으면 바꿔야 8단계가 옛 줄을 찾다 헛 경고를 내지 않는다. Absence가 되어도 연결은 남기고, 알리는 일은 8단계 Drift가 한다. 새 줄도 I3(실제로 있는 한 줄)을 지킨다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d5> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i3> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11, 같은 연결의 갱신 질문에서 \"새 줄로 바꾼다\"를 고름)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d11>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D12" ;
+    vg:blockKind "D" ;
+    rdfs:label "모양 검사는 쓰기 전에 하고, vg verify와 vg doctor에서도 Trace 파일 전체에 한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 592 ;
+    vg:hash "23c2c0fa" ;
+    vg:text "쓰기 전에 D16(모양 글)으로 검사해 위반한 연결은 버리고 알린다. 그래도 위반이 남으면 그 스펙 파일을 쓰지 않는다. verify와 doctor는 손으로 고쳤거나 깨진 파일까지 X5(SHACL 검사기)로 본다. verify는 X7 형식의 Broken trace 줄을 실패로 센다. 그래서 I1(넷이 하나씩)을 기계가 보장한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x5> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x7> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d16> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11, 모양 검사 시점 질문에서 추천안을 고름)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D13" ;
+    vg:blockKind "D" ;
+    rdfs:label "마지막으로 기록한 commit, 브랜치, 모드는 cache/trace-tip에 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 600 ;
+    vg:hash "21e28a0c" ;
+    vg:text "X3(4단계의 마지막 commit 기억)과 같다. 이 cache가 없거나, 그 commit이 지금 tip의 조상이 아니거나, D18(설정한 브랜치)이나 모드가 바뀌었거나, Trace 파일을 읽을 수 없으면 D10(첫 실행 범위)부터 다시 만든다. team 모드에서는 I4 덕분에 다시 만들어도 같은 결과다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x3> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d18> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (4단계 cache와 같은 방식)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D14" ;
+    vg:blockKind "D" ;
+    rdfs:label "백그라운드 기록은 화면에 찍지 않고, 명령은 이유를 찍고 실패로 끝낸다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 607 ;
+    vg:hash "80f3186a" ;
+    vg:text "D7(두 호출처)의 차이는 출력뿐이다. 백그라운드 실행은 X14처럼 아무것도 찍지 않고 결과를 D20(기록 상태)에만 남긴다. 명령은 기록한 commit 수, 바뀐 연결 수, 근거 줄 없음 수, 버린 연결을 찍고, 기록할 수 없으면 exit 1이다. 명령도 같은 상태를 남긴다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x14> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d7> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (hook은 조용하고 실패해도 열어 둔다는 기존 규칙)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d15>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d15> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D15" ;
+    vg:blockKind "D" ;
+    rdfs:label "결정 기록 0071을 쓰고 ARCHITECTURE를 고친다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 614 ;
+    vg:hash "246a47ef" ;
+    vg:text "X8(엔진 문서 규칙)에 따라 영어로 쓴다. ARCHITECTURE의 Files, Intent layer, Configuration(기록 브랜치 칸), CLI commands, Hooks, cargo xtask measure 절에 Trace를 더한다. 결정 0068의 한계 절 \"7단계가 근거 줄을 붙인다\"는 새 결정을 가리키게 한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x8> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (엔진 규칙)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d15>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d16>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d16> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D16" ;
+    vg:blockKind "D" ;
+    rdfs:label "모양 글은 vg-model의 상수이고, 모양 검사는 vg-verify가 RuleChecker로 한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 621 ;
+    vg:hash "0399b7c0" ;
+    vg:text "X5(기존 SHACL 검사기)를 쓴다. 모양은 4절 표의 개수 그대로다. I6(vg-verify는 쓰지 않음)을 지킨다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x5> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (계층 규칙)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d16>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d17>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d17> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D17" ;
+    vg:blockKind "D" ;
+    rdfs:label "얕은 clone에서는 기록하지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 628 ;
+    vg:hash "2b53972f" ;
+    vg:text "D10(모든 commit을 봄)은 기록 전체가 필요하다. 얕은 clone에서 읽을 수 있는 commit만 보면 I4(같은 바이트)가 깨진다. 그래서 git rev-parse --is-shallow-repository가 true면 기록하지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (일부 기록으로 만든 Trace는 다른 사람과 다르다)" ]
+        [ vg:name "status" ; vg:value "proposed" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d17>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d18>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d18> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D18" ;
+    vg:blockKind "D" ;
+    rdfs:label "기록 브랜치는 vg setup --branch로 정해 config.toml에 두고, 4단계도 같은 설정을 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 635 ;
+    vg:hash "60bc1bbe" ;
+    vg:text "vg setup --branch <name>은 .vg/config.toml에 브랜치를 쓴다. 이 파일은 team이 함께 쓰므로 팀원이 같은 브랜치를 쓴다. --branch가 없으면 setup은 그때 X3(지금 찾는 순서)으로 찾은 브랜치를 쓰고 찍는다. 나중에 손이나 setup으로 바꿀 수 있다. 설정이 없는 프로젝트는 지금 찾는 순서로 물러난다. Trace 기록기와 4단계 cache/intent-links 관찰이 같은 설정을 읽는다. 브랜치가 바뀌면 두 기록 모두 새 브랜치로 처음부터 다시 만든다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x3> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11: \"기본 브랜치가 아니라 설정시 사용자가 지정한 브랜치\"; 후속 답 \"설정 하나를 4단계도 씀\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d18>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D19" ;
+    vg:blockKind "D" ;
+    rdfs:label "session-start는 tip이 움직였는지만 보고, 움직였으면 기록기를 백그라운드로 띄우고 바로 돌아간다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 643 ;
+    vg:hash "1ca04798" ;
+    vg:text "hook은 git rev-parse 한 번으로 기록 브랜치 tip을 읽어 D13(마지막 기록 commit)과 비교한다. 같으면 아무것도 하지 않는다. 다르면 vg trace record를 떨어진(detached) 프로세스로 띄우고 기다리지 않는다. 이미 다른 기록기가 기록기 lock을 잡고 있으면 새 기록기는 바로 끝난다. hook은 X14(세션을 막지 않음)를 지킨다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x14> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11, hook 성능 후속 질문에서 추천안을 고름)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D20" ;
+    vg:blockKind "D" ;
+    rdfs:label "기록기는 cache/trace-status에 상태를 남기고, 다음 hook이 끝남과 실패를 Claude에게 한 번 알린다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 651 ;
+    vg:hash "69aa1ca3" ;
+    vg:text "상태는 running, done, failed 가운데 하나와 기록한 마지막 commit, 건수, 오류 글을 가진다. vg trace status와 vg doctor가 이것을 보인다. D19(백그라운드 실행)가 끝나거나 실패한 뒤 처음 도는 prompt나 pre-tool hook이 additionalContext로 한 번 알린다. 알린 상태에는 표시를 남겨 다시 알리지 않는다. running인데 기록기 프로세스가 없으면 failed로 본다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11: \"기록이 끝나는지 알 수 있어야 한다.\")" ]
+        [ vg:name "status" ; vg:value "decided" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d21>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d21> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "D21" ;
+    vg:blockKind "D" ;
+    rdfs:label "cargo xtask measure에 session-start의 Trace 확인 시간을 더하고 한도를 둔다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 659 ;
+    vg:hash "b0a6e183" ;
+    vg:text "1단계 measure처럼 D19(tip 확인과 띄우기)의 시간을 tip이 그대로일 때와 움직였을 때로 나눠 잰다. 한도는 중앙값 50 ms로 두고, 넘으면 measure가 실패한다. 이 숫자는 가정이며 첫 측정 뒤 고칠 수 있다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (spec gate 2026-12-11, \"성능을 고려하라\"), 가정 (한도 숫자)" ]
+        [ vg:name "status" ; vg:value "decided" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d21>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "I1" ;
+    vg:blockKind "I" ;
+    rdfs:label "연결마다 Intent 항목 하나, 파일 하나, 근거 줄 하나, commit 하나가 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 456 ;
+    vg:hash "fe6cbf73" ;
+    vg:text "SHACL 모양 검사가 이것을 기계로 확인한다. 근거 줄이나 commit 없이 들어간 연결은 Trace 파일 전체에서 0개다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x5> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 7단계, 2026-12-11 요청)" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i2>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i2> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "I2" ;
+    vg:blockKind "I" ;
+    rdfs:label "기록되는 commit은 기록 브랜치의 first-parent commit뿐이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 463 ;
+    vg:hash "ec70cd68" ;
+    vg:text "기록 브랜치는 D18(설정한 브랜치)이다. 작업 폴더의 파일, 작업 브랜치의 commit, 리뷰 중인 브랜치는 기록에 들어가지 않는다. squash나 rebase로 들어온 경우에도 기록되는 hash는 기록 브랜치에 있는 hash다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x3> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d18> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 7단계, 2026-12-11 요청)" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i2>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i3>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i3> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "I3" ;
+    vg:blockKind "I" ;
+    rdfs:label "근거 줄은 기록된 commit의 그 파일에 실제로 있는 한 줄이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 470 ;
+    vg:hash "f804add6" ;
+    vg:text "앞뒤 공백만 뗀다. \" 외 N개\"나 \" (보고서 통과)\" 같은 덧붙인 말은 들어가지 않는다. 파일 경로 자체는 근거 줄이 아니다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x9> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (8단계가 근거 줄이 아직 있는지만 본다)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i3>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "I4" ;
+    vg:blockKind "I" ;
+    rdfs:label "같은 기록 브랜치 기록과 같은 intent 입력이면 Trace 파일은 바이트까지 같다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 476 ;
+    vg:hash "1374e2ba" ;
+    vg:text "타임스탬프, 실행한 사람, 실행 시각이 들어가지 않는다. 언제 누가 기록을 불렀는지에 따라 결과가 달라지지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x6> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (Intent layer 파일과 같은 결정적 출력 규칙)" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i5>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i5> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "I5" ;
+    vg:blockKind "I" ;
+    rdfs:label "기록은 한 번 들어간 연결을 지우지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 483 ;
+    vg:hash "ab8428b0" ;
+    vg:text "기록이 바꾸는 것은 D11(갱신 규칙)에 따른 근거 줄과 commit뿐이다. 예외는 Trace를 처음부터 다시 만들 때다. 기록 브랜치 기록이 다시 쓰였거나 설정한 브랜치가 바뀐 경우다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d11> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (설계문서 8단계 \"연결은 지우지 않음\"), 가정 (기록기도 같은 규칙을 따른다)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i5>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i6>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i6> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "I6" ;
+    vg:blockKind "I" ;
+    rdfs:label "vg-verify는 Trace 파일을 쓰지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 489 ;
+    vg:hash "dc80d0c2" ;
+    vg:text "vg-verify는 검사와 모양 검사만 한다. 파일 쓰기는 vg-store, 순서와 명령은 vg-cli가 맡는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x5> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x8> ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "가정 (ARCHITECTURE 계층 규칙)" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i6>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i7>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i7> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "I7" ;
+    vg:blockKind "I" ;
+    rdfs:label "기록은 모델을 부르지 않고, bake도 Claude Code도 없이 돈다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 496 ;
+    vg:hash "9f25abdd" ;
+    vg:text "필요한 것은 vg 실행 파일과 git뿐이다." ;
+    vg:fields (
+        [ vg:name "by" ; vg:value "사람 (2026-12-10, 특정 도구에 묶이지 않는 방법)" ]
+        [ vg:name "area" ; vg:value "global" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i7>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a1>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a1> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A1" ;
+    vg:blockKind "A" ;
+    rdfs:label "모양 검사는 네 칸 가운데 하나가 없거나 둘이거나 commit 모양이 틀린 연결을 잡는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 791 ;
+    vg:hash "452885f0" ;
+    vg:text "항목, 파일, 근거 줄, commit을 하나씩 뺀 경우, 근거 줄이 둘인 경우, 근거 줄이 빈 글인 경우, commit이 40자리 16진수가 아닌 경우는 각각 위반이다. 넷이 하나씩 맞는 연결은 통과한다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d16> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-verify/tests/trace_shape.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-verify/tests/trace_shape.rs: rejects_a_link_without_an_item, rejects_a_link_without_a_file, rejects_a_link_without_an_evidence_line, rejects_a_link_without_a_commit, rejects_a_link_with_two_evidence_lines, rejects_a_link_with_an_empty_evidence_line, rejects_a_commit_that_is_not_forty_lowercase_hex_digits, passes_a_link_with_each_field_once (bake-verify.log at 9d199e6: 36 test results ok, 0 FAILED)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a1>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a2>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a2> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A2" ;
+    vg:blockKind "A" ;
+    rdfs:label "작업 브랜치의 구현은 기록되지 않고, main에 merge된 뒤에 merge commit으로 기록된다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 798 ;
+    vg:hash "fa0323f2" ;
+    vg:text "작업 브랜치에서 돌리면 Trace가 없고, 작업 폴더만의 변경도 기록되지 않는다. merge 뒤에는 merge commit hash와 근거 줄로 연결이 생긴다. Absence 항목과 concept map 줄은 없다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i2> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d1> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d7> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a2_work_branch_and_work_folder_are_not_recorded_until_the_merge_commit (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a2>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a3>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a3> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A3" ;
+    vg:blockKind "A" ;
+    rdfs:label "두 clone에서 기록한 Trace가 바이트까지 같고, cache를 지우고 다시 만들어도 같다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 805 ;
+    vg:hash "efc9cab3" ;
+    vg:text "team 저장소의 두 clone에서 기록한 Trace가 같고, cache와 Trace를 지우고 다시 기록해도 같다. 줄이 바뀐 연결의 IRI는 그대로다. git status에 Trace가 나오지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d4> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d5> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d8> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a3_two_clones_and_a_rebuild_write_the_same_bytes_and_keep_the_iri (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a3>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a4>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a4> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A4" ;
+    vg:blockKind "A" ;
+    rdfs:label "근거 줄은 그 commit의 파일에 그대로 있는 한 줄이고 verify 출력은 그대로다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 812 ;
+    vg:hash "786b3544" ;
+    vg:text "기록된 근거 줄마다 git show <commit>:<file>의 어떤 줄을 앞뒤 공백만 뗀 것과 같다. \" 외 N개\"나 \" (보고서 통과)\"가 붙지 않는다. vg verify의 결과 줄은 이 변경 전과 같다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i3> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d2> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs, engine/crates/vg-verify/tests/intent_check.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a2_… and a6_… (assert_lines_are_in_their_commits); engine/crates/vg-verify/tests/intent_check.rs: i3_first_test_line_carries_no_count_or_report_words, d2_definition_line_fills_the_line_and_a_file_place_leaves_it_empty, d2_import_line_fills_the_line_and_absence_leaves_it_empty; existing verify output tests unchanged (bake assertions: none)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a4>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a5>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a5> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A5" ;
+    vg:blockKind "A" ;
+    rdfs:label "파일만 가리킨 at은 기록되지 않고 요약에서 세어진다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 819 ;
+    vg:hash "13ab3b6c" ;
+    vg:text "at: src/a.rs인 항목은 Trace에 없고, 명령 출력에 \"근거 줄 없음 1\"이 나온다. exit code는 0이다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d3> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f4> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a5_a_place_naming_only_a_file_is_counted_and_not_recorded (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a5>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a6>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a6> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A6" ;
+    vg:blockKind "A" ;
+    rdfs:label "같은 줄은 처음 commit을 두고, 바뀐 줄은 새 commit으로 바뀌고, 사라진 구현은 연결을 남긴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 826 ;
+    vg:hash "d8914a22" ;
+    vg:text "main의 commit 넷: 둘째가 다른 파일만 고치면 commit은 첫째 그대로, 셋째가 정의 줄을 바꾸면 셋째로, 넷째가 정의를 지워도 셋째 그대로다. 항목을 대체하는 스펙을 import해도 연결은 남는다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d11> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i5> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f10> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a6_same_line_keeps_the_first_commit_a_new_line_moves_it_and_a_gone_line_stays (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a6>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a7>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a7> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A7" ;
+    vg:blockKind "A" ;
+    rdfs:label "쓰기 전 모양 검사에서 틀린 연결은 버려지고 나머지만 쓰인다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 833 ;
+    vg:hash "c272c209" ;
+    vg:text "빈 근거 줄을 가진 연결을 섞어 쓰기 함수에 넘기면 그 연결만 빠지고, 버린 연결을 알리는 줄이 하나 나온다. 써진 파일은 모양 검사를 통과한다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f5> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/src/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/src/trace.rs: a7_a_link_that_breaks_the_shape_is_dropped_and_told_and_the_rest_is_written (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a7>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a8>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a8> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A8" ;
+    vg:blockKind "A" ;
+    rdfs:label "손으로 근거 줄을 지운 Trace는 verify에서 실패하고 다음 기록이 다시 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 840 ;
+    vg:hash "f24fb4ff" ;
+    vg:text "vg verify가 Broken trace 줄을 찍고 exit 1이다. vg doctor도 그 파일을 알린다. 이어서 vg trace record를 돌리면 파일이 원래 바이트로 돌아온다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f6> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/verify.rs, engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/verify.rs: a8_a_trace_without_its_evidence_line_is_a_broken_trace_failure_without_line_numbers; engine/crates/vg-cli/tests/trace.rs: a8_a_hand_removed_evidence_line_fails_verify_is_named_by_doctor_and_record_restores_it (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a8>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a9>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a9> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A9" ;
+    vg:blockKind "A" ;
+    rdfs:label "team은 commit의 intent로 지난 기록부터, solo는 작업 폴더의 intent로 첫 실행 tip부터 기록한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 847 ;
+    vg:hash "a0260eff" ;
+    vg:text "team 저장소에서 intent가 들어온 commit 뒤의 commit마다 그때의 intent로 판정한다. solo 저장소의 첫 실행은 tip 하나만 기록한다. vg share로 team이 되면 다음 기록이 처음부터 다시 만든다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f12> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a9_team_judges_each_commit_with_its_own_intent, a9_solo_records_the_first_tip_with_the_folder_intent_and_sharing_rebuilds, d10_a_team_history_without_intent_checks_no_commit_until_intent_arrives (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a9>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a10>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a10> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A10" ;
+    vg:blockKind "A" ;
+    rdfs:label "session-start 뒤 백그라운드 기록이 끝나면 Trace가 생기고, 기록 브랜치가 없으면 명령만 실패한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 854 ;
+    vg:hash "607c9d55" ;
+    vg:text "main에 새 commit이 있으면 session-start는 출력 없이 exit 0이고, 백그라운드 기록이 끝난 뒤 Trace가 생긴다. 기록 브랜치가 없으면 hook은 출력 없이 exit 0, 명령은 설정값이나 찾아본 이름을 찍고 exit 1이다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d7> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f1> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/hooks.rs, engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/hooks.rs: a22_a10_session_start_returns_before_a_slow_recording_that_then_writes_the_trace, f1_without_a_record_branch_session_start_starts_no_recorder; engine/crates/vg-cli/tests/trace.rs: f1_without_a_record_branch_the_command_names_what_it_tried_and_fails (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a10>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a11>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a11> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A11" ;
+    vg:blockKind "A" ;
+    rdfs:label "얕은 clone에서는 기록하지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 861 ;
+    vg:hash "d72d4165" ;
+    vg:text "--depth 1로 clone한 저장소에서 명령은 exit 1이고 Trace 파일이 생기지 않는다. 백그라운드 기록은 상태에 failed를 남긴다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d17> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f2> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a11_a_shallow_clone_records_nothing (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a11>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a12>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a12> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A12" ;
+    vg:blockKind "A" ;
+    rdfs:label "main 기록이 다시 쓰이면 Trace를 처음부터 다시 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 868 ;
+    vg:hash "dbabbed6" ;
+    vg:text "기록 뒤 main을 앞 commit으로 되돌리고 다른 commit을 올리면, 다음 기록의 Trace에 사라진 commit의 hash가 없다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f3> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a12_rewritten_history_rebuilds_without_the_lost_commit (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a12>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a13>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a13> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A13" ;
+    vg:blockKind "A" ;
+    rdfs:label "lock을 다른 쪽이 잡고 있으면 아무것도 쓰지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 875 ;
+    vg:hash "b47ca8a2" ;
+    vg:text ".vg/.lock을 잡은 채 명령을 돌리면 2초 뒤 exit 1이다. Trace 파일과 cache/trace-tip은 그대로다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f7> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d4> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a13_a_held_store_lock_writes_nothing_and_fails_after_two_seconds (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a13>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a14>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a14> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A14" ;
+    vg:blockKind "A" ;
+    rdfs:label "team 무시 목록에 ontology/trace/가 있고, 없던 프로젝트에는 기록기가 더한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 882 ;
+    vg:hash "3eebb7fe" ;
+    vg:text "vg init과 vg share가 쓰는 team 목록에 줄이 있다. 줄이 없는 .vg/.gitignore에서 기록하면 줄 하나만 더해지고 사람이 적은 줄은 그대로다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d8> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f8> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/sharing.rs, engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/sharing.rs: PERSONAL list with ontology/trace/; engine/crates/vg-cli/tests/trace.rs: a14_an_old_team_ignore_list_gets_only_the_trace_line (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a14>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a15>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a15> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A15" ;
+    vg:blockKind "A" ;
+    rdfs:label "한 commit에서 깨진 intent 파일은 그 스펙만 건너뛴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 889 ;
+    vg:hash "2e108d3f" ;
+    vg:text "스펙 둘 가운데 하나의 intent 파일이 깨진 commit에서도 다른 스펙의 연결은 기록된다. 명령은 깨진 스펙과 commit을 한 줄로 알린다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f9> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d9> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a15_a_broken_intent_file_skips_only_its_spec_and_names_it_with_the_commit (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a15>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a16>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a16> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A16" ;
+    vg:blockKind "A" ;
+    rdfs:label "squash merge와 rebase merge 뒤에도 기록 브랜치의 hash만 기록된다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 896 ;
+    vg:hash "daa95126" ;
+    vg:text "squash merge 뒤 연결의 commit은 squash commit이다. rebase merge로 commit 둘이 들어오면 줄이 처음 나타난 commit이 기록된다. PR 브랜치에만 있던 hash는 Trace에 없다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f11> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i2> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a16_squash_and_rebase_merges_record_only_hashes_of_the_record_branch (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a16>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a17>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a17> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A17" ;
+    vg:blockKind "A" ;
+    rdfs:label "파일 이름이 바뀌면 새 연결이 생기고 옛 연결은 남는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 903 ;
+    vg:hash "9de4f947" ;
+    vg:text "git mv src/a.rs src/b.rs와 at 수정이 main에 들어가면 src/b.rs 연결이 생기고 src/a.rs 연결도 남는다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f13> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d5> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a17_a_renamed_file_gets_a_new_link_and_keeps_the_old_one (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a17>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a18>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a18> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A18" ;
+    vg:blockKind "A" ;
+    rdfs:label "다른 항목이 Absence인 commit에서도 Convergence 연결은 기록된다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 910 ;
+    vg:hash "e5e645e2" ;
+    vg:text "스펙의 항목 둘 가운데 하나만 구현한 commit이 main에 들어가면 구현한 항목의 연결 하나가 기록된다. 명령에 --test-report 칸은 없다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d9> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a18_a_commit_with_an_absent_item_still_records_the_converged_one (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a18>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a19>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a19> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A19" ;
+    vg:blockKind "A" ;
+    rdfs:label "계층 규칙과 문서가 맞다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 917 ;
+    vg:hash "6e8a1adf" ;
+    vg:text "vg-verify의 새 코드는 파일을 쓰지 않는다. 기록기는 모델 crate에 기대지 않는다. ARCHITECTURE의 Files, Intent layer, CLI commands, Hooks 절과 결정 0068의 한계 절이 새 결정을 가리킨다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i6> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i7> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d15> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: cargo xtask ci를 돌리고, vg-verify와 Trace 기록기가 파일 쓰기와 vg-build를 쓰지 않는지, engine/ARCHITECTURE.md와 결정 기록 0071이 이 스펙과 맞는지 읽어 본다" ]
+        [ vg:name "evidence" ; vg:value "수동: run `cargo xtask ci`, read that vg-verify/src/trace_shape.rs writes no files and the recorder (vg-cli trace.rs, trace_git.rs, trace_status.rs) uses no vg-build, and compare engine/ARCHITECTURE.md and decision 0071 with the spec (reviewer read: consistent)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a19>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a20>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a20> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A20" ;
+    vg:blockKind "A" ;
+    rdfs:label "첫 기록과 이어 기록의 시간을 잰다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 924 ;
+    vg:hash "af876cdd" ;
+    vg:text "백그라운드 기록이 얼마나 걸리는지 남긴다. 이 시간에는 한도가 없다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: first-parent commit이 1,000개쯤인 저장소에서 첫 vg trace record와 새 commit 하나 뒤 vg trace record의 시간을 재어 engine/docs/verification.md에 적는다" ]
+        [ vg:name "evidence" ; vg:value "수동: time the first `vg trace record` and the one after a new commit on a ~1,000-commit repo; engine/docs/verification.md records 16.41 s and 0.28 to 0.29 s" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a20>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a21>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a21> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A21" ;
+    vg:blockKind "A" ;
+    rdfs:label "실제 저장소의 Trace 전체가 모양 검사를 통과한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 931 ;
+    vg:hash "8fd4d89e" ;
+    vg:text "설계문서의 끝난 기준이다. 근거 줄이나 commit 없이 들어간 연결이 0개임을 verify가 확인한다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: 이 저장소에서 vg trace record를 돌린 뒤 vg verify를 돌려 Broken trace 줄이 0개인지 본다" ]
+        [ vg:name "evidence" ; vg:value "수동: in a repository with a .vg folder, run `vg trace record` then `vg verify` and check for 0 `Broken trace` lines (this repo has no .vg)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a21>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a22>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a22> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A22" ;
+    vg:blockKind "A" ;
+    rdfs:label "session-start는 기록을 기다리지 않고 돌아간다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 938 ;
+    vg:hash "fc994d74" ;
+    vg:text "기록에 몇 초 걸리는 저장소에서 session-start는 기록이 끝나기 전에 exit 0으로 돌아오고, 그때 상태는 running이다. tip이 그대로면 기록기를 띄우지 않고 상태도 바꾸지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d7> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/hooks.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/hooks.rs: a22_a10_session_start_returns_before_a_slow_recording_that_then_writes_the_trace, a22_an_unmoved_tip_starts_no_recorder_and_keeps_the_status (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a22>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a23>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a23> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A23" ;
+    vg:blockKind "A" ;
+    rdfs:label "백그라운드 기록의 끝남과 실패는 다음 hook이 한 번만 알린다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 945 ;
+    vg:hash "0b40ed18" ;
+    vg:text "기록이 done이 된 뒤 첫 prompt hook의 additionalContext에 끝남과 건수가 한 번 나오고, 둘째 hook에는 없다. failed와 running인데 프로세스가 없는 경우도 오류 글과 함께 한 번 나온다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f15> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/hooks.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/hooks.rs: a23_a_finished_recording_is_told_once_at_the_next_prompt, a23_f15_a_failure_and_a_stopped_recorder_are_told_once_at_the_next_tool_call, a23_a_running_recorder_is_not_told (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a23>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a24>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a24> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A24" ;
+    vg:blockKind "A" ;
+    rdfs:label "vg trace status와 vg doctor가 기록 상태를 보인다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 952 ;
+    vg:hash "908e56da" ;
+    vg:text "running, done, failed 각각에서 두 명령이 상태, 마지막 commit, 건수를 찍는다. failed면 오류 글도 찍는다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs, engine/crates/vg-cli/tests/commands.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a24_trace_status_and_doctor_show_done_failed_and_running; engine/crates/vg-cli/tests/commands.rs: doctor_names_the_record_branch_and_shows_the_trace_status (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a24>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a25>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a25> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A25" ;
+    vg:blockKind "A" ;
+    rdfs:label "setup이 기록 브랜치를 쓰고, Trace와 4단계가 같은 브랜치를 따르며, 바뀌면 다시 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 959 ;
+    vg:hash "a4086368" ;
+    vg:text "vg setup --branch release는 config.toml에 release를 쓰고, 없이 돌리면 찾은 브랜치를 쓰고 찍는다. 설정이 없으면 지금 순서로 찾는다. release에만 있는 commit이 Trace와 cache/intent-links에 함께 반영된다. 설정을 main으로 바꾸면 둘 다 main 기준으로 다시 만들어진다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d18> ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f14> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs, engine/crates/vg-cli/tests/links.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a25_the_configured_branch_is_recorded_and_a_change_rebuilds; engine/crates/vg-cli/tests/links.rs: setup_writes_the_named_branch_and_a_later_setup_keeps_it, setup_without_a_branch_writes_the_branch_it_finds, a_commit_only_on_the_set_branch_is_linked_and_a_new_branch_rebuilds_the_links (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a25>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a26>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a26> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A26" ;
+    vg:blockKind "A" ;
+    rdfs:label "기록기가 돌고 있을 때 띄운 기록기는 바로 끝난다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 966 ;
+    vg:hash "b9c2e122" ;
+    vg:text "cache/trace-lock을 잡은 채 명령을 돌리면 \"이미 기록 중\"과 exit 1이고 상태는 바뀌지 않는다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f16> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "engine/crates/vg-cli/tests/trace.rs" ]
+        [ vg:name "evidence" ; vg:value "engine/crates/vg-cli/tests/trace.rs: a26_a_held_recorder_lock_ends_at_once_and_leaves_the_status (bake-verify.log: ok)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a26>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a27>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a27> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "A27" ;
+    vg:blockKind "A" ;
+    rdfs:label "measure가 session-start의 Trace 확인 시간을 재고 한도를 넘으면 실패한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 973 ;
+    vg:hash "583f0145" ;
+    vg:text "두 경우 모두 중앙값 50 ms 이하다." ;
+    vg:covers <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d21> ;
+    vg:fields (
+        [ vg:name "check" ; vg:value "수동: cargo xtask measure를 돌려 session-start Trace 확인 시간(tip 그대로, tip 움직임)의 중앙값이 한도 안인지 본다" ]
+        [ vg:name "evidence" ; vg:value "command `cargo xtask measure` (run by reviewer before this commit; 9d199e6 does not touch the session-start path): \"session start, tip unchanged: median 15.2ms\" and \"session start, tip moved: median 19.7ms\", both under the 50 ms limit; the measure did not fail" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a27>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f1>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f1> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F1" ;
+    vg:blockKind "F" ;
+    rdfs:label "git이 없거나 기록 브랜치를 찾지 못하면 아무것도 기록하지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 669 ;
+    vg:hash "26d87f7e" ;
+    vg:text "설정한 브랜치가 저장소에 없거나, 설정이 없고 찾는 순서의 이름도 모두 없을 때다. hook은 기록기를 띄우지 않는다. vg trace record는 설정값이나 찾아본 이름들을 찍고 exit 1이며, 상태에 failed를 남긴다. vg doctor도 이것을 알린다. 이미 있는 Trace 파일은 그대로 둔다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d7> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d18> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f1>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f2>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f2> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F2" ;
+    vg:blockKind "F" ;
+    rdfs:label "얕은 clone에서는 기록하지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 674 ;
+    vg:hash "072cc0d4" ;
+    vg:text "명령은 \"기록 전체가 없음, git fetch --unshallow 후 다시\"를 찍고 exit 1이다. 백그라운드 기록은 같은 이유를 상태에 failed로 남긴다. CI가 기본값인 depth 1로 받으면 여기에 걸린다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d17> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f2>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f3>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f3> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F3" ;
+    vg:blockKind "F" ;
+    rdfs:label "기록 브랜치 기록이 다시 쓰이면 Trace를 처음부터 다시 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 679 ;
+    vg:hash "de7e7f7f" ;
+    vg:text "마지막으로 기록한 commit이 새 tip의 조상이 아니면 force push 같은 일이 있었던 것이다. 이때만 I5(연결을 지우지 않음)의 예외로 Trace를 버리고 다시 만든다. 사라진 commit을 가리키던 연결은 남지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i5> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f3>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f4>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f4> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F4" ;
+    vg:blockKind "F" ;
+    rdfs:label "근거 줄이 없는 Convergence는 기록하지 않고 센다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 684 ;
+    vg:hash "45dbe2bb" ;
+    vg:text "파일만 가리킨 at이 여기에 든다. 명령은 \"근거 줄 없음 n개\"를 찍는다. 실패가 아니다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d3> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f4>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f5>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f5> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F5" ;
+    vg:blockKind "F" ;
+    rdfs:label "쓰기 전 모양 검사에서 틀린 연결은 버린다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 689 ;
+    vg:hash "4d42474c" ;
+    vg:text "버린 연결마다 항목과 파일과 위반 내용을 한 줄로 찍는다. 버린 뒤에도 위반이 남으면 그 스펙 파일은 옛 내용을 그대로 둔다. 다음 기록이 다시 시도한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f5>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f6>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f6> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F6" ;
+    vg:blockKind "F" ;
+    rdfs:label "손으로 고쳤거나 깨진 Trace 파일은 verify에서 실패하고 다음 기록이 다시 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 694 ;
+    vg:hash "f0388061" ;
+    vg:text "vg verify는 Broken trace 줄을 찍고 exit 1이다. vg doctor는 같은 문제와 \"vg trace record로 다시 만듦\"을 찍는다. 기록기는 읽을 수 없는 Trace 파일을 만나면 처음부터 다시 만든다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f6>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f7>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f7> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F7" ;
+    vg:blockKind "F" ;
+    rdfs:label "다른 vg가 lock을 2초 넘게 잡으면 쓰지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 699 ;
+    vg:hash "156b19e5" ;
+    vg:text "명령은 exit 1, 백그라운드 기록은 상태에 failed를 남긴다. 쓰기는 원자적이라 반쯤 쓴 파일이 남지 않는다. cache/trace-tip은 파일을 다 쓴 뒤에만 바꾼다. 그래서 다음 실행이 같은 commit부터 다시 한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d4> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f7>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f8>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f8> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F8" ;
+    vg:blockKind "F" ;
+    rdfs:label "기존 team 프로젝트의 .vg/.gitignore에 trace 줄이 없으면 기록기가 더한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 704 ;
+    vg:hash "6c10b6f0" ;
+    vg:text "이 단계 전에 만든 team 프로젝트에는 줄이 없다. 기록기가 첫 쓰기 전에 더한다. 그 뒤 git status에는 .vg/.gitignore 한 줄 변경만 보인다. 이 변경은 commit해야 다른 팀원에게도 간다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d8> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f8>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f9>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f9> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F9" ;
+    vg:blockKind "F" ;
+    rdfs:label "어떤 commit에서 intent 파일 하나가 깨져 있으면 그 스펙만 건너뛴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 709 ;
+    vg:hash "471251cd" ;
+    vg:text "다른 스펙의 연결은 그 commit에서 그대로 기록한다. 깨진 스펙의 연결은 바뀌지 않는다. 명령은 그 스펙과 commit을 한 줄로 알린다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d9> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f9>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f10>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f10> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F10" ;
+    vg:blockKind "F" ;
+    rdfs:label "항목이 대체되거나 스펙이 지워져도 연결은 남는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 714 ;
+    vg:hash "360011d6" ;
+    vg:text "대체된 항목은 검사가 건너뛰므로 더는 갱신되지 않는다. 연결은 마지막 근거 줄과 commit으로 남는다. 이것을 어떻게 보일지는 8단계가 정한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d11> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i5> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f10>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f11>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f11> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F11" ;
+    vg:blockKind "F" ;
+    rdfs:label "squash merge와 rebase merge는 기록 브랜치에 생긴 hash를 기록한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 719 ;
+    vg:hash "5a2a310c" ;
+    vg:text "squash merge는 PR 브랜치의 hash를 버린다. 기록기는 처음부터 기록 브랜치 hash만 보므로 상관없다. rebase merge로 commit 여러 개가 first-parent 줄에 서면 하나씩 검사한다. merge commit은 merge 결과 파일로 검사한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i2> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f11>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f12>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f12> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F12" ;
+    vg:blockKind "F" ;
+    rdfs:label "solo와 team 사이를 옮기면 Trace를 처음부터 다시 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 724 ;
+    vg:hash "19e55217" ;
+    vg:text "모드가 바뀌면 intent를 읽는 곳이 바뀐다. cache/trace-tip에 적힌 모드와 지금 모드가 다르면 다시 만든다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f12>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f13>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f13> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F13" ;
+    vg:blockKind "F" ;
+    rdfs:label "파일 이름이 바뀌면 새 파일에 새 연결이 생기고 옛 연결은 남는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 729 ;
+    vg:hash "72d5a21f" ;
+    vg:text "열쇠에 파일이 들어 있어서 이름이 바뀐 파일은 다른 연결이 된다. 옛 연결은 지우지 않는다. 옛 파일의 근거 줄이 사라진 것은 8단계 Drift가 알린다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d5> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d11> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i5> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f13>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f14>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f14> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F14" ;
+    vg:blockKind "F" ;
+    rdfs:label "설정한 브랜치를 바꾸면 Trace와 4단계 연결을 처음부터 다시 만든다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 734 ;
+    vg:hash "d73ac038" ;
+    vg:text "cache/trace-tip의 브랜치와 설정이 다르면 다음 기록이 새 브랜치로 다시 만든다. 4단계 cache/intent-links도 같은 때 다시 만든다. 옛 브랜치에만 있던 commit의 연결은 남지 않는다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d18> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f14>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f15>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f15> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F15" ;
+    vg:blockKind "F" ;
+    rdfs:label "백그라운드 기록이 실패하거나 중간에 죽으면 다음 hook이 한 번 알린다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 739 ;
+    vg:hash "a1d7e607" ;
+    vg:text "오류는 상태의 failed와 오류 글로 남는다. 프로세스가 죽어 running만 남으면 다음 hook이 프로세스가 없음을 보고 failed로 바꾼다. 다음 prompt나 pre-tool hook이 Claude에게 한 번 알리고, 같은 실패는 다시 알리지 않는다. 다음 세션의 session-start가 다시 띄운다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f15>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f16>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f16> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "F16" ;
+    vg:blockKind "F" ;
+    rdfs:label "기록기가 이미 돌고 있으면 새로 띄운 기록기는 바로 끝난다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 744 ;
+    vg:hash "d4e2d175" ;
+    vg:text "세션 둘을 잇달아 열거나 명령과 hook이 겹치면 생긴다. 뒤에 온 기록기는 기록기 lock(cache/trace-lock)을 보고 상태를 바꾸지 않고 끝난다. 이 lock은 파일 쓰기용 .vg/.lock과 따로다. 명령으로 돌렸으면 \"이미 기록 중\"을 찍고 exit 1이다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f16>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r1>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r1> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "R1" ;
+    vg:blockKind "R" ;
+    rdfs:label "첫 기록은 길 수 있고, 그동안 Trace는 낡은 채로 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 752 ;
+    vg:hash "381cc8ac" ;
+    vg:text "재지 않았다. 첫 실행은 intent 이후 모든 commit을 검사하므로, 끝날 때까지 Trace는 옛 내용이다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r1>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r2>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r2> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "R2" ;
+    vg:blockKind "R" ;
+    rdfs:label "설계 관계의 근거 줄은 import를 증명하는 줄이 아닐 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 767 ;
+    vg:hash "5d8698b2" ;
+    vg:text "X9처럼 대상 이름이 든 줄이 없으면 import 범위의 첫 줄로 물러난다. 빈도는 확인하지 못했다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x9> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d2> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r2>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r3>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r3> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "R3" ;
+    vg:blockKind "R" ;
+    rdfs:label "보고서 없이 기록한 불변 조건 연결은 시험 통과를 뜻하지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 772 ;
+    vg:hash "e6700af8" ;
+    vg:text "기록 브랜치에 CI가 없는 프로젝트에서는 실패하는 시험도 Convergence로 기록된다. 설계문서의 \"검증을 통과한\"을 사람이 더 엄격하게 뜻했다면 이 결정이 틀리다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x15> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d9> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r3>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r4>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r4> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "R4" ;
+    vg:blockKind "R" ;
+    rdfs:label "같은 글의 줄이 한 파일에 여러 번 있으면 근거 줄 하나가 어느 줄인지 모른다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 777 ;
+    vg:hash "54c4e049" ;
+    vg:text "줄 번호가 없어 흔한 줄은 Drift가 사라짐을 놓칠 수 있다. 재지 않았다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d2> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i3> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r4>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r6>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r6> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "R6" ;
+    vg:blockKind "R" ;
+    rdfs:label "solo 모드에서 지금 intent로 지난 commit을 판정하면 그때와 다른 판정일 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 782 ;
+    vg:hash "0ac327d8" ;
+    vg:text "solo는 첫 실행 뒤에만 기록하므로 영향이 작다. 그래도 기록 사이에 스펙을 다시 import하면 그 사이 commit은 새 intent로 판정된다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r6>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r7>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r7> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "R7" ;
+    vg:blockKind "R" ;
+    rdfs:label "떨어진 프로세스가 Claude Code 종료와 함께 끝날 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 757 ;
+    vg:hash "a192764e" ;
+    vg:text "macOS에서 시험하지 않았다. 죽으면 다음 hook이 failed로 알리고 다음 세션이 다시 시작한다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r7>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r8>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r8> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "R8" ;
+    vg:blockKind "R" ;
+    rdfs:label "measure 한도 50 ms는 잰 값이 아니다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 762 ;
+    vg:hash "a51108e5" ;
+    vg:text "git 프로세스 하나의 시간을 재지 않았다." ;
+    vg:basedOn <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d21> .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r8>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x1>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x1> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X1" ;
+    vg:blockKind "X" ;
+    rdfs:label "검사 결과는 이미 commit 칸을 가지지만 찍지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/brief-facts.md" ;
+    vg:line 5 ;
+    vg:hash "bd6980f8" ;
+    vg:text "`IntentFinding`은 판정, 스펙 ID, 블록 ID, 자리, 파일, 근거 글, commit을 가진다. 출력 줄에는 commit이 나오지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/intent_check.rs:38-47@213d93f, engine/ARCHITECTURE.md:200@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x1>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x2>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x2> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X2" ;
+    vg:blockKind "X" ;
+    rdfs:label "Intent 검사는 파일 읽기를 함수로 받는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/brief-facts.md" ;
+    vg:line 10 ;
+    vg:hash "57f28f62" ;
+    vg:text "`check_intent_section`은 `|path| std::fs::read(dir.join(path))`를 넘긴다. 이 함수만 바꾸면 다른 commit의 파일을 읽힐 수 있다. 새 연결 검사는 이미 비교 기준 commit을 `git show`로 읽는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/intent.rs:186-231@213d93f, engine/crates/vg-cli/src/gitflow.rs:320-328@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x2>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x3>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x3> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X3" ;
+    vg:blockKind "X" ;
+    rdfs:label "4단계 코드가 기본 브랜치 찾기와 first-parent 순회와 이어 읽기를 이미 한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/brief-facts.md" ;
+    vg:line 15 ;
+    vg:hash "6480f93b" ;
+    vg:text "기본 브랜치는 origin/HEAD, origin/main, origin/master, main, master 순서로 찾는다. 마지막으로 읽은 commit은 `cache/intent-links`에 둔다. 그 commit이 새 tip의 조상이 아니면 처음부터 다시 읽는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/links.rs:12-18@213d93f, engine/crates/vg-cli/src/links.rs:216-262@213d93f, engine/crates/vg-cli/src/links.rs:335-384@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x3>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x4>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x4> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X4" ;
+    vg:blockKind "X" ;
+    rdfs:label "solo 모드는 .vg 전체를 git에서 빼고, team 모드는 ontology 아래 원본을 commit한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/brief-facts.md" ;
+    vg:line 20 ;
+    vg:hash "04456ae8" ;
+    vg:text "`git ls-files .vg/ontology`가 아무것도 찍지 않으면 solo 모드다. 결정 0066은 team 모드에서 한 사람만의 기억(`.vg/mine/`)을 지금 만들지 않기로 했다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/docs/decisions/0066-solo-mode-and-team-mode.md:3-9@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x4>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x5>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x5> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X5" ;
+    vg:blockKind "X" ;
+    rdfs:label "SHACL 검사기는 모양 글과 데이터 글을 받아 위반 목록을 돌려준다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/brief-facts.md" ;
+    vg:line 25 ;
+    vg:hash "50431af4" ;
+    vg:text "`RuleChecker::find_violations(shapes_ttl, data_ttl)`의 기본 구현 `ShaclChecker`는 rudof를 쓴다. 계층 규칙상 vg-verify는 파일을 쓰지 않는다. 쓰기는 vg-store, 명령은 vg-cli가 맡는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/checker.rs:17-68@213d93f, engine/ARCHITECTURE.md:20-27@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x5>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x6>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x6> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X6" ;
+    vg:blockKind "X" ;
+    rdfs:label "Intent layer 파일은 결정적인 Turtle이고 블록마다 표시 줄로 감싼다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/brief-facts.md" ;
+    vg:line 30 ;
+    vg:hash "1c00dd5d" ;
+    vg:text "항목 IRI는 `urn:vg:intent:<spec-id>-<block-id>`이다. 같은 입력이면 바이트가 같고 타임스탬프가 없다. 엔진이 쓴 블록은 `# vg:begin`과 `# vg:end` 사이에 있다. `ontology/.gitattributes`는 `*.ttl merge=union`이다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/ARCHITECTURE.md:83@213d93f, engine/ARCHITECTURE.md:117@213d93f, engine/ARCHITECTURE.md:173@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x6>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x7>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x7> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X7" ;
+    vg:blockKind "X" ;
+    rdfs:label "verify 결과 줄에는 줄 번호가 없다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/brief-facts.md" ;
+    vg:line 35 ;
+    vg:hash "bfab0c92" ;
+    vg:text "형식은 `<status>\\t<spec-id>:<block-id>\\t<file>\\t<evidence>`이다. 사람은 2026-12-10에 줄 번호를 빼기로 골랐다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/ARCHITECTURE.md:190@213d93f, engine/crates/vg-cli/src/intent.rs:125-133@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x7>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x8>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x8> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X8" ;
+    vg:blockKind "X" ;
+    rdfs:label "엔진 코드는 주석이 없고, 바뀌면 결정 기록과 ARCHITECTURE를 함께 고친다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/brief-facts.md" ;
+    vg:line 40 ;
+    vg:hash "5c9dc2c9" ;
+    vg:text "이름은 동사로 시작하고, 라이브러리 crate는 thiserror를 쓴다. `cargo xtask ci`가 주석과 이름을 검사한다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/ARCHITECTURE.md:353-373@213d93f, AGENTS.md" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x8>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x9>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x9> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X9" ;
+    vg:blockKind "X" ;
+    rdfs:label "Convergence의 근거 글은 언제나 코드 한 줄이지는 않다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/code.md" ;
+    vg:line 5 ;
+    vg:hash "1f0c6015" ;
+    vg:text "`at`이 파일만 가리키면 근거 글은 그 파일 경로다. 줄이 아니다. `at`이 `#Symbol`이면 근거 글은 정의 줄을 앞뒤 공백만 뗀 것이다. 불변 조건의 근거 글은 첫 시험 줄에 \" 외 N개\", \" (보고서 통과)\", 메모가 붙을 수 있다. 설계 관계의 근거 글은 import가 걸친 줄 가운데 대상 이름이 든 줄이다. 그런 줄이 없으면 첫 줄로 물러난다. 원래 줄 글은 검사 안에 있지만 `IntentFinding`에 따로 담기지 않는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/intent_check.rs:222-250@213d93f, engine/crates/vg-verify/src/invariant_check.rs:669-724@213d93f, engine/crates/vg-verify/src/invariant_check.rs:741-746@213d93f, engine/crates/vg-verify/src/code_graph.rs:31-43@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x9>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x10>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x10> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X10" ;
+    vg:blockKind "X" ;
+    rdfs:label "concept map 줄의 결과는 스펙 ID와 블록 ID가 비어 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/code.md" ;
+    vg:line 10 ;
+    vg:hash "776335dd" ;
+    vg:text "concept map 한 줄의 결과는 `spec`과 `block`이 빈 글이다. 출력은 `concepts:<name>`으로 바꿔 찍는다. 이런 결과에는 Intent layer 항목이 없다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/relation_check.rs:80-88@213d93f, engine/crates/vg-cli/src/intent.rs:135-147@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x10>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x11>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x11> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X11" ;
+    vg:blockKind "X" ;
+    rdfs:label "4단계는 연결 파일을 저장소에 두면 매 세션 바뀌고 브랜치끼리 충돌한다고 보고 cache에만 두었다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/code.md" ;
+    vg:line 15 ;
+    vg:hash "c7e0e109" ;
+    vg:text "결정 0068은 \"git 기록이 다시 만들 재료를 이미 다 가진다\"를 이유로 들었다. 같은 결정의 한계 절은 \"7단계가 이 연결에 근거 줄을 붙인다\"고 적었다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md:11@213d93f, engine/docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md:16@213d93f, engine/docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md:26@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x11>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x12>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x12> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X12" ;
+    vg:blockKind "X" ;
+    rdfs:label "solo 모드에서는 intent 파일이 git 기록에 없다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/code.md" ;
+    vg:line 20 ;
+    vg:hash "9d027c8b" ;
+    vg:text "solo 모드의 `.vg/.gitignore`는 `*`로 시작한다. 그래서 `.vg/` 아래는 commit되지 않는다. 지난 commit의 intent 파일을 `git show`로 읽을 수 없다. team 모드에서는 읽을 수 있다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md:22@213d93f, engine/crates/vg-store/src/store.rs:463-484@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x12>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x13>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x13> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X13" ;
+    vg:blockKind "X" ;
+    rdfs:label "intent 파일과 concept map은 글에서 바로 읽을 수 있다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/code.md" ;
+    vg:line 25 ;
+    vg:hash "f40c2977" ;
+    vg:text "`read_intent_text(path, text)`와 `read_concept_text(text)`는 파일이 아닌 글을 받는다. 4단계는 이미 `git show <commit>:<path>`로 읽은 intent 글을 `read_intent_text`에 넣는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/intent.rs:165-169@213d93f, engine/crates/vg-store/src/concepts.rs:82-90@213d93f, engine/crates/vg-cli/src/links.rs:291-297@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x13>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x14>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x14> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X14" ;
+    vg:blockKind "X" ;
+    rdfs:label "session-start hook은 4단계 연결을 갱신하고, 실패해도 세션을 막지 않는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/code.md" ;
+    vg:line 30 ;
+    vg:hash "56bec60b" ;
+    vg:text "`handle_session_start`는 `refresh_links`를 부른다. `refresh_links`는 git이나 기본 브랜치가 없으면 조용히 돌아간다. 쓰기에 실패하면 stderr에 한 줄을 남긴다. hook은 내부 오류에도 exit 0으로 끝난다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/hooks.rs:302-312@213d93f, engine/crates/vg-cli/src/links.rs:335-384@213d93f, engine/ARCHITECTURE.md:306@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x14>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x15>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x15> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X15" ;
+    vg:blockKind "X" ;
+    rdfs:label "시험 보고서가 없으면 불변 조건의 Convergence는 \"이름이 맞는 시험이 있다\"는 뜻이다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/code.md" ;
+    vg:line 35 ;
+    vg:hash "8dba7d33" ;
+    vg:text "보고서가 없으면 시험 줄을 찾기만 해도 Convergence다. 보고서가 있으면 그 시험이 통과해야 Convergence다. 실패는 Invariant violation, 없음이나 건너뜀은 Absence가 된다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-verify/src/invariant_check.rs:741-746@213d93f, engine/crates/vg-verify/src/invariant_check.rs:680-724@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x15>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x16>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x16> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X16" ;
+    vg:blockKind "X" ;
+    rdfs:label "team 모드의 무시 목록은 ontology 아래 log, proposed, held만 뺀다. 빠진 줄은 init과 setup이 더한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/code.md" ;
+    vg:line 40 ;
+    vg:hash "0ba69b09" ;
+    vg:text "`IGNORED` 목록에 없는 `ontology/` 아래 새 폴더는 team 모드에서 commit 대상이 된다. `write_ignore`는 목록의 줄 가운데 파일에 없는 줄만 뒤에 더한다. 사람이 적은 줄은 그대로 둔다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-store/src/store.rs:29-37@213d93f, engine/crates/vg-store/src/store.rs:463-484@213d93f, engine/crates/vg-store/src/store.rs:453@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x16>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x17>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x17> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X17" ;
+    vg:blockKind "X" ;
+    rdfs:label "`vg verify`는 지금 작업 폴더 파일을 읽고, 비교 기준 commit만 git에서 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/code.md" ;
+    vg:line 45 ;
+    vg:hash "f2b85d8c" ;
+    vg:text "프로젝트 파일 목록은 `git ls-files --cached --others`로 얻는다. 결과의 commit 칸에는 `HEAD`를 넣는다. 작업 폴더가 HEAD와 달라도 그렇다. 비교 기준 commit의 파일은 `git ls-tree`와 `git show <base>:./<path>`로 읽는다." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "engine/crates/vg-cli/src/gitflow.rs:225-252@213d93f, engine/crates/vg-cli/src/gitflow.rs:320-328@213d93f, engine/crates/vg-cli/src/gitflow.rs:383-396@213d93f" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x17>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x18>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x18> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "X18" ;
+    vg:blockKind "X" ;
+    rdfs:label "spec gate에서 버린 대안과 그 이유" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/research/gate-alternatives.md" ;
+    vg:line 5 ;
+    vg:hash "3de9035b" ;
+    vg:text "- 기록을 부르는 곳: hook만(CI와 Claude Code 없는 사람이 기록 못 함), 명령만(잊으면 멈춤, CI 설정 필요), git post-merge hook(서버 merge는 로컬 hook을 부르지 않음, clone마다 설치).\n- 저장: 다음 PR에 싣기(기록이 merge 하나만큼 늦고 `merge=union`이 근거 줄을 둘로 만들어 모양 검사가 깨짐), CI 봇 push(main 쓰기 권한 필요, 봇 commit 건너뛰기 규칙 필요, CI 서비스에 묶임). 고른 쪽이 잃는 것: GitHub 화면에서 Trace를 볼 수 없다.\n- 검증 통과의 뜻: commit 전체 실패 0 요구(관계없는 Absence 하나가 모든 기록을 막음), `--test-report` 받기(팀원마다 기록이 달라지고 지난 commit에 쓸 수 없음).\n- 검사 범위: tip만 보기, 첫 실행을 최근 100개로 줄이기. 둘 다 commit이 \"누가 vg를 돌린 때\"가 되어 팀원끼리 기록이 다르다.\n- 갱신: 처음 기록을 끝까지 두기(리팩터링마다 헛 Drift), 이력을 모두 쌓기(\"근거 줄 하나\" 모양과 맞지 않고 파일이 커짐).\n- 모양 검사: 쓰기 전에만(저장된 파일을 확인 못 함), verify에서 경고만(CI가 멈추지 않음)." ;
+    vg:fields (
+        [ vg:name "source" ; vg:value "spec gate 2026-12-11 (사람의 답)" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-x18>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m1>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m1> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M1" ;
+    vg:blockKind "M" ;
+    rdfs:label "Trace 기록기는 기록 브랜치의 commit을 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 368 ;
+    vg:hash "d9baefab" ;
+    vg:text "기록기는 새 vg-cli 모듈이다. 4단계의 first-parent 순회를 같이 쓴다." ;
+    vg:at "engine/crates/vg-cli/src/trace.rs" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "Trace 기록기" ]
+        [ vg:name "rel" ; vg:value "readsCommitOf" ]
+        [ vg:name "to" ; vg:value "기록 브랜치" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m1>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m2>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m2> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M2" ;
+    vg:blockKind "M" ;
+    rdfs:label "Trace 연결은 Intent 항목을 가리킨다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 400 ;
+    vg:hash "4496ac45" ;
+    vg:text "연결 하나는 Intent 항목 하나를 가리킨다." ;
+    vg:at "engine/crates/vg-model/src/trace.rs#TraceLink" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "Trace 연결" ]
+        [ vg:name "rel" ; vg:value "traces" ]
+        [ vg:name "to" ; vg:value "Intent 항목" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m2>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m3>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m3> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M3" ;
+    vg:blockKind "M" ;
+    rdfs:label "Trace 연결은 근거 줄을 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 408 ;
+    vg:hash "60633a0e" ;
+    vg:text "근거 줄은 파일 경로와 그 파일의 한 줄 글이다." ;
+    vg:at "engine/crates/vg-model/src/trace.rs#TraceLink" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "Trace 연결" ]
+        [ vg:name "rel" ; vg:value "hasEvidenceLine" ]
+        [ vg:name "to" ; vg:value "근거 줄" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m3>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m4>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m4> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M4" ;
+    vg:blockKind "M" ;
+    rdfs:label "Trace 연결은 그 줄이 확인된 기록 브랜치 commit을 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 416 ;
+    vg:hash "cbf75711" ;
+    vg:text "commit은 기록 브랜치의 first-parent commit이다." ;
+    vg:at "engine/crates/vg-model/src/trace.rs#TraceLink" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "Trace 연결" ]
+        [ vg:name "rel" ; vg:value "recordedAt" ]
+        [ vg:name "to" ; vg:value "기록 브랜치 commit" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m4>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m5>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m5> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M5" ;
+    vg:blockKind "M" ;
+    rdfs:label "검사 결과는 사람이 읽는 근거 글과 따로 근거 줄을 가진다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 424 ;
+    vg:hash "4c29792a" ;
+    vg:text "출력 줄의 근거 글은 지금 그대로 둔다. 새 줄 칸은 화면에 찍지 않는다." ;
+    vg:at "engine/crates/vg-verify/src/intent_check.rs#IntentFinding" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "검사 결과" ]
+        [ vg:name "rel" ; vg:value "hasEvidenceLine" ]
+        [ vg:name "to" ; vg:value "근거 줄" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m5>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m6>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m6> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M6" ;
+    vg:blockKind "M" ;
+    rdfs:label "Trace 모양 검사는 Trace 연결의 모양을 검사한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 432 ;
+    vg:hash "6504689a" ;
+    vg:text "모양 글은 vg-model의 상수이고, 검사는 기존 RuleChecker로 한다." ;
+    vg:at "engine/crates/vg-verify/src/trace_shape.rs" ;
+    vg:at "engine/crates/vg-model/src/trace.rs" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "Trace 모양 검사" ]
+        [ vg:name "rel" ; vg:value "validates" ]
+        [ vg:name "to" ; vg:value "Trace 연결" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m6>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m7>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m7> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M7" ;
+    vg:blockKind "M" ;
+    rdfs:label "저장소는 Trace 파일을 읽고 쓴다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 440 ;
+    vg:hash "cb301171" ;
+    vg:text "스펙마다 파일 하나를 lock과 원자적 쓰기로 통째로 쓴다." ;
+    vg:at "engine/crates/vg-store/src/trace.rs" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "저장소" ]
+        [ vg:name "rel" ; vg:value "writesTraceOf" ]
+        [ vg:name "to" ; vg:value "Trace 연결" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m7>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m8>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m8> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M8" ;
+    vg:blockKind "M" ;
+    rdfs:label "session-start hook은 Trace 기록기를 백그라운드로 띄운다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 448 ;
+    vg:hash "f20ee72f" ;
+    vg:text "tip이 움직였을 때만 띄우고 기다리지 않는다. 명령 vg trace record는 같은 기록기를 앞에서 돌린다." ;
+    vg:at "engine/crates/vg-cli/src/hooks.rs#handle_session_start" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "session-start hook" ]
+        [ vg:name "rel" ; vg:value "startsInBackground" ]
+        [ vg:name "to" ; vg:value "Trace 기록기" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m8>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m9>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m9> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M9" ;
+    vg:blockKind "M" ;
+    rdfs:label "프로젝트 설정은 기록 브랜치를 정한다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 376 ;
+    vg:hash "1280c8e6" ;
+    vg:text ".vg/config.toml의 칸 하나다. vg setup --branch가 쓴다." ;
+    vg:at "engine/crates/vg-store/src/config.rs" ;
+    vg:at "engine/crates/vg-cli/src/setup.rs" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "프로젝트 설정" ]
+        [ vg:name "rel" ; vg:value "namesRecordBranch" ]
+        [ vg:name "to" ; vg:value "기록 브랜치" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m9>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m10>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m10> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M10" ;
+    vg:blockKind "M" ;
+    rdfs:label "4단계 연결 관찰도 기록 브랜치를 따른다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 384 ;
+    vg:hash "e2072dca" ;
+    vg:text "설정이 있으면 그 브랜치를, 없으면 지금 찾는 순서를 쓴다." ;
+    vg:at "engine/crates/vg-cli/src/links.rs#find_default_tip" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "4단계 연결 관찰" ]
+        [ vg:name "rel" ; vg:value "followsBranch" ]
+        [ vg:name "to" ; vg:value "기록 브랜치" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m10>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m11>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m11> a vg:IntentItem ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:blockId "M11" ;
+    vg:blockKind "M" ;
+    rdfs:label "Trace 기록기는 기록 상태를 남기고 hook과 doctor가 읽는다" ;
+    vg:sourceFile "docs/specs/2026-12-11-trace-layer-on-default-branch/spec.html" ;
+    vg:line 392 ;
+    vg:hash "c9f1df95" ;
+    vg:text "상태는 cache/trace-status에 있다." ;
+    vg:at "engine/crates/vg-cli/src/trace.rs" ;
+    vg:at "engine/crates/vg-cli/src/hooks.rs" ;
+    vg:fields (
+        [ vg:name "from" ; vg:value "Trace 기록기" ]
+        [ vg:name "rel" ; vg:value "writesStatus" ]
+        [ vg:name "to" ; vg:value "기록 상태" ]
+    ) .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-m11>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work1>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work1> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d5> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d16> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:changesFile "engine/crates/vg-model/src/trace.rs" ;
+    vg:changesFile "engine/crates/vg-model/src/lib.rs" ;
+    vg:changesFile "engine/crates/vg-model/src/vocab.rs" ;
+    vg:changesFile "engine/crates/vg-model/tests/trace.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work1>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work2>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work2> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d2> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i3> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a4> ;
+    vg:changesFile "engine/crates/vg-verify/src/intent_check.rs" ;
+    vg:changesFile "engine/crates/vg-verify/src/invariant_check.rs" ;
+    vg:changesFile "engine/crates/vg-verify/src/relation_check.rs" ;
+    vg:changesFile "engine/crates/vg-verify/tests/intent_check.rs" ;
+    vg:changesFile "engine/crates/vg-verify/tests/import_resolve.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/intent.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work2>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work3>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work3> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d16> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i6> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a1> ;
+    vg:changesFile "engine/crates/vg-verify/src/trace_shape.rs" ;
+    vg:changesFile "engine/crates/vg-verify/src/lib.rs" ;
+    vg:changesFile "engine/crates/vg-verify/tests/trace_shape.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work3>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work4>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work4> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d4> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d8> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f7> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f8> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a14> ;
+    vg:changesFile "engine/crates/vg-store/src/trace.rs" ;
+    vg:changesFile "engine/crates/vg-store/src/config.rs" ;
+    vg:changesFile "engine/crates/vg-store/src/store.rs" ;
+    vg:changesFile "engine/crates/vg-store/src/lib.rs" ;
+    vg:changesFile "engine/crates/vg-store/tests/trace.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/sharing.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/flow.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work4>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work5>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work5> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d18> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f14> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a25> ;
+    vg:changesFile "engine/crates/vg-cli/src/setup.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/links.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/links.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work5>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work6>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work6> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d17> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f1> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f11> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i2> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i7> ;
+    vg:changesFile "engine/crates/vg-cli/src/trace_git.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work6>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work7>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work7> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f3> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f12> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f15> ;
+    vg:changesFile "engine/crates/vg-cli/src/trace_status.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work7>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work8>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work8> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d1> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d3> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d5> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d6> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d7> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d9> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d10> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d11> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d13> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d17> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f1> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f2> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f3> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f4> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f5> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f6> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f7> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f8> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f9> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f10> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f11> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f12> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f13> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f14> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f16> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i2> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i4> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i5> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i7> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a2> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a3> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a4> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a5> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a6> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a7> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a9> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a11> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a12> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a13> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a14> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a15> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a16> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a17> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a18> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a25> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a26> ;
+    vg:changesFile "engine/crates/vg-cli/src/trace.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/trace.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work8>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work9>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work9> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d12> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d14> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f1> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f6> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i1> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a8> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a24> ;
+    vg:changesFile "engine/crates/vg-cli/src/gitflow.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/setup.rs" ;
+    vg:changesFile "engine/crates/vg-cli/src/main.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/verify.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/commands.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/trace.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work9>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work10>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work10> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d19> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d20> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f1> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f15> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-f16> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a10> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a22> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a23> ;
+    vg:changesFile "engine/crates/vg-cli/src/hooks.rs" ;
+    vg:changesFile "engine/crates/vg-cli/tests/hooks.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work10>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work11>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work11> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d21> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r8> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a27> ;
+    vg:changesFile "engine/xtask/src/main.rs" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work11>
+
+# vg:begin <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work12>
+<urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work12> a vg:WorkRecord ;
+    vg:spec "2026-12-11-trace-layer-on-default-branch" ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-d15> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i6> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-i7> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r1> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r2> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r3> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r4> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r6> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-r7> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a19> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a20> ;
+    vg:implements <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-a21> ;
+    vg:changesFile "engine/ARCHITECTURE.md" ;
+    vg:changesFile "engine/docs/decisions/0071-trace-layer-on-the-configured-branch.md" ;
+    vg:changesFile "engine/docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md" ;
+    vg:changesFile "engine/docs/decisions/README.md" ;
+    vg:changesFile "engine/docs/verification.md" ;
+    vg:changesFile "engine/docs/team.md" .
+# vg:end <urn:vg:intent:2026-12-11-trace-layer-on-default-branch-work12>

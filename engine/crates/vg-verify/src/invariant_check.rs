@@ -17,6 +17,9 @@ const MAX_CANDIDATES: usize = 3;
 const NO_NAME_FOLLOWS: &str = "ID 뒤에 이름이 이어지지 않음";
 const LETTER_STUCK: &str = "ID 뒤에 글자가 바로 붙음";
 const LOWER_I_TITLE: &str = "제목에서 소문자 i";
+const EVIDENCE_FIELD: &str = "evidence";
+const INVARIANT_LETTER: char = 'i';
+const ACCEPTANCE_LETTER: char = 'a';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Token {
@@ -29,12 +32,14 @@ struct Token {
     before: Option<char>,
 }
 
-fn read_token(line: &str, start: usize) -> Option<Token> {
-    let mut chars = line[start..].chars();
-    let lower = match chars.next()? {
-        'i' => true,
-        'I' => false,
-        _ => return None,
+fn read_token(line: &str, start: usize, letter: char) -> Option<Token> {
+    let first = line[start..].chars().next()?;
+    let lower = if first == letter {
+        true
+    } else if first == letter.to_ascii_uppercase() {
+        false
+    } else {
+        return None;
     };
     let mut rest = &line[start + 1..];
     let mut separator = 0;
@@ -112,10 +117,34 @@ fn describe_loose(token: &Token) -> &'static str {
     NO_NAME_FOLLOWS
 }
 
-fn list_tokens(line: &str) -> impl Iterator<Item = Token> + '_ {
+fn list_tokens(line: &str, letter: char) -> impl Iterator<Item = Token> + '_ {
     line.char_indices()
-        .filter(|(_, c)| matches!(c, 'i' | 'I'))
-        .filter_map(|(at, _)| read_token(line, at))
+        .filter(move |(_, c)| c.eq_ignore_ascii_case(&letter))
+        .filter_map(move |(at, _)| read_token(line, at, letter))
+}
+
+fn is_name_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+fn is_named(evidence: &str, name: &str) -> bool {
+    if name.is_empty() {
+        return false;
+    }
+    evidence.match_indices(name).any(|(at, found)| {
+        let before = evidence[..at].chars().next_back();
+        let after = evidence[at + found.len()..].chars().next();
+        !before.is_some_and(is_name_char) && !after.is_some_and(is_name_char)
+    })
+}
+
+fn read_evidence(item: &IntentEntry) -> String {
+    item.fields
+        .iter()
+        .filter(|(name, _)| name == EVIDENCE_FIELD)
+        .map(|(_, value)| value.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub(crate) fn fold_name(text: &str) -> String {
@@ -228,11 +257,37 @@ fn collect_check_paths(acceptance: &[&IntentEntry]) -> CheckPaths {
     found
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Way {
+    Named,
+    Invariant(u64),
+    Acceptance(u64),
+}
+
 struct Line {
     path: String,
     line: usize,
     text: String,
     names: Vec<String>,
+    ways: Vec<Way>,
+}
+
+struct Covering {
+    block: String,
+    number: Option<u64>,
+    paths: Vec<String>,
+    evidence: String,
+    by_prefix: bool,
+}
+
+fn build_covering(item: &IntentEntry) -> Covering {
+    Covering {
+        block: item.block.clone(),
+        number: read_block_number(&item.block),
+        paths: collect_check_paths(&[item]).paths,
+        evidence: read_evidence(item),
+        by_prefix: true,
+    }
 }
 
 pub(crate) fn describe_invariant_place(item: &IntentEntry) -> String {
@@ -252,6 +307,7 @@ struct Invariant<'a> {
     number: u64,
     slug: String,
     paths: Vec<String>,
+    covering: Vec<Covering>,
     notes: Vec<String>,
     lines: Vec<Line>,
     overlaps: Vec<String>,
@@ -268,6 +324,52 @@ impl Invariant<'_> {
     fn read_first_path(&self) -> String {
         self.paths.first().cloned().unwrap_or_default()
     }
+
+    fn has_claim(&self, path: &str, way: Way) -> bool {
+        match way {
+            Way::Named => false,
+            Way::Invariant(number) => {
+                self.number == number && self.paths.iter().any(|own| own == path)
+            }
+            Way::Acceptance(number) => self.covering.iter().any(|covering| {
+                covering.by_prefix
+                    && covering.number == Some(number)
+                    && covering.paths.iter().any(|own| own == path)
+            }),
+        }
+    }
+
+    fn has_named(&self, path: &str, line: usize, name: &str) -> bool {
+        self.lines.iter().any(|own| {
+            own.path == path
+                && own.line == line
+                && own.ways.contains(&Way::Named)
+                && own.names.iter().any(|named| named == name)
+        })
+    }
+
+    fn describe_absence(&self) -> String {
+        let checked: Vec<&Covering> = self
+            .covering
+            .iter()
+            .filter(|covering| !covering.paths.is_empty())
+            .collect();
+        let blocks: Vec<&str> = checked
+            .iter()
+            .map(|covering| covering.block.as_str())
+            .collect();
+        let prefixes: Vec<String> = checked
+            .iter()
+            .map(|covering| format!("{}_", covering.block.to_lowercase()))
+            .collect();
+        format!(
+            "no test in {} starts with {}, is named in the evidence of {}, or starts with {}",
+            self.paths.join(", "),
+            self.item.block,
+            blocks.join(", "),
+            prefixes.join(", ")
+        )
+    }
 }
 
 enum CheckText {
@@ -279,9 +381,15 @@ enum CheckText {
 struct Hit {
     line: usize,
     text: String,
-    number: u64,
+    way: Way,
     name: String,
     prefix: String,
+}
+
+struct TestLine {
+    line: usize,
+    text: String,
+    name: String,
 }
 
 struct LooseHit {
@@ -293,6 +401,37 @@ struct LooseHit {
 struct ScannedFile {
     hits: Vec<Hit>,
     loose: Vec<LooseHit>,
+    tests: Vec<TestLine>,
+}
+
+struct IdTokens {
+    strict: Vec<(u64, String)>,
+    loose: Vec<(u64, &'static str)>,
+}
+
+fn read_id_tokens(name: &str, letter: char) -> IdTokens {
+    let mut found = IdTokens {
+        strict: Vec::new(),
+        loose: Vec::new(),
+    };
+    let mut previous: Option<(usize, String)> = None;
+    for token in list_tokens(name, letter) {
+        if is_strict(name, &token) {
+            let prefix = match &previous {
+                Some((end, prefix))
+                    if *end <= token.start && is_separator_only(&name[*end..token.start]) =>
+                {
+                    prefix.clone()
+                }
+                _ => fold_name(&name[..token.start]),
+            };
+            previous = Some((token.end, prefix.clone()));
+            found.strict.push((token.number, prefix));
+        } else if is_loose(&token) {
+            found.loose.push((token.number, describe_loose(&token)));
+        }
+    }
+    found
 }
 
 fn read_line_text(source: &str, line: usize) -> String {
@@ -303,37 +442,33 @@ fn scan_tests(source: &str, facts: &FileFacts) -> ScannedFile {
     let mut scanned = ScannedFile {
         hits: Vec::new(),
         loose: Vec::new(),
+        tests: Vec::new(),
     };
     for test in &facts.tests {
         let text = read_line_text(source, test.line);
         let name = strip_test_prefix(&test.name);
-        let mut strict_numbers = BTreeSet::new();
-        let mut loose = Vec::new();
-        let mut previous: Option<(usize, String)> = None;
-        for token in list_tokens(name) {
-            if is_strict(name, &token) {
-                let prefix = match &previous {
-                    Some((end, prefix))
-                        if *end <= token.start && is_separator_only(&name[*end..token.start]) =>
-                    {
-                        prefix.clone()
-                    }
-                    _ => fold_name(&name[..token.start]),
-                };
-                previous = Some((token.end, prefix.clone()));
-                strict_numbers.insert(token.number);
-                scanned.hits.push(Hit {
-                    line: test.line,
-                    text: text.clone(),
-                    number: token.number,
-                    name: test.name.clone(),
-                    prefix,
-                });
-            } else if is_loose(&token) {
-                loose.push((token.number, describe_loose(&token)));
-            }
+        let invariant = read_id_tokens(name, INVARIANT_LETTER);
+        let acceptance = read_id_tokens(name, ACCEPTANCE_LETTER);
+        let strict_numbers: BTreeSet<u64> =
+            invariant.strict.iter().map(|(number, _)| *number).collect();
+        let invariant_hits = invariant
+            .strict
+            .into_iter()
+            .map(|(number, prefix)| (Way::Invariant(number), prefix));
+        let acceptance_hits = acceptance
+            .strict
+            .into_iter()
+            .map(|(number, prefix)| (Way::Acceptance(number), prefix));
+        for (way, prefix) in invariant_hits.chain(acceptance_hits) {
+            scanned.hits.push(Hit {
+                line: test.line,
+                text: text.clone(),
+                way,
+                name: test.name.clone(),
+                prefix,
+            });
         }
-        for (number, reason) in loose {
+        for (number, reason) in invariant.loose {
             if !strict_numbers.contains(&number) {
                 scanned.loose.push(LooseHit {
                     text: text.clone(),
@@ -342,6 +477,11 @@ fn scan_tests(source: &str, facts: &FileFacts) -> ScannedFile {
                 });
             }
         }
+        scanned.tests.push(TestLine {
+            line: test.line,
+            text,
+            name: test.name.clone(),
+        });
     }
     scanned
 }
@@ -371,6 +511,7 @@ fn build_invariants(layer: &IntentLayer) -> Vec<Invariant<'_>> {
                 number,
                 slug: read_slug(&item.spec),
                 paths: checks.paths,
+                covering: covering.iter().map(|item| build_covering(item)).collect(),
                 notes,
                 lines: Vec::new(),
                 overlaps: Vec::new(),
@@ -476,8 +617,8 @@ fn find_owners(invariants: &[Invariant<'_>], path: &str, hit: &Hit) -> Vec<usize
         .enumerate()
         .filter(|(_, invariant)| {
             invariant.settled.is_none()
-                && invariant.number == hit.number
-                && invariant.paths.iter().any(|own| own == path)
+                && invariant.has_claim(path, hit.way)
+                && !invariant.has_named(path, hit.line, &hit.name)
         })
         .map(|(index, _)| index)
         .collect();
@@ -501,7 +642,17 @@ fn count_specs(invariants: &[Invariant<'_>], owners: &[usize]) -> usize {
         .len()
 }
 
-fn describe_overlap(invariants: &[Invariant<'_>], owners: &[usize], at: &str) -> String {
+fn describe_way_id(invariants: &[Invariant<'_>], owners: &[usize], way: Way) -> String {
+    match way {
+        Way::Acceptance(number) => format!("{ACCEPTANCE_LETTER}{number}"),
+        Way::Invariant(_) | Way::Named => owners
+            .first()
+            .map(|index| invariants[*index].item.block.to_lowercase())
+            .unwrap_or_default(),
+    }
+}
+
+fn describe_overlap(invariants: &[Invariant<'_>], owners: &[usize], at: &str, id: &str) -> String {
     let named: Vec<String> = owners
         .iter()
         .map(|index| {
@@ -511,19 +662,67 @@ fn describe_overlap(invariants: &[Invariant<'_>], owners: &[usize], at: &str) ->
         .collect();
     let example = owners
         .first()
-        .map(|index| {
-            let invariant = &invariants[*index];
-            format!(
-                "{}_{}_…",
-                invariant.slug,
-                invariant.item.block.to_lowercase()
-            )
-        })
+        .map(|index| format!("{}_{id}_…", invariants[*index].slug))
         .unwrap_or_default();
     format!(
         "겹침: {at} matches {}; put the spec slug before the ID, like {example}",
         named.join(" and ")
     )
+}
+
+fn add_line(lines: &mut Vec<Line>, path: &str, line: usize, text: &str, name: &str, way: Way) {
+    match lines
+        .iter_mut()
+        .find(|own| own.path == path && own.line == line)
+    {
+        Some(own) => {
+            if !own.names.iter().any(|named| named == name) {
+                own.names.push(name.to_owned());
+            }
+            if !own.ways.contains(&way) {
+                own.ways.push(way);
+            }
+        }
+        None => lines.push(Line {
+            path: path.to_owned(),
+            line,
+            text: text.to_owned(),
+            names: vec![name.to_owned()],
+            ways: vec![way],
+        }),
+    }
+}
+
+fn attach_named_lines(invariants: &mut [Invariant<'_>], scanned: &BTreeMap<&str, ScannedFile>) {
+    for invariant in invariants
+        .iter_mut()
+        .filter(|invariant| invariant.settled.is_none())
+    {
+        for covering in &mut invariant.covering {
+            let mut named = 0;
+            for path in &covering.paths {
+                let Some(file) = scanned.get(path.as_str()) else {
+                    continue;
+                };
+                for test in file
+                    .tests
+                    .iter()
+                    .filter(|test| is_named(&covering.evidence, &test.name))
+                {
+                    named += 1;
+                    add_line(
+                        &mut invariant.lines,
+                        path,
+                        test.line,
+                        &test.text,
+                        &test.name,
+                        Way::Named,
+                    );
+                }
+            }
+            covering.by_prefix = named == 0;
+        }
+    }
 }
 
 fn attach_lines(invariants: &mut [Invariant<'_>], texts: &BTreeMap<String, CheckText>) {
@@ -534,12 +733,15 @@ fn attach_lines(invariants: &mut [Invariant<'_>], texts: &BTreeMap<String, Check
             CheckText::Unread(_) | CheckText::Unparsed(_) => None,
         })
         .collect();
+    attach_named_lines(invariants, &scanned);
     for (path, file) in &scanned {
         let mut by_line: BTreeMap<usize, Vec<(usize, &Hit)>> = BTreeMap::new();
         for hit in &file.hits {
             let owners = find_owners(invariants, path, hit);
             if count_specs(invariants, &owners) > 1 {
-                let note = describe_overlap(invariants, &owners, &format!("{path}  {}", hit.text));
+                let id = describe_way_id(invariants, &owners, hit.way);
+                let note =
+                    describe_overlap(invariants, &owners, &format!("{path}  {}", hit.text), &id);
                 for index in &owners {
                     invariants[*index].overlaps.push(note.clone());
                 }
@@ -551,34 +753,25 @@ fn attach_lines(invariants: &mut [Invariant<'_>], texts: &BTreeMap<String, Check
         }
         for hits in by_line.into_values() {
             for (index, hit) in hits {
-                let invariant = &mut invariants[index];
-                match invariant
-                    .lines
-                    .iter_mut()
-                    .find(|line| line.path == *path && line.line == hit.line)
-                {
-                    Some(line) => {
-                        if !line.names.contains(&hit.name) {
-                            line.names.push(hit.name.clone());
-                        }
-                    }
-                    None => invariant.lines.push(Line {
-                        path: (*path).to_owned(),
-                        line: hit.line,
-                        text: hit.text.clone(),
-                        names: vec![hit.name.clone()],
-                    }),
-                }
+                add_line(
+                    &mut invariants[index].lines,
+                    path,
+                    hit.line,
+                    &hit.text,
+                    &hit.name,
+                    hit.way,
+                );
             }
         }
     }
     for invariant in invariants.iter_mut() {
         let order = &invariant.paths;
         invariant.lines.sort_by_key(|line| {
-            order
+            let position = order
                 .iter()
                 .position(|path| *path == line.path)
-                .unwrap_or(usize::MAX)
+                .unwrap_or(usize::MAX);
+            (position, line.line)
         });
         for path in &invariant.paths {
             match texts.get(path) {
@@ -627,36 +820,47 @@ fn list_matched_cases(invariant: &Invariant<'_>, report: &TestReport) -> Vec<usi
         .collect()
 }
 
+fn list_case_ways(invariant: &Invariant<'_>, report: &TestReport) -> Vec<(usize, Way)> {
+    let mut found = Vec::new();
+    for (index, case) in report.cases.iter().enumerate() {
+        for line in &invariant.lines {
+            if line.names.iter().any(|name| is_same_test(&case.name, name)) {
+                found.extend(line.ways.iter().map(|way| (index, *way)));
+            }
+        }
+    }
+    found
+}
+
 fn mark_report_overlaps(invariants: &mut [Invariant<'_>], report: &TestReport) {
-    let matched: Vec<Vec<usize>> = invariants
+    let matched: Vec<Vec<(usize, Way)>> = invariants
         .iter()
         .map(|invariant| {
             if invariant.settled.is_some() || !invariant.overlaps.is_empty() {
                 Vec::new()
             } else {
-                list_matched_cases(invariant, report)
+                list_case_ways(invariant, report)
             }
         })
         .collect();
     for (case_index, case) in report.cases.iter().enumerate() {
-        let owners: Vec<usize> = matched
+        let ways: BTreeSet<Way> = matched
             .iter()
-            .enumerate()
-            .filter(|(_, cases)| cases.contains(&case_index))
-            .map(|(index, _)| index)
+            .flatten()
+            .filter(|(index, way)| *index == case_index && *way != Way::Named)
+            .map(|(_, way)| *way)
             .collect();
-        let numbers: BTreeSet<u64> = owners
-            .iter()
-            .map(|index| invariants[*index].number)
-            .collect();
-        for number in numbers {
-            let same: Vec<usize> = owners
+        for way in ways {
+            let same: Vec<usize> = matched
                 .iter()
-                .copied()
-                .filter(|index| invariants[*index].number == number)
+                .enumerate()
+                .filter(|(_, cases)| cases.contains(&(case_index, way)))
+                .map(|(index, _)| index)
                 .collect();
             if count_specs(invariants, &same) > 1 {
-                let note = describe_overlap(invariants, &same, &format!("report {}", case.name));
+                let id = describe_way_id(invariants, &same, way);
+                let note =
+                    describe_overlap(invariants, &same, &format!("report {}", case.name), &id);
                 for index in &same {
                     invariants[*index].overlaps.push(note.clone());
                 }
@@ -739,7 +943,6 @@ fn judge(
     if let Some(settled) = &invariant.settled {
         return settled.clone();
     }
-    let block = &invariant.item.block;
     let mut extra: Vec<String> = invariant.notes.clone();
     let (verdict, file, mut evidence) = if !invariant.overlaps.is_empty() {
         (
@@ -765,10 +968,7 @@ fn judge(
         (
             IntentVerdict::Absence,
             invariant.read_first_path(),
-            format!(
-                "no test name in {} starts with {block}",
-                invariant.paths.join(", ")
-            ),
+            invariant.describe_absence(),
         )
     };
     let (inline, below): (Vec<String>, Vec<String>) = extra

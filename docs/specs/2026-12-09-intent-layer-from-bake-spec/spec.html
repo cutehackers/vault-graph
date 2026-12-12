@@ -185,9 +185,9 @@ table.compare th { background: var(--panel); }
 <tr><td>M4</td><td>설계 관계는 frame에 대어 확인된다</td><td></td><td></td><td></td><td></td><td>c44611f8</td><td></td></tr>
 <tr><td>M5</td><td>설계 개념은 term 이름에 맞춰진다</td><td></td><td></td><td></td><td></td><td>48a06582</td><td></td></tr>
 <tr><td>M6</td><td>vg intent 명령은 frame 보고를 낸다</td><td></td><td></td><td></td><td></td><td>0dbf5f61</td><td></td></tr>
-<tr><td>M7</td><td>스펙 블록은 bake spec export가 JSON으로 바꾼다</td><td></td><td></td><td></td><td></td><td>fd933588</td><td></td></tr>
-<tr><td>M8</td><td>스펙 승인은 Intent 넣기를 일으킨다</td><td></td><td></td><td></td><td></td><td>a8db57d3</td><td></td></tr>
-<tr><td>M9</td><td>스펙 게이트는 frame 보고를 보인다</td><td></td><td></td><td></td><td></td><td>077ab6d4</td><td></td></tr>
+<tr><td>M7</td><td>스펙 블록은 bake spec export가 JSON으로 바꾼다</td><td></td><td></td><td></td><td></td><td>ce122f74</td><td></td></tr>
+<tr><td>M8</td><td>스펙 승인은 Intent 넣기를 일으킨다</td><td></td><td></td><td></td><td></td><td>eb8df518</td><td></td></tr>
+<tr><td>M9</td><td>스펙 게이트는 frame 보고를 보인다</td><td></td><td></td><td></td><td></td><td>1e7270bf</td><td></td></tr>
 <tr><td>D1</td><td>bake가 스펙 블록을 JSON으로 내보내고 vg는 JSON만 읽는다</td><td>decided</td><td>basis X14</td><td>A8, A18</td><td>global</td><td>253886a2</td><td>6-intent-cli.md</td></tr>
 <tr><td>D2</td><td>frame과 어긋난 설계 관계는 보고만 하고 막지 않는다</td><td>decided</td><td>basis X1, X10</td><td>A3, A4</td><td>report</td><td>5a494e06</td><td>3-frame-report.md</td></tr>
 <tr><td>D3</td><td>이 층의 이름은 Intent layer이고, 폴더와 명령은 intent다</td><td>decided</td><td></td><td>A12</td><td>global</td><td>6bfbecc1</td><td>9-docs-e2e.md</td></tr>
@@ -488,7 +488,7 @@ table.compare th { background: var(--panel); }
   data-from="스펙 블록"
   data-rel="isSerializedBy"
   data-to="bake spec export"
-  data-at="bake/lib/specexport.ts#exportSpec, bake/lib/node/commands/spec.ts">
+  data-at="../bake/lib/specexport.ts#exportSpec, ../bake/lib/node/commands/spec.ts">
 <h3>M7. 스펙 블록은 bake spec export가 JSON으로 바꾼다</h3>
 <p>bake 저장소의 경로다.</p>
 </article>
@@ -496,7 +496,7 @@ table.compare th { background: var(--panel); }
   data-from="스펙 승인"
   data-rel="triggers"
   data-to="Intent 넣기"
-  data-at="bake/lib/node/commands/spec.ts#spec">
+  data-at="../bake/lib/node/commands/spec.ts#spec">
 <h3>M8. 스펙 승인은 Intent 넣기를 일으킨다</h3>
 <p>mark approved가 상태 줄 뒤에 import를 부른다.</p>
 </article>
@@ -504,7 +504,7 @@ table.compare th { background: var(--panel); }
   data-from="스펙 게이트"
   data-rel="shows"
   data-to="frame 보고"
-  data-at="bake/skills/bake/SKILL.md">
+  data-at="../bake/skills/bake/SKILL.md">
 <h3>M9. 스펙 게이트는 frame 보고를 보인다</h3>
 <p>게이트 요약에 check 줄이 들어간다.</p>
 </article>
