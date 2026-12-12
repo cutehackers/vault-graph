@@ -499,8 +499,8 @@
     rdfs:label "스펙의 개념이 스펙 밖 코드 파일에 새로 닿으면 그 파일 경로를 이름으로 한 새 연결이다" ;
     vg:sourceFile "docs/specs/2026-12-12-intent-reaches-the-file/spec.html" ;
     vg:line 731 ;
-    vg:hash "f8f43319" ;
-    vg:text "D24(자리로 찾는 새 연결)는 두 쪽 모두 개념이 있는 경우를 말한다. 여기에 한 경우를 더한다. 개념이 있는 바뀐 파일이 개념이 없는 코드 파일을 새로 들여오면 새 연결 하나이고, to는 그 파일의 경로다. 반대 방향, 곧 개념이 없는 파일이 개념의 파일을 들여오는 것은 새 연결이 아니다. 새 테스트마다 줄이 생기기 때문이다. 대상은 엔진이 읽는 언어의 파일이어야 하고, 설정 파일의 경로는 세지 않는다. 기준 commit에서 이미 그 파일에 닿아 있었으면 새 연결이 아니다. 정하는 방법은 다른 새 연결과 같다. 경로로 적힌 짝은 \"지도에 없는 짝\"으로 알리지 않는다. 스펙 수정을 기다리는 짝은 스펙이 그 파일에 at으로 개념을 주면 끝난다. 저장해 둔 새 연결 목록은 vg의 버전이 바뀌면 다시 계산한다.\n\n잃는 것: 이름이 경로라서 스펙이 그 파일을 부르기 전에는 거칠다. crate의 lib.rs처럼 여러 일을 하는 파일이 대상이면 더 그렇다." ;
+    vg:hash "8062c1a2" ;
+    vg:text "D24(자리로 찾는 새 연결)는 두 쪽 모두 개념이 있는 경우를 말한다. 여기에 한 경우를 더한다. 개념이 있는 바뀐 파일이 개념이 없는 코드 파일을 새로 들여오면 새 연결 하나이고, to는 그 파일의 경로다. 반대 방향, 곧 개념이 없는 파일이 개념의 파일을 들여오는 것은 새 연결이 아니다. 새 테스트마다 줄이 생기기 때문이다. 대상은 엔진이 읽는 언어의 파일이어야 하고, 설정 파일(YAML과 엔진이 읽지 않는 형식)의 경로는 세지 않는다. 기준 commit에서 이미 그 파일에 닿아 있었으면 새 연결이 아니다. 개념을 개념 지도에서 얻은 파일도 같다. 그래서 지도만 있는 프로젝트에서도 지도 밖 코드 파일로 가는 새 import는 이제 한 줄로 나온다. 전과 같은 것은 지도 안의 두 개념 사이뿐이다. 정하는 방법은 다른 새 연결과 같다. 프로젝트에 그 파일이 있는 동안, 경로로 적힌 짝은 \"지도에 없는 짝\"으로 알리지 않는다. 스펙 수정을 기다리는 짝은 스펙이 그 파일에 at으로 개념을 주면 끝난다. 저장해 둔 새 연결 목록은 vg의 버전이 바뀌면 다시 계산한다.\n\n잃는 것: 이름이 경로라서 스펙이 그 파일을 부르기 전에는 거칠다. crate의 lib.rs처럼 여러 일을 하는 파일이 대상이면 더 그렇다." ;
     vg:basedOn <urn:vg:intent:2026-12-12-intent-reaches-the-file-d24> ;
     vg:fields (
         [ vg:name "by" ; vg:value "사람 (2026-12-12 \"우리의 의도를 즉시 사용가능한 수준이라면 승인하지만 아니라면 그 수준으로 개선되어야 0.2.0 로 가능하다\"), 가정 (빈 프로젝트에서 돌려 보니 스펙 밖 파일로 가는 연결이 나오지 않았다)" ]
@@ -831,10 +831,10 @@
     vg:spec "2026-12-12-intent-reaches-the-file" ;
     vg:blockId "A12" ;
     vg:blockKind "A" ;
-    rdfs:label "at 자리도 개념 지도도 없으면 새 연결 목록과 개념 질문이 없고, 지도만 있으면 이 변경 전과 같다" ;
+    rdfs:label "at 자리도 개념 지도도 없으면 새 연결 목록과 개념 질문이 없고, 지도만 있으면 지도 안의 두 개념 사이는 이 변경 전과 같다" ;
     vg:sourceFile "docs/specs/2026-12-12-intent-reaches-the-file/spec.html" ;
     vg:line 902 ;
-    vg:hash "6e3fd500" ;
+    vg:hash "fcb160c5" ;
     vg:text "D24(새 연결의 자리)의 바깥쪽이다. 지도가 없는 프로젝트에서 Stop hook은 개념을 묻지 않는다. vg new-links의 출력은 지도가 있든 없든 이 변경 전의 테스트가 기대하는 글과 같다. 개념-term 묶기의 출력도 그렇다." ;
     vg:covers <urn:vg:intent:2026-12-12-intent-reaches-the-file-d24> ;
     vg:fields (
@@ -994,8 +994,8 @@
     rdfs:label "개념 지도가 없어도 at 자리 사이의 새 import는 새 연결 하나로 나온다" ;
     vg:sourceFile "docs/specs/2026-12-12-intent-reaches-the-file/spec.html" ;
     vg:line 963 ;
-    vg:hash "e991221a" ;
-    vg:text "D24다. M 블록에 있는 짝, 같은 개념을 가진 두 파일, 기준에서 이미 닿은 개념은 새 연결이 아니다. 지도만 있는 프로젝트의 결과는 전과 같다. at 자리가 있는 개념은 \"지도에 없는 개념\"으로 세지 않는다." ;
+    vg:hash "68dac1fc" ;
+    vg:text "D24다. M 블록에 있는 짝, 같은 개념을 가진 두 파일, 기준에서 이미 닿은 개념은 새 연결이 아니다. 지도만 있는 프로젝트에서 지도 안의 두 개념 사이 결과는 전과 같다. at 자리가 있는 개념은 \"지도에 없는 개념\"으로 세지 않는다." ;
     vg:covers <urn:vg:intent:2026-12-12-intent-reaches-the-file-d24> ;
     vg:fields (
         [ vg:name "check" ; vg:value "engine/crates/vg-verify/tests/new_links.rs, engine/crates/vg-verify/tests/new_link_review.rs, engine/crates/vg-cli/tests/new_links.rs" ]

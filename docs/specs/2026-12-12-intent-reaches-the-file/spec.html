@@ -227,7 +227,7 @@ table.compare th { background: var(--panel); }
 <tr><td>D22</td><td>work 기록이 없는 스펙의 불변 조건은 그 스펙이 at으로 적은 모든 파일에 걸린다</td><td>proposed</td><td>basis D1, D2, D3, I2, I4</td><td>A19</td><td>reach</td><td>d5a57e61</td><td>8-reach-names-new-links.md</td></tr>
 <tr><td>D23</td><td>from의 자리 파일이 to의 자리 파일에 정의된 이름을 한 다리 건너 들여와 쓰면 Convergence다</td><td>proposed</td><td>basis D11, X8</td><td>A20</td><td>relation</td><td>40def015</td><td>8-reach-names-new-links.md</td></tr>
 <tr><td>D24</td><td>새 연결은 개념 지도가 없어도 스펙이 at으로 적은 자리로 찾는다</td><td>proposed</td><td>basis D10, X8; replaces D13, 2026-12-10-spec-verification-ripgrep:D15, 2026-12-11-divergence-review:D20, 2026-12-11-divergence-review:F5</td><td>A12, A21</td><td>relation</td><td>4510fd5d</td><td>8-reach-names-new-links.md</td></tr>
-<tr><td>D25</td><td>스펙의 개념이 스펙 밖 코드 파일에 새로 닿으면 그 파일 경로를 이름으로 한 새 연결이다</td><td>proposed</td><td>basis D24</td><td>A22</td><td>relation</td><td>f8f43319</td><td>9-links-to-files-outside-the-specs.md</td></tr>
+<tr><td>D25</td><td>스펙의 개념이 스펙 밖 코드 파일에 새로 닿으면 그 파일 경로를 이름으로 한 새 연결이다</td><td>proposed</td><td>basis D24</td><td>A22</td><td>relation</td><td>8062c1a2</td><td>9-links-to-files-outside-the-specs.md</td></tr>
 <tr><td>F1</td><td>work 기록의 파일이 지금 없거나 이름이 바뀌었다</td><td></td><td>basis D1, D2</td><td>A1</td><td></td><td>74c044d2</td><td>1-places-table.md</td></tr>
 <tr><td>F2</td><td>항목 하나의 줄이 남은 글자 수보다 길다</td><td></td><td>basis D4, D7</td><td>A4</td><td></td><td>25bf0d3b</td><td>2-file-hook-text.md</td></tr>
 <tr><td>F3</td><td>고칠 때 hook이 경로표를 읽지 못하거나, 불변 조건이 한도보다 많다</td><td></td><td>basis D5, D7, I2</td><td>A5</td><td></td><td>3557b526</td><td>2-file-hook-text.md</td></tr>
@@ -254,7 +254,7 @@ table.compare th { background: var(--panel); }
 <tr><td>A9</td><td>evidence가 이름을 대지 못하면 A의 id로 시작하는 테스트가 근거이고, 겹치면 Unchecked다</td><td></td><td>covers D9, F4, F5</td><td></td><td></td><td>50c517f5</td><td>3-invariant-evidence.md</td></tr>
 <tr><td>A10</td><td>개념 지도가 없어도 설계 관계가 판정되고, 판정할 수 없는 관계는 줄이 없거나 Unchecked 한 줄이다</td><td></td><td>covers D10, D12</td><td></td><td></td><td>446f3681</td><td>4-relation-places.md</td></tr>
 <tr><td>A11</td><td>이름 쓰임, import, 한 다리 import는 Convergence이고, 두 다리는 Absence다</td><td></td><td>covers D11, F6</td><td></td><td></td><td>ec627825</td><td>4-relation-places.md</td></tr>
-<tr><td>A12</td><td>at 자리도 개념 지도도 없으면 새 연결 목록과 개념 질문이 없고, 지도만 있으면 이 변경 전과 같다</td><td></td><td>covers D24</td><td></td><td></td><td>6e3fd500</td><td>4-relation-places.md</td></tr>
+<tr><td>A12</td><td>at 자리도 개념 지도도 없으면 새 연결 목록과 개념 질문이 없고, 지도만 있으면 지도 안의 두 개념 사이는 이 변경 전과 같다</td><td></td><td>covers D24</td><td></td><td></td><td>fcb160c5</td><td>4-relation-places.md</td></tr>
 <tr><td>A13</td><td>vg why &lt;file&gt;은 그 파일의 약속을 종류별로, 정한 쪽과 출처와 이전 항목과 함께 찍는다</td><td></td><td>covers D14, D15, I1, I6, I7</td><td></td><td></td><td>5750bdcc</td><td>5-vg-why.md</td></tr>
 <tr><td>A14</td><td>vg why &lt;file&gt;:&lt;line&gt;은 감싼 정의와 commit을 찍고, 그 정의와 commit에 닿는 항목을 먼저 찍는다</td><td></td><td>covers D16, F7</td><td></td><td></td><td>666b327b</td><td>5-vg-why.md</td></tr>
 <tr><td>A15</td><td>이 저장소의 .vg에는 설정과 intent 파일 10개가 commit되어 있고, Trace와 cache는 없다</td><td></td><td>covers D17, D18</td><td></td><td></td><td>8234c33a</td><td>6-repo-vg-and-ci.md</td></tr>
@@ -263,7 +263,7 @@ table.compare th { background: var(--panel); }
 <tr><td>A18</td><td>결정 기록 0075, ARCHITECTURE, backlog가 이 변경을 말하고 cargo xtask ci가 통과한다</td><td></td><td>covers D21</td><td></td><td></td><td>c917d30f</td><td>7-docs-and-measurements.md</td></tr>
 <tr><td>A19</td><td>work 기록이 없는 스펙의 불변 조건은 그 스펙이 적은 파일에 걸리고, 있는 스펙은 기록대로만 걸린다</td><td></td><td>covers D22</td><td></td><td></td><td>cea6eb9d</td><td>8-reach-names-new-links.md</td></tr>
 <tr><td>A20</td><td>한 다리 건너 들여온 이름은 Convergence이고, 이름 없는 import와 겹치는 이름은 근거가 아니다</td><td></td><td>covers D23</td><td></td><td></td><td>510ac6e7</td><td>8-reach-names-new-links.md</td></tr>
-<tr><td>A21</td><td>개념 지도가 없어도 at 자리 사이의 새 import는 새 연결 하나로 나온다</td><td></td><td>covers D24</td><td></td><td></td><td>e991221a</td><td>8-reach-names-new-links.md</td></tr>
+<tr><td>A21</td><td>개념 지도가 없어도 at 자리 사이의 새 import는 새 연결 하나로 나온다</td><td></td><td>covers D24</td><td></td><td></td><td>68dac1fc</td><td>8-reach-names-new-links.md</td></tr>
 <tr><td>A22</td><td>개념이 있는 파일이 스펙 밖 코드 파일을 새로 들여오면 경로를 이름으로 한 새 연결 하나가 나온다</td><td></td><td>covers D25</td><td></td><td></td><td>c9d4a6d0</td><td>9-links-to-files-outside-the-specs.md</td></tr>
 <tr><td>X1</td><td>불변 조건과 결정이 파일에 닿는 길은 Implements 줄과 work 칸뿐이고, 이 저장소에는 둘 다 없다</td><td></td><td></td><td></td><td></td><td>332363a2</td><td></td></tr>
 <tr><td>X2</td><td>work의 연결은 기록 브랜치 역사에서, work 기록이 들어온 commit이 바꾼 파일에만 걸린다</td><td></td><td></td><td></td><td></td><td>41075abf</td><td></td></tr>
@@ -734,7 +734,7 @@ table.compare th { background: var(--panel); }
   data-area="relation"
   data-basis="D24">
 <h3>D25. 스펙의 개념이 스펙 밖 코드 파일에 새로 닿으면 그 파일 경로를 이름으로 한 새 연결이다</h3>
-<p>D24(자리로 찾는 새 연결)는 두 쪽 모두 개념이 있는 경우를 말한다. 여기에 한 경우를 더한다. 개념이 있는 바뀐 파일이 개념이 없는 코드 파일을 새로 들여오면 새 연결 하나이고, to는 그 파일의 경로다. 반대 방향, 곧 개념이 없는 파일이 개념의 파일을 들여오는 것은 새 연결이 아니다. 새 테스트마다 줄이 생기기 때문이다. 대상은 엔진이 읽는 언어의 파일이어야 하고, 설정 파일의 경로는 세지 않는다. 기준 commit에서 이미 그 파일에 닿아 있었으면 새 연결이 아니다. 정하는 방법은 다른 새 연결과 같다. 경로로 적힌 짝은 "지도에 없는 짝"으로 알리지 않는다. 스펙 수정을 기다리는 짝은 스펙이 그 파일에 <code>at</code>으로 개념을 주면 끝난다. 저장해 둔 새 연결 목록은 vg의 버전이 바뀌면 다시 계산한다.</p>
+<p>D24(자리로 찾는 새 연결)는 두 쪽 모두 개념이 있는 경우를 말한다. 여기에 한 경우를 더한다. 개념이 있는 바뀐 파일이 개념이 없는 코드 파일을 새로 들여오면 새 연결 하나이고, to는 그 파일의 경로다. 반대 방향, 곧 개념이 없는 파일이 개념의 파일을 들여오는 것은 새 연결이 아니다. 새 테스트마다 줄이 생기기 때문이다. 대상은 엔진이 읽는 언어의 파일이어야 하고, 설정 파일(YAML과 엔진이 읽지 않는 형식)의 경로는 세지 않는다. 기준 commit에서 이미 그 파일에 닿아 있었으면 새 연결이 아니다. 개념을 개념 지도에서 얻은 파일도 같다. 그래서 지도만 있는 프로젝트에서도 지도 밖 코드 파일로 가는 새 import는 이제 한 줄로 나온다. 전과 같은 것은 지도 안의 두 개념 사이뿐이다. 정하는 방법은 다른 새 연결과 같다. 프로젝트에 그 파일이 있는 동안, 경로로 적힌 짝은 "지도에 없는 짝"으로 알리지 않는다. 스펙 수정을 기다리는 짝은 스펙이 그 파일에 <code>at</code>으로 개념을 주면 끝난다. 저장해 둔 새 연결 목록은 vg의 버전이 바뀌면 다시 계산한다.</p>
 <p>잃는 것: 이름이 경로라서 스펙이 그 파일을 부르기 전에는 거칠다. crate의 <code>lib.rs</code>처럼 여러 일을 하는 파일이 대상이면 더 그렇다.</p>
 </article>
 </section>
@@ -903,7 +903,7 @@ table.compare th { background: var(--panel); }
   data-covers="D24"
   data-check="engine/crates/vg-cli/tests/new_links.rs, engine/crates/vg-cli/tests/concept_binding.rs"
   data-evidence="engine/crates/vg-cli/tests/new_links.rs (the tests from before this branch are unchanged) and concept_binding.rs pass (bake-verify.log at 05dd231: ok); engine/crates/vg-verify/tests/new_links.rs `no_map_and_no_places_give_nothing`, `a_map_alone_works_as_before`; command I ran with the 14cf1d0 binary (new-links code unchanged since) in a scratch git project with no `.vg/ontology/concepts` and no `at`, after a new import on a branch: `vg new-links` → `No new links to settle.`, `vg hook stop` → empty output, exit 0">
-<h3>A12. at 자리도 개념 지도도 없으면 새 연결 목록과 개념 질문이 없고, 지도만 있으면 이 변경 전과 같다</h3>
+<h3>A12. at 자리도 개념 지도도 없으면 새 연결 목록과 개념 질문이 없고, 지도만 있으면 지도 안의 두 개념 사이는 이 변경 전과 같다</h3>
 <p>D24(새 연결의 자리)의 바깥쪽이다. 지도가 없는 프로젝트에서 Stop hook은 개념을 묻지 않는다. <code>vg new-links</code>의 출력은 지도가 있든 없든 이 변경 전의 테스트가 기대하는 글과 같다. 개념-term 묶기의 출력도 그렇다.</p>
 </article>
 <article class="block" id="A13"
@@ -964,7 +964,7 @@ table.compare th { background: var(--panel); }
   data-covers="D24"
   data-check="engine/crates/vg-verify/tests/new_links.rs, engine/crates/vg-verify/tests/new_link_review.rs, engine/crates/vg-cli/tests/new_links.rs">
 <h3>A21. 개념 지도가 없어도 at 자리 사이의 새 import는 새 연결 하나로 나온다</h3>
-<p>D24다. M 블록에 있는 짝, 같은 개념을 가진 두 파일, 기준에서 이미 닿은 개념은 새 연결이 아니다. 지도만 있는 프로젝트의 결과는 전과 같다. at 자리가 있는 개념은 "지도에 없는 개념"으로 세지 않는다.</p>
+<p>D24다. M 블록에 있는 짝, 같은 개념을 가진 두 파일, 기준에서 이미 닿은 개념은 새 연결이 아니다. 지도만 있는 프로젝트에서 지도 안의 두 개념 사이 결과는 전과 같다. at 자리가 있는 개념은 "지도에 없는 개념"으로 세지 않는다.</p>
 </article>
 <article class="block" id="A22"
   data-covers="D25"

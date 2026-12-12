@@ -285,9 +285,12 @@ fn a22_a_spec_pair_that_names_the_path_is_known() {
 }
 
 #[test]
-fn a22_a_file_that_is_no_code_is_no_new_link() {
-    let mut now = make_now("pub fn order() -> &'static str {\n    \"conf/app.toml\"\n}\n");
+fn a22_a_settings_file_is_no_new_link() {
+    let mut now = make_now(
+        "pub fn order() -> [&'static str; 2] {\n    [\"conf/app.toml\", \"conf/app.yaml\"]\n}\n",
+    );
     now.insert("conf/app.toml".to_owned(), "name = 1\n".to_owned());
+    now.insert("conf/app.yaml".to_owned(), "name: 1\n".to_owned());
     let links = find_links(
         &make_order_only(),
         &ConceptMap::default(),
