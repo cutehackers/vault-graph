@@ -23,7 +23,6 @@ D22, D23, D24, A19, A20, A21
 - engine/crates/vg-verify/tests/new_links.rs
 - engine/crates/vg-verify/tests/new_link_review.rs
 - engine/crates/vg-cli/tests/new_links.rs
-- engine/crates/vg-cli/src/hooks.rs
 - engine/crates/vg-verify/src/why.rs
 
 ## blockers

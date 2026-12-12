@@ -26,4 +26,6 @@ Both changes are in bake's repository. The user allowed asking bake for them on 
 
 ## Notes
 
+The first line of "Done when" is built in bake's repository as commit `b083704` on its `main` (2026-12-12): `work` from task files, and `bake task files` imports again. It is not pushed or released. The test report is not built.
+
 The script used for this repository read `## units` and `## files` of each task file and kept the units whose kind is `I` or `D`.

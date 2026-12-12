@@ -96,7 +96,7 @@ A rule the model wrote blocks nothing until a person approves it. When rules wai
 
 `vg verify` is the check to run when the work of a branch is implemented, and CI can run the same command. It fails when the rule files do not load, when a merge left something broken, or when a rule no longer passes its own examples. It warns when the sentence a rule quotes is gone from its document. Then it prints the same summary as `vg diff`.
 
-When `.vg/ontology/intent/` holds an approved spec, `vg verify` also prints an Intent layer section: one line per promise of the spec, with the file and the evidence, usually the line of code it judged. It fails when a place named in `at` or a test named after an invariant is gone, and it says `Unchecked` where it cannot judge. Write one line per concept in `.vg/ontology/concepts`, such as `refund: src/refund/`, so that design relations are checked too. `--test-report <file>` takes the JUnit XML of a test run you made, and a failed test named after an invariant then fails the check. vg runs no tests. [ARCHITECTURE.md](../ARCHITECTURE.md) has the details.
+When `.vg/ontology/intent/` holds an approved spec, `vg verify` also prints an Intent layer section: one line per promise of the spec, with the file and the evidence, usually the line of code it judged. It fails when a place named in `at` or a test named after an invariant is gone, and it says `Unchecked` where it cannot judge. Design relations are checked from the places the spec names in `at`; a line per concept in `.vg/ontology/concepts`, such as `refund: src/refund/`, is optional and adds places. `--test-report <file>` takes the JUnit XML of a test run you made, and a failed test named after an invariant then fails the check. vg runs no tests. [ARCHITECTURE.md](../ARCHITECTURE.md) has the details.
 
 A repository that already runs `vg verify` in CI and commits intent files can see new failures from the next run on, as an `Absence` for a place or a test that is not in the code. Read the line, then fix the code or import the corrected spec. The workflow below runs only when `.vg/` changes, so it does not check code changes against the specs. Remove `paths` to check every pull request.
 
@@ -116,7 +116,19 @@ jobs:
       - run: ~/.local/bin/vg verify --base "origin/${{ github.base_ref }}" | tee -a "$GITHUB_STEP_SUMMARY"
 ```
 
-## 6. Merges
+## 6. Specs
+
+When a design is written as a spec with [bake](https://github.com/cutehackers/bake), `vg` carries its promises to the code. Nothing here calls a model and nothing blocks.
+
+1. **Import.** bake runs `vg intent import` when you approve a spec, and again when its task files are written. The blocks land in `.vg/ontology/intent/<spec-id>.ttl`. By hand: `bake spec export <spec-id> | vg intent import -`.
+2. **Before an edit.** When Claude opens or changes a file, the hook hands it the approved items of that file, invariants and decisions first, at most five. An item is tied to a file by the `at` of its block and by the files of the task that covers it. A spec without task files ties its invariants to every file it names.
+3. **After the work.** `vg verify` prints one line per promise with the file and the line of code that shows it: `Convergence`, `Absence`, `Unchecked`. An invariant converges on a test whose name starts with the id of its criterion (`a1_...`) or of the invariant (`i1_...`).
+4. **Structure no spec has.** When a file of a spec concept starts to use a file the spec does not tie to it, the end of the next answer lists the link, for example `refund -> src/ledger.ts`, and asks for one sentence: part of the spec, or an implementation detail. In a terminal: `vg new-links` and `vg new-links settle --spec 1 --detail 2`. "Part of the spec" gives a draft block: `vg new-links draft | bake spec amend`.
+5. **Later.** `vg trace record` runs by itself after the record branch moves and keeps the line and commit of every promise that held. `vg why src/refund.ts:12` answers why a line is the way it is: the definition around it, the commit, and the spec items with who decided them. When a recorded line leaves the code, `vg verify` and `vg doctor` print a `Drift` warning and the hook says so at the file.
+
+The trace is personal and is not committed. A teammate's `vg` records the same branch on their machine.
+
+## 7. Merges
 
 Two branches that each add a rule merge without a conflict, because `.gitattributes` tells git to keep both blocks. Two cases need a person, and `vg doctor` and `vg verify` name the rule and the repair for both.
 
@@ -125,11 +137,11 @@ Two branches that each add a rule merge without a conflict, because `.gitattribu
 
 Until the file is repaired, the hooks let every call pass and say so at the start of the session.
 
-## 7. When a document changes
+## 8. When a document changes
 
 A rule taken from a document quotes one sentence of it. When that sentence is no longer in the document, `vg doctor` and `vg verify` warn and name the rule. The rule keeps blocking. A person decides: leave it, change it with `vg rules edit`, or remove it with `vg rules retire`.
 
-## 8. Facts, kinds and the viewer
+## 9. Facts, kinds and the viewer
 
 `vg build` also takes terms and facts from the documents. A fact is "term, relation, term" with the sentence it comes from. Facts never block. When a prompt names a term, Claude gets the facts around that term as context, and nothing otherwise.
 

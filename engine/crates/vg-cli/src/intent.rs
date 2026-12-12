@@ -4,11 +4,10 @@ use std::path::Path;
 use anyhow::Context as _;
 use vg_model::{SpecExport, read_spec_export};
 use vg_store::{IntentImport, IntentLayer, Store, read_intent_text};
-use vg_verify::{
-    AstGrepReader, CONCEPT_MAP_FILE, IntentFinding, IntentVerdict, check_intent, check_relations,
-};
+use vg_verify::{CONCEPT_MAP_FILE, IntentFinding, IntentVerdict, check_intent, check_relations};
 
 use crate::IntentAction;
+use crate::code_reader::load_code_reader;
 use crate::project;
 
 pub(crate) fn run_intent(explicit: Option<&Path>, action: IntentAction) -> anyhow::Result<()> {
@@ -196,12 +195,13 @@ pub(crate) fn check_intent_section(
         return Ok(None);
     }
     let map = store.read_concept_map()?;
-    let reader = AstGrepReader::load().context("cannot load the code readers")?;
+    let reader = load_code_reader()?;
+    let reader = reader.as_ref();
     let findings = check_intent(
         &layer,
         &map,
         project_files,
-        &reader,
+        reader,
         |path: &Path| std::fs::read(dir.join(path)),
         report_text,
         commit,

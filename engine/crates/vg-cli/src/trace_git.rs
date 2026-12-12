@@ -1,9 +1,10 @@
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::io;
 use std::path::Path;
 
+use crate::git_blobs::BlobReader;
 use crate::gitflow::run_git;
 use crate::links::{DEFAULT_BRANCHES, RecordBranch, find_default_tip};
 
@@ -46,9 +47,10 @@ pub(crate) fn find_record_branch(
     })
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct BlobCache {
     texts: RefCell<HashMap<String, Vec<u8>>>,
+    reader: OnceCell<BlobReader>,
 }
 
 impl BlobCache {
@@ -115,9 +117,10 @@ impl CommitTree {
             return Err(io::Error::from(io::ErrorKind::NotFound));
         };
         cache.read_with(blob, || {
-            run_git(project, &["show", &format!("{}:./{name}", self.commit)])
-                .map(String::into_bytes)
-                .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            cache
+                .reader
+                .get_or_init(|| BlobReader::open(project))
+                .read_object(blob)
         })
     }
 }

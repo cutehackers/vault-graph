@@ -563,3 +563,55 @@ fn review_counts_a_concept_with_spec_places_as_mapped() {
     );
     assert_eq!(review.unmapped, vec![make_pair("환불", "결제")]);
 }
+
+#[test]
+fn a22_review_keeps_a_pair_named_by_a_file_out_of_the_unmapped_lines() {
+    let settled = SettledLinks {
+        detail: make_pairs(&[("환불", "src/log.rs")]),
+        waiting: make_pairs(&[("환불", "src/ledger.ts")]),
+    };
+    let mut block = make_m_block("spec#M1", "환불", "");
+    block.places = vec!["src/refund.ts".to_owned()];
+    let layer = IntentLayer {
+        items: vec![block],
+        ..IntentLayer::default()
+    };
+    let review = list_new_link_review(
+        &[],
+        &make_ontology(),
+        &settled,
+        &layer,
+        &ConceptMap::default(),
+    );
+    assert!(review.unmapped.is_empty(), "{:?}", review.unmapped);
+    assert_eq!(review.waiting, vec![make_pair("환불", "src/ledger.ts")]);
+}
+
+#[test]
+fn a22_review_drops_a_waiting_pair_once_a_spec_places_a_concept_on_its_file() {
+    let settled = SettledLinks {
+        detail: BTreeSet::new(),
+        waiting: make_pairs(&[("환불", "src/ledger.ts")]),
+    };
+    let placed = |iri: &str, from: &str, place: &str| {
+        let mut block = make_m_block(iri, from, "");
+        block.places = vec![place.to_owned()];
+        block
+    };
+    let layer = IntentLayer {
+        items: vec![
+            placed("spec#M1", "환불", "src/refund.ts"),
+            placed("spec#M2", "원장", "src/ledger.ts#appendLedger"),
+        ],
+        ..IntentLayer::default()
+    };
+    let review = list_new_link_review(
+        &[],
+        &make_ontology(),
+        &settled,
+        &layer,
+        &ConceptMap::default(),
+    );
+    assert!(review.waiting.is_empty(), "{:?}", review.waiting);
+    assert!(review.unmapped.is_empty(), "{:?}", review.unmapped);
+}

@@ -1792,10 +1792,11 @@ fn a3_relative_import_to_the_target_index_converges() {
 }
 
 #[test]
-fn f4_relative_import_to_another_folder_index_is_no_new_link() {
+fn a22_relative_import_to_another_folder_index_is_named_by_that_file() {
     let reader = AstGrepReader::load().expect("the outline rules of every built language load");
     let links = find_screen_links(&reader, "import { o } from './other/index';\n");
-    assert!(links.is_empty(), "{links:?}");
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(links[0].to, "web/other/index.ts");
     let links = find_screen_links(&reader, "import { o } from './refund/index';\n");
     assert_eq!(links.len(), 1, "{links:?}");
     assert_eq!(links[0].to, "환불");
@@ -1830,10 +1831,13 @@ fn f4_inner_line_of_a_grouped_import_is_a_new_link() {
 }
 
 #[test]
-fn f4_other_inner_line_of_a_grouped_import_is_no_new_link() {
+fn a22_inner_line_of_a_grouped_import_to_a_file_outside_the_map_is_named_by_that_file() {
     let reader = AstGrepReader::load().expect("the outline rules of every built language load");
     let links = find_grouped_links(&reader, "store::Store,");
-    assert!(links.is_empty(), "{links:?}");
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(links[0].from, "주문");
+    assert_eq!(links[0].to, "src/store.rs");
+    assert_eq!(links[0].evidence, "store::Store,");
 }
 
 fn has_source_line(source: &str, line: &str) -> bool {
