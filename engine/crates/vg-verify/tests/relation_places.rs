@@ -569,3 +569,123 @@ fn a11_to_without_a_readable_place_file_is_unchecked() {
         );
     }
 }
+
+const EXPORTING_LIB: &str = "pub mod order;\nmod refund;\n\npub use refund::{RefundRequest, run, send_refund};\n\npub fn list_orders() {}\n";
+const EXPORTED_REFUND: &str = "pub struct RefundRequest {\n    pub amount: u64,\n}\n\npub fn send_refund() {}\n\npub fn run() {}\n";
+
+fn judge_exported(order: &str) -> IntentFinding {
+    let files = Files::default()
+        .with("src/lib.rs", EXPORTING_LIB)
+        .with("src/order.rs", order)
+        .with("src/refund.rs", EXPORTED_REFUND);
+    let findings = run(
+        &make_order_and_refund(&["src/order.rs#Order"]),
+        BOTH_MAPPED,
+        &files,
+    );
+    find_block(&findings, "M1").clone()
+}
+
+#[test]
+fn a11_name_of_a_to_file_imported_through_one_exporting_file_converges() {
+    let finding = judge_exported(
+        "use crate::send_refund;\n\npub struct Order;\n\npub fn close() {\n    send_refund();\n}\n",
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
+    assert_eq!(finding.file, "src/order.rs");
+    assert_eq!(finding.line, "send_refund();");
+    assert_eq!(finding.evidence, "send_refund(); via src/lib.rs");
+}
+
+#[test]
+fn a11_name_on_an_import_line_alone_converges_on_that_line() {
+    let finding = judge_exported("pub use crate::send_refund;\n\npub struct Order;\n");
+    assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
+    assert_eq!(finding.line, "pub use crate::send_refund;");
+    assert_eq!(
+        finding.evidence,
+        "pub use crate::send_refund; via src/lib.rs"
+    );
+}
+
+#[test]
+fn a11_import_of_an_exporting_file_without_a_name_of_a_to_file_is_no_evidence() {
+    let finding = judge_exported(
+        "use crate::list_orders;\n\npub struct Order;\n\npub fn close() {\n    list_orders();\n}\n",
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+}
+
+#[test]
+fn a11_name_of_a_to_file_without_a_path_to_it_is_no_evidence() {
+    let finding = judge_exported(
+        "pub struct Order;\n\npub fn close() {\n    let send_refund = 1;\n    let _ = send_refund;\n}\n",
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+}
+
+#[test]
+fn a11_name_that_a_from_file_also_defines_is_no_evidence() {
+    let finding = judge_exported(
+        "use crate::list_orders;\n\npub struct Order;\n\npub fn send_refund() {}\n\npub fn close() {\n    send_refund();\n}\n",
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+}
+
+#[test]
+fn a11_name_shorter_than_four_letters_is_no_evidence() {
+    let finding =
+        judge_exported("use crate::run;\n\npub struct Order;\n\npub fn close() {\n    run();\n}\n");
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+}
+
+#[test]
+fn a11_inline_path_to_a_name_of_a_to_file_converges() {
+    let direct = judge_exported(
+        "pub struct Order;\n\npub fn close() {\n    crate::refund::send_refund();\n}\n",
+    );
+    assert_eq!(direct.verdict, IntentVerdict::Convergence, "{direct:?}");
+    assert_eq!(direct.evidence, "crate::refund::send_refund();");
+    assert_eq!(direct.line, direct.evidence);
+    let exported =
+        judge_exported("pub struct Order;\n\npub fn close() {\n    crate::send_refund();\n}\n");
+    assert_eq!(exported.verdict, IntentVerdict::Convergence, "{exported:?}");
+    assert_eq!(exported.line, "crate::send_refund();");
+    assert_eq!(exported.evidence, "crate::send_refund(); via src/lib.rs");
+    let elsewhere =
+        judge_exported("pub struct Order;\n\npub fn close() {\n    other::send_refund();\n}\n");
+    assert_eq!(elsewhere.verdict, IntentVerdict::Absence, "{elsewhere:?}");
+}
+
+#[test]
+fn a11_name_of_a_to_file_that_no_import_or_path_names_is_no_evidence() {
+    let finding = judge_exported(
+        "use crate::list_orders;\n\npub struct Order;\n\npub fn close() {\n    let send_refund = 1;\n    list_orders(send_refund);\n}\n",
+    );
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+}
+
+#[test]
+fn a11_name_that_a_to_file_only_extends_is_no_evidence() {
+    let files = Files::default()
+        .with(
+            "src/lib.rs",
+            "mod ledger;\npub mod order;\nmod refund;\n\npub use ledger::Ledger;\npub use refund::RefundRequest;\n",
+        )
+        .with("src/ledger.rs", "pub struct Ledger;\n")
+        .with(
+            "src/order.rs",
+            "use crate::Ledger;\n\npub struct Order {\n    pub ledger: Ledger,\n}\n",
+        )
+        .with(
+            "src/refund.rs",
+            "pub struct RefundRequest;\n\nimpl crate::Ledger {\n    pub fn list_refunds(&self) {}\n}\n",
+        );
+    let findings = run(
+        &make_order_and_refund(&["src/order.rs#Order"]),
+        BOTH_MAPPED,
+        &files,
+    );
+    let finding = find_block(&findings, "M1");
+    assert_eq!(finding.verdict, IntentVerdict::Absence, "{finding:?}");
+}

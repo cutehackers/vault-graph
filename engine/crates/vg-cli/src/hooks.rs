@@ -1007,7 +1007,7 @@ fn tell_the_intent(
             Ok(_) => continue,
             Err(err) => {
                 eprintln!("vg hook: a spec item was not marked as told: {err}");
-                return None;
+                break;
             }
         }
         used += text.chars().count();

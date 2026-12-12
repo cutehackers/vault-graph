@@ -4,7 +4,7 @@ use vg_model::{KindId, SettledLinks};
 use vg_store::{ConceptMap, IntentLayer, Ontology};
 
 use crate::intent::find_term;
-use crate::new_links::{NewLink, list_spec_pairs, order_pair};
+use crate::new_links::{NewLink, list_placed_concepts, list_spec_pairs, order_pair};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SettledPair {
@@ -161,7 +161,12 @@ pub fn list_new_link_review(
         let (frame, reasons) = judge_frame(ontology, link);
         judged.push((frame, link, reasons));
     }
-    let is_mapped = |pair: &SettledPair| has_concept(map, &pair.from) && has_concept(map, &pair.to);
+    let placed: BTreeSet<&str> = list_placed_concepts(layer)
+        .into_values()
+        .flatten()
+        .collect();
+    let is_known = |concept: &str| has_concept(map, concept) || placed.contains(concept);
+    let is_mapped = |pair: &SettledPair| is_known(&pair.from) && is_known(&pair.to);
     let mut waiting_lines: Vec<SettledPair> = waiting
         .iter()
         .filter(|(key, pair)| !approved.contains(*key) && is_mapped(pair))

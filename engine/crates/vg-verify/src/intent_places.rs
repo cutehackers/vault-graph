@@ -182,6 +182,25 @@ impl IntentPlaces {
                 add_shown(&mut table, path, shown);
             }
         }
+        let worked: BTreeSet<&str> = layer.work.iter().map(|work| work.spec.as_str()).collect();
+        for item in &layer.items {
+            if worked.contains(item.spec.as_str()) || !known.contains_key(item.iri.as_str()) {
+                continue;
+            }
+            let invariants: Vec<&IntentShown> = known
+                .values()
+                .filter(|shown| shown.kind == "I" && shown.spec == item.spec)
+                .collect();
+            for place in item
+                .places
+                .iter()
+                .filter_map(|place| normalize_place(place))
+            {
+                for shown in &invariants {
+                    add_shown(&mut table, place.clone(), shown);
+                }
+            }
+        }
         let promised = list_promised_links(layer, traced);
         for (iri, path, link) in &promised {
             let Some(shown) = known.get(iri.as_str()) else {
