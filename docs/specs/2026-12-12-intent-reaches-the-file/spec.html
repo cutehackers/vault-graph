@@ -206,13 +206,13 @@ table.compare th { background: var(--panel); }
 <tr><td>D3</td><td>경로표의 순서는 불변 조건, 결정, 설계 관계이고, 같은 종류 안에서는 최신 스펙이 먼저다</td><td>proposed</td><td>basis X5; depends D1</td><td>A3</td><td>hook</td><td>8f8cc665</td><td>1-places-table.md</td></tr>
 <tr><td>D4</td><td>hook은 항목 단위로 길이를 재고, 실제로 실은 항목만 &quot;알렸다&quot;고 표시한다</td><td>proposed</td><td>basis X4, I2, I3; depends D7</td><td>A4</td><td>hook</td><td>c1d6ae46</td><td>2-file-hook-text.md</td></tr>
 <tr><td>D5</td><td>읽을 때는 항목마다 세션에 한 번 건네고, 파일을 처음 고칠 때 불변 조건만 한 번 더 건넨다</td><td>proposed</td><td>basis X17, I2, D4; replaces 2026-12-10-file-open-intent:D3</td><td>A5</td><td>hook</td><td>5255c62a</td><td>2-file-hook-text.md</td></tr>
-<tr><td>D6</td><td>경로표의 Trace 길은 그대로 두고, 근거 줄은 사라졌을 때만 건넨다</td><td>proposed</td><td>basis X18, I2; replaces 2026-12-11-trace-drift-long-memory:D8</td><td>A6</td><td>hook</td><td>e394a0fd</td><td>2-file-hook-text.md</td></tr>
+<tr><td>D6</td><td>경로표의 Trace 길은 그대로 두고, 근거 줄은 사라졌을 때만 건넨다</td><td>proposed</td><td>basis X18, I2; replaces 2026-12-11-trace-drift-long-memory:D8, 2026-12-11-trace-drift-long-memory:D14, 2026-12-11-trace-drift-long-memory:F7</td><td>A6</td><td>hook</td><td>36284b17</td><td>2-file-hook-text.md</td></tr>
 <tr><td>D7</td><td>싣지 못한 항목이 있으면 마지막 줄에 그 수와 vg why를 알린다</td><td>proposed</td><td>basis I2, D14</td><td>A4</td><td>hook</td><td>7bdb02e1</td><td>2-file-hook-text.md</td></tr>
 <tr><td>D8</td><td>불변 조건의 테스트는 이름이 그 ID로 시작하거나, 덮는 A 블록의 evidence 칸에 이름이 적힌 테스트다</td><td>decided</td><td>basis X6, X7, X22; replaces 2026-12-10-spec-verification-ripgrep:D12</td><td>A8</td><td>invariant</td><td>dfcf1df7</td><td>3-invariant-evidence.md</td></tr>
 <tr><td>D9</td><td>evidence가 테스트 이름을 대지 못하면 A 블록의 id로 시작하는 테스트를 쓰고, 겹침은 지금 규칙을 따른다</td><td>proposed</td><td>basis D8, X7</td><td>A9</td><td>invariant</td><td>5a38186d</td><td>3-invariant-evidence.md</td></tr>
-<tr><td>D10</td><td>개념의 자리는 그 개념이 from인 M 블록의 at이고, 개념 지도는 없어도 되는 보탬이다</td><td>decided</td><td>basis X8, X9, X10</td><td>A10</td><td>relation</td><td>817dba3e</td><td>4-relation-places.md</td></tr>
+<tr><td>D10</td><td>개념의 자리는 그 개념이 from인 M 블록의 at이고, 개념 지도는 없어도 되는 보탬이다</td><td>decided</td><td>basis X8, X9, X10; replaces 2026-12-10-spec-verification-ripgrep:D29</td><td>A10</td><td>relation</td><td>20524d8c</td><td>4-relation-places.md</td></tr>
 <tr><td>D11</td><td>설계 관계는 from의 자리 파일이 to의 심볼 이름을 쓰거나 to의 자리 파일을 import하면 Convergence다</td><td>proposed</td><td>basis D10, X8, X11; replaces 2026-12-10-spec-verification-ripgrep:D11</td><td>A11</td><td>relation</td><td>002b63c6</td><td>4-relation-places.md</td></tr>
-<tr><td>D12</td><td>같은 개념끼리의 관계와 to에 자리가 없는 관계는 줄을 내지 않고, 지도 줄 제안은 없앤다</td><td>proposed</td><td>basis D10, D11, X9; replaces 2026-12-10-spec-verification-ripgrep:D20</td><td>A10</td><td>relation</td><td>72c9aa39</td><td>4-relation-places.md</td></tr>
+<tr><td>D12</td><td>같은 개념끼리의 관계와 to에 자리가 없는 관계는 줄을 내지 않고, 지도 줄 제안은 없앤다</td><td>proposed</td><td>basis D10, D11, X9; replaces 2026-12-10-spec-verification-ripgrep:D20, 2026-12-10-spec-verification-ripgrep:F9</td><td>A10</td><td>relation</td><td>00d81600</td><td>4-relation-places.md</td></tr>
 <tr><td>D13</td><td>vg new-links와 개념-term 묶기는 건드리지 않고, 개념 지도가 있을 때만 지금처럼 돈다</td><td>proposed</td><td>basis D10, X12</td><td>A12</td><td>relation</td><td>36ddeab0</td><td>4-relation-places.md</td></tr>
 <tr><td>D14</td><td>새 읽기 명령 vg why &lt;file&gt;[:&lt;line&gt;]이 그 파일에 걸린 약속을 찍는다</td><td>decided</td><td>basis X14, I1, I6</td><td>A13</td><td>why</td><td>c207faab</td><td>5-vg-why.md</td></tr>
 <tr><td>D15</td><td>파일만 주면 불변 조건, 결정, 설계 관계를 종류별로 찍고, 항목마다 누가 정했는지와 출처와 대체한 이전 항목을 찍는다</td><td>proposed</td><td>basis D14, D3, X14, I7</td><td>A13</td><td>why</td><td>4903de9f</td><td>5-vg-why.md</td></tr>
@@ -550,7 +550,7 @@ table.compare th { background: var(--panel); }
   data-status="proposed"
   data-area="hook"
   data-basis="X18, I2"
-  data-replaces="2026-12-11-trace-drift-long-memory:D8">
+  data-replaces="2026-12-11-trace-drift-long-memory:D8, 2026-12-11-trace-drift-long-memory:D14, 2026-12-11-trace-drift-long-memory:F7">
 <h3>D6. 경로표의 Trace 길은 그대로 두고, 근거 줄은 사라졌을 때만 건넨다</h3>
 <p>경로표의 셋째 길과 근거 줄 칸은 X18(지금의 세 길)대로 둔다. 건네는 글만 바뀐다. 근거 줄이 열린 파일에 살아 있으면 <code>recorded line:</code> 줄을 붙이지 않는다. 사라졌을 때만 한 줄을 붙인다: <code>recorded line is no longer in this file: &lt;줄&gt;</code>. 줄은 120자까지다. 사라졌는지의 판정은 지금과 같다. 아낀 글자는 I2(1200자) 안에서 항목을 더 싣는 데 쓰인다.</p>
 </article>
@@ -590,10 +590,11 @@ table.compare th { background: var(--panel); }
   data-by="사람 (2026-12-12 &quot;정해야 될 일들 중에 개념 지도 대신 자리 중심으로 가는 걸 허용하고&quot;)"
   data-status="decided"
   data-area="relation"
-  data-basis="X8, X9, X10">
+  data-basis="X8, X9, X10"
+  data-replaces="2026-12-10-spec-verification-ripgrep:D29">
 <h3>D10. 개념의 자리는 그 개념이 from인 M 블록의 at이고, 개념 지도는 없어도 되는 보탬이다</h3>
 <p>개념의 자리는 두 가지의 합이다. 하나는 그 개념이 <code>from</code>인 살아 있는 M 블록들의 <code>at</code> 자리(파일과 심볼)다. 다른 하나는 개념 지도에 그 개념의 줄이 있을 때 그 파일들이다. 한 파일이 여러 개념의 자리일 수 있다. X10(at은 from이 일하는 자리)이 근거다. X9(지도에서 파일 하나는 개념 하나)의 제한이 없어진다. X8(73개 가운데 69개 Unchecked)을 푼다.</p>
-<p>승인된 스펙의 "관계 판정은 개념 지도로 겹쳐 본다"는 결정 가운데 Convergence와 Absence의 판정만 바뀐다. 새 연결(Divergence)은 그대로다.</p>
+<p>승인된 스펙의 "관계 판정은 개념 지도로 겹쳐 본다"는 결정 가운데 Convergence와 Absence의 판정만 바뀐다. 새 연결(Divergence)은 그대로다. 그 결정 블록은 이 블록이 대체하고, 새 연결 쪽은 이 스펙의 "건드리지 않는다"는 결정이 이어 간다.</p>
 </article>
 <article class="block" id="D11"
   data-by="사람 (2026-12-12 &quot;개념 지도 대신 자리 중심으로 가는 걸 허용하고&quot;), 가정 (이름 쓰임을 근거로 받고, 거쳐 가는 길은 한 다리까지만 본다)"
@@ -615,7 +616,7 @@ table.compare th { background: var(--panel); }
   data-status="proposed"
   data-area="relation"
   data-basis="D10, D11, X9"
-  data-replaces="2026-12-10-spec-verification-ripgrep:D20">
+  data-replaces="2026-12-10-spec-verification-ripgrep:D20, 2026-12-10-spec-verification-ripgrep:F9">
 <h3>D12. 같은 개념끼리의 관계와 to에 자리가 없는 관계는 줄을 내지 않고, 지도 줄 제안은 없앤다</h3>
 <p><code>from</code>과 <code>to</code>가 같은 개념이면 관계 줄을 내지 않는다. 그 블록은 <code>at</code> 판정이 말한다. <code>to</code>에 D10(개념의 자리)이 없으면 관계 줄을 내지 않는다. 다만 그 블록에 <code>at</code>도 없으면 Unchecked 한 줄을 낸다. <code>from</code>에 자리가 없을 때도 같다. X9의 "add a line like …" 제안은 없앤다. D11(판정)에서 근거를 찾지 못했는데 읽지 못한 파일이나 풀지 못한 import가 있으면 지금처럼 Unchecked다.</p>
 </article>
