@@ -227,11 +227,15 @@ impl FileView {
             .map(|arrow| arrow.to.clone())
     }
 
-    fn has_arrow_to(&self, files: &[String]) -> bool {
-        self.drawn
-            .arrows
-            .iter()
-            .any(|arrow| files.contains(&arrow.to))
+    fn has_arrow_naming(&self, files: &[String], name: &str) -> bool {
+        self.drawn.arrows.iter().any(|arrow| {
+            let last = arrow
+                .target
+                .rsplit(|c: char| !(c.is_alphanumeric() || c == '_' || c == '*'))
+                .next()
+                .unwrap_or_default();
+            files.contains(&arrow.to) && (last == name || last == "*")
+        })
     }
 
     fn find_import<'s>(&'s self, files: &BTreeSet<String>) -> Option<&'s str> {
@@ -403,7 +407,7 @@ where
                 let Ok(bridge) = self.read_view(&file) else {
                     continue;
                 };
-                if bridge.has_arrow_to(targets) {
+                if bridge.has_arrow_naming(targets, name) {
                     return Some(RelationJudgment::converge(
                         path,
                         line,

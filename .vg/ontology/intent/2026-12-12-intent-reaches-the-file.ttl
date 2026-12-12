@@ -194,8 +194,8 @@
     rdfs:label "개념의 자리는 그 개념이 from인 M 블록의 at이고, 개념 지도는 없어도 되는 보탬이다" ;
     vg:sourceFile "docs/specs/2026-12-12-intent-reaches-the-file/spec.html" ;
     vg:line 596 ;
-    vg:hash "dba7bfac" ;
-    vg:text "개념의 자리는 두 가지의 합이다. 하나는 그 개념이 from인 살아 있는 M 블록들의 at 자리(파일과 심볼)다. 다른 하나는 개념 지도에 그 개념의 줄이 있을 때 그 파일들이다. 한 파일이 여러 개념의 자리일 수 있다. X10(at은 from이 일하는 자리)이 근거다. X9(지도에서 파일 하나는 개념 하나)의 제한이 없어진다. X8(73개 가운데 69개 Unchecked)을 푼다.\n\n승인된 스펙의 \"관계 판정은 개념 지도로 겹쳐 본다\"는 결정 가운데 Convergence와 Absence의 판정만 바뀐다. 새 연결(Divergence)의 자리는 뒤의 결정이 따로 정한다. 그 결정 블록은 이 블록이 대체하고, 새 연결 쪽은 이 스펙의 \"건드리지 않는다\"는 결정이 이어 간다." ;
+    vg:hash "d0a8291a" ;
+    vg:text "개념의 자리는 두 가지의 합이다. 하나는 그 개념이 from인 살아 있는 M 블록들의 at 자리(파일과 심볼)다. 다른 하나는 개념 지도에 그 개념의 줄이 있을 때 그 파일들이다. 한 파일이 여러 개념의 자리일 수 있다. X10(at은 from이 일하는 자리)이 근거다. X9(지도에서 파일 하나는 개념 하나)의 제한이 없어진다. X8(73개 가운데 69개 Unchecked)을 푼다.\n\n승인된 스펙의 \"관계 판정은 개념 지도로 겹쳐 본다\"는 결정 가운데 Convergence와 Absence의 판정만 바뀐다. 새 연결(Divergence)의 자리는 뒤의 결정이 따로 정한다. 그 결정 블록은 이 블록이 대체한다." ;
     vg:basedOn <urn:vg:intent:2026-12-12-intent-reaches-the-file-x8> ;
     vg:basedOn <urn:vg:intent:2026-12-12-intent-reaches-the-file-x9> ;
     vg:basedOn <urn:vg:intent:2026-12-12-intent-reaches-the-file-x10> ;
@@ -457,8 +457,8 @@
     rdfs:label "from의 자리 파일이 to의 자리 파일에 정의된 이름을 한 다리 건너 들여와 쓰면 Convergence다" ;
     vg:sourceFile "docs/specs/2026-12-12-intent-reaches-the-file/spec.html" ;
     vg:line 711 ;
-    vg:hash "5cc6520b" ;
-    vg:text "D11(판정)의 세 길 뒤에 넷째 길을 본다. to의 자리 파일 맨 위 단계에 정의된 이름이, from의 자리 파일의 import 대상 끝에 적혀 있거나 a::b::이름 같은 경로로 쓰이고, 그 import나 경로가 to의 자리 파일이나 그 파일로 화살표가 있는 파일 하나로 풀리면 Convergence다. 근거 줄은 그 이름이 있는 첫 코드 줄이고, 거친 파일이 있으면 via로 적는다. 네 글자보다 짧은 이름, from의 자리 파일도 정의하는 이름, 멤버와 impl 블록은 근거가 아니다. 이름 없이 crate 뿌리만 들여온 것도 근거가 아니다. 값에 대고 부르는 메서드는 타입을 알아야 해서 보지 않는다." ;
+    vg:hash "40def015" ;
+    vg:text "D11(판정)의 세 길 뒤에 넷째 길을 본다. to의 자리 파일 맨 위 단계에 정의된 이름이, from의 자리 파일의 import 대상 끝에 적혀 있거나 a::b::이름 같은 경로로 쓰이고, 그 import나 경로가 to의 자리 파일로 풀리거나, 그 이름을(또는 *로) to의 자리 파일에서 들여오는 파일 하나로 풀리면 Convergence다. 근거 줄은 그 이름이 있는 첫 코드 줄이고, 거친 파일이 있으면 via로 적는다. 네 글자보다 짧은 이름, from의 자리 파일도 정의하는 이름, 멤버와 impl 블록은 근거가 아니다. 이름 없이 crate 뿌리만 들여온 것도 근거가 아니다. 값에 대고 부르는 메서드는 타입을 알아야 해서 보지 않는다." ;
     vg:basedOn <urn:vg:intent:2026-12-12-intent-reaches-the-file-d11> ;
     vg:basedOn <urn:vg:intent:2026-12-12-intent-reaches-the-file-x8> ;
     vg:fields (
@@ -476,11 +476,14 @@
     rdfs:label "새 연결은 개념 지도가 없어도 스펙이 at으로 적은 자리로 찾는다" ;
     vg:sourceFile "docs/specs/2026-12-12-intent-reaches-the-file/spec.html" ;
     vg:line 719 ;
-    vg:hash "a955c5e6" ;
+    vg:hash "4510fd5d" ;
     vg:text "파일의 개념은 그 파일을 at으로 적은 살아 있는 M 블록의 from이고, 개념 지도에 줄이 있으면 그 개념도 더한다. 한 파일에 개념이 여럿일 수 있다. 바뀐 파일이 다른 파일을 새로 들여올 때, 두 파일이 개념을 하나라도 같이 가지거나, 두 쪽 개념의 어느 짝이든 M 블록에 있거나, 기준 commit에서 이미 그 개념에 닿아 있었으면 새 연결이 아니다. 아니면 새 연결 하나다. 이름은 지도의 개념을 먼저 쓰고, 없으면 정렬 순서로 가장 앞의 것을 쓴다. 사람이 한 문장으로 정하는 흐름과 막지 않는 것은 그대로다. 개념을 term에 묶는 질문은 전처럼 개념 지도의 줄에만 묻는다." ;
     vg:basedOn <urn:vg:intent:2026-12-12-intent-reaches-the-file-d10> ;
     vg:basedOn <urn:vg:intent:2026-12-12-intent-reaches-the-file-x8> ;
     vg:supersedes <urn:vg:intent:2026-12-12-intent-reaches-the-file-d13> ;
+    vg:supersedes <urn:vg:intent:2026-12-10-spec-verification-ripgrep-d15> ;
+    vg:supersedes <urn:vg:intent:2026-12-11-divergence-review-d20> ;
+    vg:supersedes <urn:vg:intent:2026-12-11-divergence-review-f5> ;
     vg:fields (
         [ vg:name "by" ; vg:value "사람 (2026-12-12 \"최초 의도가 모두 만족 되도록 개선 및 최적화를 하라. 의도를 만족한다면 단순한개 좋다\"), 가정 (새 연결도 관계 검사와 같은 자리를 쓴다)" ]
         [ vg:name "status" ; vg:value "proposed" ]
@@ -810,10 +813,10 @@
     vg:spec "2026-12-12-intent-reaches-the-file" ;
     vg:blockId "A12" ;
     vg:blockKind "A" ;
-    rdfs:label "at 자리도 개념 지도도 없으면 새 연결 목록과 개념 질문이 없고, 지도가 있으면 이 변경 전과 같다" ;
+    rdfs:label "at 자리도 개념 지도도 없으면 새 연결 목록과 개념 질문이 없고, 지도만 있으면 이 변경 전과 같다" ;
     vg:sourceFile "docs/specs/2026-12-12-intent-reaches-the-file/spec.html" ;
     vg:line 890 ;
-    vg:hash "ec18ff10" ;
+    vg:hash "6e3fd500" ;
     vg:text "D24(새 연결의 자리)의 바깥쪽이다. 지도가 없는 프로젝트에서 Stop hook은 개념을 묻지 않는다. vg new-links의 출력은 지도가 있든 없든 이 변경 전의 테스트가 기대하는 글과 같다. 개념-term 묶기의 출력도 그렇다." ;
     vg:covers <urn:vg:intent:2026-12-12-intent-reaches-the-file-d24> ;
     vg:fields (
@@ -957,8 +960,8 @@
     rdfs:label "한 다리 건너 들여온 이름은 Convergence이고, 이름 없는 import와 겹치는 이름은 근거가 아니다" ;
     vg:sourceFile "docs/specs/2026-12-12-intent-reaches-the-file/spec.html" ;
     vg:line 945 ;
-    vg:hash "3c69fddc" ;
-    vg:text "D23이다. 내보내는 파일을 거쳐 들여온 이름, import 줄에만 있는 이름, 경로로 쓴 이름은 Convergence다. to의 자리 파일의 이름을 적지 않은 import, 길이 없는 이름, from도 정의하는 이름, 네 글자보다 짧은 이름, to의 자리 파일이 impl로만 넓힌 이름은 근거가 아니다." ;
+    vg:hash "510ac6e7" ;
+    vg:text "D23이다. 내보내는 파일을 거쳐 들여온 이름, import 줄에만 있는 이름, 경로로 쓴 이름은 Convergence다. to의 자리 파일의 이름을 적지 않은 import, 길이 없는 이름, from도 정의하는 이름, 네 글자보다 짧은 이름, to의 자리 파일이 impl로만 넓힌 이름, 거친 파일이 다른 파일에서 들여온 같은 이름은 근거가 아니다. *로 내보낸 이름은 근거다." ;
     vg:covers <urn:vg:intent:2026-12-12-intent-reaches-the-file-d23> ;
     vg:fields (
         [ vg:name "check" ; vg:value "engine/crates/vg-verify/tests/relation_places.rs" ]

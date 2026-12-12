@@ -7,6 +7,7 @@ use vg_model::TraceLink;
 use vg_store::{IntentLayer, Store};
 
 use crate::file_index::Fingerprint;
+use crate::intent_check::is_outside_project;
 use crate::trace_drift::list_promised_places;
 
 pub const INTENT_LINKS: &str = "intent-links";
@@ -195,6 +196,7 @@ impl IntentPlaces {
                 .places
                 .iter()
                 .filter_map(|place| normalize_place(place))
+                .filter(|place| !is_outside_project(place))
             {
                 for shown in &invariants {
                     add_shown(&mut table, place.clone(), shown);

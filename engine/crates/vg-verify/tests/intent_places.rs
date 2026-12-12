@@ -456,6 +456,12 @@ fn a19_a_spec_without_work_records_hangs_its_invariants_on_every_file_it_names()
             (SPEC.to_owned(), "M2".to_owned())
         ]
     );
+    assert!(
+        places
+            .find("../other/x.rs")
+            .iter()
+            .all(|shown| shown.kind != "I")
+    );
 }
 
 #[test]
