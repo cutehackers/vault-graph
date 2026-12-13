@@ -712,8 +712,8 @@ const FILE_TOOLS: [&str; 6] = [
 ];
 const READ_TOOL: &str = "Read";
 const INVARIANT_KIND: &str = "I";
-const INTENT_HEADING: &str =
-    "[vg] Approved spec items that this file implements. Keep them true when you change it:";
+const INTENT_HEADING_START: &str = "[vg] Approved spec items that ";
+const INTENT_HEADING_END: &str = " implements. Keep them true when you change it:";
 const GONE_LINE: &str = "\n  recorded line is no longer in this file: ";
 const PATCH_FILE_LINES: [&str; 3] = ["*** Update File: ", "*** Add File: ", "*** Delete File: "];
 
@@ -968,8 +968,8 @@ fn tell_the_intent(
     let retells = is_edit
         && items.iter().any(|item| item.kind == INVARIANT_KIND)
         && mark_the_first_edit(store, session_id, relative)?;
-    let reserved =
-        INTENT_HEADING.chars().count() + format_the_rest(items.len(), relative).chars().count();
+    let heading = format!("{INTENT_HEADING_START}{relative}{INTENT_HEADING_END}");
+    let reserved = heading.chars().count() + format_the_rest(items.len(), relative).chars().count();
     let room = MAX_CHARS.checked_sub(reserved)?;
     let mut body = String::new();
     let mut used = 0;
@@ -1017,7 +1017,7 @@ fn tell_the_intent(
     if shown == 0 {
         return None;
     }
-    let mut out = format!("{INTENT_HEADING}{body}");
+    let mut out = format!("{heading}{body}");
     if left > 0 {
         out.push_str(&format_the_rest(left, relative));
     }
