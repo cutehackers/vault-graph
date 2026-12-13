@@ -514,6 +514,10 @@ fn a_file_with_spec_items_tells_them_once_by_any_path() {
         let session = format!("p{at}");
         let first = open_file(dir.path(), &session, path);
         assert!(tell_intent(&first), "{path}: {first}");
+        assert!(
+            first.contains("Approved spec items that src/refund.rs implements."),
+            "{first}"
+        );
         let invariant =
             first.find("invariant I3 (2026-12-10-refund): Refund never exceeds the payment");
         let relation =
