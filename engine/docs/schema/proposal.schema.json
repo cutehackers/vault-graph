@@ -1,0 +1,351 @@
+{
+  "type": "object",
+  "properties": {
+    "kinds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProposedKind"
+      },
+      "description": "Kinds to propose for frame.toml.",
+      "default": []
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProposedRelation"
+      },
+      "description": "Relation schemas to propose for frame.toml.",
+      "default": []
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProposedEntity"
+      },
+      "description": "Entities to propose for entities.jsonl.",
+      "default": []
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProposedFact"
+      },
+      "description": "Facts to propose for facts.jsonl.",
+      "default": []
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RuleDraft"
+      },
+      "description": "Rules to propose for rules.jsonl.",
+      "default": []
+    },
+    "merges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProposedMerge"
+      },
+      "description": "Entity merges to propose for human review.",
+      "default": []
+    }
+  },
+  "description": "Structured ontology proposals submitted by a coding agent to vg_propose.",
+  "title": "ProposalSubmission",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ProposedKind": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Short singular name of the kind, such as `database` or `service`."
+        },
+        "description": {
+          "type": "string",
+          "description": "One-sentence description of what belongs to this kind.",
+          "default": ""
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional parent kind id or label for hierarchy transitivity.",
+          "default": null
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Existing entity names or ids that belong to this kind.",
+          "default": []
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "description": "A kind (category) proposed for frame.toml."
+    },
+    "ProposedRelation": {
+      "type": "object",
+      "properties": {
+        "predicate": {
+          "type": "string",
+          "description": "Predicate name, such as `uses` or `depends_on`."
+        },
+        "from": {
+          "type": "string",
+          "description": "Source kind id or label."
+        },
+        "to": {
+          "type": "string",
+          "description": "Target kind id or label."
+        },
+        "inverse": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional inverse predicate name, such as `used_by`.",
+          "default": null
+        },
+        "forbidden": {
+          "type": "boolean",
+          "description": "When true, facts or dependencies matching this schema are forbidden.",
+          "default": false
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional description of the relation schema.",
+          "default": ""
+        }
+      },
+      "required": [
+        "predicate",
+        "from",
+        "to"
+      ],
+      "description": "An allowed or forbidden relation schema proposed for frame.toml."
+    },
+    "ProposedEntity": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Preferred display name of the entity."
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Alternative spellings, translations, or symbol names.",
+          "default": []
+        },
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Kind ids or labels this entity belongs to.",
+          "default": []
+        },
+        "anchors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Code anchors such as `src/refund.rs#RefundRequest` or `src/refund.rs`.",
+          "default": []
+        },
+        "source_path": {
+          "type": "string",
+          "description": "Relative path of the project file supporting this entity."
+        },
+        "quote": {
+          "type": "string",
+          "description": "Exact quote copied from `source_path`."
+        }
+      },
+      "required": [
+        "label",
+        "source_path",
+        "quote"
+      ],
+      "description": "An entity proposed by a coding agent from project documents or code."
+    },
+    "ProposedFact": {
+      "type": "object",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "description": "The fact as one plain sentence."
+        },
+        "subject": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional subject entity name, id, or code anchor.",
+          "default": null
+        },
+        "predicate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional relation predicate name.",
+          "default": null
+        },
+        "object": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional object entity name, id, or code anchor.",
+          "default": null
+        },
+        "source_path": {
+          "type": "string",
+          "description": "Relative path of the project file supporting this fact."
+        },
+        "quote": {
+          "type": "string",
+          "description": "Exact quote copied from `source_path`."
+        }
+      },
+      "required": [
+        "statement",
+        "source_path",
+        "quote"
+      ],
+      "description": "A fact proposed by a coding agent with source evidence."
+    },
+    "RuleDraft": {
+      "type": "object",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "description": "The rule as one sentence."
+        },
+        "quote": {
+          "type": "string",
+          "description": "Exact words copied from the source document or user message."
+        },
+        "source_path": {
+          "type": "string",
+          "description": "Relative path of the source document when proposed from a file.",
+          "default": ""
+        },
+        "action_name": {
+          "type": "string",
+          "description": "Short name of the action the rule is about, for example `git push`."
+        },
+        "tool": {
+          "type": "string",
+          "description": "Tool that performs the action: `Bash`, `Edit`, `Write` or another tool name."
+        },
+        "field": {
+          "type": "string",
+          "description": "Input field of the tool that holds the text to match: `command` for Bash, `file_path` for Edit and Write."
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Regular expression (Rust regex syntax) that matches the text of that field when the call is this action. Use named groups such as `(?P<branch>\\S+)` for parameters."
+        },
+        "constraint": {
+          "$ref": "#/$defs/ConstraintKind",
+          "description": "The kind of constraint."
+        },
+        "param": {
+          "type": "string",
+          "description": "Parameter the constraint is about: a named group of `pattern`. Empty for `never`.",
+          "default": ""
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Values of the parameter. Empty for `never`.",
+          "default": []
+        },
+        "blocked_example": {
+          "type": "string",
+          "description": "One realistic content of `field` that the rule must block."
+        },
+        "allowed_example": {
+          "type": "string",
+          "description": "One realistic content of `field` that is similar but must stay allowed. Empty when there is none.",
+          "default": ""
+        },
+        "alternative": {
+          "type": "string",
+          "description": "What to do instead of the forbidden action, as one sentence. Empty when none.",
+          "default": ""
+        },
+        "anywhere": {
+          "type": "boolean",
+          "description": "False matches only where a shell command starts; true matches anywhere in the text.",
+          "default": false
+        }
+      },
+      "required": [
+        "statement",
+        "quote",
+        "action_name",
+        "tool",
+        "field",
+        "pattern",
+        "constraint",
+        "blocked_example"
+      ],
+      "description": "A rule with its action, in the flat form an agent submits to vg_propose or vg_state."
+    },
+    "ConstraintKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "never",
+          "description": "The action is always forbidden."
+        },
+        {
+          "type": "string",
+          "const": "param_not_in",
+          "description": "The action is forbidden when the parameter has one of the values."
+        },
+        {
+          "type": "string",
+          "const": "param_in",
+          "description": "The action is allowed only when the parameter has one of the values."
+        }
+      ],
+      "description": "The kind of constraint in a rule draft."
+    },
+    "ProposedMerge": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "description": "Entity name, id, or anchor to be merged and redirected."
+        },
+        "target": {
+          "type": "string",
+          "description": "Canonical entity name, id, or anchor to keep."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Short explanation for why both refer to the same entity."
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "reason"
+      ],
+      "description": "A proposal to merge one entity into another, preserving the old id as a merged_into redirect."
+    }
+  }
+}

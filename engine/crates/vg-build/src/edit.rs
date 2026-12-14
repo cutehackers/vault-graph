@@ -109,11 +109,11 @@ pub fn preview_rule_edit(
     tester: &dyn RuleTester,
 ) -> Result<(ActionDefinition, Rule), BuildError> {
     let ontology = store.load()?;
-    let unknown = || BuildError::Invalid(format!("no published rule {id} that the engine wrote"));
+    let unknown = || BuildError::Invalid(format!("no published rule {id}"));
     let mut rule = ontology
         .rules
         .get(id)
-        .and_then(|info| info.rule.clone())
+        .map(|stored| stored.rule.clone())
         .ok_or_else(unknown)?;
     let mut action = ontology
         .actions
@@ -130,20 +130,13 @@ pub fn preview_rule_edit(
 
 pub fn list_rules_sharing_action(store: &Store, id: &RuleId) -> Result<Vec<RuleId>, BuildError> {
     let ontology = store.load()?;
-    let Some(action) = ontology
-        .rules
-        .get(id)
-        .and_then(|info| info.rule.as_ref())
-        .map(|rule| rule.action.clone())
-    else {
+    let Some(action) = ontology.rules.get(id).map(|stored| stored.action.clone()) else {
         return Ok(Vec::new());
     };
     Ok(ontology
         .rules
         .iter()
-        .filter(|(other, info)| {
-            *other != id && info.rule.as_ref().is_some_and(|rule| rule.action == action)
-        })
+        .filter(|(other, stored)| *other != id && stored.action == action)
         .map(|(other, _)| other.clone())
         .collect())
 }
@@ -159,14 +152,14 @@ pub fn edit_rule(
         &Published::wrap_original(rule),
         &Published::wrap_original(action),
     )?;
+    vg_reason::compile_store(store)?;
     log(store, "edited", "rule", id.read_text(), "person")
 }
 
 pub fn retire_rule(store: &Store, id: &RuleId) -> Result<(), BuildError> {
     if !store.retire_rule(id)? {
-        return Err(BuildError::Invalid(format!(
-            "no published rule {id} that the engine wrote. A hand-written shape is removed by editing rules.ttl."
-        )));
+        return Err(BuildError::Invalid(format!("no published rule {id}")));
     }
+    vg_reason::compile_store(store)?;
     log(store, "retired", "rule", id.read_text(), "person")
 }

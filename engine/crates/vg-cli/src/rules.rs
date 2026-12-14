@@ -85,6 +85,13 @@ pub(crate) fn describe(proposal: &Proposal) -> String {
             proposal.summarize(),
             format_rule_lines(action, rule)
         ),
+        ProposalItem::Entity { entity } => format!(
+            "[{}] {}\n    quote: \"{}\" ({})",
+            proposal.id,
+            proposal.summarize(),
+            entity.evidence.quote,
+            entity.evidence.source.label(),
+        ),
         ProposalItem::Fact { fact } => format!(
             "[{}] {}\n    quote: \"{}\" ({})",
             proposal.id,
@@ -187,8 +194,8 @@ Pick a kind:    vg review approve --all --choose 4=service"
                 );
                 if crate::graph::has_a_concept_line(&batch) {
                     println!(
-                        "Bind a concept: vg review approve --all --choose 5=term:<term>   (another spelling of a term)\n\
-New term:       vg review approve --all --choose 5=new:<kind>    (a new term of that kind)\n\
+                        "Bind a concept: vg review approve --all --choose 5=entity:<entity>   (another spelling of an entity)\n\
+New entity:     vg review approve --all --choose 5=new:<kind>    (a new entity of that kind)\n\
 Take it back:   vg review unbind <concept>"
                     );
                 }
@@ -234,7 +241,7 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
         ReviewAction::Unbind { concept } => {
             let made = vg_build::unbind(&store, &concept, Approver::Terminal)?;
             println!(
-                "Unbound: the concept {} matches no term again. The judgment is undone.",
+                "Unbound: the concept {} matches no entity again. The judgment is undone.",
                 made.target
             );
         }
@@ -273,16 +280,14 @@ pub(crate) fn format_published(
         .rules
         .get(id)
         .with_context(|| format!("no published rule {id}. Run `vg rules` to see the ids."))?;
-    let rule = info.rule.clone().with_context(|| {
-        format!("{id} is a hand-written shape. Try it with `vg check`, change it in rules.ttl.")
-    })?;
+    let rule = info.rule.clone();
     let action = ontology
         .actions
         .iter()
         .map(Published::get)
         .find(|action| action.id == rule.action)
         .cloned()
-        .with_context(|| format!("the action of {id} is missing from actions.ttl"))?;
+        .with_context(|| format!("the action of {id} is missing from rules.jsonl"))?;
     Ok((action, rule))
 }
 
@@ -298,7 +303,7 @@ pub(crate) fn run_rules(explicit: Option<&Path>, action: RulesAction) -> anyhow:
                 println!("[{id}] {}", info.statement);
                 match format_published(&ontology, id) {
                     Ok((action, rule)) => println!("{}\n", format_rule_lines(&action, &rule)),
-                    Err(_) => println!("    hand-written shape in rules.ttl\n"),
+                    Err(_) => println!("    incomplete rule record in rules.jsonl\n"),
                 }
             }
         }

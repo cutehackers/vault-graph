@@ -4,22 +4,33 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use vg_model::{KindId, RelationDefinition, SpecExport, TermId, read_spec_export};
-use vg_store::{ConceptLine, ConceptMap, IntentEntry, IntentLayer, Ontology, StoredTerm};
+use vg_model::{
+    Entity, EntityId, Evidence, KindId, RelationSchema, Source, SpecExport, read_spec_export,
+};
+use vg_store::{ConceptLine, ConceptMap, IntentEntry, IntentLayer, Ontology};
 use vg_verify::{
     FrameFit, NewLink, NewLinkReview, RelationVerdict, ReviewGroup, ReviewLine, SettledLinks,
     SettledPair, Unresolved, check_relations, list_new_link_review,
     list_new_link_review_with_files,
 };
 
-fn make_term(name: &str, kind: Option<&str>) -> StoredTerm {
-    StoredTerm {
-        id: TermId::make(name).unwrap(),
+fn make_entity(name: &str, kind: Option<&str>) -> Entity {
+    Entity {
+        id: EntityId::make(name).unwrap(),
         label: name.to_owned(),
         aliases: Vec::new(),
-        parent: None,
-        kind: kind.map(|kind| KindId::make(kind).unwrap()),
-        evidence: None,
+        kinds: kind
+            .map(|kind| KindId::make(kind).unwrap())
+            .into_iter()
+            .collect(),
+        anchors: Vec::new(),
+        evidence: Evidence {
+            source: Source::Document {
+                path: String::new(),
+            },
+            quote: String::new(),
+        },
+        merged_into: None,
     }
 }
 
@@ -27,15 +38,15 @@ fn make_ontology() -> Ontology {
     let service = KindId::make("service").unwrap();
     let store = KindId::make("store").unwrap();
     Ontology {
-        terms: vec![
-            make_term("환불", Some("service")),
-            make_term("결제", Some("service")),
-            make_term("주문", Some("service")),
-            make_term("배송", Some("service")),
-            make_term("main store", Some("store")),
-            make_term("로그", None),
+        entities: vec![
+            make_entity("환불", Some("service")),
+            make_entity("결제", Some("service")),
+            make_entity("주문", Some("service")),
+            make_entity("배송", Some("service")),
+            make_entity("main store", Some("store")),
+            make_entity("로그", None),
         ],
-        relation_definitions: vec![RelationDefinition::make("serves", &store, &service).unwrap()],
+        relation_schemas: vec![RelationSchema::make("serves", &store, &service).unwrap()],
         ..Ontology::default()
     }
 }
@@ -125,7 +136,7 @@ fn review_orders_groups_outside_unchecked_inside_with_running_numbers() {
                 lines: vec![ReviewLine {
                     number: 2,
                     link: make_link("주문", "알림", "src/주문/notify.rs"),
-                    reasons: vec!["no term is named 알림".to_owned()],
+                    reasons: vec!["no entity is named 알림".to_owned()],
                 }],
             },
             ReviewGroup {
@@ -156,7 +167,7 @@ fn review_explains_a_term_without_a_kind() {
     assert_eq!(review.groups[0].frame, FrameFit::Unchecked);
     assert_eq!(
         review.groups[0].lines[0].reasons,
-        vec!["the term 로그 has no kind".to_owned()]
+        vec!["the entity 로그 has no kind".to_owned()]
     );
 }
 
@@ -344,7 +355,7 @@ fn review_reports_settled_pairs_outside_the_concept_map() {
     assert_eq!(review.groups[0].lines[0].link.from, "반환");
     assert_eq!(
         review.groups[0].lines[0].reasons,
-        vec!["no term is named 반환".to_owned()]
+        vec!["no entity is named 반환".to_owned()]
     );
 }
 
@@ -368,7 +379,7 @@ fn review_is_the_same_for_the_same_and_shuffled_inputs() {
     shuffled.reverse();
     shuffled.rotate_left(2);
     let mut reordered = make_ontology();
-    reordered.terms.reverse();
+    reordered.entities.reverse();
     let other = list_new_link_review(&shuffled, &reordered, &settled, &layer, &map);
     assert_eq!(first, other);
     let numbers: Vec<usize> = first
@@ -436,14 +447,14 @@ fn judge_pair(ontology: &Ontology, from: &str, to: &str) -> (FrameFit, Option<Re
 
 fn find_label<'a>(ontology: &'a Ontology, name: &str) -> Option<&'a str> {
     ontology
-        .find_named_term(name)
-        .map(|term| term.label.as_str())
+        .find_named_entity(name)
+        .map(|entity| entity.label.as_str())
 }
 
 #[test]
 fn store_matching_frame_grouping_and_m_block_check_pick_the_same_term() {
     let mut ontology = make_ontology();
-    ontology.terms[4].aliases.push("Primary-DB".to_owned());
+    ontology.entities[4].aliases.push("Primary-DB".to_owned());
 
     assert_eq!(find_label(&ontology, "primary_db"), Some("main store"));
     assert_eq!(find_label(&ontology, "결제"), Some("결제"));
@@ -457,7 +468,7 @@ fn store_matching_frame_grouping_and_m_block_check_pick_the_same_term() {
         judge_pair(&ontology, "알림", "결제"),
         (
             FrameFit::Unchecked,
-            Some(RelationVerdict::Unchecked(vec![Unresolved::NoTerm(
+            Some(RelationVerdict::Unchecked(vec![Unresolved::NoEntity(
                 "알림".to_owned()
             )]))
         )
@@ -474,7 +485,7 @@ fn store_matching_frame_grouping_and_m_block_check_pick_the_same_term() {
         )
     );
 
-    ontology.terms[4].aliases.push("알림".to_owned());
+    ontology.entities[4].aliases.push("알림".to_owned());
     assert_eq!(find_label(&ontology, "알림"), Some("main store"));
     assert_eq!(
         judge_pair(&ontology, "알림", "결제"),

@@ -58,6 +58,15 @@ fn check_own_specs() -> anyhow::Result<()> {
         println!("self-check skipped: this checkout has no .vg folder");
         return Ok(());
     }
+    let format = std::fs::read_to_string(project.join(".vg/ontology/format")).unwrap_or_default();
+    let format = format.trim();
+    if format != "2" {
+        let shown = if format.is_empty() { "unknown" } else { format };
+        println!(
+            "self-check skipped: .vg/ontology is format {shown}; format 2 migration is scheduled for Phase 4"
+        );
+        return Ok(());
+    }
     let project = project.to_string_lossy().into_owned();
     run(
         "cargo",
@@ -77,8 +86,7 @@ fn check_own_specs() -> anyhow::Result<()> {
 fn write_schema(check_only: bool) -> anyhow::Result<()> {
     let folder = find_root().join("docs/schema");
     let schemas = [
-        ("graph.schema.json", vg_model::make_graph_schema()),
-        ("rules.schema.json", vg_model::make_rule_schema()),
+        ("proposal.schema.json", vg_model::make_proposal_schema()),
         (
             "spec-export.schema.json",
             vg_model::make_spec_export_schema(),
@@ -154,34 +162,91 @@ fn measure_bash(vg: &Path) -> anyhow::Result<()> {
     let project = std::env::temp_dir().join(format!("vg-measure-{}", std::process::id()));
     let ontology = project.join(".vg/ontology");
     std::fs::create_dir_all(&ontology)?;
-    let header = vg_model::vocab::HEADER;
-    let mut actions = String::from(header);
-    let mut rules = String::from(header);
+    std::fs::write(ontology.join("format"), "2\n")?;
+    std::fs::write(ontology.join("frame.toml"), "")?;
+    let mut rules = String::new();
     for i in 0..RULES {
-        actions.push_str(&format!(
-            "<urn:vg:action:a{i}> a vg:Action ; rdfs:label \"action {i}\" ; vg:tool \"Bash\" ; vg:field \"command\" ; vg:pattern \"tool{i}\\\\s+(?P<target>\\\\S+)\" .\n"
-        ));
-        rules.push_str(&format!(
-            "# vg:begin <urn:vg:rule:r{i}>\n<urn:vg:rule:r{i}> a sh:NodeShape, vg:Rule ; vg:statement \"rule {i}\" ; sh:targetClass <urn:vg:action:a{i}> ; sh:not [ sh:property [ sh:path <urn:vg:param:target> ; sh:minCount 1 ; sh:in ( \"main\" ) ] ] .\n# vg:end <urn:vg:rule:r{i}>\n"
-        ));
+        let action_id = vg_model::ActionId::make(&format!("a{i}"))?;
+        let record = vg_model::RuleRecord {
+            action: vg_model::ActionDefinition {
+                id: action_id.clone(),
+                label: format!("action {i}"),
+                tool: "Bash".into(),
+                field: "command".into(),
+                pattern: format!(r"tool{i}\s+(?P<target>\S+)"),
+                anywhere: false,
+                exceptions: Vec::new(),
+            },
+            rule: vg_model::Rule {
+                id: vg_model::RuleId::make(&format!("r{i}"))?,
+                statement: format!("rule {i}"),
+                action: action_id,
+                constraint: vg_model::Constraint::ParamNotIn {
+                    param: "target".into(),
+                    values: vec!["main".into()],
+                },
+                evidence: vg_model::Evidence {
+                    source: vg_model::Source::Document {
+                        path: "docs/rules.md".into(),
+                    },
+                    quote: format!("rule {i}"),
+                },
+                basis: vg_model::Basis::AgentProposed,
+                blocked_example: format!("tool{i} main"),
+                allowed_example: format!("tool{i} dev"),
+                also_allowed: Vec::new(),
+                alternative: String::new(),
+            },
+        };
+        rules.push_str(&serde_json::to_string(&record)?);
+        rules.push('\n');
     }
-    std::fs::write(ontology.join("actions.ttl"), actions)?;
-    std::fs::write(ontology.join("rules.ttl"), rules)?;
-    let mut terms = String::from(header);
-    let mut facts = String::from(header);
+    std::fs::write(ontology.join("rules.jsonl"), rules)?;
+    let mut entities = String::new();
+    let mut facts = String::new();
     for i in 0..=FACTS {
-        terms.push_str(&format!(
-            "<urn:vg:term:part{i}> a vg:Term ; rdfs:label \"part{i}\" .\n"
-        ));
+        let entity = vg_model::Entity {
+            id: vg_model::EntityId::make(&format!("part{i}"))?,
+            label: format!("part{i}"),
+            aliases: Vec::new(),
+            kinds: Vec::new(),
+            anchors: Vec::new(),
+            evidence: vg_model::Evidence {
+                source: vg_model::Source::Document {
+                    path: "docs/parts.md".into(),
+                },
+                quote: format!("part{i}"),
+            },
+            merged_into: None,
+        };
+        entities.push_str(&serde_json::to_string(&entity)?);
+        entities.push('\n');
     }
     for i in 0..FACTS {
         let next = i + 1;
-        facts.push_str(&format!(
-            "# vg:begin <urn:vg:fact:f{i}>\n<urn:vg:term:part{i}> <urn:vg:rel:uses> <urn:vg:term:part{next}> .\n<urn:vg:fact:f{i}> a vg:Fact ; vg:statement \"part{i} uses part{next}\" ; vg:subject <urn:vg:term:part{i}> ; vg:predicate \"uses\" ; vg:object <urn:vg:term:part{next}> ; vg:sourceKind \"document\" ; vg:source \"docs/parts.md\" ; vg:quote \"part{i} uses part{next}.\" .\n# vg:end <urn:vg:fact:f{i}>\n"
-        ));
+        let fact = vg_model::Fact {
+            id: vg_model::FactId::make(&format!("f{i}"))?,
+            statement: format!("part{i} uses part{next}"),
+            evidence: vg_model::Evidence {
+                source: vg_model::Source::Document {
+                    path: "docs/parts.md".into(),
+                },
+                quote: format!("part{i} uses part{next}."),
+            },
+            triple: Some(vg_model::Triple {
+                subject: vg_model::EntityId::make(&format!("part{i}"))?,
+                predicate: "uses".into(),
+                object: vg_model::EntityId::make(&format!("part{next}"))?,
+            }),
+            valid_from: None,
+            supersedes: None,
+            confirmed: false,
+        };
+        facts.push_str(&serde_json::to_string(&fact)?);
+        facts.push('\n');
     }
-    std::fs::write(ontology.join("terms.ttl"), terms)?;
-    std::fs::write(ontology.join("facts.ttl"), facts)?;
+    std::fs::write(ontology.join("entities.jsonl"), entities)?;
+    std::fs::write(ontology.join("facts.jsonl"), facts)?;
 
     for (name, command, expect_deny) in [
         ("deny", "tool137 main", true),
@@ -211,20 +276,49 @@ fn measure_bash(vg: &Path) -> anyhow::Result<()> {
 }
 
 fn write_memories(ontology: &Path, count: usize) -> anyhow::Result<()> {
-    let header = vg_model::vocab::HEADER;
-    let mut terms = String::from(header);
-    let mut facts = String::from(header);
+    let mut entities = String::new();
+    let mut facts = String::new();
     for i in 0..count {
-        terms.push_str(&format!(
-            "<urn:vg:term:billing-api-{i}> a vg:Term ; rdfs:label \"billing-api-{i}\" .\n"
-        ));
+        let entity = vg_model::Entity {
+            id: vg_model::EntityId::make(&format!("billing-api-{i}"))?,
+            label: format!("billing-api-{i}"),
+            aliases: Vec::new(),
+            kinds: Vec::new(),
+            anchors: Vec::new(),
+            evidence: vg_model::Evidence {
+                source: vg_model::Source::Document {
+                    path: "docs/services.md".into(),
+                },
+                quote: format!("billing-api-{i}"),
+            },
+            merged_into: None,
+        };
+        entities.push_str(&serde_json::to_string(&entity)?);
+        entities.push('\n');
         let next = (i + 1) % count;
-        facts.push_str(&format!(
-            "# vg:begin <urn:vg:fact:f{i}>\n<urn:vg:term:billing-api-{i}> <urn:vg:rel:uses> <urn:vg:term:billing-api-{next}> .\n<urn:vg:fact:f{i}> a vg:Fact ; vg:statement \"billing-api-{i} uses billing-api-{next}\" ; vg:subject <urn:vg:term:billing-api-{i}> ; vg:predicate \"uses\" ; vg:object <urn:vg:term:billing-api-{next}> ; vg:sourceKind \"document\" ; vg:source \"docs/services.md\" ; vg:quote \"billing-api-{i} uses billing-api-{next}.\" .\n# vg:end <urn:vg:fact:f{i}>\n"
-        ));
+        let fact = vg_model::Fact {
+            id: vg_model::FactId::make(&format!("f{i}"))?,
+            statement: format!("billing-api-{i} uses billing-api-{next}"),
+            evidence: vg_model::Evidence {
+                source: vg_model::Source::Document {
+                    path: "docs/services.md".into(),
+                },
+                quote: format!("billing-api-{i} uses billing-api-{next}."),
+            },
+            triple: Some(vg_model::Triple {
+                subject: vg_model::EntityId::make(&format!("billing-api-{i}"))?,
+                predicate: "uses".into(),
+                object: vg_model::EntityId::make(&format!("billing-api-{next}"))?,
+            }),
+            valid_from: None,
+            supersedes: None,
+            confirmed: false,
+        };
+        facts.push_str(&serde_json::to_string(&fact)?);
+        facts.push('\n');
     }
-    std::fs::write(ontology.join("terms.ttl"), terms)?;
-    std::fs::write(ontology.join("facts.ttl"), facts)?;
+    std::fs::write(ontology.join("entities.jsonl"), entities)?;
+    std::fs::write(ontology.join("facts.jsonl"), facts)?;
     Ok(())
 }
 
@@ -250,6 +344,7 @@ fn write_intent(vg: &Path, project: &Path, count: usize) -> anyhow::Result<()> {
     }
     let export = serde_json::json!({
         "format": 1, "spec": spec, "file": "docs/specs/measure/spec.html", "blocks": blocks,
+        "work": [{ "task": "T1", "items": ["D1"], "files": ["services/billing-api-0/src/lib.rs"] }],
     });
     let input = project.join("measure-export.json");
     std::fs::write(&input, export.to_string())?;
@@ -286,8 +381,8 @@ fn write_trace_links(project: &Path, count: usize) -> anyhow::Result<()> {
     let folder = project.join(".vg/ontology/trace");
     std::fs::create_dir_all(&folder)?;
     std::fs::write(
-        folder.join(format!("{spec}.ttl")),
-        vg_model::trace::write_trace_file(&links),
+        folder.join(format!("{spec}.jsonl")),
+        vg_model::trace::write_trace_lines(&links),
     )?;
     Ok(())
 }

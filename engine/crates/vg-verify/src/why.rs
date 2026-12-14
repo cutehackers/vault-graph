@@ -83,6 +83,16 @@ fn read_literal(quoted: &str) -> String {
 
 #[must_use]
 pub fn read_source_paths(intent_text: &str) -> Vec<(String, String)> {
+    if let Ok(export) = vg_model::read_spec_export(intent_text) {
+        return export
+            .blocks
+            .into_iter()
+            .filter_map(|block| {
+                let id = IntentId::make(&export.spec, &block.id).ok()?;
+                Some((id.format_iri(), block.file))
+            })
+            .collect();
+    }
     let mut paths: Vec<(String, String)> = Vec::new();
     let mut current: Option<&str> = None;
     for line in intent_text.lines() {

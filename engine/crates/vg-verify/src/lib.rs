@@ -1,4 +1,3 @@
-mod checker;
 pub mod code_facts;
 mod code_graph;
 mod error;
@@ -18,7 +17,6 @@ mod trace_drift;
 mod trace_shape;
 pub mod why;
 
-pub use checker::{RuleChecker, ShaclChecker, ShapeViolation};
 pub use code_facts::{
     AstGrepReader, CodeReadError, CodeReader, Definition, FileFacts, LanguageSupport, Link,
     LinkKind, NameAt, OutlineRulesError,
@@ -26,9 +24,9 @@ pub use code_facts::{
 pub use error::VerifyError;
 pub use file_index::{
     FILE_INDEX, FILE_INDEX_FORMAT, FileIndex, FileIndexError, Fingerprint, IndexedConflict,
-    NamedTerms, PathAnswer, build_file_index, list_fingerprint_sources,
+    NamedEntities, PathAnswer, build_file_index, list_fingerprint_sources,
 };
-pub use gate::{Gate, find_hand_written_rule, is_blocking};
+pub use gate::{Gate, is_blocking};
 pub use intent::{
     IntentReport, RelationFinding, RelationVerdict, Unresolved, check_relations,
     split_relation_name,
@@ -51,5 +49,5 @@ pub use trace_drift::{
     PromisedPlace, TraceJudgment, TraceState, judge_trace_links, list_promised_places,
     split_item_name,
 };
-pub use trace_shape::{check_trace_shape, find_broken_links};
+pub use trace_shape::{ShapeViolation, check_trace_links, check_trace_shape, find_broken_links};
 pub use vg_model::SettledLinks;

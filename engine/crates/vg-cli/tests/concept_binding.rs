@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use vg_model::{Evidence, Kind, KindId, Published, RelationDefinition, Source, Term, TermId};
+use vg_model::{Entity, EntityId, Evidence, Kind, KindId, Published, RelationSchema, Source};
 use vg_store::{Sharing, Store};
 
 const VG: &str = env!("CARGO_BIN_EXE_vg");
@@ -76,20 +76,21 @@ fn write_file(project: &Path, path: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-fn publish_term(store: &Store, name: &str, kind: Option<&KindId>) {
+fn publish_entity(store: &Store, name: &str, kind: Option<&KindId>) {
     store
-        .publish_term(&Published::wrap_original(Term {
-            id: TermId::make(name).unwrap(),
+        .publish_entity(&Published::wrap_original(Entity {
+            id: EntityId::make(name).unwrap(),
             label: name.into(),
             aliases: Vec::new(),
-            parent: None,
-            kind: kind.cloned(),
+            kinds: kind.cloned().into_iter().collect(),
+            anchors: Vec::new(),
             evidence: Evidence {
                 source: Source::Document {
                     path: "docs/design.md".into(),
                 },
                 quote: format!("{name} is a service"),
             },
+            merged_into: None,
         }))
         .unwrap();
 }
@@ -106,16 +107,17 @@ fn make_project(payment_has_a_kind: bool) -> tempfile::TempDir {
             id: service.clone(),
             label: "service".into(),
             description: "Things of service.".into(),
+            parent: None,
         }))
         .unwrap();
     store
-        .publish_relation_definition(&Published::wrap_original(
-            RelationDefinition::make("uses", &service, &service).unwrap(),
+        .publish_relation_schema(&Published::wrap_original(
+            RelationSchema::make("uses", &service, &service).unwrap(),
         ))
         .unwrap();
-    publish_term(&store, "결제", payment_has_a_kind.then_some(&service));
-    publish_term(&store, "주문", Some(&service));
-    publish_term(&store, "배송", Some(&service));
+    publish_entity(&store, "결제", payment_has_a_kind.then_some(&service));
+    publish_entity(&store, "주문", Some(&service));
+    publish_entity(&store, "배송", Some(&service));
     write_file(
         root,
         ".vg/ontology/concepts",
@@ -214,7 +216,7 @@ fn read_aliases(project: &Path, name: &str) -> Vec<String> {
     Store::open(project)
         .load()
         .unwrap()
-        .find_named_term(name)
+        .find_named_entity(name)
         .unwrap()
         .aliases
         .clone()
@@ -251,17 +253,17 @@ fn a2_one_sentence_binds_the_concept_and_the_frame_checks_work_until_unbind() {
         find_group_of(&links, "주문 -> Payment"),
         "Frame not checked:"
     );
-    assert!(links.contains("no term is named Payment"), "{links}");
+    assert!(links.contains("no entity is named Payment"), "{links}");
     let m_block = check_the_m_block(root);
     assert!(m_block.contains("unchecked: M1"), "{m_block}");
 
     say(root, "what waits for review?");
     let list = call_mcp(root, &json!({ "action": "list" }));
     assert!(
-        list.contains("  1. concept Payment: no term matches, files src/payment.rs"),
+        list.contains("  1. concept Payment: no entity matches, files src/payment.rs"),
         "{list}"
     );
-    assert!(list.contains("term:"), "{list}");
+    assert!(list.contains("entity:"), "{list}");
     let invented = call_mcp(
         root,
         &json!({ "action": "approve_batch", "words": WORDS, "choose": ["1=term:결제"] }),
@@ -312,12 +314,12 @@ fn f1_a_term_without_a_kind_gives_the_reason_has_no_kind_after_the_terminal_bind
     let root = dir.path();
     let list = run_ok(root, &["review"]);
     assert!(
-        list.contains("  1. concept Payment: no term matches, files src/payment.rs"),
+        list.contains("  1. concept Payment: no entity matches, files src/payment.rs"),
         "{list}"
     );
     let done = run_ok(
         root,
-        &["review", "approve", "--all", "--choose", "1=term:결제"],
+        &["review", "approve", "--all", "--choose", "1=entity:결제"],
     );
     assert!(done.starts_with("Approved 1, rejected 0."), "{done}");
     assert_eq!(read_aliases(root, "결제"), vec!["Payment"]);
@@ -327,7 +329,7 @@ fn f1_a_term_without_a_kind_gives_the_reason_has_no_kind_after_the_terminal_bind
         "Frame not checked:"
     );
     assert!(links.contains("has no kind"), "{links}");
-    assert!(!links.contains("no term is named Payment"), "{links}");
+    assert!(!links.contains("no entity is named Payment"), "{links}");
     let m_block = check_the_m_block(root);
     assert!(m_block.contains("has no kind"), "{m_block}");
     assert!(run_ok(root, &["review"]).contains("Nothing is waiting"));
@@ -340,9 +342,9 @@ fn d4_the_stop_hook_shows_a_list_of_only_concept_lines_once_a_session() {
     run_ok(root, &["new-links"]);
     let first = stop(root, "s1");
     assert!(
-        first.contains("1. concept Payment: no term matches, files src/payment.rs"),
+        first.contains("1. concept Payment: no entity matches, files src/payment.rs"),
         "{first}"
     );
-    assert!(first.contains("term:"), "{first}");
+    assert!(first.contains("entity:"), "{first}");
     assert!(stop(root, "s1").is_empty());
 }

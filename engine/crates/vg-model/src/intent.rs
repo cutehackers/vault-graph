@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
 
@@ -29,7 +29,9 @@ fn report(path: impl Into<String>, problem: impl Into<String>) -> SpecExportErro
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[schemars(
     description = "The kind of a spec block: decision, invariant, acceptance, failure, risk, fact, question or design relation."
 )]
@@ -84,7 +86,7 @@ impl fmt::Display for BlockKind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(description = "One field line of a spec block, as bake read it.")]
 pub struct SpecField {
     #[schemars(description = "Field name, for example `by`, `basis` or `at`.")]
@@ -95,7 +97,7 @@ pub struct SpecField {
     pub line: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(description = "One block of a spec, as bake read it.")]
 pub struct SpecBlock {
     #[schemars(description = "Block ID: the kind letter and a number, for example `M12`.")]
@@ -128,7 +130,7 @@ impl SpecBlock {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(
     description = "One piece of work: the blocks it implements and the files it changes. A tool such as bake fills it from its tasks."
 )]
@@ -139,7 +141,7 @@ pub struct WorkRecord {
     pub files: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(description = "The blocks of one spec that bake sends to vg.")]
 pub struct SpecExport {
     #[schemars(
@@ -171,7 +173,8 @@ impl SpecExport {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
 pub struct IntentId(Slug);
 
 impl IntentId {

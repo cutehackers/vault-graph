@@ -1,14 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use vg_model::{
-    CodeVerified, Evidence, Fact, Kind, KindId, Proposal, ProposalId, ProposalItem, Published,
-    RelationDefinition, Source, Term, TermId, Triple,
+    CodeVerified, Entity, EntityId, Evidence, Fact, Kind, KindId, Proposal, ProposalId,
+    ProposalItem, Published, RelationSchema, Source, Triple,
 };
 use vg_store::Store;
 
@@ -74,11 +74,6 @@ fn put_fake_claude_first_on_path() -> std::ffi::OsString {
 fn make_project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     assert!(run_vg(dir.path(), &["setup"], "").ok);
-    std::fs::write(
-        dir.path().join(".vg/config.toml"),
-        "[model]\nbase_url = \"http://127.0.0.1:9\"\ntimeout_secs = 2\n",
-    )
-    .unwrap();
     dir
 }
 
@@ -136,17 +131,21 @@ fn make_evidence(path: &str, quote: &str) -> Evidence {
     }
 }
 
-fn add_term(store: &Store, name: &str, kind: Option<&str>) -> TermId {
-    let id = TermId::make(name).unwrap();
+fn add_term(store: &Store, name: &str, kind: Option<&str>) -> EntityId {
+    let id = EntityId::make(name).unwrap();
     store
-        .publish_term(&Published::wrap_verified(
-            Term {
+        .publish_entity(&Published::wrap_verified(
+            Entity {
                 id: id.clone(),
                 label: name.into(),
                 aliases: vec![],
-                parent: None,
-                kind: kind.map(|kind| KindId::make(kind).unwrap()),
+                kinds: kind
+                    .map(|kind| KindId::make(kind).unwrap())
+                    .into_iter()
+                    .collect(),
+                anchors: vec![],
                 evidence: make_evidence("docs/services.md", &format!("{name} exists.")),
+                merged_into: None,
             },
             CodeVerified::make_by_filter(),
         ))
@@ -156,9 +155,9 @@ fn add_term(store: &Store, name: &str, kind: Option<&str>) -> TermId {
 
 fn add_fact(store: &Store, subject: &str, predicate: &str, object: &str) -> Fact {
     let triple = Triple {
-        subject: TermId::make(subject).unwrap(),
+        subject: EntityId::make(subject).unwrap(),
         predicate: predicate.into(),
-        object: TermId::make(object).unwrap(),
+        object: EntityId::make(object).unwrap(),
     };
     let statement = format!("{subject} {predicate} {object}");
     let mut fact = Fact::make_from_triple(
@@ -208,6 +207,7 @@ fn propose_ten_kinds(store: &Store) {
                         id: KindId::make(&name).unwrap(),
                         label: name.clone(),
                         description: format!("Things of {name}."),
+                        parent: None,
                     },
                     members: vec![],
                     examples: vec!["a".into(), "b".into(), "c".into()],
@@ -358,7 +358,7 @@ fn a_prompt_about_a_term_gets_the_facts_one_and_two_relations_away_and_nothing_e
     assert!(out.chars().count() <= 1201);
 
     let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
-    assert!(found.contains("term: billing-api"), "{found}");
+    assert!(found.contains("entity: billing-api"), "{found}");
     assert!(
         found.contains("fact: billing-api uses postgres (since 2026-12-07)"),
         "{found}"
@@ -491,7 +491,7 @@ fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read()
     );
     assert!(added.ok, "{}", added.err);
     assert!(added.out.contains("2 page(s)"), "{}", added.out);
-    assert!(added.out.contains("1 linked to a term"), "{}", added.out);
+    assert!(added.out.contains("1 linked to an entity"), "{}", added.out);
 
     let out = say(dir.path(), "s1", "billing-api 배포 코드를 바꾸자").out;
     assert!(
@@ -544,16 +544,16 @@ fn what_was_read_from_a_vault_never_enters_git() {
 
     assert!(run_git(dir.path(), &["add", "-A"]).ok);
     let tracked = run_git(dir.path(), &["ls-files"]).out;
-    assert!(tracked.contains(".vg/ontology/facts.ttl"), "{tracked}");
-    assert!(tracked.contains(".vg/ontology/frame.ttl"), "{tracked}");
+    assert!(tracked.contains(".vg/ontology/facts.jsonl"), "{tracked}");
+    assert!(tracked.contains(".vg/ontology/frame.toml"), "{tracked}");
     for personal in ["vault.json", "local.toml", "cache/", "held/", "proposed/"] {
         assert!(
             !tracked.contains(personal),
             "{personal} is tracked:\n{tracked}"
         );
     }
-    let everything = std::fs::read_to_string(dir.path().join(".vg/ontology/facts.ttl")).unwrap()
-        + &std::fs::read_to_string(dir.path().join(".vg/ontology/terms.ttl")).unwrap();
+    let everything = std::fs::read_to_string(dir.path().join(".vg/ontology/facts.jsonl")).unwrap()
+        + &std::fs::read_to_string(dir.path().join(".vg/ontology/entities.jsonl")).unwrap();
     assert!(!everything.contains("blue-green"));
 }
 
@@ -584,218 +584,26 @@ fn doctor_and_verify_name_the_facts_whose_sentence_left_the_document() {
 }
 
 #[test]
-fn doctor_says_when_terms_without_a_kind_pile_up() {
+fn doctor_says_when_entities_without_a_kind_exist() {
     let dir = make_project();
     let store = Store::open(dir.path());
-    for number in 0..12 {
+    for number in 0..3 {
         add_term(&store, &format!("thing{number:02}"), None);
     }
     let out = run_vg(dir.path(), &["doctor"], "").out;
     assert!(
-        out.contains("12 term(s) have no kind, for example thing00, thing01"),
+        out.contains("3 entity(ies) have no kind, for example thing00, thing01"),
         "{out}"
     );
-    assert!(out.contains("vg models start"), "{out}");
+    assert!(out.contains("vg_propose"), "{out}");
 
-    let few = make_project();
-    add_term(&Store::open(few.path()), "only-one", None);
+    let typed = make_project();
+    add_term(&Store::open(typed.path()), "only-one", Some("service"));
     assert!(
-        !run_vg(few.path(), &["doctor"], "")
+        !run_vg(typed.path(), &["doctor"], "")
             .out
             .contains("have no kind")
     );
-}
-
-fn read_request(stream: &mut std::net::TcpStream) -> (String, String) {
-    let mut bytes = Vec::new();
-    let mut buffer = [0_u8; 4096];
-    loop {
-        let count = stream.read(&mut buffer).unwrap_or(0);
-        if count == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&buffer[..count]);
-        let text = String::from_utf8_lossy(&bytes).into_owned();
-        let Some((head, body)) = text.split_once("\r\n\r\n") else {
-            continue;
-        };
-        let length = head
-            .lines()
-            .filter_map(|line| line.split_once(':'))
-            .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-            .and_then(|(_, value)| value.trim().parse::<usize>().ok())
-            .unwrap_or(0);
-        if body.len() >= length {
-            let path = head.split_whitespace().nth(1).unwrap_or("").to_owned();
-            return (path, body.to_owned());
-        }
-    }
-    (String::new(), String::new())
-}
-
-fn answer_as_a_model_server(path: &str, body: &str) -> Value {
-    if path.ends_with("/embeddings") {
-        let request: Value = serde_json::from_str(body).unwrap();
-        let rows: Vec<Value> = request["input"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|text| {
-                let text = text.as_str().unwrap();
-                let vector = if text.contains("db-") {
-                    [1.0, 0.0, 0.0]
-                } else if text.contains("team-") {
-                    [0.0, 1.0, 0.0]
-                } else {
-                    [0.0, 0.0, 1.0]
-                };
-                json!({ "embedding": vector })
-            })
-            .collect();
-        return json!({ "data": rows });
-    }
-    if path.ends_with("/chat/completions") {
-        let content = if body.contains("- db-") {
-            json!({ "name": "database", "description": "A store of data." })
-        } else {
-            json!({ "name": "team", "description": "A group of people." })
-        };
-        return json!({ "choices": [{ "message": { "content": content.to_string() } }] });
-    }
-    json!({ "data": [] })
-}
-
-fn serve_models() -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else {
-                continue;
-            };
-            let (path, body) = read_request(&mut stream);
-            let answer = answer_as_a_model_server(&path, &body).to_string();
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
-                answer.len()
-            );
-        }
-    });
-    address
-}
-
-#[test]
-fn doctor_groups_the_terms_without_a_kind_and_puts_the_kinds_on_the_review_list() {
-    let dir = make_project();
-    std::fs::write(
-        dir.path().join(".vg/config.toml"),
-        format!(
-            "[model]\nbase_url = \"{}\"\ntimeout_secs = 5\n",
-            serve_models()
-        ),
-    )
-    .unwrap();
-    let store = Store::open(dir.path());
-    for number in 0..6 {
-        add_term(&store, &format!("db-{number:02}"), None);
-        add_term(&store, &format!("team-{number:02}"), None);
-    }
-    let out = run_vg(dir.path(), &["doctor"], "").out;
-    assert!(out.contains("12 term(s) have no kind"), "{out}");
-    assert!(out.contains("vg grouped them"), "{out}");
-    assert!(out.contains("kind database: A store of data."), "{out}");
-    assert!(out.contains("kind team: A group of people."), "{out}");
-
-    let waiting = run_vg(dir.path(), &["review"], "").out;
-    assert!(
-        waiting.contains("kind database: A store of data."),
-        "{waiting}"
-    );
-    assert!(list_kinds(dir.path()).is_empty());
-
-    let session = json!({ "session_id": "s1", "prompt": "db-00 은 어디에 있나?" });
-    let asked = run_vg(dir.path(), &["hook", "prompt"], &session.to_string()).out;
-    assert!(!asked.contains("database"), "{asked}");
-
-    assert!(run_vg(dir.path(), &["review", "approve", "--all"], "").ok);
-    assert_eq!(list_kinds(dir.path()), ["database", "team"]);
-}
-
-#[test]
-fn a_relation_without_a_definition_is_kept_as_a_fact_and_proposed_when_it_is_seen_again() {
-    let dir = make_project();
-    std::fs::write(
-        dir.path().join(".vg/config.toml"),
-        format!(
-            "[model]\nbase_url = \"{}\"\ntimeout_secs = 5\n",
-            serve_models()
-        ),
-    )
-    .unwrap();
-    let store = Store::open(dir.path());
-    store
-        .publish_kind(&Published::wrap_original(Kind {
-            id: KindId::make("service").unwrap(),
-            label: "service".into(),
-            description: "Something that runs.".into(),
-        }))
-        .unwrap();
-    for name in ["billing-api", "auth-api", "gateway"] {
-        add_term(&store, name, Some("service"));
-    }
-    add_fact(&store, "billing-api", "calls", "auth-api");
-    assert!(run_vg(dir.path(), &["frame", "propose"], "").ok);
-    let facts = run_vg(dir.path(), &["facts", "list"], "").out;
-    assert!(facts.contains("billing-api calls auth-api"), "{facts}");
-    assert!(
-        run_vg(dir.path(), &["facts", "held"], "")
-            .out
-            .contains("No fact")
-    );
-    let once = run_vg(dir.path(), &["review"], "").out;
-    assert!(once.contains("Nothing is waiting"), "{once}");
-
-    add_fact(&store, "gateway", "calls", "auth-api");
-    assert!(run_vg(dir.path(), &["frame", "propose"], "").ok);
-    let twice = run_vg(dir.path(), &["review"], "").out;
-    assert!(
-        twice.contains("relation calls: service -> service (seen 2)"),
-        "{twice}"
-    );
-}
-
-#[test]
-fn terms_the_two_models_judged_differently_come_below_the_kinds_with_both_answers() {
-    let dir = make_project();
-    let store = Store::open(dir.path());
-    propose_ten_kinds(&store);
-    let term = add_term(&store, "redis", None);
-    store
-        .save_proposal(&Proposal {
-            id: ProposalId::make("kind of redis").unwrap(),
-            created_at: 99,
-            announced: false,
-            item: ProposalItem::KindChoice {
-                term,
-                label: "redis".into(),
-                by_embedding: Some(KindId::make("kind01").unwrap()),
-                by_model: None,
-            },
-        })
-        .unwrap();
-    let out = run_vg(dir.path(), &["review"], "").out;
-    let kinds = out
-        .find("Proposed kinds and relation definitions:")
-        .unwrap();
-    let apart = out
-        .find("The two models judged these differently.")
-        .unwrap();
-    let choice = out
-        .find("11. kind of redis: the large model says none, the embedding model says kind01")
-        .unwrap_or_else(|| panic!("{out}"));
-    assert!(kinds < apart && apart < choice, "{out}");
-    assert!(out.find("10. kind kind10").unwrap() < apart, "{out}");
 }
 
 #[test]
@@ -808,30 +616,24 @@ fn a_fact_whose_direction_is_reversed_is_held_and_listed_with_its_reason() {
                 id: KindId::make(kind).unwrap(),
                 label: kind.into(),
                 description: format!("A {kind}."),
+                parent: None,
             }))
             .unwrap();
     }
     add_term(&store, "billing-api", Some("service"));
     add_term(&store, "payments team", Some("team"));
-    let owns = RelationDefinition::make(
+    let owns = RelationSchema::make(
         "owns",
         &KindId::make("team").unwrap(),
         &KindId::make("service").unwrap(),
     )
     .unwrap();
     store
-        .publish_relation_definition(&Published::wrap_original(owns))
+        .publish_relation_schema(&Published::wrap_original(owns))
         .unwrap();
     add_fact(&store, "billing-api", "owns", "payments team");
-    let settled = run_vg(dir.path(), &["frame", "propose"], "");
-    assert!(
-        settled
-            .out
-            .contains("held back: billing-api owns payments team"),
-        "{}{}",
-        settled.out,
-        settled.err
-    );
+    let settled = vg_build::settle_facts(&store).unwrap();
+    assert_eq!(settled.held.len(), 1);
     let held = run_vg(dir.path(), &["facts", "held"], "").out;
     assert!(
         held.contains("not published: the direction is reversed"),
@@ -855,7 +657,7 @@ fn a_kind_the_user_names_in_the_conversation_is_proposed_and_not_approved_by_its
         &json!({ "action": "propose_kind", "kind": "database", "terms": ["mongo"] }),
     );
     assert!(
-        unknown.contains("there is no term named `mongo`"),
+        unknown.contains("there is no entity named `mongo`"),
         "{unknown}"
     );
 
@@ -898,29 +700,7 @@ fn a_kind_the_user_names_in_the_conversation_is_proposed_and_not_approved_by_its
 }
 
 #[test]
-fn doctor_names_a_file_written_before_terms_were_renamed() {
-    let dir = make_project();
-    let clean = run_vg(dir.path(), &["doctor"], "").out;
-    assert!(
-        !clean.contains("was written before terms were renamed"),
-        "{clean}"
-    );
-
-    std::fs::write(
-        dir.path().join(".vg/ontology/terms.ttl"),
-        "@prefix vg: <urn:vg:> .\n<urn:vg:concept:billing-api> a vg:Concept .\n",
-    )
-    .unwrap();
-    let out = run_vg(dir.path(), &["doctor"], "").out;
-    assert!(
-        out.contains("terms.ttl in .vg/ontology was written before terms were renamed"),
-        "{out}"
-    );
-    assert!(out.contains("run `vg build <documents>` again"), "{out}");
-}
-
-#[test]
-fn doctor_names_a_published_fact_whose_sentence_names_one_term_only() {
+fn doctor_names_a_published_fact_whose_sentence_names_one_entity_only() {
     let dir = make_project();
     let store = Store::open(dir.path());
     for name in ["billing-api", "postgres", "payments team"] {
@@ -929,14 +709,14 @@ fn doctor_names_a_published_fact_whose_sentence_names_one_term_only() {
     add_fact(&store, "billing-api", "uses", "postgres");
     let clean = run_vg(dir.path(), &["doctor"], "").out;
     assert!(
-        !clean.contains("does not name both of their terms"),
+        !clean.contains("does not name both of their entities"),
         "{clean}"
     );
 
     let triple = Triple {
-        subject: TermId::make("payments team").unwrap(),
+        subject: EntityId::make("payments team").unwrap(),
         predicate: "owns".into(),
-        object: TermId::make("billing-api").unwrap(),
+        object: EntityId::make("billing-api").unwrap(),
     };
     let fact = Fact::make_from_triple(
         triple,
@@ -953,7 +733,7 @@ fn doctor_names_a_published_fact_whose_sentence_names_one_term_only() {
     let out = run_vg(dir.path(), &["doctor"], "").out;
     assert!(
         out.contains(
-            "1 fact(s) quote a sentence that does not name both of their terms: payments team owns billing-api"
+            "1 fact(s) quote a sentence that does not name both of their entities: payments team owns billing-api"
         ),
         "{out}"
     );
@@ -1170,9 +950,9 @@ fn a_fact_can_be_replaced_by_naming_the_sentence_it_came_from() {
     }
     let sentence = "The billing service keeps its rows in MySQL.";
     let triple = Triple {
-        subject: TermId::make("billing-api").unwrap(),
+        subject: EntityId::make("billing-api").unwrap(),
         predicate: "uses".into(),
-        object: TermId::make("mysql").unwrap(),
+        object: EntityId::make("mysql").unwrap(),
     };
     let fact = Fact::make_from_triple(
         triple,
@@ -1203,9 +983,9 @@ fn a_fact_can_be_replaced_by_naming_the_sentence_it_came_from() {
 
 fn add_fact_from(store: &Store, subject: &str, predicate: &str, object: &str, document: &str) {
     let triple = Triple {
-        subject: TermId::make(subject).unwrap(),
+        subject: EntityId::make(subject).unwrap(),
         predicate: predicate.into(),
-        object: TermId::make(object).unwrap(),
+        object: EntityId::make(object).unwrap(),
     };
     let statement = format!("{subject} {predicate} {object}");
     let fact = Fact::make_from_triple(

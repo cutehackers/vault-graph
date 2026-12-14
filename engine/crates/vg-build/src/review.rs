@@ -3,14 +3,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use vg_model::{
-    Approval, Approver, Basis, Evidence, Fact, Judgment, KindId, Proposal, ProposalId,
-    ProposalItem, Published, RuleDraft, Source,
+    Approval, Approver, Basis, Entity, EntityId, Evidence, Fact, Judgment, KindId, Proposal,
+    ProposalId, ProposalItem, Published, RuleDraft, Source, normalize_anchor,
 };
 use vg_store::{ChangeRecord, Store, format_date, read_clock};
 
-use crate::correct::{ConceptTarget, Correction, correct};
-use crate::frame::{list_judgments_in_force, propose_definitions, settle_facts};
-use crate::{BuildError, FrameOptions, RuleTester, test_rule_on_examples, validate_rule};
+use crate::correct::{ConceptTarget, Correction, correct, merge_entities};
+use crate::frame::{list_judgments_in_force, settle_facts};
+use crate::{BuildError, RuleTester, test_rule_on_examples, validate_rule};
 
 pub(crate) fn log(
     store: &Store,
@@ -49,24 +49,82 @@ pub fn write_judgment(
     Ok(())
 }
 
-fn name_of(kind: Option<&KindId>) -> String {
-    kind.map_or_else(|| "none".to_owned(), ToString::to_string)
+fn upsert_entity(store: &Store, incoming: Entity) -> Result<EntityId, BuildError> {
+    let ontology = store.load()?;
+    let existing = ontology
+        .find_entity(&incoming.id)
+        .or_else(|| ontology.find_named_entity(&incoming.label))
+        .or_else(|| {
+            incoming
+                .aliases
+                .iter()
+                .find_map(|alias| ontology.find_named_entity(alias))
+        })
+        .or_else(|| {
+            incoming
+                .anchors
+                .iter()
+                .find_map(|anchor| ontology.find_anchored_entity(anchor))
+        });
+    let Some(existing) = existing else {
+        let id = incoming.id.clone();
+        store.publish_entity(&Published::wrap_original(incoming))?;
+        return Ok(id);
+    };
+    let mut updated = existing.clone();
+    for name in incoming.list_names() {
+        let folded = vg_model::fold_name(name);
+        let known = vg_model::fold_name(&updated.label) == folded
+            || updated
+                .aliases
+                .iter()
+                .any(|alias| vg_model::fold_name(alias) == folded);
+        if !known {
+            updated.aliases.push(name.to_owned());
+        }
+    }
+    for kind in incoming.kinds {
+        if !updated.kinds.contains(&kind) {
+            updated.kinds.push(kind);
+        }
+    }
+    for anchor in incoming.anchors {
+        let clean = normalize_anchor(&anchor);
+        if !clean.is_empty() && !updated.anchors.contains(&clean) {
+            updated.anchors.push(clean);
+        }
+    }
+    let id = updated.id.clone();
+    store.publish_entity(&Published::wrap_original(updated))?;
+    Ok(id)
 }
 
 pub(crate) fn publish(
     store: &Store,
     item: Published<ProposalItem>,
     by: Approver,
-    chosen: Option<&Option<KindId>>,
-) -> Result<(), BuildError> {
-    match item.take_inner() {
+) -> Result<String, BuildError> {
+    let published_id = match item.take_inner() {
+        ProposalItem::Entity { entity } => {
+            let id = upsert_entity(store, entity)?;
+            write_judgment(store, by, "entity_approved", id.read_text(), &[])?;
+            id.to_string()
+        }
         ProposalItem::Rule { action, rule } => {
+            let id = rule.id.clone();
             store.publish_rule(
                 &Published::wrap_original(rule),
                 &Published::wrap_original(action),
             )?;
+            write_judgment(store, by, "rule_approved", id.read_text(), &[])?;
+            id.to_string()
         }
-        ProposalItem::Fact { fact } => store.publish_fact(&Published::wrap_original(fact))?,
+        ProposalItem::Fact { fact } => {
+            let id = fact.id.clone();
+            store.publish_fact(&Published::wrap_original(fact))?;
+            write_judgment(store, by, "fact_approved", id.read_text(), &[])?;
+            id.to_string()
+        }
         ProposalItem::Kind {
             proposed, members, ..
         } => {
@@ -74,15 +132,15 @@ pub(crate) fn publish(
             let ontology = store.load()?;
             let mut attached = 0;
             for member in &members {
-                let Some(info) = ontology
-                    .find_term(member)
-                    .filter(|info| info.kind.is_none())
-                else {
+                let Some(existing) = ontology.find_entity(member) else {
                     continue;
                 };
-                let mut term = info.make_term();
-                term.kind = Some(proposed.id.clone());
-                store.publish_term(&Published::wrap_original(term))?;
+                if existing.kinds.contains(&proposed.id) {
+                    continue;
+                }
+                let mut updated = existing.clone();
+                updated.kinds.push(proposed.id.clone());
+                store.publish_entity(&Published::wrap_original(updated))?;
                 attached += 1;
             }
             write_judgment(
@@ -90,76 +148,35 @@ pub(crate) fn publish(
                 by,
                 "kind_approved",
                 proposed.id.read_text(),
-                &[("terms", attached.to_string())],
+                &[("entities", attached.to_string())],
             )?;
+            proposed.id.to_string()
         }
-        ProposalItem::RelationDefinition { definition, .. } => {
-            store.publish_relation_definition(&Published::wrap_original(definition.clone()))?;
-            write_judgment(
-                store,
-                by,
-                "definition_approved",
-                definition.id.read_text(),
-                &[],
-            )?;
+        ProposalItem::RelationSchema { schema, .. } => {
+            store.publish_relation_schema(&Published::wrap_original(schema.clone()))?;
+            write_judgment(store, by, "relation_approved", schema.id.read_text(), &[])?;
+            schema.id.to_string()
         }
-        ProposalItem::KindChoice {
-            term,
-            by_embedding,
-            by_model,
-            ..
-        } => {
-            let ontology = store.load()?;
-            let kind = chosen.cloned().unwrap_or_else(|| by_model.clone());
-            if let Some(kind) = &kind
-                && !ontology.kinds.iter().any(|known| &known.id == kind)
-            {
-                return Err(BuildError::Invalid(format!(
-                    "there is no kind `{kind}`. The kinds are: {}",
-                    ontology
-                        .kinds
-                        .iter()
-                        .map(|known| known.id.to_string())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )));
-            }
-            if let Some(info) = ontology.find_term(&term) {
-                let mut item = info.make_term();
-                item.kind.clone_from(&kind);
-                store.publish_term(&Published::wrap_original(item))?;
-            }
-            write_judgment(
-                store,
-                by,
-                "kind_chosen",
-                term.read_text(),
-                &[
-                    ("by_embedding", name_of(by_embedding.as_ref())),
-                    ("by_model", name_of(by_model.as_ref())),
-                    ("chosen", name_of(kind.as_ref())),
-                ],
-            )?;
-        }
-    }
-    Ok(())
+        ProposalItem::Merge {
+            source,
+            target,
+            reason,
+        } => merge_entities(store, &source, &target, by, &reason)?.to_string(),
+    };
+    vg_reason::compile_store(store)?;
+    Ok(published_id)
 }
 
 pub fn approve_with(
     store: &Store,
     id: &ProposalId,
     approval: Approval,
-    chosen: Option<&Option<KindId>>,
+    _chosen: Option<&Option<KindId>>,
 ) -> Result<Proposal, BuildError> {
     let proposal = store.take_proposal(id)?;
     let item_kind = proposal.item.name_kind();
     let touches_the_frame = proposal.item.is_in_a_batch();
-    if let Err(err) = publish(
-        store,
-        proposal.clone().approve(&approval),
-        approval.by,
-        chosen,
-    ) {
+    if let Err(err) = publish(store, proposal.clone().approve(&approval), approval.by) {
         store.save_proposal(&proposal)?;
         return Err(err);
     }
@@ -171,8 +188,10 @@ pub fn approve_with(
         approval.by.read_text(),
     )?;
     if touches_the_frame {
-        settle_facts(store)?;
-        propose_definitions(store, FrameOptions::default())?;
+        let settled = settle_facts(store)?;
+        if !settled.published.is_empty() || !settled.held.is_empty() {
+            vg_reason::compile_store(store)?;
+        }
     }
     Ok(proposal)
 }
@@ -191,35 +210,19 @@ pub fn reject(store: &Store, id: &ProposalId, by: Approver) -> Result<Proposal, 
         by.read_text(),
     )?;
     match &proposal.item {
+        ProposalItem::Entity { entity } => {
+            write_judgment(store, by, "reject_entity", entity.id.read_text(), &[])?;
+        }
         ProposalItem::Kind { proposed, .. } => {
             write_judgment(store, by, "kind_rejected", proposed.id.read_text(), &[])?;
         }
-        ProposalItem::RelationDefinition { definition, .. } => {
-            write_judgment(
-                store,
-                by,
-                "definition_rejected",
-                definition.id.read_text(),
-                &[],
-            )?;
+        ProposalItem::RelationSchema { schema, .. } => {
+            write_judgment(store, by, "relation_rejected", schema.id.read_text(), &[])?;
         }
-        ProposalItem::KindChoice {
-            term,
-            by_embedding,
-            by_model,
-            ..
-        } => write_judgment(
-            store,
-            by,
-            "kind_chosen",
-            term.read_text(),
-            &[
-                ("by_embedding", name_of(by_embedding.as_ref())),
-                ("by_model", name_of(by_model.as_ref())),
-                ("chosen", "none".to_owned()),
-            ],
-        )?,
-        ProposalItem::Rule { .. } | ProposalItem::Fact { .. } => {}
+        ProposalItem::Fact { fact } => {
+            write_judgment(store, by, "reject_fact", fact.id.read_text(), &[])?;
+        }
+        ProposalItem::Rule { .. } | ProposalItem::Merge { .. } => {}
     }
     Ok(proposal)
 }
@@ -229,7 +232,7 @@ const BATCH_FILE: &str = "batch.json";
 fn rank_in_batch(item: &ProposalItem) -> u8 {
     match item {
         ProposalItem::Kind { .. } => 0,
-        ProposalItem::RelationDefinition { .. } => 1,
+        ProposalItem::RelationSchema { .. } => 1,
         _ => 2,
     }
 }
@@ -270,7 +273,7 @@ impl BatchEntry {
         match self {
             Self::Proposal(proposal) => proposal.summarize(),
             Self::Concept(line) => format!(
-                "concept {}: no term matches, files {}",
+                "concept {}: no entity matches, files {}",
                 line.concept,
                 line.patterns.join(" ")
             ),
@@ -300,7 +303,7 @@ fn list_unbound_concepts(store: &Store) -> Result<Vec<UnboundConcept>, BuildErro
         .map(|line| line.concept.as_str())
         .filter(|concept| seen.insert(concept))
         .filter(|concept| !rejected.contains(*concept))
-        .filter(|concept| ontology.find_named_term(concept).is_none())
+        .filter(|concept| ontology.find_named_entity(concept).is_none())
         .map(|concept| UnboundConcept {
             concept: concept.to_owned(),
             patterns: map
@@ -384,11 +387,16 @@ impl BatchChoice {
                 Ok(rest.to_owned())
             }
         };
-        if let Some(rest) = text.strip_prefix("term:") {
-            return Ok(Self::Concept(ConceptTarget::Term(named(rest, "term")?)));
+        if let Some(rest) = text
+            .strip_prefix("entity:")
+            .or_else(|| text.strip_prefix("term:"))
+        {
+            return Ok(Self::Concept(ConceptTarget::Entity(named(rest, "entity")?)));
         }
         if let Some(rest) = text.strip_prefix("new:") {
-            return Ok(Self::Concept(ConceptTarget::NewTerm(named(rest, "kind")?)));
+            return Ok(Self::Concept(ConceptTarget::NewEntity(named(
+                rest, "kind",
+            )?)));
         }
         if text.eq_ignore_ascii_case("none") {
             return Ok(Self::Kind(None));
@@ -435,7 +443,7 @@ impl Answering<'_> {
         let kind = match chosen {
             Some(BatchChoice::Concept(_)) => {
                 self.outcome.failed.push(format!(
-                    "{}: term: and new: answer a concept line, and this is not one",
+                    "{}: entity: and new: answer a concept line, and this is not one",
                     proposal.summarize()
                 ));
                 return Ok(());
@@ -484,7 +492,7 @@ impl Answering<'_> {
             Some(BatchChoice::Concept(target)) => target,
             Some(BatchChoice::Kind(_)) => {
                 self.outcome.failed.push(format!(
-                    "{summary}: a concept line takes term:<name> or new:<kind>"
+                    "{summary}: a concept line takes entity:<name> or new:<kind>"
                 ));
                 return Ok(());
             }
@@ -569,6 +577,13 @@ pub fn list_pending_to_ask(store: &Store, session_id: &str) -> Result<Vec<Propos
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stated {
+    Entity {
+        label: String,
+        aliases: Vec<String>,
+        kinds: Vec<String>,
+        anchors: Vec<String>,
+        quote: String,
+    },
     Fact {
         statement: String,
         quote: String,
@@ -590,7 +605,7 @@ fn find_fact_to_replace(store: &Store, named: &str) -> Result<vg_model::FactId, 
     let wanted = named.trim().trim_end_matches('.').to_lowercase();
     let ontology = store.load()?;
     let replaced = ontology.list_superseded();
-    let current: Vec<&vg_model::Fact> = ontology
+    let current: Vec<&Fact> = ontology
         .facts
         .iter()
         .filter(|fact| !replaced.contains(&fact.id))
@@ -599,7 +614,7 @@ fn find_fact_to_replace(store: &Store, named: &str) -> Result<vg_model::FactId, 
         fact.id.read_text().to_lowercase() == wanted
             || fact.statement.trim_end_matches('.').to_lowercase() == wanted
     });
-    let quoted: Vec<&&vg_model::Fact> = current
+    let quoted: Vec<&&Fact> = current
         .iter()
         .filter(|fact| {
             fact.evidence
@@ -631,7 +646,7 @@ pub fn state(
     tester: &dyn RuleTester,
 ) -> Result<StateOutcome, BuildError> {
     let quote = match &stated {
-        Stated::Fact { quote, .. } => quote.clone(),
+        Stated::Entity { quote, .. } | Stated::Fact { quote, .. } => quote.clone(),
         Stated::Rule(draft) => draft.quote.clone(),
     };
     let proof = store.verify_quote(&quote)?;
@@ -648,6 +663,7 @@ pub fn state(
             ));
         }
         let conflict = crate::conflict::keep_both(store, statement, other, Approver::Conversation)?;
+        vg_reason::compile_store(store)?;
         log(
             store,
             "kept_both",
@@ -669,6 +685,48 @@ pub fn state(
     };
 
     let item = match stated {
+        Stated::Entity {
+            label,
+            aliases,
+            kinds,
+            anchors,
+            ..
+        } => {
+            let clean_label = label.trim().to_owned();
+            let id = EntityId::make(&clean_label)?;
+            let mut clean_aliases = Vec::new();
+            for alias in aliases {
+                let clean = alias.trim().to_owned();
+                if !clean.is_empty() && clean != clean_label && !clean_aliases.contains(&clean) {
+                    clean_aliases.push(clean);
+                }
+            }
+            let mut parsed_kinds = Vec::new();
+            for kind in kinds {
+                let kind_id = KindId::make(&kind)?;
+                if !parsed_kinds.contains(&kind_id) {
+                    parsed_kinds.push(kind_id);
+                }
+            }
+            let mut clean_anchors = Vec::new();
+            for anchor in anchors {
+                let clean = normalize_anchor(&anchor);
+                if !clean.is_empty() && !clean_anchors.contains(&clean) {
+                    clean_anchors.push(clean);
+                }
+            }
+            ProposalItem::Entity {
+                entity: Entity {
+                    id,
+                    label: clean_label,
+                    aliases: clean_aliases,
+                    kinds: parsed_kinds,
+                    anchors: clean_anchors,
+                    evidence,
+                    merged_into: None,
+                },
+            }
+        }
         Stated::Fact {
             statement,
             replaces,
@@ -689,11 +747,12 @@ pub fn state(
         }
     };
     let (item_kind, id) = match &item {
+        ProposalItem::Entity { entity } => ("entity", entity.id.to_string()),
         ProposalItem::Rule { rule, .. } => ("rule", rule.id.to_string()),
         ProposalItem::Fact { fact } => ("fact", fact.id.to_string()),
         _ => {
             return Err(BuildError::Invalid(
-                "only a fact or a rule can be stated".into(),
+                "only an entity, fact, or rule can be stated".into(),
             ));
         }
     };
@@ -711,6 +770,7 @@ pub fn state(
                 && let Some(old) = fact.supersedes.as_ref().filter(|old| **old != fact.id)
             {
                 store.remove_fact(old)?;
+                vg_reason::compile_store(store)?;
                 write_judgment(
                     store,
                     Approver::Conversation,
@@ -724,16 +784,18 @@ pub fn state(
                     dropped: old.to_string(),
                 });
             }
-            if !known {
-                publish(
+            let published_id = if !known {
+                let canonical = publish(
                     store,
                     Published::wrap_stated(item, &proof),
                     Approver::Conversation,
-                    None,
                 )?;
-                log(store, "published", item_kind, &id, "user_stated")?;
-            }
-            Ok(StateOutcome::Published { id })
+                log(store, "published", item_kind, &canonical, "user_stated")?;
+                canonical
+            } else {
+                id
+            };
+            Ok(StateOutcome::Published { id: published_id })
         }
         None => {
             let id = ProposalId::make(&id)?;

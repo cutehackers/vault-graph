@@ -345,7 +345,7 @@ fn read_branch_commits(project: &Path, prefix: &str, step: &Step) -> Vec<Step> {
 
 fn observe_work(project: &Path, prefix: &str, observed: &mut Observed, step: &Step) {
     for path in &step.change.present {
-        if !path.starts_with(INTENT_FOLDER) || !path.ends_with(".ttl") {
+        if !path.starts_with(INTENT_FOLDER) || !path.ends_with(".json") {
             continue;
         }
         let object = format!("{}:{prefix}{path}", step.hash);

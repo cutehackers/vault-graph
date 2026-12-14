@@ -2,7 +2,6 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::Context as _;
-use vg_model::vocab;
 use vg_store::{Ontology, Store, Texts};
 use vg_verify::{IntentFinding, NewLinkReview, TraceState, read_junit_report};
 
@@ -13,7 +12,7 @@ use crate::trace::{
     TraceFolder, count_state, format_trace_line, judge_trace_folder, list_drifts, read_trace_folder,
 };
 
-const FILES: [&str; 4] = ["terms.ttl", "actions.ttl", "rules.ttl", "facts.ttl"];
+const FILES: [&str; 4] = ["frame.toml", "entities.jsonl", "facts.jsonl", "rules.jsonl"];
 const BROKEN_TRACE: &str = "Broken trace";
 
 pub(crate) fn run_git(dir: &Path, args: &[&str]) -> Option<String> {
@@ -46,15 +45,14 @@ fn load_ontology_at(dir: &Path, revision: &str) -> anyhow::Result<Ontology> {
             dir,
             &["show", &format!("{revision}:{prefix}.vg/ontology/{file}")],
         )
-        .unwrap_or_else(|| vocab::HEADER.to_owned())
+        .unwrap_or_default()
     });
-    let [terms, actions, rules, facts] = std::mem::take(&mut texts);
+    let [frame, entities, facts, rules] = std::mem::take(&mut texts);
     Ok(Ontology::parse_texts(Texts {
-        terms,
-        actions,
-        rules,
+        frame,
+        entities,
         facts,
-        ..Texts::default()
+        rules,
     })?)
 }
 
@@ -74,7 +72,7 @@ fn write_section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_
                 out.push_str(&format_rule_lines(&action, &rule));
                 out.push_str("\n```\n");
             }
-            Err(_) => out.push_str("  A shape written by hand in rules.ttl. Read it there.\n"),
+            Err(_) => out.push_str("  Incomplete rule record in rules.jsonl.\n"),
         }
     }
 }
@@ -127,13 +125,13 @@ pub(crate) fn summarize(
         ontology
             .rules
             .get(id)
-            .and_then(|info| info.action.clone())
+            .map(|info| &info.action)
             .and_then(|action| {
                 ontology
                     .actions
                     .iter()
                     .map(vg_model::Published::get)
-                    .find(|a| a.id == action)
+                    .find(|a| a.id == *action)
                     .cloned()
             })
     };
@@ -213,7 +211,7 @@ pub(crate) fn summarize(
     let count = |now: usize, before: usize, what: &str| {
         (now != before).then(|| format!("{what}: {before} -> {now}"))
     };
-    let other: Vec<String> = [count(new.terms.len(), old.terms.len(), "terms")]
+    let other: Vec<String> = [count(new.entities.len(), old.entities.len(), "entities")]
         .into_iter()
         .flatten()
         .collect();

@@ -4,106 +4,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::StoreError;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ModelConfig {
-    pub base_url: String,
-    pub chat_model: String,
-    pub embed_model: String,
-    pub timeout_secs: u64,
-}
-
-impl Default for ModelConfig {
-    fn default() -> Self {
-        Self {
-            base_url: "http://127.0.0.1:10240".into(),
-            chat_model: "mlx-community/Qwen2.5-14B-Instruct-4bit".into(),
-            embed_model: "mlx-community/bge-m3-mlx-fp16".into(),
-            timeout_secs: 600,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ModelsConfig {
-    pub dir: String,
-    pub server_command: String,
-    pub server_args: Vec<String>,
-}
-
-impl Default for ModelsConfig {
-    fn default() -> Self {
-        Self {
-            dir: "~/llm/models".into(),
-            server_command: "mlx-omni-server".into(),
-            server_args: vec!["--port".into(), "10240".into()],
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct BuildConfig {
-    pub chunk_max_chars: usize,
-    pub chunk_min_chars: usize,
-    pub chunk_threshold: f32,
-    pub merge_threshold: f32,
-    pub ask_for_missed: bool,
-}
-
-impl Default for BuildConfig {
-    fn default() -> Self {
-        Self {
-            chunk_max_chars: 1500,
-            chunk_min_chars: 300,
-            chunk_threshold: 0.45,
-            merge_threshold: 0.86,
-            ask_for_missed: false,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct FrameConfig {
-    pub cluster_threshold: f32,
-    pub min_terms: usize,
-    pub candidates: usize,
-    pub attach_threshold: f32,
-    pub definition_min_count: usize,
-    pub untyped_notice: usize,
-    pub small_set: usize,
-}
-
-impl Default for FrameConfig {
-    fn default() -> Self {
-        Self {
-            cluster_threshold: 0.2,
-            min_terms: 2,
-            candidates: 3,
-            attach_threshold: 0.45,
-            definition_min_count: 2,
-            untyped_notice: 10,
-            small_set: 30,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct VaultPagesConfig {
-    pub describe_threshold: f32,
-}
-
-impl Default for VaultPagesConfig {
-    fn default() -> Self {
-        Self {
-            describe_threshold: 0.22,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HooksConfig {
@@ -132,14 +32,9 @@ impl TraceConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    pub model: ModelConfig,
-    pub models: ModelsConfig,
-    pub build: BuildConfig,
-    pub frame: FrameConfig,
-    pub vault_pages: VaultPagesConfig,
     pub hooks: HooksConfig,
     #[serde(skip_serializing_if = "TraceConfig::is_unset")]
     pub trace: TraceConfig,

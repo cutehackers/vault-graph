@@ -6,4 +6,6 @@ pub enum ModelError {
     EmptySlug(String),
     #[error("constraint {kind} needs a parameter and at least one value")]
     IncompleteConstraint { kind: &'static str },
+    #[error("cannot read trace record: {0}")]
+    InvalidTrace(String),
 }

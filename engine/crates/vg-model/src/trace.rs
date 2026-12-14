@@ -1,20 +1,8 @@
-use crate::turtle::write_literal;
-use crate::vocab::HEADER;
-use crate::{IntentId, shorten_hash};
+use serde::{Deserialize, Serialize};
 
-pub const TRACE_SHAPES: &str = "@prefix sh: <http://www.w3.org/ns/shacl#> .\n\
-@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\
-@prefix vg: <urn:vg:ns:> .\n\
-\n\
-vg:TraceLinkShape a sh:NodeShape ;\n    \
-sh:targetClass vg:TraceLink ;\n    \
-sh:property [ sh:path vg:traces ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ; sh:pattern \"^urn:vg:intent:\" ] ;\n    \
-sh:property [ sh:path vg:place ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;\n    \
-sh:property [ sh:path vg:inFile ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;\n    \
-sh:property [ sh:path vg:evidenceLine ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;\n    \
-sh:property [ sh:path vg:atCommit ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern \"^[0-9a-f]{40}$\" ] .\n";
+use crate::{IntentId, ModelError, shorten_hash};
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct TraceLink {
     pub item: IntentId,
     pub place: String,
@@ -39,30 +27,63 @@ impl TraceLink {
 }
 
 #[must_use]
-pub fn write_trace_link(link: &TraceLink) -> String {
-    format!(
-        "<{}> a vg:TraceLink ;\n    vg:traces <{}> ;\n    vg:place {} ;\n    vg:inFile {} ;\n    vg:evidenceLine {} ;\n    vg:atCommit {} .\n",
-        link.make_iri(),
-        link.item.format_iri(),
-        write_literal(&link.place),
-        write_literal(&link.file),
-        write_literal(&link.evidence_line),
-        write_literal(&link.commit)
-    )
+pub fn is_commit_hash(text: &str) -> bool {
+    text.len() == 40
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 #[must_use]
-pub fn write_trace_file(links: &[TraceLink]) -> String {
+pub fn validate_trace_link(link: &TraceLink) -> Vec<String> {
+    let mut problems = Vec::new();
+    if link.item.read_text().is_empty() {
+        problems.push("missing intent item".to_owned());
+    }
+    if link.place.trim().is_empty() {
+        problems.push("place must not be empty".to_owned());
+    }
+    if link.file.trim().is_empty() {
+        problems.push("file must not be empty".to_owned());
+    }
+    if link.evidence_line.trim().is_empty() {
+        problems.push("evidence_line must not be empty".to_owned());
+    }
+    if !is_commit_hash(&link.commit) {
+        problems.push(format!(
+            "commit {:?} must be 40 lowercase hex characters",
+            link.commit
+        ));
+    }
+    problems
+}
+
+#[must_use]
+pub fn write_trace_lines(links: &[TraceLink]) -> String {
     let mut sorted: Vec<&TraceLink> = links.iter().collect();
     sorted.sort();
     sorted.dedup();
-    let mut out = HEADER.to_owned();
+    let mut out = String::new();
     for link in sorted {
-        let iri = link.make_iri();
-        out.push_str(&format!(
-            "\n# vg:begin <{iri}>\n{}# vg:end <{iri}>\n",
-            write_trace_link(link)
-        ));
+        if let Ok(line) = serde_json::to_string(link) {
+            out.push_str(&line);
+            out.push('\n');
+        }
     }
     out
+}
+
+pub fn read_trace_lines(text: &str) -> Result<Vec<TraceLink>, ModelError> {
+    let mut links = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let link: TraceLink = serde_json::from_str(trimmed)
+            .map_err(|err| ModelError::InvalidTrace(format!("line {}: {err}", index + 1)))?;
+        links.push(link);
+    }
+    links.sort();
+    Ok(links)
 }

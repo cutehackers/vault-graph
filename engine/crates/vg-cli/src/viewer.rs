@@ -130,19 +130,16 @@ pub(crate) fn describe_graph(store: &Store) -> anyhow::Result<Value> {
         texts: BTreeMap::new(),
     };
     let terms: Vec<Value> = ontology
-        .terms
-        .iter()
-        .map(|term| {
-            let evidence: Vec<Value> = term
-                .evidence
-                .iter()
-                .map(|evidence| documents.describe_quote(evidence))
-                .collect();
+        .list_active_entities()
+        .map(|entity| {
+            let evidence = vec![documents.describe_quote(&entity.evidence)];
             json!({
-                "id": term.id.read_text(),
-                "name": term.label,
-                "kind": find_kind_label(&ontology, term.kind.as_ref()),
-                "aliases": term.aliases,
+                "id": entity.id.read_text(),
+                "name": entity.label,
+                "kind": find_kind_label(&ontology, entity.kinds.first()),
+                "kinds": entity.kinds.iter().map(|kind| find_kind_label(&ontology, Some(kind))).collect::<Vec<_>>(),
+                "aliases": entity.aliases,
+                "anchors": entity.anchors,
                 "evidence": evidence,
             })
         })
@@ -175,13 +172,15 @@ pub(crate) fn describe_graph(store: &Store) -> anyhow::Result<Value> {
         .map(|kind| json!({ "name": kind.label, "description": kind.description }))
         .collect();
     let relation_definitions: Vec<Value> = ontology
-        .relation_definitions
+        .relation_schemas
         .iter()
         .map(|definition| {
             json!({
                 "predicate": definition.predicate,
                 "from": find_kind_label(&ontology, Some(&definition.from)),
                 "to": find_kind_label(&ontology, Some(&definition.to)),
+                "inverse": definition.inverse,
+                "forbidden": definition.forbidden,
                 "description": definition.description,
             })
         })

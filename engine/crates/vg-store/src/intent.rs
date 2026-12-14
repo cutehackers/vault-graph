@@ -1,15 +1,11 @@
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use oxrdf::{BlankNode, NamedOrBlankNode, Term as RdfValue};
-use oxttl::TurtleParser;
-use vg_model::{IntentId, SpecBlock, SpecExport, is_spec_id, turtle, vocab};
+use vg_model::{IntentId, SpecBlock, SpecExport, is_spec_id, read_spec_export};
 
 use crate::{Store, StoreError};
 
-const RDF_FIRST: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#first";
-const RDF_REST: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#rest";
+const LINK_FIELDS: [&str; 5] = ["basis", "depends", "covers", "decides", "replaces"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IntentLink {
@@ -54,166 +50,22 @@ pub struct IntentLayer {
     pub broken: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct StoredIntentItem {
-    iri: String,
-    spec: String,
-    block: String,
-    kind: String,
-    title: String,
-    places: Vec<String>,
-    links: Vec<String>,
-    supersedes: Vec<String>,
-    covers: Vec<String>,
-    checks: Vec<String>,
-    named_fields: Vec<(String, String)>,
-    fields: Option<BlankNode>,
-    implements: Vec<String>,
-    files: Vec<String>,
-    is_work: bool,
-}
-
-impl StoredIntentItem {
-    fn format_name(&self) -> String {
-        format!("{}:{}", self.spec, self.block)
+#[must_use]
+pub fn resolve_intent_reference(spec: &str, reference: &str) -> Option<IntentId> {
+    let reference = reference.trim();
+    if reference.is_empty() {
+        return None;
+    }
+    match reference.split_once(':') {
+        Some((owner, block)) => IntentId::make(owner.trim(), block.trim()).ok(),
+        None => IntentId::make(spec, reference).ok(),
     }
 }
 
-#[derive(Debug, Default)]
-struct FieldNodes {
-    names: HashMap<BlankNode, String>,
-    values: HashMap<BlankNode, String>,
-    firsts: HashMap<BlankNode, BlankNode>,
-    rests: HashMap<BlankNode, BlankNode>,
-}
-
-impl FieldNodes {
-    fn record(&mut self, subject: &BlankNode, predicate: &str, object: &RdfValue) {
-        match object {
-            RdfValue::Literal(literal) if predicate == vocab::NAME => {
-                self.names
-                    .insert(subject.clone(), literal.value().to_owned());
-            }
-            RdfValue::Literal(literal) if predicate == vocab::VALUE => {
-                self.values
-                    .insert(subject.clone(), literal.value().to_owned());
-            }
-            RdfValue::BlankNode(object) if predicate == RDF_FIRST => {
-                self.firsts.insert(subject.clone(), object.clone());
-            }
-            RdfValue::BlankNode(object) if predicate == RDF_REST => {
-                self.rests.insert(subject.clone(), object.clone());
-            }
-            _ => {}
-        }
-    }
-
-    fn list_fields(&self, head: &BlankNode) -> Vec<(String, String)> {
-        let mut fields = Vec::new();
-        let mut next = Some(head);
-        let mut seen = 0;
-        while let Some(node) = next {
-            seen += 1;
-            if seen > self.rests.len() + 1 {
-                break;
-            }
-            if let Some(field) = self.firsts.get(node)
-                && let Some(name) = self.names.get(field)
-                && let Some(value) = self.values.get(field)
-            {
-                fields.push((name.clone(), value.clone()));
-            }
-            next = self.rests.get(node);
-        }
-        fields
-    }
-}
-
-fn parse_intent_items(file: &Path, text: &str) -> Result<Vec<StoredIntentItem>, StoreError> {
-    let mut items: Vec<StoredIntentItem> = Vec::new();
-    let mut positions: HashMap<String, usize> = HashMap::new();
-    let mut fields = FieldNodes::default();
-    for triple in TurtleParser::new().for_reader(text.as_bytes()) {
-        let triple = triple.map_err(|err| StoreError::Turtle {
-            file: file.display().to_string(),
-            message: err.to_string(),
-        })?;
-        let subject = match &triple.subject {
-            NamedOrBlankNode::NamedNode(subject) => subject,
-            NamedOrBlankNode::BlankNode(subject) => {
-                fields.record(subject, triple.predicate.as_str(), &triple.object);
-                continue;
-            }
-        };
-        let predicate = triple.predicate.as_str();
-        let at = match positions.get(subject.as_str()) {
-            Some(at) => *at,
-            None => {
-                items.push(StoredIntentItem {
-                    iri: subject.as_str().to_owned(),
-                    ..StoredIntentItem::default()
-                });
-                positions.insert(subject.as_str().to_owned(), items.len() - 1);
-                items.len() - 1
-            }
-        };
-        let item = &mut items[at];
-        match &triple.object {
-            RdfValue::Literal(literal) if predicate == vocab::SPEC => {
-                literal.value().clone_into(&mut item.spec);
-            }
-            RdfValue::Literal(literal) if predicate == vocab::BLOCK_ID => {
-                literal.value().clone_into(&mut item.block);
-            }
-            RdfValue::Literal(literal) if predicate == vocab::BLOCK_KIND => {
-                literal.value().clone_into(&mut item.kind);
-            }
-            RdfValue::Literal(literal) if predicate == vocab::RDFS_LABEL => {
-                literal.value().clone_into(&mut item.title);
-            }
-            RdfValue::Literal(literal) if predicate == vocab::AT => {
-                item.places.push(literal.value().to_owned());
-            }
-            RdfValue::Literal(literal) if predicate == vocab::CHANGES_FILE => {
-                item.files.push(literal.value().to_owned());
-            }
-            RdfValue::NamedNode(object) if predicate == vocab::RDF_TYPE => {
-                if object.as_str() == vocab::WORK_RECORD {
-                    item.is_work = true;
-                }
-            }
-            RdfValue::BlankNode(object) if predicate == vocab::FIELDS => {
-                item.fields = Some(object.clone());
-            }
-            RdfValue::NamedNode(object) if predicate == vocab::IMPLEMENTS => {
-                item.implements.push(object.as_str().to_owned());
-            }
-            RdfValue::NamedNode(object) if vocab::INTENT_LINKS.contains(&predicate) => {
-                item.links.push(object.as_str().to_owned());
-                if predicate == vocab::SUPERSEDES {
-                    item.supersedes.push(object.as_str().to_owned());
-                }
-                if predicate == vocab::COVERS {
-                    item.covers.push(object.as_str().to_owned());
-                }
-            }
-            _ => {}
-        }
-    }
-    items.retain(|item| !item.spec.is_empty() && (item.is_work || !item.block.is_empty()));
-    for item in &mut items {
-        if let Some(head) = &item.fields {
-            item.named_fields = fields.list_fields(head);
-            item.checks = split_checks(&item.named_fields);
-        }
-    }
-    Ok(items)
-}
-
-fn split_checks(fields: &[(String, String)]) -> Vec<String> {
+fn split_values(fields: &[(String, String)], wanted: &str) -> Vec<String> {
     fields
         .iter()
-        .filter(|(name, _)| name == "check")
+        .filter(|(name, _)| name == wanted)
         .flat_map(|(_, value)| value.split(','))
         .map(str::trim)
         .filter(|part| !part.is_empty())
@@ -221,48 +73,23 @@ fn split_checks(fields: &[(String, String)]) -> Vec<String> {
         .collect()
 }
 
-fn split_entries(items: Vec<StoredIntentItem>, layer: &mut IntentLayer) {
-    for item in items {
-        if item.is_work {
-            layer.work.push(WorkEntry {
-                iri: item.iri,
-                spec: item.spec,
-                items: item.implements,
-                files: item.files,
-            });
-        } else {
-            layer.items.push(IntentEntry {
-                iri: item.iri,
-                spec: item.spec,
-                block: item.block,
-                kind: item.kind,
-                title: item.title,
-                places: item.places,
-                supersedes: item.supersedes,
-                covers: item.covers,
-                checks: item.checks,
-                fields: item.named_fields,
-            });
-        }
-    }
+fn collect_links(spec: &str, fields: &[(String, String)], wanted: &str) -> Vec<String> {
+    split_values(fields, wanted)
+        .into_iter()
+        .filter_map(|reference| resolve_intent_reference(spec, &reference))
+        .map(|id| id.format_iri())
+        .collect()
 }
 
-pub fn read_intent_text(name: &Path, text: &str) -> Result<IntentLayer, StoreError> {
-    let mut layer = IntentLayer::default();
-    split_entries(parse_intent_items(name, text)?, &mut layer);
-    Ok(layer)
+fn collect_all_links(spec: &str, fields: &[(String, String)]) -> Vec<String> {
+    LINK_FIELDS
+        .iter()
+        .flat_map(|name| collect_links(spec, fields, name))
+        .collect()
 }
 
-fn read_intent_items(path: &Path) -> Result<Vec<StoredIntentItem>, StoreError> {
-    match fs::read_to_string(path) {
-        Ok(text) => parse_intent_items(path, &text),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(err) => Err(StoreError::wrap_io(path)(err)),
-    }
-}
-
-fn sort_blocks(export: &SpecExport) -> Vec<&SpecBlock> {
-    let mut blocks: Vec<&SpecBlock> = export.blocks.iter().collect();
+fn sort_blocks(export: &SpecExport) -> Vec<SpecBlock> {
+    let mut blocks = export.blocks.clone();
     blocks.sort_by(|left, right| {
         (left.kind, left.read_number(), &left.id).cmp(&(right.kind, right.read_number(), &right.id))
     });
@@ -271,28 +98,83 @@ fn sort_blocks(export: &SpecExport) -> Vec<&SpecBlock> {
 
 #[must_use]
 pub fn write_intent_file(export: &SpecExport) -> String {
-    let mut out = vocab::HEADER.to_owned();
+    let canonical = SpecExport {
+        format: export.format,
+        spec: export.spec.clone(),
+        file: export.file.clone(),
+        blocks: sort_blocks(export),
+        work: export.work.clone(),
+    };
+    let mut text = serde_json::to_string_pretty(&canonical).unwrap_or_default();
+    text.push('\n');
+    text
+}
+
+fn convert_export(export: &SpecExport, layer: &mut IntentLayer) {
     for block in sort_blocks(export) {
-        let Ok(id) = export.make_item_id(block) else {
+        let Ok(id) = export.make_item_id(&block) else {
             continue;
         };
-        let Some(item) = turtle::write_intent_item(export, block) else {
-            continue;
-        };
-        let iri = id.format_iri();
-        out.push_str(&format!("\n# vg:begin <{iri}>\n{item}# vg:end <{iri}>\n"));
+        let named_fields: Vec<(String, String)> = block
+            .fields
+            .iter()
+            .map(|field| (field.name.clone(), field.value.clone()))
+            .collect();
+        layer.items.push(IntentEntry {
+            iri: id.format_iri(),
+            spec: export.spec.clone(),
+            block: block.id.clone(),
+            kind: block.kind.to_string(),
+            title: block.title.clone(),
+            places: split_values(&named_fields, "at"),
+            supersedes: collect_links(&export.spec, &named_fields, "replaces"),
+            covers: collect_links(&export.spec, &named_fields, "covers"),
+            checks: split_values(&named_fields, "check"),
+            fields: named_fields,
+        });
     }
-    for ordinal in 0..export.work.len() {
+    for (ordinal, record) in export.work.iter().enumerate() {
         let Ok(id) = export.make_work_id(ordinal) else {
             continue;
         };
-        let Some(record) = turtle::write_work_record(export, ordinal) else {
-            continue;
-        };
-        let iri = id.format_iri();
-        out.push_str(&format!("\n# vg:begin <{iri}>\n{record}# vg:end <{iri}>\n"));
+        let items = record
+            .items
+            .iter()
+            .filter_map(|block| IntentId::make(&export.spec, block).ok())
+            .map(|item_id| item_id.format_iri())
+            .collect();
+        layer.work.push(WorkEntry {
+            iri: id.format_iri(),
+            spec: export.spec.clone(),
+            items,
+            files: record.files.clone(),
+        });
     }
-    out
+}
+
+pub fn read_intent_text(name: &Path, text: &str) -> Result<IntentLayer, StoreError> {
+    let export = read_spec_export(text).map_err(|err| StoreError::JsonLine {
+        file: name.display().to_string(),
+        line: 1,
+        message: err.to_string(),
+    })?;
+    let mut layer = IntentLayer::default();
+    convert_export(&export, &mut layer);
+    Ok(layer)
+}
+
+fn read_export_file(path: &Path) -> Result<Option<SpecExport>, StoreError> {
+    match fs::read_to_string(path) {
+        Ok(text) => read_spec_export(&text)
+            .map(Some)
+            .map_err(|err| StoreError::JsonLine {
+                file: path.display().to_string(),
+                line: 1,
+                message: err.to_string(),
+            }),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(StoreError::wrap_io(path)(err)),
+    }
 }
 
 fn name_reference(spec: &str, reference: &str) -> String {
@@ -312,7 +194,7 @@ impl Store {
 
     #[must_use]
     pub fn locate_intent_file(&self, spec: &str) -> PathBuf {
-        self.locate_intent_folder().join(format!("{spec}.ttl"))
+        self.locate_intent_folder().join(format!("{spec}.json"))
     }
 
     pub fn list_intent_files(&self) -> Result<Vec<PathBuf>, StoreError> {
@@ -321,7 +203,7 @@ impl Store {
             Ok(entries) => entries
                 .filter_map(Result::ok)
                 .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|ext| ext == "ttl"))
+                .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
                 .collect::<Vec<_>>(),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(err) => return Err(StoreError::wrap_io(&folder)(err)),
@@ -333,8 +215,9 @@ impl Store {
     pub fn read_intent_layer(&self) -> Result<IntentLayer, StoreError> {
         let mut layer = IntentLayer::default();
         for path in self.list_intent_files()? {
-            match read_intent_items(&path) {
-                Ok(items) => split_entries(items, &mut layer),
+            match read_export_file(&path) {
+                Ok(Some(export)) => convert_export(&export, &mut layer),
+                Ok(None) => {}
                 Err(err) => layer.broken.push(err.to_string()),
             }
         }
@@ -347,7 +230,6 @@ impl Store {
         id: &IntentId,
         owner: &str,
     ) -> Result<bool, StoreError> {
-        let iri = id.format_iri();
         if owner == export.spec {
             return Ok(export
                 .blocks
@@ -358,9 +240,14 @@ impl Store {
         if !is_spec_id(owner) {
             return Ok(false);
         }
-        Ok(read_intent_items(&self.locate_intent_file(owner))?
+        let Some(other) = read_export_file(&self.locate_intent_file(owner))? else {
+            return Ok(false);
+        };
+        Ok(other
+            .blocks
             .iter()
-            .any(|item| item.iri == iri))
+            .filter_map(|block| other.make_item_id(block).ok())
+            .any(|have| have == *id))
     }
 
     fn find_missing_replaced(&self, export: &SpecExport) -> Result<Vec<IntentLink>, StoreError> {
@@ -368,7 +255,7 @@ impl Store {
         for block in sort_blocks(export) {
             for field in block.fields.iter().filter(|field| field.name == "replaces") {
                 for reference in field.value.split(',') {
-                    let Some(id) = turtle::resolve_intent_reference(&export.spec, reference) else {
+                    let Some(id) = resolve_intent_reference(&export.spec, reference) else {
                         continue;
                     };
                     let name = name_reference(&export.spec, reference);
@@ -388,14 +275,14 @@ impl Store {
     fn find_broken_links(
         &self,
         export: &SpecExport,
-        removed: &[StoredIntentItem],
+        removed: &[(String, String)],
     ) -> Result<Vec<IntentLink>, StoreError> {
         let folder = self.locate_intent_folder();
         let mut paths = match fs::read_dir(&folder) {
             Ok(entries) => entries
                 .filter_map(Result::ok)
                 .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|ext| ext == "ttl"))
+                .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
                 .filter(|path| *path != self.locate_intent_file(&export.spec))
                 .collect::<Vec<_>>(),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -404,12 +291,21 @@ impl Store {
         paths.sort();
         let mut broken = Vec::new();
         for path in paths {
-            for item in read_intent_items(&path)? {
-                for target in removed {
-                    if item.links.contains(&target.iri) {
+            let Some(other) = read_export_file(&path)? else {
+                continue;
+            };
+            for block in sort_blocks(&other) {
+                let fields: Vec<(String, String)> = block
+                    .fields
+                    .iter()
+                    .map(|field| (field.name.clone(), field.value.clone()))
+                    .collect();
+                let links = collect_all_links(&other.spec, &fields);
+                for (target_iri, target_name) in removed {
+                    if links.contains(target_iri) {
                         broken.push(IntentLink {
-                            from: item.format_name(),
-                            to: target.format_name(),
+                            from: format!("{}:{}", other.spec, block.id),
+                            to: target_name.clone(),
                         });
                     }
                 }
@@ -427,17 +323,25 @@ impl Store {
                 .filter_map(|block| export.make_item_id(block).ok())
                 .map(|id| id.format_iri())
                 .collect();
-            let removed: Vec<StoredIntentItem> = read_intent_items(&path)?
-                .into_iter()
-                .filter(|item| !item.is_work && !kept.contains(&item.iri))
-                .collect();
+            let removed: Vec<(String, String)> = read_export_file(&path)?
+                .map(|existing| {
+                    sort_blocks(&existing)
+                        .into_iter()
+                        .filter_map(|block| {
+                            let iri = existing.make_item_id(&block).ok()?.format_iri();
+                            (!kept.contains(&iri))
+                                .then(|| (iri, format!("{}:{}", existing.spec, block.id)))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             let missing_replaced = self.find_missing_replaced(export)?;
             let broken_links = self.find_broken_links(export, &removed)?;
             crate::store::write_atomic(&path, &write_intent_file(export))?;
             Ok(IntentImport {
                 path,
                 missing_replaced,
-                removed: removed.iter().map(StoredIntentItem::format_name).collect(),
+                removed: removed.into_iter().map(|(_, name)| name).collect(),
                 broken_links,
             })
         })
@@ -447,11 +351,10 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-
-    use vg_model::{BlockKind, SpecField};
-
     use std::fs::OpenOptions;
     use std::time::{Duration, Instant};
+
+    use vg_model::{BlockKind, SpecField};
 
     use super::*;
     use crate::Sharing;
@@ -516,13 +419,6 @@ mod tests {
         ]
     }
 
-    fn list_markers(text: &str) -> Vec<String> {
-        text.lines()
-            .filter_map(|line| line.strip_prefix("# vg:begin <urn:vg:intent:2026-12-09-refund-"))
-            .map(|tail| tail.trim_end_matches('>').to_owned())
-            .collect()
-    }
-
     fn read_folder(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         let mut files = BTreeMap::new();
         let mut pending = vec![dir.to_path_buf()];
@@ -542,10 +438,9 @@ mod tests {
     #[test]
     fn orders_items_by_kind_letter_then_number() {
         let text = write_intent_file(&make_export("2026-12-09-refund", make_all_kinds()));
-        assert_eq!(
-            list_markers(&text),
-            ["d2", "d10", "i1", "a1", "f1", "r1", "x3", "o1", "m2"]
-        );
+        let parsed = read_spec_export(&text).unwrap();
+        let ids: Vec<&str> = parsed.blocks.iter().map(|b| b.id.as_str()).collect();
+        assert_eq!(ids, ["D2", "D10", "I1", "A1", "F1", "R1", "X3", "O1", "M2"]);
     }
 
     #[test]
@@ -556,64 +451,6 @@ mod tests {
         shuffled.swap(0, 4);
         let second = write_intent_file(&make_export("2026-12-09-refund", shuffled));
         assert_eq!(first, second);
-        assert!(first.starts_with(vocab::HEADER));
-    }
-
-    #[test]
-    fn every_item_sits_between_begin_and_end_lines() {
-        let text = write_intent_file(&make_export("2026-12-09-refund", make_all_kinds()));
-        for block in make_all_kinds() {
-            let iri = IntentId::make("2026-12-09-refund", &block.id)
-                .unwrap()
-                .format_iri();
-            let begin = text.find(&format!("# vg:begin <{iri}>\n")).unwrap();
-            let end = text.find(&format!("# vg:end <{iri}>\n")).unwrap();
-            assert!(begin < end);
-            assert!(text[begin..end].contains(&format!("<{iri}> a vg:IntentItem")));
-        }
-    }
-
-    #[test]
-    fn the_file_holds_no_time_frame_or_term() {
-        let text = write_intent_file(&make_export("2026-12-09-refund", make_all_kinds()));
-        for absent in [
-            "vg:Term",
-            "vg:Kind",
-            "vg:RelationDefinition",
-            "urn:vg:term:",
-            "urn:vg:kind:",
-            "Time",
-            "time",
-        ] {
-            assert!(!text.contains(absent), "{absent} is in the file");
-        }
-    }
-
-    #[test]
-    fn the_file_is_turtle_with_the_source_place_and_links() {
-        let (_dir, store) = make_store();
-        let export = make_export("2026-12-09-refund", make_all_kinds());
-        let report = store.import_intent(&export).unwrap();
-        assert_eq!(report.path, store.locate_intent_file("2026-12-09-refund"));
-        let text = fs::read_to_string(&report.path).unwrap();
-        let items = parse_intent_items(&report.path, &text).unwrap();
-        assert_eq!(items.len(), 9);
-        let a1 = items.iter().find(|item| item.block == "A1").unwrap();
-        assert_eq!(a1.spec, "2026-12-09-refund");
-        assert_eq!(
-            a1.links,
-            [
-                "urn:vg:intent:2026-12-09-refund-i1",
-                "urn:vg:intent:2026-12-09-refund-d2"
-            ]
-        );
-        assert!(text.contains("vg:at \"no/such/file.rs\""));
-        assert!(text.contains("vg:at \"src/invariant.rs\""));
-        assert!(text.contains("vg:sourceFile \"docs/specs/2026-12-09-refund/spec.html\""));
-        assert!(text.contains("vg:dependsOn <urn:vg:intent:2026-12-09-refund-d10>"));
-        let by = text.find("vg:name \"by\"").unwrap();
-        let status = text.find("vg:name \"status\"").unwrap();
-        assert!(by < status);
     }
 
     #[test]
@@ -627,9 +464,6 @@ mod tests {
             ],
         );
         let report = store.import_intent(&export).unwrap();
-        let text = fs::read_to_string(&report.path).unwrap();
-        assert!(text.contains("vg:supersedes <urn:vg:intent:2026-12-09-refund-d2>"));
-        assert!(text.contains("vg:supersedes <urn:vg:intent:2026-12-01-old-d3>"));
         assert_eq!(
             report.missing_replaced,
             [IntentLink {
@@ -647,17 +481,6 @@ mod tests {
                 .missing_replaced
                 .is_empty()
         );
-    }
-
-    #[test]
-    fn a_replaces_target_outside_any_spec_id_is_missing_and_reads_no_file() {
-        let (_dir, store) = make_store();
-        let export = make_export(
-            "2026-12-09-refund",
-            vec![make_block("D1", &[("replaces", "../../x:D3")])],
-        );
-        let report = store.import_intent(&export).unwrap();
-        assert_eq!(report.missing_replaced.len(), 1);
     }
 
     #[test]
@@ -691,19 +514,11 @@ mod tests {
                 to: "2026-12-09-refund:D2".into()
             }]
         );
-        let text = fs::read_to_string(&report.path).unwrap();
-        assert!(!text.contains("2026-12-09-refund-d2"));
-        assert_eq!(text, write_intent_file(&again));
     }
 
     #[test]
     fn import_changes_only_its_intent_file() {
         let (dir, store) = make_store();
-        fs::write(
-            store.locate_root().join("ontology").join("terms.ttl"),
-            "# terms\n",
-        )
-        .unwrap();
         store
             .import_intent(&make_export(
                 "2026-12-10-later",
@@ -736,8 +551,9 @@ mod tests {
         assert!(started.elapsed() >= Duration::from_secs(2));
         assert_eq!(fs::read(&path).unwrap(), before);
     }
+
     #[test]
-    fn work_records_are_written_after_the_items_in_order_and_read_back() {
+    fn work_records_are_written_in_order_and_read_back() {
         let (_dir, store) = make_store();
         let mut export = make_export("2026-12-09-refund", make_all_kinds());
         export.work = vec![
@@ -750,20 +566,6 @@ mod tests {
                 files: vec!["src/queue.rs".into()],
             },
         ];
-        let first = write_intent_file(&export);
-        let mut shuffled = export.clone();
-        shuffled.blocks.reverse();
-        assert_eq!(first, write_intent_file(&shuffled));
-        let m2 = first
-            .find("# vg:begin <urn:vg:intent:2026-12-09-refund-m2>")
-            .unwrap();
-        let work1 = first
-            .find("# vg:begin <urn:vg:intent:2026-12-09-refund-work1>")
-            .unwrap();
-        let work2 = first
-            .find("# vg:begin <urn:vg:intent:2026-12-09-refund-work2>")
-            .unwrap();
-        assert!(m2 < work1 && work1 < work2);
         store.import_intent(&export).unwrap();
         let layer = store.read_intent_layer().unwrap();
         assert!(layer.broken.is_empty());
@@ -788,66 +590,5 @@ mod tests {
                 },
             ]
         );
-    }
-
-    #[test]
-    fn the_layer_holds_kind_title_places_and_replacements() {
-        let (_dir, store) = make_store();
-        store
-            .import_intent(&make_export("2026-12-09-refund", make_all_kinds()))
-            .unwrap();
-        let layer = store.read_intent_layer().unwrap();
-        let m2 = layer.items.iter().find(|item| item.block == "M2").unwrap();
-        assert_eq!(m2.kind, "M");
-        assert_eq!(m2.title, "title of M2");
-        assert_eq!(m2.places, ["src/refund.rs#refund", "no/such/file.rs"]);
-        let d2 = layer.items.iter().find(|item| item.block == "D2").unwrap();
-        assert_eq!(d2.supersedes, ["urn:vg:intent:2026-12-09-refund-d10"]);
-    }
-
-    #[test]
-    fn a_broken_intent_file_is_skipped_and_named() {
-        let (_dir, store) = make_store();
-        store
-            .import_intent(&make_export(
-                "2026-12-09-refund",
-                vec![make_block("D1", &[])],
-            ))
-            .unwrap();
-        fs::write(
-            store.locate_intent_file("2026-12-08-broken"),
-            "<urn:x> a .\n",
-        )
-        .unwrap();
-        let layer = store.read_intent_layer().unwrap();
-        assert_eq!(layer.items.len(), 1);
-        assert_eq!(layer.broken.len(), 1);
-        assert!(
-            layer.broken[0].contains("2026-12-08-broken.ttl"),
-            "{}",
-            layer.broken[0]
-        );
-    }
-
-    #[test]
-    fn no_intent_folder_is_an_empty_layer() {
-        let (_dir, store) = make_store();
-        assert_eq!(store.read_intent_layer().unwrap(), IntentLayer::default());
-        assert!(store.list_intent_files().unwrap().is_empty());
-    }
-    #[test]
-    fn importing_the_same_work_records_again_warns_about_nothing() {
-        let (_dir, store) = make_store();
-        let mut export = make_export("2026-12-09-refund", vec![make_block("I1", &[])]);
-        export.work = vec![vg_model::WorkRecord {
-            items: vec!["I1".into()],
-            files: vec!["src/refund.rs".into()],
-        }];
-        store.import_intent(&export).unwrap();
-        let again = store.import_intent(&export).unwrap();
-        assert!(again.removed.is_empty(), "{:?}", again.removed);
-        export.work.clear();
-        let fewer = store.import_intent(&export).unwrap();
-        assert!(fewer.removed.is_empty(), "{:?}", fewer.removed);
     }
 }

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
-use vg_model::{CodeVerified, Evidence, Fact, KindId, Published, Source, Term, TermId, Triple};
+use vg_model::{CodeVerified, Entity, EntityId, Evidence, Fact, KindId, Published, Source, Triple};
 use vg_store::Store;
 
 fn run_vg(project: &Path, args: &[&str], stdin: &str) -> (String, bool) {
@@ -37,30 +37,45 @@ fn run_hook(project: &Path, kind: &str, input: &Value) -> String {
     out
 }
 
-const RULE: &str = r#"
-<urn:vg:action:git-force-push> a vg:Action ;
-    rdfs:label "git force push" ; vg:tool "Bash" ; vg:field "command" ;
-    vg:pattern "git\\s+push\\s+(?:--force|-f)\\s+\\S+\\s+(?P<branch>\\S+)" .
-"#;
-
-const SHAPE: &str = r#"
-<urn:vg:rule:no-force-push-to-main> a sh:NodeShape, vg:Rule ;
-    vg:statement "Never force push to main" ;
-    vg:source "docs/git.md" ; vg:quote "never force push to main" ;
-    sh:targetClass <urn:vg:action:git-force-push> ;
-    sh:not [ sh:property [ sh:path <urn:vg:param:branch> ; sh:minCount 1 ; sh:in ( "main" ) ] ] .
-"#;
-
 fn make_project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let (_, ok) = run_vg(dir.path(), &["init"], "");
     assert!(ok);
-    for (file, text) in [("actions.ttl", RULE), ("rules.ttl", SHAPE)] {
-        let path = dir.path().join(".vg/ontology").join(file);
-        let mut all = std::fs::read_to_string(&path).unwrap();
-        all.push_str(text);
-        std::fs::write(&path, all).unwrap();
-    }
+    let action = vg_model::ActionDefinition {
+        id: vg_model::ActionId::make("git force push").unwrap(),
+        label: "git force push".into(),
+        tool: "Bash".into(),
+        field: "command".into(),
+        pattern: r"git\s+push\s+(?:--force|-f)\s+\S+\s+(?P<branch>\S+)".into(),
+        anywhere: false,
+        exceptions: Vec::new(),
+    };
+    let rule = vg_model::Rule {
+        id: vg_model::RuleId::make("no force push to main").unwrap(),
+        statement: "Never force push to main".into(),
+        action: action.id.clone(),
+        constraint: vg_model::Constraint::ParamNotIn {
+            param: "branch".into(),
+            values: vec!["main".into()],
+        },
+        evidence: Evidence {
+            source: Source::Document {
+                path: "docs/git.md".into(),
+            },
+            quote: "never force push to main".into(),
+        },
+        basis: vg_model::Basis::AgentProposed,
+        blocked_example: "git push --force origin main".into(),
+        allowed_example: "git push --force origin feature/x".into(),
+        also_allowed: Vec::new(),
+        alternative: String::new(),
+    };
+    Store::open(dir.path())
+        .publish_rule(
+            &Published::wrap_original(rule),
+            &Published::wrap_original(action),
+        )
+        .unwrap();
     dir
 }
 
@@ -121,10 +136,17 @@ fn hooks_do_nothing_without_an_ontology_and_never_fail_on_bad_input() {
 #[test]
 fn prompt_records_the_prompt_and_reports_related_rules() {
     let dir = make_project();
-    let terms = dir.path().join(".vg/ontology/terms.ttl");
-    let mut all = std::fs::read_to_string(&terms).unwrap();
-    all.push_str("<urn:vg:term:force-push> a vg:Term ; rdfs:label \"force push\" ; vg:alias \"강제 푸시\" .\n");
-    std::fs::write(&terms, all).unwrap();
+    Store::open(dir.path())
+        .publish_entity(&Published::wrap_original(Entity {
+            id: EntityId::make("force push").unwrap(),
+            label: "force push".into(),
+            aliases: vec!["강제 푸시".into()],
+            kinds: Vec::new(),
+            anchors: Vec::new(),
+            evidence: make_evidence("docs/git.md", "force push"),
+            merged_into: None,
+        }))
+        .unwrap();
 
     let out = run_hook(
         dir.path(),
@@ -207,14 +229,15 @@ fn make_evidence(path: &str, quote: &str) -> Evidence {
 
 fn add_term(store: &Store, name: &str, kind: &str) {
     store
-        .publish_term(&Published::wrap_verified(
-            Term {
-                id: TermId::make(name).unwrap(),
+        .publish_entity(&Published::wrap_verified(
+            Entity {
+                id: EntityId::make(name).unwrap(),
                 label: name.into(),
                 aliases: vec![],
-                parent: None,
-                kind: Some(KindId::make(kind).unwrap()),
+                kinds: vec![KindId::make(kind).unwrap()],
+                anchors: vec![],
                 evidence: make_evidence("docs/services.md", &format!("{name} exists.")),
+                merged_into: None,
             },
             CodeVerified::make_by_filter(),
         ))
@@ -225,9 +248,9 @@ fn add_fact(store: &Store, subject: &str, predicate: &str, object: &str, documen
     let statement = format!("{subject} {predicate} {object}");
     let fact = Fact::make_from_triple(
         Triple {
-            subject: TermId::make(subject).unwrap(),
+            subject: EntityId::make(subject).unwrap(),
             predicate: predicate.into(),
-            object: TermId::make(object).unwrap(),
+            object: EntityId::make(object).unwrap(),
         },
         statement.clone(),
         make_evidence(document, &format!("{statement}.")),
@@ -329,7 +352,7 @@ fn the_file_hook_answers_the_same_from_the_index_and_from_a_full_read() {
     assert_eq!(open_file(dir.path(), "c1", BILLING), changed);
     assert_eq!(read_index(dir.path()), rebuilt);
 
-    let other = rebuilt.replacen("vg-file-index 1\n", "vg-file-index 999\n", 1);
+    let other = rebuilt.replacen("vg-file-index 2\n", "vg-file-index 999\n", 1);
     assert_ne!(other, rebuilt);
     std::fs::write(locate_index(dir.path()), other).unwrap();
     assert_eq!(open_file(dir.path(), "d1", BILLING), changed);
@@ -391,7 +414,7 @@ fn a_term_group_already_told_ends_without_reading_the_originals() {
     let first = open_file(dir.path(), "s1", BILLING);
     assert!(first.contains("billing-api uses mysql"), "{first}");
     let ontology = dir.path().join(".vg/ontology");
-    let originals = ["terms.ttl", "facts.ttl"].map(|name| ontology.join(name));
+    let originals = ["entities.jsonl", "facts.jsonl"].map(|name| ontology.join(name));
     for path in &originals {
         forbid_reading(path, true);
     }
@@ -633,8 +656,8 @@ fn write_trace(project: &Path, links: &[vg_model::TraceLink]) {
     let folder = project.join(".vg/ontology/trace");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
-        folder.join(format!("{REFUND_SPEC}.ttl")),
-        vg_model::trace::write_trace_file(links),
+        folder.join(format!("{REFUND_SPEC}.jsonl")),
+        vg_model::trace::write_trace_lines(links),
     )
     .unwrap();
 }
@@ -997,9 +1020,9 @@ fn a_changed_trace_file_remakes_the_table_and_a_broken_one_is_skipped() {
     let dir = make_order_project("use crate::refund::Request;\n");
     let trace = dir
         .path()
-        .join(format!(".vg/ontology/trace/{REFUND_SPEC}.ttl"));
+        .join(format!(".vg/ontology/trace/{REFUND_SPEC}.jsonl"));
     let written = std::fs::read(&trace).unwrap();
-    std::fs::write(&trace, "this is not turtle <").unwrap();
+    std::fs::write(&trace, "{ not json").unwrap();
     assert!(!tell_intent(&open_file(dir.path(), "t6", "src/order.rs")));
     std::fs::write(&trace, &written).unwrap();
     let out = open_file(dir.path(), "t6", "src/order.rs");
@@ -1190,7 +1213,7 @@ fn read_trace_cache(project: &Path, name: &str) -> Option<String> {
 fn locate_trace_file(project: &Path) -> std::path::PathBuf {
     project
         .join(".vg/ontology/trace")
-        .join(format!("{TRACE_SPEC}.ttl"))
+        .join(format!("{TRACE_SPEC}.jsonl"))
 }
 
 fn make_trace_project(branch: &str) -> tempfile::TempDir {

@@ -72,7 +72,7 @@ fn assert_team(project: &Path) {
 fn make_repository_with_ontology(dir: &Path) {
     run_git(dir, &["init", "-q"]);
     run_vg(dir, &["init"]);
-    run_git(dir, &["add", "-f", ".vg/ontology/terms.ttl"]);
+    run_git(dir, &["add", "-f", ".vg/ontology/entities.jsonl"]);
     run_git(dir, &["commit", "-q", "-m", "share the ontology"]);
 }
 

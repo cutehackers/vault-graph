@@ -13,7 +13,7 @@ const REFUND_SPEC: &str = "2026-12-10-refund";
 const LEDGER_SPEC: &str = "2026-12-09-ledger";
 const CHECK_FILE: &str = "tests/refund.rs";
 const OTHER_FILE: &str = "tests/ledger.rs";
-const REFUND_INTENT_FILE: &str = ".vg/ontology/intent/2026-12-10-refund.ttl";
+const REFUND_INTENT_FILE: &str = ".vg/ontology/intent/2026-12-10-refund.json";
 
 #[derive(Default)]
 struct HandFacts {

@@ -118,7 +118,7 @@ macro_rules! id_type {
     };
 }
 
-id_type!(TermId, "urn:vg:term:");
+id_type!(EntityId, "urn:vg:entity:");
 id_type!(RuleId, "urn:vg:rule:");
 id_type!(FactId, "urn:vg:fact:");
 id_type!(ActionId, "urn:vg:action:");
@@ -169,9 +169,9 @@ mod tests {
 
     #[test]
     fn id_round_trips_through_its_iri() {
-        let id = RuleId::make("no force push").unwrap();
-        assert_eq!(id.format_iri(), "urn:vg:rule:no-force-push");
-        assert_eq!(RuleId::parse_iri(&id.format_iri()), Some(id));
-        assert_eq!(RuleId::parse_iri("urn:vg:action:x"), None);
+        let id = EntityId::make("billing api").unwrap();
+        assert_eq!(id.format_iri(), "urn:vg:entity:billing-api");
+        assert_eq!(EntityId::parse_iri(&id.format_iri()), Some(id));
+        assert_eq!(EntityId::parse_iri("urn:vg:action:x"), None);
     }
 }

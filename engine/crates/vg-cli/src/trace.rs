@@ -3,14 +3,13 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
 
 use anyhow::Context as _;
-use vg_model::trace::{TraceLink, write_trace_file};
+use vg_model::trace::{TraceLink, write_trace_lines};
 use vg_model::{IntentId, is_spec_id};
 use vg_store::read_trace_text;
 use vg_store::{ConceptMap, IntentLayer, Sharing, Store, read_concept_text, read_intent_text};
 use vg_verify::{
-    IntentFinding, IntentVerdict, RuleChecker, ShaclChecker, ShapeViolation, TraceJudgment,
-    TraceState, check_intent, check_trace_shape, find_broken_links, judge_trace_links,
-    split_item_name,
+    IntentFinding, IntentVerdict, ShapeViolation, TraceJudgment, TraceState, check_intent,
+    check_trace_shape, find_broken_links, judge_trace_links, split_item_name,
 };
 
 use crate::TraceAction;
@@ -150,7 +149,7 @@ fn record_branch(store: &Store) -> anyhow::Result<Recorded> {
         branch.name
     );
     let sharing = find_sharing(project);
-    let (stored, unreadable) = read_stored_traces(store, &ShaclChecker)?;
+    let (stored, unreadable) = read_stored_traces(store)?;
     let cached = read_tip(store);
     let plan = choose_plan(
         choose_start(project, cached.as_ref(), &branch.name, sharing, &branch.tip),
@@ -205,7 +204,7 @@ fn record_branch(store: &Store) -> anyhow::Result<Recorded> {
         if sharing == Sharing::Team {
             store.ignore_trace_folder()?;
         }
-        write_checked_traces(store, &ShaclChecker, &traces)
+        write_checked_traces(store, &traces)
     })?;
     recorded.recording.notices.extend(notices);
     Ok(recorded)
@@ -311,7 +310,6 @@ fn list_first_commits(project: &Path, sharing: Sharing, tip: &str) -> anyhow::Re
 
 fn read_stored_traces(
     store: &Store,
-    checker: &impl RuleChecker,
 ) -> anyhow::Result<(BTreeMap<LinkKey, TraceLink>, Vec<String>)> {
     let mut links = BTreeMap::new();
     let mut unreadable = Vec::new();
@@ -327,7 +325,7 @@ fn read_stored_traces(
         }
         let read = std::fs::read_to_string(&path)
             .ok()
-            .filter(|text| check_trace_shape(checker, text).is_ok_and(|found| found.is_empty()))
+            .filter(|text| check_trace_shape(text).is_ok_and(|found| found.is_empty()))
             .and_then(|_| store.read_trace_file(&spec).ok());
         match read {
             Some(read) => {
@@ -384,7 +382,7 @@ fn read_commit_intent(
         let Some(name) = path.strip_prefix(INTENT_FOLDER) else {
             continue;
         };
-        if name.contains('/') || !name.ends_with(".ttl") {
+        if name.contains('/') || !name.ends_with(".json") {
             continue;
         }
         let read = read_text(&path).and_then(|text| {
@@ -497,16 +495,14 @@ fn format_dropped(link: &TraceLink, violations: &[ShapeViolation]) -> String {
 
 fn write_checked_traces(
     store: &Store,
-    checker: &impl RuleChecker,
     traces: &BTreeMap<String, Vec<TraceLink>>,
 ) -> anyhow::Result<Vec<String>> {
     let mut notices = Vec::new();
     let mut checked = BTreeMap::new();
     for (spec, links) in traces {
-        let broken = find_broken_links(checker, links)?;
+        let broken = find_broken_links(links);
         for link in &broken {
-            let violations =
-                check_trace_shape(checker, &write_trace_file(std::slice::from_ref(link)))?;
+            let violations = check_trace_shape(&write_trace_lines(std::slice::from_ref(link)))?;
             notices.push(format_dropped(link, &violations));
         }
         let kept: Vec<TraceLink> = links
@@ -514,7 +510,7 @@ fn write_checked_traces(
             .filter(|link| !broken.contains(link))
             .cloned()
             .collect();
-        if !kept.is_empty() && !check_trace_shape(checker, &write_trace_file(&kept))?.is_empty() {
+        if !kept.is_empty() && !check_trace_shape(&write_trace_lines(&kept))?.is_empty() {
             notices.push(format!(
                 "kept {} as it was: its links still break the trace shape",
                 store.locate_trace_file(spec).display()
@@ -551,13 +547,9 @@ fn read_violation_text(message: &str) -> &str {
     }
 }
 
-fn read_checked_trace(
-    checker: &impl RuleChecker,
-    name: &Path,
-    text: &str,
-) -> Result<Vec<TraceLink>, Vec<String>> {
-    match check_trace_shape(checker, text) {
-        Err(_) => Err(vec!["the file is not valid Turtle".to_owned()]),
+fn read_checked_trace(name: &Path, text: &str) -> Result<Vec<TraceLink>, Vec<String>> {
+    match check_trace_shape(text) {
+        Err(_) => Err(vec!["the file is not valid JSONL".to_owned()]),
         Ok(violations) if !violations.is_empty() => {
             let mut problems: Vec<String> = violations
                 .iter()
@@ -589,7 +581,7 @@ pub(crate) fn read_trace_folder(store: &Store, dir: &Path) -> anyhow::Result<Tra
             .to_string_lossy()
             .replace('\\', "/");
         let read = match std::fs::read_to_string(&path) {
-            Ok(text) => read_checked_trace(&ShaclChecker, Path::new(&file), &text),
+            Ok(text) => read_checked_trace(Path::new(&file), &text),
             Err(error) => Err(vec![join_words(&format!("cannot read the file: {error}"))]),
         };
         match read {
@@ -976,14 +968,14 @@ mod tests {
             "2026-12-11-refund".to_owned(),
             vec![good.clone(), empty.clone()],
         )]);
-        let notices = write_checked_traces(&store, &ShaclChecker, &traces).unwrap();
+        let notices = write_checked_traces(&store, &traces).unwrap();
         assert_eq!(notices.len(), 1, "{notices:?}");
         assert!(
             notices[0].starts_with("dropped 2026-12-11-refund-m2\t"),
             "{notices:?}"
         );
         let text = std::fs::read_to_string(store.locate_trace_file("2026-12-11-refund")).unwrap();
-        assert!(check_trace_shape(&ShaclChecker, &text).unwrap().is_empty());
+        assert!(check_trace_shape(&text).unwrap().is_empty());
         assert_eq!(
             store.read_trace_file("2026-12-11-refund").unwrap(),
             vec![good]

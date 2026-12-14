@@ -1,14 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use anyhow::Context as _;
-use vg_build::{
-    BatchAnswer, BatchChoice, BatchEntry, BatchOutcome, ChatModel, Conflict, Embedder,
-    FrameOptions, HttpChatModel, HttpEmbedder, vault,
-};
-use vg_model::{Approval, Approver, FactId, ProposalItem, Source, VaultPage};
-use vg_store::{Config, FrameConfig, Ontology, Store, VaultRef, read_clock};
+use vg_build::{BatchAnswer, BatchChoice, BatchEntry, BatchOutcome, Conflict, vault};
+use vg_model::{Approval, Approver, FactId, Source, VaultPage};
+use vg_store::{Ontology, Store, VaultRef, read_clock};
 use vg_verify::Lookup;
 
 use crate::setup::Report;
@@ -16,39 +12,15 @@ use crate::{FactsAction, FrameAction, VaultAction, project};
 
 pub(crate) const SHOWN_IN_A_LIST: usize = 5;
 
-pub(crate) fn read_frame_options(config: &FrameConfig) -> FrameOptions {
-    FrameOptions {
-        cluster_threshold: config.cluster_threshold,
-        min_terms: config.min_terms,
-        candidates: config.candidates,
-        attach_threshold: config.attach_threshold,
-        definition_min_count: config.definition_min_count,
-        small_set: config.small_set,
-        ..FrameOptions::default()
-    }
-}
-
-pub(crate) fn connect_models(config: &Config) -> (HttpEmbedder, HttpChatModel) {
-    let timeout = Duration::from_secs(config.model.timeout_secs);
-    (
-        HttpEmbedder::make(&config.model.base_url, &config.model.embed_model, timeout),
-        HttpChatModel::make(&config.model.base_url, &config.model.chat_model, timeout),
-    )
-}
-
-const BATCH_SECTIONS: [&str; 3] = [
-    "Proposed kinds and relation definitions:",
-    "The two models judged these differently. Approving takes the answer of the large model:",
-    "Concepts of the concept map that match no term:",
+const BATCH_SECTIONS: [&str; 2] = [
+    "Proposed kinds and relation schemas:",
+    "Concepts of the concept map that match no entity:",
 ];
 
 fn find_batch_section(entry: &BatchEntry) -> usize {
     match entry {
-        BatchEntry::Proposal(proposal) => match proposal.item {
-            ProposalItem::KindChoice { .. } => 1,
-            _ => 0,
-        },
-        BatchEntry::Concept(_) => 2,
+        BatchEntry::Proposal(_) => 0,
+        BatchEntry::Concept(_) => 1,
     }
 }
 
@@ -58,7 +30,7 @@ pub(crate) fn has_a_concept_line(entries: &[BatchEntry]) -> bool {
         .any(|entry| matches!(entry, BatchEntry::Concept(_)))
 }
 
-pub(crate) const CONCEPT_ANSWER: &str = "A concept line is answered only by what the user says about it: `<number>=term:<term>` in `choose` when the user says it is another spelling of a term, or `<number>=new:<kind>` when the user says it is a new term of that kind. A concept line the user does not answer stays in the list.";
+pub(crate) const CONCEPT_ANSWER: &str = "A concept line is answered only by what the user says about it: `<number>=entity:<entity>` in `choose` when the user says it is another spelling of an entity, or `<number>=new:<kind>` when the user says it is a new entity of that kind. A concept line the user does not answer stays in the list.";
 
 pub(crate) fn format_batch(entries: &[BatchEntry]) -> String {
     let mut out = String::new();
@@ -126,54 +98,16 @@ pub(crate) fn approve_all(
         choose: parse_choices(choose)?,
         words: words.to_owned(),
     };
-    Ok(vg_build::answer_batch(
+    let outcome = vg_build::answer_batch(
         store,
         Approval {
             by,
             at: read_clock(),
         },
         &answer,
-    )?)
-}
-
-pub(crate) fn propose_after_build(
-    store: &Store,
-    embedder: &dyn Embedder,
-    chat: &dyn ChatModel,
-    options: FrameOptions,
-) -> anyhow::Result<()> {
-    let report = vg_build::propose_frame(store, embedder, chat, options)?;
-    for (statement, reason) in &report.settled.held {
-        println!("  held back: {statement}: {reason}");
-    }
-    for statement in &report.settled.published {
-        println!("  published now that it fits the frame: {statement}");
-    }
-    let waiting = vg_build::list_batch_entries(store)?;
-    if !waiting.is_empty() {
-        println!(
-            "{} entries for kinds, relation definitions and concepts wait. Run `vg review`, then `vg review approve --all`.",
-            waiting.len()
-        );
-    }
-    let threshold = store.read_config()?.vault_pages.describe_threshold;
-    let synced = vault::sync(
-        store,
-        Some(vault::Describing {
-            embedder,
-            threshold,
-        }),
     )?;
-    if synced.vaults > 0 {
-        println!(
-            "Vault: {} page(s), {} linked to a term, {} of them by what the page describes.",
-            synced.pages, synced.linked, synced.described
-        );
-    }
-    for problem in &synced.problems {
-        println!("  Vault: {problem}");
-    }
-    Ok(())
+    let _ = vg_reason::compile_store(store);
+    Ok(outcome)
 }
 
 fn label_page(page: &VaultPage) -> &str {
@@ -221,23 +155,31 @@ pub(crate) fn format_page_line(page: &VaultPage) -> String {
 
 pub(crate) fn format_lookup(found: &Lookup, conflicts: &[Conflict]) -> String {
     let mut out = String::new();
-    for term in &found.terms {
-        out.push_str(&format!("term: {}", term.label));
-        if let Some(kind) = &term.kind {
-            out.push_str(&format!(" (a {kind})"));
+    for entity in &found.entities {
+        out.push_str(&format!("entity: {}", entity.label));
+        if !entity.kinds.is_empty() {
+            let kinds: Vec<&str> = entity
+                .kinds
+                .iter()
+                .map(vg_model::KindId::read_text)
+                .collect();
+            out.push_str(&format!(" (kinds: {})", kinds.join(", ")));
         }
-        if !term.aliases.is_empty() {
-            out.push_str(&format!(" (also: {})", term.aliases.join(", ")));
+        if !entity.aliases.is_empty() {
+            out.push_str(&format!(" (also: {})", entity.aliases.join(", ")));
+        }
+        if !entity.anchors.is_empty() {
+            out.push_str(&format!(" (anchors: {})", entity.anchors.join(", ")));
         }
         out.push('\n');
     }
     for rule in &found.rules {
         out.push_str(&format!("rule: {}\n", rule.statement));
-        if let Some(evidence) = &rule.evidence {
+        if !rule.evidence.quote.is_empty() {
             out.push_str(&format!(
                 "  evidence: \"{}\" ({})\n",
-                evidence.quote,
-                evidence.source.label()
+                rule.evidence.quote,
+                rule.evidence.source.label()
             ));
         }
         if let Some(alternative) = &rule.alternative {
@@ -375,7 +317,7 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
             .collect();
         report.warn(
             &format!(
-                "{} fact(s) quote a sentence that does not name both of their terms: {}{}. A build no longer publishes such a fact",
+                "{} fact(s) quote a sentence that does not name both of their entities: {}{}",
                 thin.len(),
                 shown.join("; "),
                 if more > 0 {
@@ -407,7 +349,7 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
                         String::new()
                     }
                 ),
-                "see them with `vg facts conflicts`. Correct the document that is wrong and run `vg build`, or run `vg facts retire <id>`. If both hold, run `vg facts keep-both <id> <id>`",
+                "see them with `vg facts conflicts`. Correct the document that is wrong and retire the old fact with `vg facts retire <id>`. If both hold, run `vg facts keep-both <id> <id>`",
             );
         }
         Err(err) => report.warn(
@@ -429,44 +371,26 @@ pub(crate) fn check_facts(report: &mut Report, store: &Store, ontology: &Ontolog
 }
 
 pub(crate) fn check_untyped(report: &mut Report, store: &Store) {
-    let (Ok(ontology), Ok(config)) = (store.load(), store.read_config()) else {
+    let Ok(ontology) = store.load() else {
         return;
     };
-    let untyped = vg_build::list_untyped_terms(&ontology);
-    if untyped.len() < config.frame.untyped_notice.max(1) {
+    let untyped = vg_build::list_untyped_entities(&ontology);
+    if untyped.is_empty() {
         return;
     }
-    let (embedder, chat) = connect_models(&config);
-    let proposed =
-        vg_build::propose_kinds(store, &embedder, &chat, read_frame_options(&config.frame));
-    let waiting = vg_build::list_batch_entries(store).unwrap_or_default();
     let shown: Vec<&str> = untyped
         .iter()
         .take(SHOWN_IN_A_LIST)
-        .map(String::as_str)
+        .map(|entity| entity.label.as_str())
         .collect();
-    let what = format!(
-        "{} term(s) have no kind, for example {}",
-        untyped.len(),
-        shown.join(", ")
+    report.warn(
+        &format!(
+            "{} entity(ies) have no kind, for example {}",
+            untyped.len(),
+            shown.join(", ")
+        ),
+        "assign a kind in `vg review open`, or ask the coding agent to propose kinds with `vg_propose`",
     );
-    match proposed {
-        Ok(_) if !waiting.is_empty() => report.warn(
-            &format!(
-                "{what}. vg grouped them:\n{}",
-                format_batch(&waiting).trim_end()
-            ),
-            "run `vg review`, then `vg review approve --all`, or answer in Claude Code when it asks",
-        ),
-        Ok(_) => report.warn(
-            &format!("{what}. They are too different from each other to form a kind yet"),
-            "nothing to do now. Give a term its kind in `vg review open` when you know it",
-        ),
-        Err(err) => report.warn(
-            &format!("{what}. vg could not group them: {err}"),
-            "start the model server with `vg models start` and run `vg doctor` again",
-        ),
-    }
 }
 
 pub(crate) fn run_facts(explicit: Option<&Path>, action: FactsAction) -> anyhow::Result<()> {
@@ -544,12 +468,13 @@ pub(crate) fn run_facts(explicit: Option<&Path>, action: FactsAction) -> anyhow:
             }
             if !conflicts.is_empty() {
                 println!(
-                    "Correct the document that is wrong and run `vg build`, or run `vg facts retire <id>`. If both hold, run `vg facts keep-both <id> <id>`."
+                    "Retire the outdated fact with `vg facts retire <id>`. If both hold, run `vg facts keep-both <id> <id>`."
                 );
             }
         }
         FactsAction::KeepBoth { first, second } => {
             let conflict = vg_build::keep_both(&store, &first, &second, Approver::Terminal)?;
+            let _ = vg_reason::compile_store(&store);
             println!(
                 "Recorded that both hold: {}. vg no longer reports them.",
                 format_conflict(&conflict)
@@ -558,7 +483,7 @@ pub(crate) fn run_facts(explicit: Option<&Path>, action: FactsAction) -> anyhow:
         FactsAction::Replace { old, new } => {
             let (new, old) = vg_build::replace_fact(&store, &new, &old, Approver::Terminal)?;
             println!(
-                "Recorded that \"{}\" replaces \"{}\". The old fact stays in facts.ttl and no longer reaches Claude.",
+                "Recorded that \"{}\" replaces \"{}\". The old fact stays in facts.jsonl and no longer reaches Claude.",
                 new.statement, old.statement
             );
         }
@@ -577,7 +502,8 @@ pub(crate) fn run_facts(explicit: Option<&Path>, action: FactsAction) -> anyhow:
                 id.read_text(),
                 &[],
             )?;
-            println!("Retired {id}. A later build does not bring it back.");
+            let _ = vg_reason::compile_store(&store);
+            println!("Retired {id}.");
         }
     }
     Ok(())
@@ -589,22 +515,25 @@ pub(crate) fn run_frame(explicit: Option<&Path>, action: FrameAction) -> anyhow:
         FrameAction::Show => {
             let ontology = store.load()?;
             if ontology.kinds.is_empty() {
-                println!("No kind yet. `vg build` proposes kinds once terms pile up.");
+                println!("No kind yet. Submit kinds with `vg propose` or `vg_propose`.");
             }
             for kind in &ontology.kinds {
-                let terms: Vec<&str> = ontology
-                    .terms
-                    .iter()
-                    .filter(|term| term.kind.as_ref() == Some(&kind.id))
-                    .map(|term| term.label.as_str())
+                let entities: Vec<&str> = ontology
+                    .list_active_entities()
+                    .filter(|entity| entity.kinds.contains(&kind.id))
+                    .map(|entity| entity.label.as_str())
                     .collect();
+                let parent = kind
+                    .parent
+                    .as_ref()
+                    .map_or_else(String::new, |parent| format!(" (< {parent})"));
                 println!(
-                    "kind {}: {} ({} terms{}{})",
+                    "kind {}{parent}: {} ({} entities{}{})",
                     kind.label,
                     kind.description,
-                    terms.len(),
-                    if terms.is_empty() { "" } else { ": " },
-                    terms
+                    entities.len(),
+                    if entities.is_empty() { "" } else { ": " },
+                    entities
                         .iter()
                         .take(SHOWN_IN_A_LIST)
                         .copied()
@@ -612,28 +541,28 @@ pub(crate) fn run_frame(explicit: Option<&Path>, action: FrameAction) -> anyhow:
                         .join(", ")
                 );
             }
-            for definition in &ontology.relation_definitions {
+            for schema in &ontology.relation_schemas {
+                let qualifier = if schema.forbidden { "forbidden " } else { "" };
+                let inverse = schema
+                    .inverse
+                    .as_deref()
+                    .map_or_else(String::new, |inv| format!(" (inverse: {inv})"));
                 println!(
-                    "relation {}: {} -> {}{}",
-                    definition.predicate,
-                    definition.from,
-                    definition.to,
-                    if definition.description.is_empty() {
+                    "{qualifier}relation {}: {} -> {}{inverse}{}",
+                    schema.predicate,
+                    schema.from,
+                    schema.to,
+                    if schema.description.is_empty() {
                         String::new()
                     } else {
-                        format!(". {}", definition.description)
+                        format!(". {}", schema.description)
                     }
                 );
             }
-            let untyped = vg_build::list_untyped_terms(&ontology);
+            let untyped = vg_build::list_untyped_entities(&ontology);
             if !untyped.is_empty() {
-                println!("{} term(s) have no kind.", untyped.len());
+                println!("{} entity(ies) have no kind.", untyped.len());
             }
-        }
-        FrameAction::Propose => {
-            let config = store.read_config()?;
-            let (embedder, chat) = connect_models(&config);
-            propose_after_build(&store, &embedder, &chat, read_frame_options(&config.frame))?;
         }
     }
     Ok(())
@@ -687,18 +616,10 @@ pub(crate) fn run_vault(explicit: Option<&Path>, action: VaultAction) -> anyhow:
 }
 
 fn sync_and_say(store: &Store) -> anyhow::Result<()> {
-    let config = store.read_config()?;
-    let (embedder, _) = connect_models(&config);
-    let report = vault::sync(
-        store,
-        Some(vault::Describing {
-            embedder: &embedder,
-            threshold: config.vault_pages.describe_threshold,
-        }),
-    )?;
+    let report = vault::sync(store)?;
     println!(
-        "Read {} Vault(s): {} page(s), {} read again, {} linked to a term, {} of them by what the page describes. Nothing was written to a Vault.",
-        report.vaults, report.pages, report.read_again, report.linked, report.described
+        "Read {} Vault(s): {} page(s), {} read again, {} linked to an entity. Nothing was written to a Vault.",
+        report.vaults, report.pages, report.read_again, report.linked
     );
     for problem in &report.problems {
         println!("  problem: {problem}");

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
-use vg_model::trace::write_trace_file;
+use vg_model::trace::write_trace_lines;
 use vg_model::{
     ActionDefinition, ActionId, Basis, Constraint, Evidence, IntentId, Proposal, ProposalId,
     ProposalItem, Rule, RuleId, Source, TraceLink,
@@ -132,7 +132,7 @@ fn propose(project: &Path, name: &str) {
             },
             quote: format!("never force push to {name}"),
         },
-        basis: Basis::ModelExtracted,
+        basis: Basis::AgentProposed,
         blocked_example: format!("git push --force origin {name}"),
         allowed_example: "git push --force origin feature/x".into(),
         also_allowed: Vec::new(),
@@ -212,7 +212,7 @@ fn setup_keeps_existing_settings_and_can_run_twice() {
             .unwrap();
     assert_eq!(mcp["mcpServers"]["other"]["command"], "other");
     assert_eq!(mcp["mcpServers"]["vg"]["args"][0], "mcp");
-    assert!(dir.path().join(".vg/ontology/rules.ttl").is_file());
+    assert!(dir.path().join(".vg/ontology/rules.jsonl").is_file());
 }
 
 #[test]
@@ -393,9 +393,9 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
         )
         .ok
     );
-    let rules = dir.path().join(".vg/ontology/rules.ttl");
+    let rules = dir.path().join(".vg/ontology/rules.jsonl");
     let mut text = std::fs::read_to_string(&rules).unwrap();
-    text.push_str("\n<urn:vg:rule:half a sh:NodeShape ;\n");
+    text.push_str("\n{ broken json line\n");
     std::fs::write(&rules, text).unwrap();
 
     let run = run_pre_tool(dir.path(), "git push -f origin main");
@@ -406,7 +406,7 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
         "nothing may be denied"
     );
     let message = output["systemMessage"].as_str().unwrap();
-    assert!(message.contains("rules.ttl"));
+    assert!(message.contains("rules.jsonl"));
     assert!(message.contains("vg doctor"));
 
     assert_eq!(run_pre_tool(dir.path(), "git push -f origin main").out, "");
@@ -419,7 +419,7 @@ fn a_broken_original_never_blocks_claude_and_the_user_is_told() {
         output["hookSpecificOutput"]["additionalContext"]
             .as_str()
             .unwrap()
-            .contains("rules.ttl")
+            .contains("rules.jsonl")
     );
     assert!(
         std::fs::read_to_string(dir.path().join(".vg/sessions/s2.jsonl"))
@@ -476,35 +476,31 @@ fn processes_that_write_at_the_same_time_lose_nothing() {
 }
 
 #[test]
-fn build_says_how_to_start_the_model_server_when_it_is_down() {
+fn doctor_succeeds_without_any_model_server_and_propose_rejects_ungrounded_quotes() {
     let dir = make_team_project();
-    let config = dir.path().join(".vg/config.toml");
-    let text = std::fs::read_to_string(&config).unwrap();
     std::fs::write(
-        &config,
-        text.replace("http://127.0.0.1:10240", "http://127.0.0.1:9"),
+        dir.path().join("rules.md"),
+        "Always review before deploying.\n",
     )
     .unwrap();
-    std::fs::write(dir.path().join("rules.md"), "Never force push to main.\n").unwrap();
-
-    let run = run_vg(dir.path(), &["build", "rules.md"], "");
-    assert!(!run.ok);
-    assert!(run.err.contains("vg models start"), "{}", run.err);
+    let payload = json!({
+        "facts": [{
+            "statement": "Deploy directly to production.",
+            "source_path": "rules.md",
+            "quote": "this quote is not in rules.md"
+        }]
+    });
+    let run = run_vg(dir.path(), &["propose", "-"], &payload.to_string());
+    assert!(run.ok, "{}", run.err);
+    assert!(run.out.contains("Queued for review: 0"), "{}", run.out);
+    assert!(run.out.contains("Refused: 1"), "{}", run.out);
     let store = Store::open(dir.path());
     assert!(store.list_proposals().unwrap().is_empty());
-    assert!(store.read_built_hashes().unwrap().is_empty());
     assert!(run_pre_tool(dir.path(), "ls").ok);
 
     let doctor = run_vg(dir.path(), &["doctor"], "");
-    assert!(
-        doctor.ok,
-        "a missing model server is a warning, not a failure"
-    );
-    assert!(
-        doctor
-            .out
-            .contains("warn  the model server does not answer")
-    );
+    assert!(doctor.ok, "{}{}", doctor.out, doctor.err);
+    assert!(doctor.out.contains("configuration loads"), "{}", doctor.out);
 }
 
 #[test]
@@ -677,8 +673,8 @@ fn doctor_tells_drift_in_one_warning_with_the_first_three_and_fails_nothing_more
         .collect();
     std::fs::create_dir_all(dir.path().join(".vg/ontology/trace")).unwrap();
     std::fs::write(
-        dir.path().join(format!(".vg/ontology/trace/{spec}.ttl")),
-        write_trace_file(&links),
+        dir.path().join(format!(".vg/ontology/trace/{spec}.jsonl")),
+        write_trace_lines(&links),
     )
     .unwrap();
     let before = read_trace_folder(dir.path());

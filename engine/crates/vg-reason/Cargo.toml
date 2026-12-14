@@ -11,7 +11,8 @@ workspace = true
 
 [dependencies]
 vg-model.workspace = true
-oxrdf.workspace = true
-oxttl.workspace = true
-reasonable.workspace = true
+vg-store.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

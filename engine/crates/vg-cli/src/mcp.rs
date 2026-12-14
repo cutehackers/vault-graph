@@ -9,7 +9,9 @@ use rmcp::service::{ElicitationMode, RequestContext};
 use rmcp::{RoleServer, ServerHandler, ServiceExt as _, schemars, tool, tool_handler, tool_router};
 use serde::Deserialize;
 use vg_build::{RuleEdit, StateOutcome, Stated};
-use vg_model::{Approval, Approver, ConstraintKind, ProposalItem, RuleDraft, Verdict};
+use vg_model::{
+    Approval, Approver, ConstraintKind, ProposalItem, ProposalSubmission, RuleDraft, Verdict,
+};
 use vg_store::{Store, read_clock};
 use vg_verify::look_up;
 
@@ -73,8 +75,23 @@ struct RuleShape {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct EntityShape {
+    #[schemars(description = "Canonical name of the entity.")]
+    label: String,
+    #[serde(default)]
+    #[schemars(description = "Other names or translations of the entity.")]
+    aliases: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Kinds of the entity, such as `database` or `service`.")]
+    kinds: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Code anchors such as `src/db.rs#BillingDb` or `src/db.rs`.")]
+    anchors: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct StateParams {
-    #[schemars(description = "The fact or rule as one sentence.")]
+    #[schemars(description = "The fact, rule or entity statement as one sentence.")]
     statement: String,
     #[schemars(
         description = "The user's exact words that state it, copied from the user's message."
@@ -90,6 +107,11 @@ struct StateParams {
         description = "Give this only when vg showed two facts as two answers and the user says both hold: put one of the two facts in `statement` and the other one here, each exactly as vg showed it. vg stops reporting them. Leave it out otherwise."
     )]
     holds_with: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Give this only when registering or updating a project entity directly from what the user stated."
+    )]
+    entity: Option<EntityShape>,
     #[serde(default)]
     #[schemars(
         description = "Give this only for a rule that should block tool calls. Leave it out for a fact."
@@ -166,7 +188,7 @@ struct ReviewParams {
     except: Option<Vec<usize>>,
     #[serde(default)]
     #[schemars(
-        description = "For approve_batch: what the user said about one entry, each as `<number>=<kind>` or `<number>=none` for an entry the two models judged differently, and `<number>=term:<term>` or `<number>=new:<kind>` for a concept line the user called another spelling of a term or a new term of a kind."
+        description = "For approve_batch: what the user said about a concept line, each as `<number>=entity:<entity>` (or `<number>=term:<entity>`) or `<number>=new:<kind>`."
     )]
     choose: Option<Vec<String>>,
     #[serde(default)]
@@ -177,6 +199,9 @@ struct ReviewParams {
     #[serde(default)]
     #[schemars(description = "For propose_kind: the terms the user said have this kind.")]
     terms: Option<Vec<String>>,
+    #[serde(default)]
+    #[schemars(description = "For propose_kind: optional parent kind name, such as `database`.")]
+    parent: Option<String>,
     #[serde(default)]
     #[schemars(
         description = "For propose_kind: one sentence that says what the kind is, from the user's words."
@@ -251,7 +276,7 @@ fn find_block_of_text(
             tool: action.tool.clone(),
             input: serde_json::Value::Object(input),
         };
-        let verdict = vg_verify::Gate::make(vg_verify::ShaclChecker).check_project(store, &call)?;
+        let verdict = vg_verify::Gate::make().check_project(store, &call)?;
         if !verdict.is_allow() {
             return Ok(Some((action.tool.clone(), verdict)));
         }
@@ -397,17 +422,29 @@ impl VgServer {
         Ok(crate::graph::format_lookup(&found, &conflicts))
     }
 
+    fn propose(&self, submission: ProposalSubmission) -> anyhow::Result<String> {
+        let store = self.open_store()?;
+        let project_dir = locate_project_dir(&store)?.to_owned();
+        let report = vg_build::propose(&store, &project_dir, submission, &GateTester)?;
+        Ok(crate::commands::format_proposal_report(&report))
+    }
+
     fn state(&self, params: StateParams) -> anyhow::Result<String> {
-        let is_rule = params.rule.is_some();
-        let stated = match params.rule {
-            None => Stated::Fact {
+        anyhow::ensure!(
+            params.rule.is_none() || params.entity.is_none(),
+            "give either `rule` or `entity`, not both"
+        );
+        let what = if params.rule.is_some() {
+            "rule"
+        } else if params.entity.is_some() {
+            "entity"
+        } else {
+            "fact"
+        };
+        let stated = match (params.rule, params.entity) {
+            (Some(shape), _) => Stated::Rule(Box::new(RuleDraft {
                 statement: params.statement,
-                quote: params.quote,
-                replaces: params.replaces,
-                holds_with: params.holds_with,
-            },
-            Some(shape) => Stated::Rule(Box::new(RuleDraft {
-                statement: params.statement,
+                source_path: String::new(),
                 quote: params.quote,
                 action_name: shape.action_name,
                 tool: shape.tool,
@@ -421,29 +458,39 @@ impl VgServer {
                 alternative: shape.alternative,
                 anywhere: shape.match_anywhere,
             })),
-        };
-        Ok(
-            match vg_build::state(&self.open_store()?, stated, &GateTester)? {
-                StateOutcome::Published { id } => {
-                    let what = if is_rule { "rule" } else { "fact" };
-                    format!(
-                        "Published {id}. It is in effect now on this machine. \
-Tell the user in one line: the {what} is recorded in `.vg/ontology`, and it reaches teammates when that change is committed and merged through a pull request."
-                    )
-                }
-                StateOutcome::Proposed { id } => format!(
-                    "The quote is not in what the user wrote, so this was not published. \
-It waits for review as {id}. Ask the user to approve it."
-                ),
-                StateOutcome::KeptBoth { first, second } => format!(
-                    "Recorded that \"{first}\" and \"{second}\" both hold. vg no longer reports them as two answers."
-                ),
-                StateOutcome::Dropped { kept, dropped } => format!(
-                    "Kept {kept} and retired {dropped}. A later build does not bring it back. \
-Tell the user in one line: the document that still says the retired fact should be corrected."
-                ),
+            (None, Some(entity)) => Stated::Entity {
+                label: entity.label,
+                aliases: entity.aliases,
+                kinds: entity.kinds,
+                anchors: entity.anchors,
+                quote: params.quote,
             },
-        )
+            (None, None) => Stated::Fact {
+                statement: params.statement,
+                quote: params.quote,
+                replaces: params.replaces,
+                holds_with: params.holds_with,
+            },
+        };
+        let store = self.open_store()?;
+        let outcome = vg_build::state(&store, stated, &GateTester)?;
+        Ok(match outcome {
+            StateOutcome::Published { id } => format!(
+                "Published {id}. It is in effect now on this machine. \
+Tell the user in one line: the {what} is recorded in `.vg/ontology`, and it reaches teammates when that change is committed and merged through a pull request."
+            ),
+            StateOutcome::Proposed { id } => format!(
+                "The quote is not in what the user wrote, so this was not published. \
+It waits for review as {id}. Ask the user to approve it."
+            ),
+            StateOutcome::KeptBoth { first, second } => format!(
+                "Recorded that \"{first}\" and \"{second}\" both hold. vg no longer reports them as two answers."
+            ),
+            StateOutcome::Dropped { kept, dropped } => format!(
+                "Kept {kept} and retired {dropped}. \
+Tell the user in one line: the document that still says the retired fact should be corrected."
+            ),
+        })
     }
 
     async fn review(
@@ -528,6 +575,7 @@ Tell the user in one line: the document that still says the retired fact should 
                     &store,
                     params.kind.as_deref().unwrap_or_default(),
                     params.description.as_deref().unwrap_or_default(),
+                    params.parent.as_deref(),
                     &params.terms.unwrap_or_default(),
                     Approver::Conversation,
                 )?;
@@ -624,7 +672,7 @@ Tell the user in one line that it reaches teammates through a pull request with 
                     out.push_str(&format!("[{id}] {}\n", info.statement));
                     match format_published(&ontology, id) {
                         Ok((action, rule)) => out.push_str(&format_rule_lines(&action, &rule)),
-                        Err(_) => out.push_str("    hand-written shape in rules.ttl"),
+                        Err(_) => out.push_str("    incomplete rule record in rules.jsonl"),
                     }
                     out.push('\n');
                 }
@@ -759,15 +807,26 @@ fn format_result(result: anyhow::Result<String>) -> String {
 impl VgServer {
     #[tool(
         name = "vg_lookup",
-        description = "Find the terms of the project in a text, for example the name of a service before changing its code. Returns the terms with their kinds, the rules about them, the facts one or two relations away with their quotes, and the Vault pages such as past decisions that mention them."
+        description = "Find the entities of the project in a text, for example the name of a service before changing its code. Returns the entities with their kinds, aliases and anchors, the rules about them, the facts one or two relations away with their quotes, and the Vault pages such as past decisions that mention them."
     )]
     async fn serve_lookup(&self, Parameters(params): Parameters<LookupParams>) -> String {
         format_result(self.format_lookup(&params.text))
     }
 
     #[tool(
+        name = "vg_propose",
+        description = "Submit structured ontology proposals extracted from project documents or code: entities (with aliases, kinds, anchors and evidence quote), kinds (with optional parent), relation schemas (with domain/range/inverse/forbidden), facts, rules (with self-test examples) and entity merges. vg mechanically verifies quotes, schemas and rule self-tests and queues valid items for human approval."
+    )]
+    async fn serve_propose(
+        &self,
+        Parameters(submission): Parameters<ProposalSubmission>,
+    ) -> String {
+        format_result(self.propose(submission))
+    }
+
+    #[tool(
         name = "vg_state",
-        description = "Record a project rule or fact the user stated in this conversation, so that vg enforces it from now on. This is the tool for \"make this a project rule\". It is published at once when the quote is found in the user's own messages. Otherwise it waits for review. When the user corrects a fact vg showed, give the old fact in replaces. When vg showed two answers and the user says which one holds, give the fact that holds in statement, exactly as shown, and the other in replaces. When the user says both hold, give the other in holds_with."
+        description = "Record a project rule, fact or entity the user stated in this conversation, so that vg enforces or remembers it from now on. This is the tool for \"make this a project rule\". It is published at once when the quote is found in the user's own messages. Otherwise it waits for review. When the user corrects a fact vg showed, give the old fact in replaces. When vg showed two answers and the user says which one holds, give the fact that holds in statement, exactly as shown, and the other in replaces. When the user says both hold, give the other in holds_with."
     )]
     async fn serve_state(&self, Parameters(params): Parameters<StateParams>) -> String {
         format_result(self.state(params))
@@ -775,7 +834,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_review",
-        description = "What a model proposed and the user has not decided on. list shows it: kinds, relation definitions and concepts that match no term as one numbered list, rules one by one. approve_batch approves the numbered list with the user's own words, minus the numbers the user named, and binds a concept to the term or new term the user named. list also shows the numbered new links between concepts that no spec names, and settle_new_links records the user's one-sentence answer about them. propose_kind puts a kind the user named (\"postgres and mysql are databases\") into that list. Rules: try one on a text, edit, approve or reject. vg asks the user to confirm the approval of a rule in a dialog."
+        description = "Review proposals submitted via vg_propose or vg_state that wait for human decision. list shows kinds, relation schemas and unbound concepts as one numbered batch list, and entities, facts, merges and rules one by one. approve_batch approves the numbered list with the user's own words, minus the numbers the user named, and binds a concept to an entity or new entity. list also shows the numbered new links between concepts that no spec names, and settle_new_links records the user's one-sentence answer about them. propose_kind puts a kind the user named (\"postgres and mysql are databases\") into that list. Single items: test or edit a pending rule, or approve or reject any proposal. vg asks the user to confirm single-item approval in a dialog."
     )]
     async fn serve_review_tool(
         &self,
@@ -800,7 +859,7 @@ impl VgServer {
 
 #[tool_handler(
     name = "vg",
-    instructions = "vg checks Claude's tool calls against the rules of this project. When the user states a project rule or fact (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When the user says a fact vg showed is wrong or out of date, record what the user says with vg_state and name the old fact in replaces. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some terms are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service, call vg_lookup with that name: it returns the facts and past decisions about it."
+    instructions = "vg checks Claude's tool calls against the rules of this project. When reading project docs or code to extract entities, kinds, relations, facts, rules or merges, submit them with vg_propose for mechanical checks and review. When the user states a project rule, fact or entity (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When the user says a fact vg showed is wrong or out of date, record what the user says with vg_state and name the old fact in replaces. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some entities are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service, call vg_lookup with that name: it returns the facts and past decisions about it."
 )]
 impl ServerHandler for VgServer {
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
