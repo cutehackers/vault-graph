@@ -542,10 +542,10 @@ impl Store {
         })
     }
 
-    pub(crate) fn run_locked<T>(
+    pub fn run_locked<T, E: From<StoreError>>(
         &self,
-        work: impl FnOnce() -> Result<T, StoreError>,
-    ) -> Result<T, StoreError> {
+        work: impl FnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
         fs::create_dir_all(&self.root).map_err(StoreError::wrap_io(&self.root))?;
         let path = self.root.join(".lock");
         let file: File = OpenOptions::new()
@@ -561,8 +561,8 @@ impl Store {
                 Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                Err(TryLockError::WouldBlock) => return Err(StoreError::Busy { path }),
-                Err(TryLockError::Error(err)) => return Err(StoreError::wrap_io(&path)(err)),
+                Err(TryLockError::WouldBlock) => return Err(StoreError::Busy { path }.into()),
+                Err(TryLockError::Error(err)) => return Err(StoreError::wrap_io(&path)(err).into()),
             }
         }
         work()
