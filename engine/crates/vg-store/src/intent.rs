@@ -28,6 +28,7 @@ pub struct IntentEntry {
     pub block: String,
     pub kind: String,
     pub title: String,
+    pub source: String,
     pub places: Vec<String>,
     pub supersedes: Vec<String>,
     pub covers: Vec<String>,
@@ -126,6 +127,11 @@ fn convert_export(export: &SpecExport, layer: &mut IntentLayer) {
             block: block.id.clone(),
             kind: block.kind.to_string(),
             title: block.title.clone(),
+            source: if block.file.is_empty() {
+                export.file.clone()
+            } else {
+                block.file.clone()
+            },
             places: split_values(&named_fields, "at"),
             supersedes: collect_links(&export.spec, &named_fields, "replaces"),
             covers: collect_links(&export.spec, &named_fields, "covers"),

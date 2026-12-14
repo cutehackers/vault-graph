@@ -8,7 +8,7 @@ use vg_model::{
     Published, Rule, RuleId, Source, ToolCall, Verdict,
 };
 use vg_store::Store;
-use vg_verify::{Gate, look_up};
+use vg_verify::{Gate, QueryContext, query_graph};
 
 fn make_evidence(quote: &str) -> Evidence {
     Evidence {
@@ -426,10 +426,38 @@ fn lookup_finds_entities_by_alias_and_the_rules_that_mention_them() {
         ),
         push,
     );
-    let found = look_up(&store.load().unwrap(), &[], "main에 강제 푸시 해도 돼?");
+    let ontology = store.load().unwrap();
+    let gate_section = vg_model::GateSection {
+        rules: ontology
+            .rules
+            .values()
+            .map(|stored| stored.rule.clone())
+            .collect(),
+        ..vg_model::GateSection::default()
+    };
+    let memory = vg_model::MemorySection {
+        entities: ontology.entities,
+        ..vg_model::MemorySection::default()
+    };
+    let found = query_graph(
+        &gate_section,
+        &memory,
+        &QueryContext::PromptText {
+            text: "main에 강제 푸시 해도 돼?".into(),
+        },
+    );
     assert_eq!(found.entities.len(), 1);
     assert_eq!(found.rules.len(), 1);
-    assert!(look_up(&store.load().unwrap(), &[], "오늘 날씨").is_empty());
+    assert!(
+        query_graph(
+            &gate_section,
+            &memory,
+            &QueryContext::PromptText {
+                text: "오늘 날씨".into()
+            }
+        )
+        .is_empty()
+    );
 }
 
 fn publish_main_rule(store: &Store) {
@@ -607,4 +635,136 @@ fn one_check_with_200_rules_takes_less_than_300_ms() {
     }
     println!("worst of 5 checks with 200 rules: {worst:?}");
     assert!(worst.as_millis() < 300, "check took {worst:?}");
+}
+
+#[test]
+fn param_is_kind_blocks_two_hop_descendant_and_merged_alias_while_ignoring_quoted_strings() {
+    use vg_model::{EntityId, GateSection, KindId};
+
+    let prod_db = KindId::make("production-database").unwrap();
+    let critical_db = KindId::make("critical-db").unwrap();
+    let staging_kind = KindId::make("staging-database").unwrap();
+    let billing_db = EntityId::make("billing-db").unwrap();
+    let legacy_db = EntityId::make("legacy-billing-db").unwrap();
+    let staging_db = EntityId::make("staging-db").unwrap();
+
+    let action = make_action("drop database", r"dropdb\s+(?P<db>\S+)");
+    let rule = make_rule(
+        "Never drop a production database",
+        &action,
+        Constraint::ParamIsKind {
+            param: "db".into(),
+            kinds: vec![prod_db.clone()],
+        },
+    );
+
+    let mut section = GateSection::default();
+    section.actions.push(action);
+    section.rules.push(rule);
+    section
+        .name_to_entity
+        .insert("billing db".into(), billing_db.clone());
+    section
+        .name_to_entity
+        .insert("legacy billing db".into(), billing_db.clone());
+    section
+        .name_to_entity
+        .insert("staging db".into(), staging_db.clone());
+    section.redirects.insert(legacy_db, billing_db.clone());
+    section
+        .entity_kinds
+        .insert(billing_db, vec![critical_db, prod_db]);
+    section.entity_kinds.insert(staging_db, vec![staging_kind]);
+
+    let gate = Gate::make();
+    assert!(
+        !gate
+            .check_gate_section(&section, &make_bash_call("dropdb billing-db"))
+            .unwrap()
+            .is_allow()
+    );
+    assert!(
+        gate.check_gate_section(&section, &make_bash_call("dropdb staging-db"))
+            .unwrap()
+            .is_allow()
+    );
+    assert!(
+        !gate
+            .check_gate_section(&section, &make_bash_call("dropdb legacy-billing-db"))
+            .unwrap()
+            .is_allow()
+    );
+    assert!(
+        gate.check_gate_section(&section, &make_bash_call(r#"echo "a; dropdb billing-db""#))
+            .unwrap()
+            .is_allow()
+    );
+    assert!(
+        gate.check_gate_section(&section, &make_bash_call(r#"grep "dropdb billing-db""#))
+            .unwrap()
+            .is_allow()
+    );
+    assert!(
+        gate.check_gate_section(
+            &section,
+            &make_bash_call(r#"git commit -m "dropdb billing-db""#)
+        )
+        .unwrap()
+        .is_allow()
+    );
+    assert!(
+        !gate
+            .check_gate_section(
+                &section,
+                &make_bash_call(r#"sudo env FOO=1 bash -c "dropdb billing-db""#)
+            )
+            .unwrap()
+            .is_allow()
+    );
+}
+
+#[test]
+fn param_has_relation_blocks_matching_entity_and_allows_unrelated_entity() {
+    use vg_model::{EntityId, GateSection};
+
+    let billing_db = EntityId::make("billing-db").unwrap();
+    let sandbox_db = EntityId::make("sandbox-db").unwrap();
+    let checkout = EntityId::make("checkout-service").unwrap();
+
+    let action = make_action("truncate database", r"truncate-db\s+(?P<db>\S+)");
+    let rule = make_rule(
+        "Never truncate a database used by checkout-service",
+        &action,
+        Constraint::ParamHasRelation {
+            param: "db".into(),
+            predicate: "used_by".into(),
+            target: checkout.clone(),
+        },
+    );
+
+    let mut section = GateSection::default();
+    section.actions.push(action);
+    section.rules.push(rule);
+    section
+        .name_to_entity
+        .insert("billing db".into(), billing_db.clone());
+    section
+        .name_to_entity
+        .insert("sandbox db".into(), sandbox_db);
+    section
+        .entity_relations
+        .insert(billing_db, vec![("used-by".into(), checkout)]);
+
+    let gate = Gate::make();
+    assert!(
+        !gate
+            .check_gate_section(&section, &make_bash_call("truncate-db billing-db"))
+            .unwrap()
+            .is_allow()
+    );
+    assert!(
+        gate.check_gate_section(&section, &make_bash_call("truncate-db sandbox-db"))
+            .unwrap()
+            .is_allow()
+    );
 }

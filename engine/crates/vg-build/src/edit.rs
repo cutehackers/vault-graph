@@ -1,8 +1,18 @@
-use vg_model::{ActionDefinition, Constraint, ProposalId, ProposalItem, Published, Rule, RuleId};
-use vg_store::Store;
+use vg_model::{
+    ActionDefinition, Constraint, GateSection, KindId, ProposalId, ProposalItem, Published, Rule,
+    RuleId,
+};
+use vg_reason::Reasoner as _;
+use vg_store::{IntentLayer, Ontology, Store};
 
 use crate::review::log;
 use crate::{BuildError, RuleTester, test_rule_on_examples, validate_rule};
+
+fn compile_gate_for_ontology(ontology: &Ontology) -> Result<GateSection, BuildError> {
+    Ok(vg_reason::GraphReasoner
+        .compile(ontology, &IntentLayer::default(), &[], &[], 0)?
+        .gate)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RuleEdit {
@@ -19,6 +29,7 @@ pub struct RuleEdit {
 
 fn apply(
     edit: RuleEdit,
+    gate: &GateSection,
     action: &mut ActionDefinition,
     rule: &mut Rule,
     tester: &dyn RuleTester,
@@ -35,6 +46,16 @@ fn apply(
             }
             Constraint::ParamNotIn { values, .. } | Constraint::ParamIn { values, .. } => {
                 *values = new_values;
+            }
+            Constraint::ParamIsKind { kinds, .. } => {
+                let parsed: Result<Vec<KindId>, _> =
+                    new_values.iter().map(|value| KindId::make(value)).collect();
+                *kinds = parsed?;
+            }
+            Constraint::ParamHasRelation { .. } => {
+                return Err(BuildError::Invalid(
+                    "param_has_relation rules do not use a values list".into(),
+                ));
             }
         }
     }
@@ -66,7 +87,7 @@ fn apply(
         let mut kept = Vec::new();
         for example in std::mem::take(&mut rule.also_allowed) {
             if !tester
-                .is_blocking(action, rule, &example)
+                .is_blocking(gate, action, rule, &example)
                 .map_err(BuildError::Invalid)?
             {
                 kept.push(example);
@@ -95,9 +116,11 @@ pub fn edit_proposal(
             "only rule proposals can be edited".into(),
         ));
     };
-    apply(edit, action, rule, tester)?;
+    let ontology = store.load()?;
+    let gate = compile_gate_for_ontology(&ontology)?;
+    apply(edit, &gate, action, rule, tester)?;
     validate_rule(action, rule)?;
-    test_rule_on_examples(tester, action, rule)?;
+    test_rule_on_examples(tester, &gate, action, rule)?;
     store.save_proposal(&proposal)?;
     Ok(())
 }
@@ -109,6 +132,7 @@ pub fn preview_rule_edit(
     tester: &dyn RuleTester,
 ) -> Result<(ActionDefinition, Rule), BuildError> {
     let ontology = store.load()?;
+    let gate = compile_gate_for_ontology(&ontology)?;
     let unknown = || BuildError::Invalid(format!("no published rule {id}"));
     let mut rule = ontology
         .rules
@@ -122,9 +146,9 @@ pub fn preview_rule_edit(
         .find(|action| action.id == rule.action)
         .cloned()
         .ok_or_else(unknown)?;
-    apply(edit, &mut action, &mut rule, tester)?;
+    apply(edit, &gate, &mut action, &mut rule, tester)?;
     validate_rule(&action, &rule)?;
-    test_rule_on_examples(tester, &action, &rule)?;
+    test_rule_on_examples(tester, &gate, &action, &rule)?;
     Ok((action, rule))
 }
 

@@ -1,12 +1,12 @@
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use vg_model::{GateSection, MemorySection};
 use vg_store::Store;
-use vg_verify::why::{
-    FileExplanation, NearLine, WhyItem, explain_file, list_enclosing_definitions, read_source_paths,
+use vg_verify::{
+    AstGrepReader, CodeReader, QueryContext, QueryIntentItem, QueryResult,
+    list_enclosing_definitions, query_graph,
 };
-use vg_verify::{AstGrepReader, CodeReader, INTENT_LINKS, IntentPlaces, parse_observed_links};
 
 use crate::gitflow::run_git;
 use crate::project;
@@ -53,7 +53,7 @@ fn resolve_existing(path: &Path) -> PathBuf {
     path.to_owned()
 }
 
-fn make_project_relative(project: &Path, file: &str) -> String {
+pub(crate) fn make_project_relative(project: &Path, file: &str) -> String {
     let given = Path::new(file);
     let root = project
         .canonicalize()
@@ -82,30 +82,30 @@ fn make_project_relative(project: &Path, file: &str) -> String {
     file.replace('\\', "/").trim_start_matches("./").to_owned()
 }
 
-fn load_trace_links(store: &Store) -> Vec<vg_model::TraceLink> {
-    let mut links = Vec::new();
-    for path in store.list_trace_files().unwrap_or_default() {
-        let read = std::fs::read_to_string(&path)
-            .map_err(|err| format!("{}: {err}", path.display()))
-            .and_then(|text| {
-                vg_store::read_trace_text(&path, &text).map_err(|err| err.to_string())
-            });
-        match read {
-            Ok(found) => links.extend(found),
-            Err(err) => eprintln!("vg: a trace file was skipped: {err}"),
-        }
+pub(crate) fn load_compiled_graph(store: &Store) -> anyhow::Result<(GateSection, MemorySection)> {
+    store.check_format()?;
+    let fingerprint = store.compute_graph_fingerprint()?;
+    if let Some(pair) = store
+        .open_graph_index()
+        .read_gate_and_memory_if_current(fingerprint)?
+    {
+        return Ok(pair);
     }
-    links
+    let compiled = vg_reason::compile_store(store)?;
+    Ok((compiled.gate, compiled.memory))
 }
 
-fn load_source_paths(store: &Store) -> BTreeMap<String, String> {
-    let mut sources = BTreeMap::new();
-    for path in store.list_intent_files().unwrap_or_default() {
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            sources.extend(read_source_paths(&text));
-        }
+fn load_compiled_graph_read_only(store: &Store) -> anyhow::Result<(GateSection, MemorySection)> {
+    store.check_format()?;
+    let fingerprint = store.compute_graph_fingerprint()?;
+    if let Some(pair) = store
+        .open_graph_index()
+        .read_gate_and_memory_if_current(fingerprint)?
+    {
+        return Ok(pair);
     }
-    sources
+    let compiled = vg_reason::compile_in_memory(store)?;
+    Ok((compiled.gate, compiled.memory))
 }
 
 fn list_the_definitions(path: &str, source: &str, line: usize) -> Vec<String> {
@@ -148,11 +148,20 @@ fn read_the_line(project: &Path, path: &str, line: usize) -> Result<LineFacts, S
     })
 }
 
+pub(crate) fn read_line_context(
+    project: &Path,
+    path: &str,
+    line: usize,
+) -> Result<(Vec<String>, Option<String>), String> {
+    let facts = read_the_line(project, path, line)?;
+    Ok((facts.definitions, facts.commit.map(|commit| commit.name)))
+}
+
 fn join_words(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn format_item(item: &WhyItem, out: &mut Vec<String>) {
+fn format_item(item: &QueryIntentItem, out: &mut Vec<String>) {
     out.push(format!(
         "- {} ({}): {}",
         item.block,
@@ -175,7 +184,7 @@ fn format_item(item: &WhyItem, out: &mut Vec<String>) {
     }
 }
 
-fn format_sections(items: &[WhyItem], out: &mut Vec<String>) {
+fn format_sections(items: &[QueryIntentItem], out: &mut Vec<String>) {
     for (kind, title) in SECTIONS {
         let mut of_kind = items.iter().filter(|item| item.kind == kind).peekable();
         if of_kind.peek().is_some() {
@@ -197,8 +206,11 @@ fn format_sections(items: &[WhyItem], out: &mut Vec<String>) {
     }
 }
 
-fn format_groups(found: &FileExplanation, out: &mut Vec<String>) {
-    for (title, items) in [(NEAR_TITLE, &found.near), (REST_TITLE, &found.rest)] {
+fn format_groups(found: &QueryResult, out: &mut Vec<String>) {
+    for (title, items) in [
+        (NEAR_TITLE, &found.near_intents),
+        (REST_TITLE, &found.intents),
+    ] {
         if items.is_empty() {
             continue;
         }
@@ -210,13 +222,57 @@ fn format_groups(found: &FileExplanation, out: &mut Vec<String>) {
     }
 }
 
-fn format_why(
-    path: &str,
-    line: Option<Result<LineFacts, String>>,
-    found: &FileExplanation,
-) -> String {
+fn format_memory_sections(found: &QueryResult, out: &mut Vec<String>) {
+    if !found.rules.is_empty() {
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.push("Rules".to_owned());
+        for rule in &found.rules {
+            out.push(format!("- {}", join_words(&rule.statement)));
+        }
+    }
+    if !found.facts.is_empty() {
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.push("Facts".to_owned());
+        for fact in &found.facts {
+            out.push(format!(
+                "- {} ({})",
+                join_words(&fact.statement),
+                fact.evidence.source.label()
+            ));
+        }
+    }
+    if !found.contradictions.is_empty() {
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.push("Conflicts".to_owned());
+        for contradiction in &found.contradictions {
+            out.push(format!("- {}", contradiction.message));
+        }
+    }
+    let pages = crate::graph::load_current_pages(found);
+    if !pages.is_empty() {
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.push("Vault".to_owned());
+        for page in pages {
+            out.push(format!("- {}", crate::graph::format_page_line(page)));
+        }
+    }
+}
+
+fn format_why(path: &str, line: Option<Result<LineFacts, String>>, found: &QueryResult) -> String {
     let mut out = Vec::new();
-    let is_empty = found.near.is_empty() && found.rest.is_empty();
+    let has_intents = !found.near_intents.is_empty() || !found.intents.is_empty();
+    let has_memory = !found.rules.is_empty()
+        || !found.facts.is_empty()
+        || !found.contradictions.is_empty()
+        || !crate::graph::load_current_pages(found).is_empty();
     match line {
         Some(Ok(facts)) => {
             if !facts.definitions.is_empty() {
@@ -230,11 +286,12 @@ fn format_why(
         }
         Some(Err(problem)) => {
             out.push(problem);
-            format_sections(&found.rest, &mut out);
+            format_sections(&found.intents, &mut out);
         }
-        None => format_sections(&found.rest, &mut out),
+        None => format_sections(&found.intents, &mut out),
     }
-    if is_empty {
+    format_memory_sections(found, &mut out);
+    if !has_intents && !has_memory {
         out.push(format!("No approved spec item is tied to {path}"));
     }
     out.join("\n")
@@ -247,30 +304,28 @@ pub(crate) fn show_why(explicit: Option<&Path>, target: &str) -> anyhow::Result<
         .parent()
         .context("the store has no project folder")?
         .to_owned();
-    let (file, line) = split_target(target);
+    let (file, line_number) = split_target(target);
     let path = make_project_relative(&project, file);
-    let layer = store.read_intent_layer()?;
-    for problem in &layer.broken {
-        eprintln!("vg: an intent file was skipped: {problem}");
+    if let Ok(layer) = store.read_intent_layer() {
+        for problem in &layer.broken {
+            eprintln!("vg: an intent file was skipped: {problem}");
+        }
     }
-    let observed = store
-        .read_cache(INTENT_LINKS)
-        .ok()
-        .flatten()
-        .map(|text| parse_observed_links(&text))
-        .unwrap_or_default();
-    let traced = load_trace_links(&store);
-    let places = IntentPlaces::build(&layer, &observed, &traced);
-    let sources = load_source_paths(&store);
-    let line = line.map(|line| read_the_line(&project, &path, line));
-    let near = match &line {
-        Some(Ok(facts)) => NearLine {
+    let (gate, memory) = load_compiled_graph_read_only(&store)?;
+    let line = line_number.map(|line| read_the_line(&project, &path, line));
+    let context = match (&line_number, &line) {
+        (Some(line_num), Some(Ok(facts))) => QueryContext::FileLine {
+            path: path.clone(),
+            line: *line_num,
             definitions: facts.definitions.clone(),
             commit: facts.commit.as_ref().map(|commit| commit.name.clone()),
         },
-        _ => NearLine::default(),
+        _ => QueryContext::FilePath {
+            path: path.clone(),
+            is_write: false,
+        },
     };
-    let found = explain_file(&layer, &places, &sources, &traced, &path, &near);
+    let found = query_graph(&gate, &memory, &context);
     println!("{}", format_why(&path, line, &found));
     Ok(())
 }

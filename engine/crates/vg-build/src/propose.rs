@@ -562,6 +562,7 @@ pub fn propose(
             });
             continue;
         }
+        preview_ontology.facts.push(fact.clone());
         let proposal_id = ProposalId::make(&format!("fact {}", fact.id))?;
         let proposal = Proposal {
             id: proposal_id.clone(),
@@ -580,6 +581,20 @@ pub fn propose(
         )?;
         report.queued.push((proposal_id, summary));
     }
+
+    let preview_gate = if submission.rules.is_empty() {
+        vg_model::GateSection::default()
+    } else {
+        vg_reason::Reasoner::compile(
+            &vg_reason::GraphReasoner,
+            &preview_ontology,
+            &vg_store::IntentLayer::default(),
+            &[],
+            &[],
+            0,
+        )?
+        .gate
+    };
 
     for rule_draft in submission.rules {
         let what = format!("rule {}", rule_draft.statement);
@@ -600,7 +615,8 @@ pub fn propose(
             .map_err(BuildError::from)
             .and_then(|(action, rule)| validate_rule(&action, &rule).map(|()| (action, rule)))
             .and_then(|(action, rule)| {
-                test_rule_on_examples(tester, &action, &rule).map(|()| (action, rule))
+                test_rule_on_examples(tester, &preview_gate, &action, &rule)
+                    .map(|()| (action, rule))
             });
         let (action, rule) = match checked {
             Ok(pair) => pair,

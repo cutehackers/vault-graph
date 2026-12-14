@@ -303,17 +303,17 @@ fn read_file(project: &Path, session: &str, path: &str) -> String {
 }
 
 fn locate_index(project: &Path) -> std::path::PathBuf {
-    project.join(".vg/cache/file-index")
+    project.join(".vg/cache/graph.idx")
 }
 
-fn read_index(project: &Path) -> String {
-    std::fs::read_to_string(locate_index(project)).unwrap_or_default()
+fn read_index(project: &Path) -> Vec<u8> {
+    std::fs::read(locate_index(project)).unwrap_or_default()
 }
 
 fn tell_with_a_full_read(project: &Path, session: &str, path: &str) -> String {
     let _ = std::fs::remove_file(locate_index(project));
     let out = open_file(project, session, path);
-    assert!(read_index(project).starts_with("vg-file-index "));
+    assert!(read_index(project).starts_with(b"VGX2"));
     out
 }
 
@@ -347,12 +347,13 @@ fn the_file_hook_answers_the_same_from_the_index_and_from_a_full_read() {
     assert_eq!(open_file(dir.path(), "b2", BILLING), changed);
     assert_eq!(read_index(dir.path()), rebuilt);
 
-    let half: String = rebuilt.chars().take(rebuilt.chars().count() / 2).collect();
+    let half = rebuilt[..rebuilt.len() / 2].to_vec();
     std::fs::write(locate_index(dir.path()), half).unwrap();
     assert_eq!(open_file(dir.path(), "c1", BILLING), changed);
     assert_eq!(read_index(dir.path()), rebuilt);
 
-    let other = rebuilt.replacen("vg-file-index 2\n", "vg-file-index 999\n", 1);
+    let mut other = rebuilt.clone();
+    other[4..8].copy_from_slice(&999u32.to_le_bytes());
     assert_ne!(other, rebuilt);
     std::fs::write(locate_index(dir.path()), other).unwrap();
     assert_eq!(open_file(dir.path(), "d1", BILLING), changed);
@@ -385,7 +386,7 @@ fn session_start_writes_the_file_index_again_after_the_originals_change() {
     let start = json!({ "session_id": "s1" });
     assert_eq!(run_hook(dir.path(), "session-start", &start), "");
     let first = read_index(dir.path());
-    assert!(first.starts_with("vg-file-index "), "{first}");
+    assert!(first.starts_with(b"VGX2"));
 
     add_fact(
         &Store::open(dir.path()),
@@ -397,7 +398,7 @@ fn session_start_writes_the_file_index_again_after_the_originals_change() {
     assert_eq!(run_hook(dir.path(), "session-start", &start), "");
     let second = read_index(dir.path());
     assert_ne!(second, first);
-    assert!(second.contains("ledger-api uses postgres"));
+    assert!(String::from_utf8_lossy(&second).contains("ledger-api uses postgres"));
 }
 
 #[cfg(unix)]
@@ -453,7 +454,7 @@ fn a_path_whose_terms_have_nothing_to_show_leaves_no_mark() {
     let dir = make_services();
     let quiet = "services/quiet-api/src/main.rs";
     assert_eq!(open_file(dir.path(), "s1", quiet), "");
-    assert!(read_index(dir.path()).starts_with("vg-file-index "));
+    assert!(read_index(dir.path()).starts_with(b"VGX2"));
     assert_eq!(open_file(dir.path(), "s1", quiet), "");
     assert_eq!(list_file_marks(dir.path()), Vec::<String>::new());
     assert!(open_file(dir.path(), "s1", BILLING).contains("billing-api uses mysql"));
@@ -631,7 +632,7 @@ fn an_import_makes_the_index_stale_and_a_missing_index_gives_the_same_answer() {
     );
     let fresh = open_file(dir.path(), "i1", "src/refund.rs");
     assert!(tell_intent(&fresh), "{fresh}");
-    assert_eq!(read_index(dir.path()), memory);
+    assert_ne!(read_index(dir.path()), memory);
     std::fs::remove_dir_all(dir.path().join(".vg/cache")).unwrap();
     assert_eq!(open_file(dir.path(), "i2", "src/refund.rs"), fresh);
 }
@@ -1027,11 +1028,7 @@ fn a_changed_trace_file_remakes_the_table_and_a_broken_one_is_skipped() {
     std::fs::write(&trace, &written).unwrap();
     let out = open_file(dir.path(), "t6", "src/order.rs");
     assert!(out.contains("design relation M12"), "{out}");
-    std::fs::write(
-        dir.path().join(".vg/cache/intent-places"),
-        "vg-intent-places 2\n\"\"\n{}\n",
-    )
-    .unwrap();
+    std::fs::write(locate_index(dir.path()), b"VGX2bad").unwrap();
     let out = open_file(dir.path(), "t7", "src/order.rs");
     assert!(out.contains("design relation M12"), "{out}");
 }
@@ -1145,7 +1142,7 @@ fn a_new_commit_on_the_default_branch_is_told_at_the_next_file_open() {
     );
     let out = open_file(dir.path(), "g2", "src/refund.rs");
     assert!(out.contains("invariant I3"), "{out}");
-    assert_eq!(read_index(dir.path()), memory);
+    assert_ne!(read_index(dir.path()), memory);
     assert_eq!(run_git(dir.path(), &["status", "--short"]), "");
 }
 

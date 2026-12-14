@@ -217,6 +217,35 @@ fn render_frame_toml(frame: &Frame) -> Result<String, StoreError> {
     })
 }
 
+fn find_git_common_dir(project: &Path) -> Option<PathBuf> {
+    let (base, dot_git) = project.ancestors().find_map(|dir| {
+        let dot_git = dir.join(".git");
+        dot_git.exists().then(|| (dir.to_owned(), dot_git))
+    })?;
+    let git_dir = if dot_git.is_dir() {
+        dot_git
+    } else {
+        let text = fs::read_to_string(&dot_git).ok()?;
+        let named = PathBuf::from(text.trim().strip_prefix("gitdir:")?.trim());
+        if named.is_absolute() {
+            named
+        } else {
+            base.join(named)
+        }
+    };
+    match fs::read_to_string(git_dir.join("commondir")) {
+        Ok(text) => {
+            let named = PathBuf::from(text.trim());
+            Some(if named.is_absolute() {
+                named
+            } else {
+                git_dir.join(named)
+            })
+        }
+        Err(_) => Some(git_dir),
+    }
+}
+
 fn mix_hash(mut hash: u64, bytes: &[u8]) -> u64 {
     for byte in bytes {
         hash ^= u64::from(*byte);
@@ -338,6 +367,31 @@ impl Store {
             hash = mix_file_meta(hash, &path);
         }
         hash = mix_file_meta(hash, &self.locate_cache_file(VAULT_FILE));
+        hash = mix_file_meta(hash, &self.locate_cache_file("intent-links"));
+        hash = mix_file_meta(hash, &self.locate_config());
+        if let Some(project) = self.root.parent()
+            && let Some(git_dir) = find_git_common_dir(project)
+        {
+            for name in [
+                "packed-refs",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/main",
+                "refs/remotes/origin/master",
+                "refs/heads/main",
+                "refs/heads/master",
+            ] {
+                hash = mix_file_meta(hash, &git_dir.join(name));
+            }
+            if let Ok(config) = self.read_config()
+                && let Some(branch) = config.trace.branch
+            {
+                hash = mix_file_meta(hash, &git_dir.join("refs/heads").join(&branch));
+                hash = mix_file_meta(hash, &git_dir.join("refs/remotes").join(&branch));
+                if let Some(full) = branch.strip_prefix("refs/") {
+                    hash = mix_file_meta(hash, &git_dir.join("refs").join(full));
+                }
+            }
+        }
         Ok(hash)
     }
 

@@ -20,9 +20,9 @@ Upper layers call lower layers only; each crate's `Cargo.toml` enforces this.
 | Layer | Crate | Responsibilities | Forbidden |
 | --- | --- | --- | --- |
 | 6 surface | `vg-cli` | `vg` binary: CLI commands, 4 Claude Code hooks, 5 MCP tools, viewer. Delegates to lower layers. | Verdict logic |
-| 5 verify | `vg-verify` | Evaluates rules directly in pure Rust (reading `GateSection` from `cache/graph.idx` with fallback to `rules.jsonl`), looks up entities/facts/Vault pages, verifies code against approved specs (`vg verify`), orders new links for review, validates trace link shapes. | Model calls, file writes |
-| 4 build | `vg-build` | Validates agent proposals (`vg_propose`), handles user statements (`vg_state`), checks facts against `frame.toml`, syncs Vaults deterministically, handles review, corrections (with `merged_into` tombstones), and new-link answers. | Producing verdicts |
-| 3 reason | `vg-reason` | Pure Rust deterministic pre-reasoner: resolves `merged_into` redirects, expands kind hierarchy transitivity, derives inverse triples, detects schema violations and contradictions, and compiles the 2-section `cache/graph.idx`. | Modifying originals |
+| 5 verify | `vg-verify` | Evaluates rules directly in pure Rust (`tree-sitter-bash` AST + `CompactGate`/`GateSection` entity binding for `ParamIsKind`/`ParamHasRelation`), serves the unified `query(QueryContext)` route over `cache/graph.idx` (`BundleReader` for file hooks, `GateSection`+`MemorySection` for prompts/`vg why`/`vg_query`), verifies code against approved specs (`vg verify`), orders new links for review, validates trace link shapes. | Model calls, file writes |
+| 4 build | `vg-build` | Validates agent proposals (`vg_propose`), handles user statements (`vg_state`), checks facts against `frame.toml`, self-tests rules against a reasoned `GateSection`, syncs Vaults deterministically, handles review, corrections (with `merged_into` tombstones), and new-link answers. | Producing verdicts |
+| 3 reason | `vg-reason` | Pure Rust deterministic pre-reasoner: resolves `merged_into` redirects, expands kind hierarchy transitivity, derives inverse triples, detects schema violations and contradictions, and compiles the 4-section `VGX2` v2 `cache/graph.idx` (`gate`, `route`, `bundles`, `memory`). | Modifying originals |
 | 2 store | `vg-store` | Reads/writes `format 2` original files (`frame.toml`, `*.jsonl`, `intent/*.json`, `trace/*.jsonl`), review queue, held facts, logs, caches, user prompt logs, and the `GraphIndex` (`BinaryGraphIndex`) binary snapshot. | Judging content validity |
 | 1 model | `vg-model` | Core types (`Entity`, `Kind`, `RelationSchema`, `Fact`, `Rule`, `ProposalSubmission`, `GateSection`, `MemorySection`), JSON schemas, and pure-string `export_turtle`. | File or network I/O |
 
@@ -55,10 +55,10 @@ All types are defined once in `vg-model`. Proposal JSON schemas, spec export sch
 | `VaultPage` | Cached Vault note: title, type, date, status, summary, mentioned `EntityId`s (deterministic name matching only). |
 | `ActionDefinition` | Tool name, input field, regex matching a tool call (named capture groups become parameters), `anywhere` flag, and exceptions. |
 | `Rule` / `RuleRecord` | Statement, target action, constraint, evidence, basis (`UserStated`, `AgentProposed`, `SpecApproved`), `blocked_example`, `allowed_example`, `also_allowed`, `alternative`. `RuleRecord` pairs `ActionDefinition` and `Rule` per line in `rules.jsonl`. |
-| `Constraint` | `Never` (always block), `ParamNotIn` (block on listed values), `ParamIn` (allow only listed values). |
+| `Constraint` | `Never` (always block), `ParamNotIn` (block on listed values), `ParamIn` (allow only listed values), `ParamIsKind` (block when parameter resolves to an entity of any listed kind, including inferred ancestors), `ParamHasRelation` (block when parameter resolves to an entity with the named relation to a target entity, including derived inverses). |
 | `Proposal` / `ProposalItem` | Review queue entry (one JSON file): `Entity`, `Kind`, `RelationSchema`, `Fact`, `Rule`, or `Merge`. |
 | `ProposalSubmission` | Structured agent proposal payload for `vg_propose` / `vg propose` (`docs/schema/proposal.schema.json`). |
-| `GateSection`, `MemorySection`, `CompiledGraph` | Pre-reasoned 2-section binary index payload for `cache/graph.idx` with `InferenceReport`, `InferredTriple`, `SchemaViolation`, and `Contradiction`. |
+| `CompactGate`, `GateSection`, `RouteSection`, `EntityBundle`, `FileIntentBundle`, `MemorySection`, `CompiledGraph` | Pre-reasoned 4-section binary index payload for `cache/graph.idx` with `InferenceReport`, `InferredTriple`, `SchemaViolation`, and `Contradiction`. |
 | `Published<T>` | Wrapper required by `vg-verify`; guarantees the item is published. |
 | `ToolCall` | Pending tool invocation: tool name and JSON input. |
 | `Verdict` | `Allow`, or `Deny` with violated rules. |
@@ -104,10 +104,8 @@ Originals are human-readable, git-versioned `format 2` text files under `.vg/` (
                                  per-session deduplication markers
     allow-once.json              single-use user overrides
   cache/
-    graph.idx        2-section compiled binary snapshot (`VGX2` header + `gate` + `memory` via `postcard`; safe to delete, auto-recompiled)
+    graph.idx        4-section compiled binary snapshot (`VGX2` v2 80B LE header + `gate` (`CompactGate`) + `route` (`RouteSection`) + `bundles` (random-access `EntityBundle`/`FileIntentBundle`) + `memory` (`MemorySection`) via `postcard`; safe to delete, auto-recompiled)
     vault.json       cached Vault page nodes
-    file-index       path index for pre-tool file hook (format 2; safe to delete)
-    intent-places    file path → Intent items table with fingerprint (safe to delete)
     intent-links     git-derived Intent item → file links; head line `vg-intent-links 2 <branch> <tip>`
                      (safe to delete)
     trace-tip        last recorded commit, record branch, and mode (safe to delete; rebuilds the trace)
@@ -129,7 +127,7 @@ Originals are human-readable, git-versioned `format 2` text files under `.vg/` (
 - **Locking & atomic writes** ([0025](docs/decisions/0025-writes-are-locked-and-marked.md)): Whole-file writes acquire `.vg/.lock` (2s timeout), write a unique temp file, flush, and rename. Log lines append lock-free in a single write (symlinks refused; truncated lines skipped on read; `verdicts.jsonl` rotates to `.1` at 4 MB; allowed calls truncate long inputs to 400 chars).
 - **Git tracking** ([0029](docs/decisions/0029-personal-files-and-union-merge.md)): Team mode commits published ontology (`frame.toml`, `entities.jsonl`, `facts.jsonl`, `rules.jsonl`), `intent/`, `judgments.jsonl`, `.gitattributes`, `format`, and `config.toml`; everything else is personal. `ontology/trace/` is ignored in both modes ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)).
 - **Format guard** ([0032](docs/decisions/0032-format-number.md), [0078](docs/decisions/0078-format-2-entity-core-and-agent-delegation.md)): Reads only `format 2`. Any other format version returns `StoreError::UnsupportedFormat` (hooks fail open with a one-time notice; `vg doctor` reports the mismatch).
-- **Compiled 2-section index (`cache/graph.idx`)**: Fixed 48-byte little-endian header (`magic = "VGX2"`, `version = 1`, `fingerprint`, `gate_offset`, `gate_len`, `memory_offset`, `memory_len`) followed by `postcard`-serialized `GateSection` and `MemorySection`. Accessed through the `GraphIndex` trait (`BinaryGraphIndex`), allowing `vg-verify` to seek and deserialize only `GateSection` without reading `MemorySection`. Derived cache: automatically recompiled if missing or stale.
+- **Compiled 4-section index (`cache/graph.idx`)** ([0079](docs/decisions/0079-unified-query-route-and-reasoned-bash-gate.md)): Fixed 80-byte little-endian header (`magic = "VGX2"`, `version = 2`, `fingerprint`, `gate_offset/len`, `route_offset/len`, `bundles_offset/len`, `memory_offset/len`) followed by `postcard`-serialized `CompactGate` (`gate`), `RouteSection` (`route`), random-access `EntityBundle`/`FileIntentBundle` blobs (`bundles`), and `MemorySection` (`memory`). Fingerprint covers originals, personal ontology, `judgments.jsonl`, intent files, trace files, `cache/vault.json`, `cache/intent-links`, `config.toml`, and git record-branch ref metadata. Accessed through `GraphIndex` / `BinaryGraphIndex` / `BundleReader`: `PreToolUse` rule checking seeks only `gate`, file-open hooks seek only `route` plus matched `bundles` (never reading `memory`), and prompts/`vg why`/`vg_query` read `gate` + `memory`. Derived cache: automatically recompiled if missing or stale.
 
 ## Agent proposals, pre-reasoning, and review (layers 3 & 4)
 
@@ -201,7 +199,7 @@ The `pre-tool` file hook surfaces Intent items for an opened file ([0068](docs/d
 
 4. **Work records** (`I` and `D` blocks only): every `work` record of an intent file ties its items to its files as it stands, with no wait for the record branch. A spec with no `work` record at all ties each live `I` item to every file its items name in `at` ([0076](docs/decisions/0076-reach-without-work-and-new-links-without-the-map.md)).
 
-- **Caching**: `cache/intent-links` stores git links, the record branch, and last processed commit; `session-start` reads incrementally (or rebuilds from the first intent commit if missing, rewritten, or on another branch). `cache/intent-places` (format 4) caches the path table fingerprinted by intent files, trace files, `cache/intent-links`, `config.toml`, default-branch refs, and the configured branch's refs (independent of `cache/file-index`). Without git/record branch, only `at` applies; a configured branch missing from git prints one stderr line.
+- **Caching**: `cache/intent-links` stores git links, the record branch, and last processed commit; `session-start` reads incrementally (or rebuilds from the first intent commit if missing, rewritten, or on another branch). Intent places are compiled into the `route`/`bundles`/`memory` sections of `cache/graph.idx` (fingerprinted by intent files, trace files, `cache/intent-links`, `config.toml`, and git branch refs). Without git/record branch, only `at` and `work` apply; a configured branch missing from git prints one stderr line.
 - **Delivery**: Excludes superseded items. The first line names the file by its path from the project root, so calls made together are told apart. Order: `I`, `D`, `M`, others; inside a kind the newer spec first, then the block number. Max 5 items / 1200 chars; each item shown once per session. An item is marked as told only when its text fits (a first item that is too long is cut); the rest come at later opens and the last line is `- <n> more: vg why <path>`. At the first tool call on a file that is not `Read`, its invariants are told once more in that session. Paths normalize relative to project root (resolving symlinks on nearest existing dir). An item with an evidence line makes the hook read the opened file once (not above 1 MB); while a trimmed line equals it nothing is added, and when none does the hook adds `recorded line is no longer in this file: <line>` (max 120 chars). Before adding it, and only then, it checks what `vg verify` does not call Drift: the link's commit is not an ancestor of `HEAD` (one `git` call, skipped when no `.git` is above the project), or another file of the same item and place still has its line, or exists but cannot be read (above 1 MB, read error); in these cases, and for an opened file it cannot read, there is no mark. A broken trace file is skipped with one stderr line.
 
 ### Spec promises in the code (`vg verify`)
@@ -269,13 +267,15 @@ Records each spec item Convergence on the record branch with its evidence line a
   5. A `Drift` link whose item + place has an `Alive` link in another file → `Past` (evidence moved).
   Only line text is compared: no model, no code reader, no tests. Drift is a warning only and never removes a link.
 
-## Lookup
+## Unified query route
 
-Used by `vg_lookup` and the `prompt` hook (file-only, no model).
+Used by the `prompt` hook, `pre-tool` file hook, `vg why`, and MCP `vg_query` (`vg-verify::query`, [0079](docs/decisions/0079-unified-query-route-and-reasoned-bash-gate.md)).
 
-- **Matching**: Case-insensitive; `-`, `_`, and space fold identically. Longest match first, non-overlapping (`"vg rules retire"` does not also match `vg`).
-- **Results**: Direct facts (1-hop) → 2-hop facts → triple-less facts mentioning a term (longer-matched terms first; replaced facts excluded), plus related rules and Vault pages (most links first; excludes `retired`, `superseded`, `deprecated`, `archived`, `rejected`, `draft`).
-- **Noise guard** ([0049](docs/decisions/0049-a-prompt-must-name-a-term-clearly.md)): The `prompt` hook omits facts and Vault pages when a prompt matches only one term via a single lowercase English word (rules still print).
+- **Contexts (`QueryContext`)**: `PromptText { text }`, `FilePath { path, is_write }`, `FileLine { path, line, definitions, commit }`, and `EntityName { name }`.
+- **Matching**: Case-insensitive; `-`, `_`, and space fold identically; `merged_into` redirects resolve to canonical `EntityId`s; code anchors match normalized file paths. Longest match first, non-overlapping.
+- **Results (`QueryResult`)**: Single priority pipeline returning entities (with expanded kinds), rules, approved spec items (`I`, `D`, `M`, others — partitioned into `near_intents` and `intents` for `FileLine`), direct (1-hop) and 2-hop facts (excluding replaced facts), inferred triples, schema violations, contradictions, and current Vault pages (excluding `retired`, `superseded`, `deprecated`, `archived`, `rejected`, `draft`).
+- **Noise guard** ([0049](docs/decisions/0049-a-prompt-must-name-a-term-clearly.md)): The `prompt` hook omits facts, intents, conflicts, and Vault pages when a prompt matches only one entity via a single lowercase English word (rules still print).
+- **Fast file-open path**: `pre-tool` opens `cache/graph.idx` via `BundleReader`, reads only `RouteSection`, checks session deduplication marks before reading any `EntityBundle`, and reads only matched entity/intent bundles from `bundles` without deserializing `MemorySection`.
 
 ## Viewer
 
@@ -289,11 +289,11 @@ Used by `vg_lookup` and the `prompt` hook (file-only, no model).
 
 ## Verify (layer 5)
 
-Read-only tool-call validation pipeline (pure Rust direct evaluator, zero external RDF/SHACL dependencies):
+Read-only tool-call validation pipeline (pure Rust direct evaluator + `tree-sitter-bash` AST, [0079](docs/decisions/0079-unified-query-route-and-reasoned-bash-gate.md)):
 
-1. **Load rules**: Fast-path reads only `GateSection` from `cache/graph.idx` when its fingerprint matches the originals; otherwise reads `rules.jsonl` directly.
-2. **Match action**: Match `ActionDefinition` by tool name and regex on the target input field. Every match is judged independently; Bash `command` collapses whitespace runs and line continuations ([0063](docs/decisions/0063-every-command-of-a-line-is-judged.md)), matches only at command start unless `anywhere` ([0027](docs/decisions/0027-match-where-a-command-starts.md)), and ignores matches covered by an action exception (anchored at match start, bounded by `;`, `&`, `|` for commands; [0062](docs/decisions/0062-a-rule-has-exceptions.md)). No match → `Allow`.
-3. **Evaluate constraint**: Extract named regex groups (stripping surrounding quotes and trailing shell punctuation) and evaluate `Constraint::Never`, `Constraint::ParamNotIn`, or `Constraint::ParamIn` directly in pure Rust.
+1. **Load gate**: Fast-path seeks and deserializes only `CompactGate` from `cache/graph.idx` when its fingerprint matches the originals (never reading `MemorySection`). On cache miss or stale index, `vg-cli` compiles `cache/graph.idx` via `vg_reason::compile_store` before evaluating; direct `vg-verify::Gate::check_project` falls back to `rules.jsonl` (or full `Ontology` when a rule uses `ParamIsKind`/`ParamHasRelation`).
+2. **Match action**: Match `ActionDefinition` by tool name and regex on the target input field. For `Bash` `command` with `!anywhere`, `bash_ast.rs` parses the command with `tree-sitter-bash` (via `ast-grep-language/tree-sitter-bash`) to extract every executed simple command and `argv` — ignoring quoted string arguments (`echo`, `grep`, `git commit -m`), unwrapping `sudo`/`env`/`VAR=x`/`command`/`exec`/`time`/`nohup`/`nice`/`timeout`, splitting pipelines/lists/subshells/`$(...)`/`` `...` ``, and recursively parsing `bash -c`/`sh -c`/`eval` inline scripts — and matches patterns and exceptions anchored at each extracted command start ([0062](docs/decisions/0062-a-rule-has-exceptions.md), [0063](docs/decisions/0063-every-command-of-a-line-is-judged.md)). Non-Bash tools and `anywhere` rules match on the normalized field text. No match → `Allow`.
+3. **Evaluate constraint**: Extract named regex groups and evaluate `Never`, `ParamNotIn`, `ParamIn`, `ParamIsKind`, or `ParamHasRelation` directly in pure Rust. `ParamIsKind` and `ParamHasRelation` bind the captured value to a canonical `EntityId` via folded name, `merged_into` redirect, or code anchor and check pre-reasoned kind ancestors / relation edges (including inverses) in O(1)/O(log N).
 4. **Verdict**: Violation → `Deny` (statement, quote, source, alternative); else `Allow`.
 
 - **Error handling**: Invalid action regexes are skipped so other rules keep running; potentially matching calls report a failed check rather than silent `Allow`.
@@ -333,7 +333,7 @@ Single binary `vg`; all commands accept `--project <folder>`. Installed via inst
 | `vg trace record [--background]` | Records new first-parent commits of the record branch into `ontology/trace/`; prints notices, then `recorded <n> commits of <branch>: <n> links changed, <n> without an evidence line`. Exits 1 with the reason when there is no record branch, the clone is shallow, `cache/trace-lock` is held, or writing fails. `--background` prints nothing and only updates `cache/trace-status` (run by `session-start`). |
 | `vg trace status` | Prints `trace record: <running\|done\|failed>, last commit <hash>, <n> commits recorded[, error: ...]`, or `not recorded yet`. |
 | `vg trace show <file\|spec-id:block-id>` | Prints the trace links of a file, or of a spec item followed by the links of every item it replaced (through `supersedes`, each item once), as `<Alive\|Drift\|Past\|Unchecked>\t<spec-id>:<block-id>\t<file>\t<recorded line> (commit <7 chars>)`. A replaced item first gets `<item> is replaced by <item>`. Without links prints `no trace links for <argument>` and exits 0. Reads only. |
-| `vg why <file>[:<line>]` | Prints the invariants, decisions and design relations of a file from the path table, each with `by`, the spec file and the items it replaced ([0075](docs/decisions/0075-intent-reaches-the-file.md)). With a line: the definitions around it, the commit of `git blame`, then the relations whose `at` names one of them and the items of a spec with a trace link on that commit, then the rest. Only reads; `No approved spec item is tied to <path>` and exit 0 when there is none. |
+| `vg why <file>[:<line>]` | Runs the unified query route (`FileLine` / `FilePath`) read-only over `cache/graph.idx` (compiling in memory on miss): prints invariants, decisions and design relations (each with `by`, spec `source`, and `replaces`), plus related rules, facts, conflicts, and Vault pages. With a line: enclosing definitions, `git blame` commit, and near-line promises first. Only reads; `No approved spec item is tied to <path>` and exit 0 when empty. |
 | `vg trace places [--json]` | Prints `<concept>\t<place>\t<spec-id>:<block-id>\t<recorded line>` for every `Alive` link, sorted by concept then place; the place is the link's `file#Symbol` place or its file; files no concept owns come last under `unmapped`. `--json` prints the same rows as an array of `concept`, `place`, `item`, `evidence_line`. Reads only. |
 | `vg intent check\|import <file\|->` | Validates bake spec JSON against `frame.toml`; `import` writes `ontology/intent/<spec-id>.json` ([0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md)). |
 | `vg share` | Migrates solo → team: updates `.vg/.gitignore`, moves hooks/MCP to team files, lists files to commit (does not commit; requires git; idempotent). |
@@ -360,9 +360,9 @@ All hooks read JSON from stdin and emit nothing unless relevant ([0030](docs/dec
 
 | Hook | Does | Emits |
 | --- | --- | --- |
-| `session-start` | Prunes prompt logs >30 days old, loads ontology (surfacing broken files or unsupported format), reads changed Vault pages (no model), ensures `cache/graph.idx` is current, updates `cache/intent-links`, rebuilds stale `cache/file-index` and `cache/intent-places` ([0065](docs/decisions/0065-file-hook-reads-a-path-index.md), [0068](docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md)). Reads the record branch tip with `git rev-parse`; if it differs from `cache/trace-tip` and no recorder runs, starts `vg trace record --background` as a detached process (own process group, no stdio) and returns without waiting ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). | Nothing, or install notice if `vg` missing from `PATH`. |
-| `prompt` | Records prompt in `sessions/`; runs Lookup on prompt text. | Once after a trace recording ends: done (commit count) or failed (error) notice, marked `told` in `cache/trace-status`. If entities matched: rules, 1–2 hop facts (sentence truncated to 120 chars + doc name), and Vault pages. Max 5 each, 1200 chars total. |
-| `pre-tool` | Runs Verify and logs verdict (honoring and consuming `allow-once`). On file read/write, checks `cache/file-index` (marks group told before parsing originals; rebuilds if stale/missing; [0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md), [0065](docs/decisions/0065-file-hook-reads-a-path-index.md)) and `cache/intent-places`. | On violation: `permissionDecision: "deny"` with rule, source, alternative. On matching file: rules/facts/Vault pages (once per session per entity group) and Intent items (kind, id, spec id, title, and the recorded line of a trace link; once per session per item) as `additionalContext` without a permission decision. On an allowed call: the one-time trace notice, if one is waiting, before them. |
+| `session-start` | Prunes prompt logs >30 days old, loads ontology (surfacing broken files or unsupported format), reads changed Vault pages (no model), updates `cache/intent-links`, and ensures `cache/graph.idx` is current ([0079](docs/decisions/0079-unified-query-route-and-reasoned-bash-gate.md)). Reads the record branch tip with `git rev-parse`; if it differs from `cache/trace-tip` and no recorder runs, starts `vg trace record --background` as a detached process (own process group, no stdio) and returns without waiting ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). | Nothing, or install notice if `vg` missing from `PATH`. |
+| `prompt` | Records prompt in `sessions/`; runs unified `query(PromptText)` over `cache/graph.idx`. | Once after a trace recording ends: done (commit count) or failed (error) notice, marked `told` in `cache/trace-status`. If entities matched: rules, spec intents, 1–2 hop facts (sentence truncated to 120 chars + doc name), conflicts, and Vault pages. Max 5 each, 1200 chars total. |
+| `pre-tool` | Runs Verify (`CompactGate` from `cache/graph.idx` + `tree-sitter-bash` AST) and logs verdict (honoring and consuming `allow-once`). On file read/write, queries `cache/graph.idx` via `BundleReader` (`route` + matched `bundles`, marking entity group told before reading entity bundles; recompiles if stale/missing; [0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md), [0079](docs/decisions/0079-unified-query-route-and-reasoned-bash-gate.md)). | On violation: `permissionDecision: "deny"` with rule, source, alternative. On matching file: rules/facts/conflicts/Vault pages (once per session per entity group) and Intent items (kind, id, spec id, title, and the recorded line of a trace link; once per session per item, invariants re-told on first edit) as `additionalContext` without a permission decision. On an allowed call: the one-time trace notice, if one is waiting, before them. |
 | `stop` | Reads last prompt, call log, pending proposals, batch concept lines, and new links. New links are read only at the verified commit: `cache/verified-commit` equals `HEAD` and no code outside `.vg/` changed ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)); a missing or unreadable record means not verified and is no error. They are skipped once shown this session and reuse the fingerprinted links in `cache/new-links.json`. | If last prompt looks like an unrecorded fact/convention correction (and no `vg` tool ran since): `decision: "block"` prompting `vg_state` (once/prompt, max 3/session; [0055](docs/decisions/0055-a-statement-claude-did-not-record-is-brought-up-once.md)). Else one `decision: "block"` with, once/session each, the batch review list (also when only concept lines wait, with how to answer them) + up to 5 other proposals, and the numbered new-link list asking Claude to get one sentence from the user and pass it to `vg_review` `settle_new_links` ([0072](docs/decisions/0072-new-links-are-settled-by-a-human-sentence.md)). The session marker `.new-links` is set only when the list is shown and has numbers, so a Stop before `vg verify` passes does not stop a later Stop in the same session from showing it. If new links fail while proposals exist, the proposals still go out with a one-time note. |
 
 **Fail-open invariant** ([0026](docs/decisions/0026-hooks-fail-open-and-say-so.md)): Internal errors, corrupt JSONL/TOML, or unsupported format versions (`format != 2`) exit 0, deny nothing, and warn once per session to run `vg doctor`. Log write failure never downgrades a `Deny`.
@@ -371,7 +371,7 @@ All hooks read JSON from stdin and emit nothing unless relevant ([0030](docs/dec
 
 | Tool | Does |
 | --- | --- |
-| `vg_lookup` | Runs Lookup on text: returns matching entities, rules, 1–2 hop facts, and Vault pages. |
+| `vg_query` | Unified memory query over `cache/graph.idx`: takes `text`, `entity`, or `file` (with optional `line`) and returns matching entities (with inferred kinds), rules, approved spec items (`I`, `D`, `M`), 1–2 hop facts, inferred triples, schema violations, conflicts, and Vault pages. |
 | `vg_propose` | Submits structured agent proposals (`entities`, `kinds`, `relations`, `facts`, `rules`, `merges`), runs mechanical quote/schema/self-test verification, and queues valid items for human review. |
 | `vg_state` | Publishes user-stated fact, rule (with examples and alternative), or entity if quote is in `sessions/`; else queues in `proposed/`. Reminds Claude that teammates receive rules via PR. |
 | `vg_review` | Lists, tests, edits, approves, or rejects proposals. Single-item approval requires user confirmation dialog ([0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides batch list via user's own words; its `choose` takes `<number>=entity:<entity>` (or `term:<entity>`) or `<number>=new:<kind>` for a concept line. `propose_kind` adds a user-named kind (with optional `parent`). `list` also shows the numbered new-link list and remembers it; `settle_new_links` records answers with the user's words. |
@@ -385,7 +385,7 @@ All internal boundaries sit behind traits so implementations can evolve without 
 
 | Trait | Crate | Default implementation |
 | --- | --- | --- |
-| `GraphIndex` | `vg-store` | `BinaryGraphIndex`: 48-byte `VGX2` header + 2-section `postcard` snapshot (`cache/graph.idx`) |
+| `GraphIndex` | `vg-store` | `BinaryGraphIndex`: 80-byte `VGX2` v2 header + 4-section `postcard` snapshot (`cache/graph.idx`) |
 | `Reasoner` | `vg-reason` | `GraphReasoner`: pure Rust transitive kinds, redirects, inverse triples, schema/contradiction checks |
 | `CodeReader` | `vg-verify` | `AstGrepReader`: tree-sitter AST extraction via `ast-grep` |
 | `RuleTester` | `vg-build` | `GateTester` (`vg-cli`): invokes `vg_verify::is_blocking` |
@@ -419,7 +419,7 @@ One concept, one name across code, files, CLI, viewer, and docs.
 
 - Names replace comments; if a name is unclear, split or rename.
 - No empty suffixes (`Manager`, `Helper`, `Util`, `Data`, `Info`) or abbreviations (`cfg`, `ctx`, `Def`). Enforced by `cargo xtask names` in CI.
-- Functions start with a verb (`read_config`, `list_proposals`, `find_entity`, `write_fact`), including constructors/conversions/getters (`Store::open`, `EntityId::parse_iri`, `Published::wrap_original`, `Store::locate_root`). Boolean functions start with `is_` or `has_`. Exceptions: fixed trait methods (`default`, `fmt`, `from`, `json_schema`), `main`, tests (named as the sentence they prove), and published MCP tool names (`vg_lookup`, `vg_propose`, `vg_review`, `vg_rule`, `vg_state`).
+- Functions start with a verb (`read_config`, `list_proposals`, `find_entity`, `write_fact`), including constructors/conversions/getters (`Store::open`, `EntityId::parse_iri`, `Published::wrap_original`, `Store::locate_root`). Boolean functions start with `is_` or `has_`. Exceptions: fixed trait methods (`default`, `fmt`, `from`, `json_schema`), `main`, tests (named as the sentence they prove), and published MCP tool names (`vg_query`, `vg_propose`, `vg_review`, `vg_rule`, `vg_state`).
 - One responsibility per function; make invalid states unrepresentable; delete dead code.
 
 ## Code rules
@@ -430,7 +430,7 @@ One concept, one name across code, files, CLI, viewer, and docs.
 - **Workspace lints & licenses**: Lints live in workspace `Cargo.toml` and are inherited by all crates. `cargo deny check` forbids LGPL/GPL/AGPL-only dependencies.
 - **Tasks (`cargo xtask`)**:
   - `cargo xtask ci`: comment check, name check, fmt, clippy, tests, the self-check, `cargo deny`, and schema freshness check. The self-check runs `vg verify` on this repository when `.vg/ontology/format` is `2`; without `.vg` or on an older format it prints `self-check skipped: ...` ([0075](docs/decisions/0075-intent-reaches-the-file.md)).
-  - `cargo xtask measure`: benchmarks check latency and file-open hook with 10,000 memories, 10,000 spec items, and 5,000 trace links, and the whole `session-start` hook; fails if check > 300 ms, file median > 10 ms, or session-start median > 50 ms.
+  - `cargo xtask measure`: benchmarks check latency (200 rules + 10,000 entities / 1,000 rules with 2-level `ParamIsKind` and `tree-sitter-bash` AST), file-open hook (10,000 memories, 10,000 spec items, 5,000 trace links), and `session-start`; fails if 10k/1k gate median > 7 ms, any check > 300 ms, file median > 10 ms, or session-start median > 50 ms.
   - `cargo xtask schema`: regenerates `docs/schema/proposal.schema.json` and `docs/schema/spec-export.schema.json`.
   - `cargo xtask install`: builds release binary and installs `vg`.
   - `cargo xtask dist`: packages release archive and checksum in `target/dist`.
@@ -448,11 +448,9 @@ One concept, one name across code, files, CLI, viewer, and docs.
 Decided but unimplemented (details in [docs/backlogs/](docs/backlogs/)):
 
 - Answer checking in the `stop` hook (undefined entities or out-of-range values in Claude's output).
-- Partial rule checking when `rules.jsonl` has a corrupt line (broken `entities.jsonl`/`facts.jsonl` already do not block tool checks; `session-start` still reports them).
-- Single unified query route over `MemorySection` of `cache/graph.idx` (Phase 2).
+- Partial rule checking when `rules.jsonl` has a corrupt line (broken `entities.jsonl`/`facts.jsonl` already do not block string-constraint tool checks; `session-start` still reports them).
 - Linux, Windows, Intel Mac builds, and Homebrew package (current release targets Apple Silicon Mac only).
 - First published `engine-v*` release tag (`engine/Cargo.toml` is `0.1.0`; install line works once tagged).
-- Shell AST parsing (`tree-sitter-bash`) and entity/kind-aware constraints (`ParamIsKind`, `ParamHasRelation`); rules currently match text with regexes ([0027](docs/decisions/0027-match-where-a-command-starts.md)).
 - Automatic repair of merge-corrupted rule blocks (`vg doctor` reports them for manual repair).
 - Shared `allow-once` log (currently personal).
 - Verified live sessions with Codex CLI or Cursor (`vg setup --codex|--cursor` follow docs; unchecked by `vg doctor`).

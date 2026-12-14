@@ -634,7 +634,7 @@ fn find_fact_to_replace(store: &Store, named: &str) -> Result<vg_model::FactId, 
         .map(|fact| fact.id.clone())
         .ok_or_else(|| {
             BuildError::Invalid(format!(
-                "no published fact is \"{}\". Give the old fact exactly as vg_lookup shows it",
+                "no published fact is \"{}\". Give the old fact exactly as vg_query shows it",
                 named.trim()
             ))
         })
@@ -742,7 +742,17 @@ pub fn state(
         Stated::Rule(draft) => {
             let (action, rule) = draft.take_items(evidence, Basis::UserStated)?;
             validate_rule(&action, &rule)?;
-            test_rule_on_examples(tester, &action, &rule)?;
+            let ontology = store.load()?;
+            let gate = vg_reason::Reasoner::compile(
+                &vg_reason::GraphReasoner,
+                &ontology,
+                &vg_store::IntentLayer::default(),
+                &[],
+                &[],
+                0,
+            )?
+            .gate;
+            test_rule_on_examples(tester, &gate, &action, &rule)?;
             ProposalItem::Rule { action, rule }
         }
     };

@@ -13,20 +13,36 @@ use vg_model::{
     Approval, Approver, ConstraintKind, ProposalItem, ProposalSubmission, RuleDraft, Verdict,
 };
 use vg_store::{Store, read_clock};
-use vg_verify::look_up;
+use vg_verify::{QueryContext, query_graph};
 
 use crate::project;
 use crate::rules::{
     describe, describe_outcome, find_pending_id, find_rule_id, format_published, format_rule_lines,
 };
-use crate::tester::GateTester;
+use crate::tester::{GateTester, load_gate_section};
 
 const RECENT_VERDICTS: usize = 50;
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
-struct LookupParams {
-    #[schemars(description = "Text to search for terms of the project ontology.")]
-    text: String,
+struct QueryParams {
+    #[serde(default)]
+    #[schemars(
+        description = "Prompt or free text to search for entities, rules, specs, facts, conflicts and Vault pages."
+    )]
+    text: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "Exact entity name, id, alias, or code anchor to inspect.")]
+    entity: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Project-relative file path to inspect for anchored entities, rules, spec items, facts and Vault pages."
+    )]
+    file: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Optional 1-based line number within `file` to highlight enclosing definitions and git-blamed spec promises."
+    )]
+    line: Option<usize>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -53,8 +69,16 @@ struct RuleShape {
     )]
     param: String,
     #[serde(default)]
-    #[schemars(description = "Values of the parameter. Empty for `never`.")]
+    #[schemars(
+        description = "Values of the parameter (or kind names for `param_is_kind`). Empty for `never` and `param_has_relation`."
+    )]
     values: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Relation predicate for `param_has_relation`.")]
+    predicate: String,
+    #[serde(default)]
+    #[schemars(description = "Target entity id or name for `param_has_relation`.")]
+    target: String,
     #[schemars(
         description = "One realistic content of `field` that the rule must block. The engine tries the rule on it and refuses a rule that does not block it."
     )]
@@ -410,16 +434,40 @@ impl VgServer {
         project::open_existing(self.explicit.as_deref())
     }
 
-    fn format_lookup(&self, text: &str) -> anyhow::Result<String> {
+    fn format_query(&self, params: QueryParams) -> anyhow::Result<String> {
         let store = self.open_store()?;
-        let ontology = store.load()?;
-        let pages = store.read_vault_pages().unwrap_or_default();
-        let found = look_up(&ontology, &pages, text);
+        let (gate, memory) = crate::why::load_compiled_graph(&store)?;
+        let context = if let Some(file) = params.file.filter(|text| !text.trim().is_empty()) {
+            let project_dir = locate_project_dir(&store)?;
+            let relative = crate::why::make_project_relative(project_dir, &file);
+            if let Some(line) = params.line {
+                let (definitions, commit) =
+                    crate::why::read_line_context(project_dir, &relative, line)
+                        .unwrap_or_else(|_| (Vec::new(), None));
+                QueryContext::FileLine {
+                    path: relative,
+                    line,
+                    definitions,
+                    commit,
+                }
+            } else {
+                QueryContext::FilePath {
+                    path: relative,
+                    is_write: false,
+                }
+            }
+        } else if let Some(entity) = params.entity.filter(|text| !text.trim().is_empty()) {
+            QueryContext::EntityName { name: entity }
+        } else if let Some(text) = params.text.filter(|text| !text.trim().is_empty()) {
+            QueryContext::PromptText { text }
+        } else {
+            anyhow::bail!("give `text`, `entity`, or `file` to query");
+        };
+        let found = query_graph(&gate, &memory, &context);
         if found.is_empty() {
-            return Ok("The project ontology has nothing about this text.".into());
+            return Ok("The project ontology has nothing about this query.".into());
         }
-        let conflicts = crate::graph::list_conflicts_about(&store, &ontology, &found.facts);
-        Ok(crate::graph::format_lookup(&found, &conflicts))
+        Ok(crate::graph::format_query_result(&found, &gate))
     }
 
     fn propose(&self, submission: ProposalSubmission) -> anyhow::Result<String> {
@@ -453,6 +501,8 @@ impl VgServer {
                 constraint: shape.constraint,
                 param: shape.param,
                 values: shape.values,
+                predicate: shape.predicate,
+                target: shape.target,
                 blocked_example: shape.blocked_example,
                 allowed_example: shape.allowed_example,
                 alternative: shape.alternative,
@@ -524,11 +574,12 @@ Tell the user in one line: the document that still says the retired fact should 
                         out.push('\n');
                     }
                 }
+                let gate = load_gate_section(&store);
                 for proposal in pending
                     .iter()
                     .filter(|proposal| !proposal.item.is_in_a_batch())
                 {
-                    out.push_str(&describe(proposal));
+                    out.push_str(&describe(&gate, proposal));
                     out.push('\n');
                 }
                 if let Some(new_links) = new_links {
@@ -590,7 +641,8 @@ Tell the user in one line: the document that still says the retired fact should 
                     anyhow::bail!("this proposal is not a rule. Only rules can be tried.");
                 };
                 let text = params.text.as_deref().context("test needs `text`")?;
-                Ok(describe_outcome(action, rule, text))
+                let gate = load_gate_section(&store);
+                Ok(describe_outcome(&gate, action, rule, text))
             }
             ReviewAction::Edit => {
                 let id = id()?;
@@ -608,21 +660,23 @@ Tell the user in one line: the document that still says the retired fact should 
                     "edit needs at least one field to change"
                 );
                 vg_build::edit_proposal(&store, &id, edit, &GateTester)?;
+                let gate = load_gate_section(&store);
                 Ok(format!(
                     "Saved. The rule passes its self-test. It still waits for the user's approval.\n{}",
-                    describe(&store.read_proposal(&id)?)
+                    describe(&gate, &store.read_proposal(&id)?)
                 ))
             }
             ReviewAction::Approve => {
                 let id = id()?;
                 let waiting = store.read_proposal(&id)?;
+                let gate = load_gate_section(&store);
                 let message = if waiting.item.is_blocking() {
                     format!(
                         "vg: approve this proposed rule? It blocks from now on.\n{}",
-                        describe(&waiting)
+                        describe(&gate, &waiting)
                     )
                 } else {
-                    format!("vg: approve this proposal?\n{}", describe(&waiting))
+                    format!("vg: approve this proposal?\n{}", describe(&gate, &waiting))
                 };
                 if let Some(refused) = ask_and_refuse(context, "approve", message).await {
                     return Ok(refused);
@@ -667,11 +721,14 @@ Tell the user in one line that it reaches teammates through a pull request with 
                             .into(),
                     );
                 }
+                let gate = load_gate_section(&store);
                 let mut out = String::new();
                 for (id, info) in &ontology.rules {
                     out.push_str(&format!("[{id}] {}\n", info.statement));
                     match format_published(&ontology, id) {
-                        Ok((action, rule)) => out.push_str(&format_rule_lines(&action, &rule)),
+                        Ok((action, rule)) => {
+                            out.push_str(&format_rule_lines(&gate, &action, &rule))
+                        }
                         Err(_) => out.push_str("    incomplete rule record in rules.jsonl"),
                     }
                     out.push('\n');
@@ -679,14 +736,16 @@ Tell the user in one line that it reaches teammates through a pull request with 
                 Ok(out)
             }
             RuleAction::Test => {
+                let gate = load_gate_section(&store);
                 let (action, rule) = format_published(&ontology, &id()?)?;
-                Ok(describe_outcome(&action, &rule, read_text()?))
+                Ok(describe_outcome(&gate, &action, &rule, read_text()?))
             }
             RuleAction::Fix => {
                 let id = id()?;
                 let wrongly_blocked = read_text()?;
+                let gate = load_gate_section(&store);
                 let (action, rule) = format_published(&ontology, &id)?;
-                if describe_outcome(&action, &rule, wrongly_blocked) != "blocked" {
+                if describe_outcome(&gate, &action, &rule, wrongly_blocked) != "blocked" {
                     return Ok(format!(
                         "Rule {id} does not block that text, so there is nothing to fix in it. Use action test to find the rule that does."
                     ));
@@ -753,11 +812,12 @@ Tell the user in one line that it reaches teammates through a pull request with 
                     return Ok(refused);
                 }
                 vg_build::edit_rule(&store, &id, edit, &GateTester)?;
+                let gate = load_gate_section(&store);
                 let (action, rule) = format_published(&store.load()?, &id)?;
                 Ok(format!(
                     "Fixed. The rule still blocks its example and now allows the text it blocked by mistake.\n{}\n\
 Run the blocked call again. Tell the user in one line that the fix reaches teammates through a pull request.",
-                    format_rule_lines(&action, &rule)
+                    format_rule_lines(&gate, &action, &rule)
                 ))
             }
             RuleAction::AllowOnce => {
@@ -806,11 +866,11 @@ fn format_result(result: anyhow::Result<String>) -> String {
 #[tool_router]
 impl VgServer {
     #[tool(
-        name = "vg_lookup",
-        description = "Find the entities of the project in a text, for example the name of a service before changing its code. Returns the entities with their kinds, aliases and anchors, the rules about them, the facts one or two relations away with their quotes, and the Vault pages such as past decisions that mention them."
+        name = "vg_query",
+        description = "Unified memory query over the compiled project knowledge graph. Pass `text` (prompt/free text), `entity` (entity name/id/alias/anchor), or `file` (with optional `line`) to retrieve matching entities with inferred kinds, rules, approved spec invariants/decisions/relations, 1-2 hop facts, inferred triples, conflicts, and Vault pages."
     )]
-    async fn serve_lookup(&self, Parameters(params): Parameters<LookupParams>) -> String {
-        format_result(self.format_lookup(&params.text))
+    async fn serve_query(&self, Parameters(params): Parameters<QueryParams>) -> String {
+        format_result(self.format_query(params))
     }
 
     #[tool(
@@ -859,7 +919,7 @@ impl VgServer {
 
 #[tool_handler(
     name = "vg",
-    instructions = "vg checks Claude's tool calls against the rules of this project. When reading project docs or code to extract entities, kinds, relations, facts, rules or merges, submit them with vg_propose for mechanical checks and review. When the user states a project rule, fact or entity (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When the user says a fact vg showed is wrong or out of date, record what the user says with vg_state and name the old fact in replaces. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some entities are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service, call vg_lookup with that name: it returns the facts and past decisions about it."
+    instructions = "vg checks Claude's tool calls against the rules of this project. When reading project docs or code to extract entities, kinds, relations, facts, rules or merges, submit them with vg_propose for mechanical checks and review. When the user states a project rule, fact or entity (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When the user says a fact vg showed is wrong or out of date, record what the user says with vg_state and name the old fact in replaces. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some entities are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service or file, call vg_query with `text`, `entity`, or `file`: it returns the rules, spec promises, facts, conflicts and past decisions about it."
 )]
 impl ServerHandler for VgServer {
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {

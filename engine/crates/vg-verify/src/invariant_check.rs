@@ -9,7 +9,7 @@ use crate::intent_check::{
     IntentFinding, IntentVerdict, describe_intent_file, describe_language, is_outside_project,
     list_live_items, sort_findings,
 };
-use crate::intent_places::normalize_place;
+use crate::query::normalize_place;
 use crate::test_report::{TestOutcome, TestReport};
 
 const MANUAL: &str = "수동:";

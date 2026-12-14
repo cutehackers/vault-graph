@@ -269,8 +269,18 @@
           "items": {
             "type": "string"
           },
-          "description": "Values of the parameter. Empty for `never`.",
+          "description": "Values of the parameter (or kind names for `param_is_kind`). Empty for `never` and `param_has_relation`.",
           "default": []
+        },
+        "predicate": {
+          "type": "string",
+          "description": "Relation predicate for `param_has_relation`.",
+          "default": ""
+        },
+        "target": {
+          "type": "string",
+          "description": "Target entity id or name for `param_has_relation`.",
+          "default": ""
         },
         "blocked_example": {
           "type": "string",
@@ -320,6 +330,16 @@
           "type": "string",
           "const": "param_in",
           "description": "The action is allowed only when the parameter has one of the values."
+        },
+        {
+          "type": "string",
+          "const": "param_is_kind",
+          "description": "The action is forbidden when the parameter resolves to an entity belonging to any of the kinds (including inferred parent kinds)."
+        },
+        {
+          "type": "string",
+          "const": "param_has_relation",
+          "description": "The action is forbidden when the parameter resolves to an entity having the named relation to `target`."
         }
       ],
       "description": "The kind of constraint in a rule draft."

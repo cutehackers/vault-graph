@@ -115,6 +115,7 @@ fn write_schema(check_only: bool) -> anyhow::Result<()> {
 const RUNS: usize = 30;
 const WORST_LIMIT: Duration = Duration::from_millis(300);
 const MEDIAN_LIMIT: Duration = Duration::from_millis(10);
+const GATE_MEDIAN_LIMIT: Duration = Duration::from_millis(7);
 
 fn run_hook(
     vg: &Path,
@@ -442,8 +443,16 @@ fn measure_file_open(vg: &Path) -> anyhow::Result<()> {
 
     let start = serde_json::json!({ "session_id": "measure-start", "cwd": project }).to_string();
     run_hook(vg, &project, "session-start", &start)?;
-    let index = project.join(".vg/cache/file-index");
+    let index = project.join(".vg/cache/graph.idx");
     ensure!(index.exists(), "session-start wrote no {}", index.display());
+    ensure!(
+        !project.join(".vg/cache/file-index").exists(),
+        "legacy file-index should not be created"
+    );
+    ensure!(
+        !project.join(".vg/cache/intent-places").exists(),
+        "legacy intent-places should not be created"
+    );
 
     let (_, told) = run_hook(
         vg,
@@ -692,10 +701,203 @@ fn check_session_start(name: &str, median: Duration) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn measure_reasoned_gate(vg: &Path) -> anyhow::Result<()> {
+    const ENTITIES: usize = 10_000;
+    const RULES: usize = 1_000;
+
+    let project = std::env::temp_dir().join(format!("vg-measure-10k-{}", std::process::id()));
+    std::fs::remove_dir_all(&project).ok();
+    let ontology = project.join(".vg/ontology");
+    std::fs::create_dir_all(&ontology)?;
+    std::fs::write(ontology.join("format"), "2\n")?;
+
+    let prod_db = vg_model::KindId::make("production-database")?;
+    let critical_db = vg_model::KindId::make("critical-db")?;
+    let staging_kind = vg_model::KindId::make("staging-database")?;
+    let service_kind = vg_model::KindId::make("service")?;
+    let frame = vg_model::Frame {
+        kinds: vec![
+            vg_model::Kind {
+                id: prod_db.clone(),
+                label: "production-database".into(),
+                description: "Live database".into(),
+                parent: None,
+            },
+            vg_model::Kind {
+                id: critical_db.clone(),
+                label: "critical-db".into(),
+                description: "Tier-0 database".into(),
+                parent: Some(prod_db.clone()),
+            },
+            vg_model::Kind {
+                id: staging_kind.clone(),
+                label: "staging-database".into(),
+                description: "Non-production database".into(),
+                parent: None,
+            },
+            vg_model::Kind {
+                id: service_kind.clone(),
+                label: "service".into(),
+                description: "Backend service".into(),
+                parent: None,
+            },
+        ],
+        relations: Vec::new(),
+    };
+    std::fs::write(ontology.join("frame.toml"), toml::to_string_pretty(&frame)?)?;
+
+    let mut entities = String::new();
+    let make_evidence = |quote: String| vg_model::Evidence {
+        source: vg_model::Source::Document {
+            path: "docs/ops.md".into(),
+        },
+        quote,
+    };
+    for (name, kind) in [("billing-db", critical_db), ("staging-db", staging_kind)] {
+        let entity = vg_model::Entity {
+            id: vg_model::EntityId::make(name)?,
+            label: name.into(),
+            aliases: Vec::new(),
+            kinds: vec![kind],
+            anchors: Vec::new(),
+            evidence: make_evidence(format!("{name} registered")),
+            merged_into: None,
+        };
+        entities.push_str(&serde_json::to_string(&entity)?);
+        entities.push('\n');
+    }
+    for i in 0..(ENTITIES - 2) {
+        let name = format!("service-{i}");
+        let entity = vg_model::Entity {
+            id: vg_model::EntityId::make(&name)?,
+            label: name.clone(),
+            aliases: Vec::new(),
+            kinds: vec![service_kind.clone()],
+            anchors: Vec::new(),
+            evidence: make_evidence(name),
+            merged_into: None,
+        };
+        entities.push_str(&serde_json::to_string(&entity)?);
+        entities.push('\n');
+    }
+    std::fs::write(ontology.join("entities.jsonl"), entities)?;
+    std::fs::write(ontology.join("facts.jsonl"), "")?;
+
+    let mut rules = String::new();
+    let drop_action_id = vg_model::ActionId::make("dropdb")?;
+    let drop_record = vg_model::RuleRecord {
+        action: vg_model::ActionDefinition {
+            id: drop_action_id.clone(),
+            label: "dropdb".into(),
+            tool: "Bash".into(),
+            field: "command".into(),
+            pattern: r"dropdb\s+(?P<db>\S+)".into(),
+            anywhere: false,
+            exceptions: Vec::new(),
+        },
+        rule: vg_model::Rule {
+            id: vg_model::RuleId::make("no-drop-production-db")?,
+            statement: "Never drop a production database".into(),
+            action: drop_action_id,
+            constraint: vg_model::Constraint::ParamIsKind {
+                param: "db".into(),
+                kinds: vec![prod_db],
+            },
+            evidence: make_evidence("Never drop a production database".into()),
+            basis: vg_model::Basis::AgentProposed,
+            blocked_example: "dropdb billing-db".into(),
+            allowed_example: "dropdb staging-db".into(),
+            also_allowed: Vec::new(),
+            alternative: "Use a migration instead.".into(),
+        },
+    };
+    rules.push_str(&serde_json::to_string(&drop_record)?);
+    rules.push('\n');
+    for i in 0..(RULES - 1) {
+        let action_id = vg_model::ActionId::make(&format!("a{i}"))?;
+        let record = vg_model::RuleRecord {
+            action: vg_model::ActionDefinition {
+                id: action_id.clone(),
+                label: format!("action {i}"),
+                tool: "Bash".into(),
+                field: "command".into(),
+                pattern: format!(r"tool{i}\s+(?P<target>\S+)"),
+                anywhere: false,
+                exceptions: Vec::new(),
+            },
+            rule: vg_model::Rule {
+                id: vg_model::RuleId::make(&format!("r{i}"))?,
+                statement: format!("rule {i}"),
+                action: action_id,
+                constraint: vg_model::Constraint::ParamNotIn {
+                    param: "target".into(),
+                    values: vec!["main".into()],
+                },
+                evidence: make_evidence(format!("rule {i}")),
+                basis: vg_model::Basis::AgentProposed,
+                blocked_example: format!("tool{i} main"),
+                allowed_example: format!("tool{i} dev"),
+                also_allowed: Vec::new(),
+                alternative: String::new(),
+            },
+        };
+        rules.push_str(&serde_json::to_string(&record)?);
+        rules.push('\n');
+    }
+    std::fs::write(ontology.join("rules.jsonl"), rules)?;
+
+    run_vg(vg, &project, &["compile"])?;
+    ensure!(
+        project.join(".vg/cache/graph.idx").exists(),
+        "vg compile wrote no graph.idx"
+    );
+
+    for (name, command, expect_deny) in [
+        ("10k/1k ParamIsKind deny", "dropdb billing-db", true),
+        ("10k/1k ParamIsKind allow", "dropdb staging-db", false),
+        (
+            "10k/1k quoted string allow",
+            r#"echo "a; dropdb billing-db""#,
+            false,
+        ),
+        (
+            "10k/1k nested bash -c deny",
+            r#"sudo env FOO=1 bash -c "dropdb billing-db""#,
+            true,
+        ),
+    ] {
+        let input = serde_json::json!({
+            "session_id": "measure-10k",
+            "cwd": project,
+            "tool_name": "Bash",
+            "tool_input": { "command": command },
+        })
+        .to_string();
+        let (first, median, worst) = time_runs(|_| {
+            let (elapsed, stdout) = run_hook(vg, &project, "pre-tool", &input)?;
+            let denied = stdout.contains("\"deny\"");
+            ensure!(denied == expect_deny, "unexpected verdict for `{command}`");
+            Ok(elapsed)
+        })?;
+        println!(
+            "{name}: median {median:.1?}, worst {worst:.1?} of {RUNS} runs, first run {first:.1?}, {ENTITIES} entities, {RULES} rules"
+        );
+        if median > GATE_MEDIAN_LIMIT {
+            bail!("{name} took {median:?} at the median, the limit is {GATE_MEDIAN_LIMIT:?}");
+        }
+        if worst >= WORST_LIMIT {
+            bail!("{name} took {worst:?}, the limit is {WORST_LIMIT:?}");
+        }
+    }
+    std::fs::remove_dir_all(&project).ok();
+    Ok(())
+}
+
 fn measure() -> anyhow::Result<()> {
     run("cargo", &["build", "--release", "--package", "vg-cli"])?;
     let vg = find_root().join("target/release/vg");
     measure_bash(&vg)?;
+    measure_reasoned_gate(&vg)?;
     measure_file_open(&vg)?;
     measure_session_start(&vg)
 }

@@ -11,6 +11,7 @@ workspace = true
 
 [features]
 default = [
+    "lang-bash",
     "lang-rust",
     "lang-typescript",
     "lang-javascript",
@@ -20,6 +21,7 @@ default = [
     "lang-yaml",
     "lang-dart",
 ]
+lang-bash = ["ast-grep-language/tree-sitter-bash"]
 lang-rust = ["ast-grep-language/tree-sitter-rust"]
 lang-typescript = ["ast-grep-language/tree-sitter-typescript"]
 lang-javascript = ["ast-grep-language/tree-sitter-javascript"]
@@ -42,4 +44,5 @@ thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+postcard.workspace = true
 tempfile.workspace = true

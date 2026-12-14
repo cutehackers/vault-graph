@@ -1,7 +1,10 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ActionDefinition, ActionId, Basis, Constraint, Evidence, ModelError, Rule, RuleId};
+use crate::{
+    ActionDefinition, ActionId, Basis, Constraint, EntityId, Evidence, KindId, ModelError, Rule,
+    RuleId,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -15,6 +18,14 @@ pub enum ConstraintKind {
         description = "The action is allowed only when the parameter has one of the values."
     )]
     ParamIn,
+    #[schemars(
+        description = "The action is forbidden when the parameter resolves to an entity belonging to any of the kinds (including inferred parent kinds)."
+    )]
+    ParamIsKind,
+    #[schemars(
+        description = "The action is forbidden when the parameter resolves to an entity having the named relation to `target`."
+    )]
+    ParamHasRelation,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -53,8 +64,16 @@ pub struct RuleDraft {
     )]
     pub param: String,
     #[serde(default)]
-    #[schemars(description = "Values of the parameter. Empty for `never`.")]
+    #[schemars(
+        description = "Values of the parameter (or kind names for `param_is_kind`). Empty for `never` and `param_has_relation`."
+    )]
     pub values: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Relation predicate for `param_has_relation`.")]
+    pub predicate: String,
+    #[serde(default)]
+    #[schemars(description = "Target entity id or name for `param_has_relation`.")]
+    pub target: String,
     #[schemars(description = "One realistic content of `field` that the rule must block.")]
     pub blocked_example: String,
     #[serde(default)]
@@ -101,6 +120,37 @@ impl RuleDraft {
                 Constraint::ParamIn {
                     param: self.param,
                     values: self.values,
+                }
+            }
+            ConstraintKind::ParamIsKind => {
+                if self.param.is_empty() || self.values.is_empty() {
+                    return Err(ModelError::IncompleteConstraint {
+                        kind: "param_is_kind",
+                    });
+                }
+                let kinds: Result<Vec<KindId>, _> = self
+                    .values
+                    .iter()
+                    .map(|value| KindId::make(value))
+                    .collect();
+                Constraint::ParamIsKind {
+                    param: self.param,
+                    kinds: kinds?,
+                }
+            }
+            ConstraintKind::ParamHasRelation => {
+                if self.param.is_empty()
+                    || self.predicate.trim().is_empty()
+                    || self.target.trim().is_empty()
+                {
+                    return Err(ModelError::IncompleteConstraint {
+                        kind: "param_has_relation",
+                    });
+                }
+                Constraint::ParamHasRelation {
+                    param: self.param,
+                    predicate: self.predicate.trim().to_owned(),
+                    target: EntityId::make(&self.target)?,
                 }
             }
         };
@@ -269,6 +319,8 @@ mod tests {
             constraint: kind,
             param: "branch".into(),
             values: vec!["main".into()],
+            predicate: String::new(),
+            target: String::new(),
             blocked_example: "git push --force origin main".into(),
             allowed_example: "git push --force origin dev".into(),
             alternative: String::new(),

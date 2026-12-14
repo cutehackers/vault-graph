@@ -3,12 +3,12 @@ use std::path::Path;
 use anyhow::Context as _;
 use vg_build::{RuleEdit, RuleTester as _};
 use vg_model::{
-    ActionDefinition, Approval, Approver, Constraint, Proposal, ProposalId, ProposalItem,
-    Published, Rule, RuleId,
+    ActionDefinition, Approval, Approver, Constraint, GateSection, Proposal, ProposalId,
+    ProposalItem, Published, Rule, RuleId,
 };
 use vg_store::{Ontology, Store, read_clock};
 
-use crate::tester::GateTester;
+use crate::tester::{GateTester, load_gate_section};
 use crate::{EditArgs, ReviewAction, RulesAction, project};
 
 fn format_constraint(constraint: &Constraint) -> String {
@@ -23,18 +23,41 @@ fn format_constraint(constraint: &Constraint) -> String {
                 values.join(", ")
             )
         }
+        Constraint::ParamIsKind { param, kinds } => {
+            let names: Vec<&str> = kinds.iter().map(vg_model::KindId::read_text).collect();
+            format!(
+                "forbidden when `{param}` is an entity of kind: {}",
+                names.join(", ")
+            )
+        }
+        Constraint::ParamHasRelation {
+            param,
+            predicate,
+            target,
+        } => {
+            format!("forbidden when `{param}` has relation `{predicate}` to `{target}`")
+        }
     }
 }
 
-pub(crate) fn describe_outcome(action: &ActionDefinition, rule: &Rule, text: &str) -> String {
-    match GateTester.is_blocking(action, rule, text) {
+pub(crate) fn describe_outcome(
+    gate: &GateSection,
+    action: &ActionDefinition,
+    rule: &Rule,
+    text: &str,
+) -> String {
+    match GateTester.is_blocking(gate, action, rule, text) {
         Ok(true) => "blocked".into(),
         Ok(false) => "allowed".into(),
         Err(err) => format!("cannot be tried: {err}"),
     }
 }
 
-pub(crate) fn format_rule_lines(action: &ActionDefinition, rule: &Rule) -> String {
+pub(crate) fn format_rule_lines(
+    gate: &GateSection,
+    action: &ActionDefinition,
+    rule: &Rule,
+) -> String {
     let place = if action.tool == "Bash" && action.field == "command" && !action.anywhere {
         " where a command starts"
     } else {
@@ -61,14 +84,14 @@ pub(crate) fn format_rule_lines(action: &ActionDefinition, rule: &Rule) -> Strin
         } else {
             out.push_str(&format!(
                 "\n    {name}: `{example}` -> {} now",
-                describe_outcome(action, rule, example)
+                describe_outcome(gate, action, rule, example)
             ));
         }
     }
     for example in &rule.also_allowed {
         out.push_str(&format!(
             "\n    must allow: `{example}` -> {} now",
-            describe_outcome(action, rule, example)
+            describe_outcome(gate, action, rule, example)
         ));
     }
     if !rule.alternative.is_empty() {
@@ -77,13 +100,13 @@ pub(crate) fn format_rule_lines(action: &ActionDefinition, rule: &Rule) -> Strin
     out
 }
 
-pub(crate) fn describe(proposal: &Proposal) -> String {
+pub(crate) fn describe(gate: &GateSection, proposal: &Proposal) -> String {
     match &proposal.item {
         ProposalItem::Rule { action, rule } => format!(
             "[{}] {}\n{}",
             proposal.id,
             proposal.summarize(),
-            format_rule_lines(action, rule)
+            format_rule_lines(gate, action, rule)
         ),
         ProposalItem::Entity { entity } => format!(
             "[{}] {}\n    quote: \"{}\" ({})",
@@ -205,8 +228,9 @@ Take it back:   vg review unbind <concept>"
                 .iter()
                 .filter(|proposal| !proposal.item.is_in_a_batch())
                 .collect();
+            let gate = load_gate_section(&store);
             for proposal in &single {
-                println!("{}\n", describe(proposal));
+                println!("{}\n", describe(&gate, proposal));
             }
             if !single.is_empty() {
                 println!(
@@ -258,14 +282,16 @@ Decide:         vg review approve <id>   or   vg review reject <id>"
             let ProposalItem::Rule { action, rule } = &proposal.item else {
                 anyhow::bail!("{id} is not a rule. Only rules can be tried.");
             };
-            println!("{}", describe_outcome(action, rule, &text));
+            let gate = load_gate_section(&store);
+            println!("{}", describe_outcome(&gate, action, rule, &text));
         }
         ReviewAction::Edit { id, edit } => {
             let id = find_pending_id(&store, &id)?;
             vg_build::edit_proposal(&store, &id, read_edit(edit)?, &GateTester)?;
+            let gate = load_gate_section(&store);
             println!(
                 "Saved. The rule passes its self-test.\n{}",
-                describe(&store.read_proposal(&id)?)
+                describe(&gate, &store.read_proposal(&id)?)
             );
         }
     }
@@ -296,29 +322,34 @@ pub(crate) fn run_rules(explicit: Option<&Path>, action: RulesAction) -> anyhow:
     match action {
         RulesAction::List => {
             let ontology = store.load()?;
+            let gate = load_gate_section(&store);
             if ontology.rules.is_empty() {
                 println!("No rule is published.");
             }
             for (id, info) in &ontology.rules {
                 println!("[{id}] {}", info.statement);
                 match format_published(&ontology, id) {
-                    Ok((action, rule)) => println!("{}\n", format_rule_lines(&action, &rule)),
+                    Ok((action, rule)) => {
+                        println!("{}\n", format_rule_lines(&gate, &action, &rule))
+                    }
                     Err(_) => println!("    incomplete rule record in rules.jsonl\n"),
                 }
             }
         }
         RulesAction::Test { id, text } => {
             let ontology = store.load()?;
+            let gate = load_gate_section(&store);
             let (action, rule) = format_published(&ontology, &find_rule_id(&ontology, &id)?)?;
-            println!("{}", describe_outcome(&action, &rule, &text));
+            println!("{}", describe_outcome(&gate, &action, &rule, &text));
         }
         RulesAction::Edit { id, edit } => {
             let id = find_rule_id(&store.load()?, &id)?;
             vg_build::edit_rule(&store, &id, read_edit(edit)?, &GateTester)?;
+            let gate = load_gate_section(&store);
             let (action, rule) = format_published(&store.load()?, &id)?;
             println!(
                 "Saved. The rule passes its self-test and is in effect now.\n{}",
-                format_rule_lines(&action, &rule)
+                format_rule_lines(&gate, &action, &rule)
             );
         }
         RulesAction::Retire { id } => {
