@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: ./publish.sh -v 0.1.1
+Usage: tools/publish.sh -v 0.1.1
 
 Open the pull request that carries a new engine version:
   - create release-v<VERSION> from main, or reuse it when run on that branch

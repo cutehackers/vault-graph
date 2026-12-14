@@ -8,7 +8,7 @@
 2. Open the pull request that carries the version:
 
    ```bash
-   ./publish.sh -v X.Y.Z
+   tools/publish.sh -v X.Y.Z
    ```
 
    Run it from a clean `main`. It sets the version in `engine/Cargo.toml` and `engine/Cargo.lock`, pushes the branch `release-vX.Y.Z` and opens the pull request. Skip this step when `engine/Cargo.toml` already says the version, as it does for `0.1.0`.
