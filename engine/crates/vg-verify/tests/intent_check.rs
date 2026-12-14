@@ -877,7 +877,7 @@ fn a9_real_import_converges_and_broken_bytes_are_read() {
 const REFUND_SPEC: &str = "2026-12-10-refund";
 const LEDGER_SPEC: &str = "2026-12-09-ledger";
 const CHECK_FILE: &str = "tests/refund.rs";
-const REFUND_INTENT_FILE: &str = ".vg/ontology/intent/2026-12-10-refund.ttl";
+const REFUND_INTENT_FILE: &str = ".vg/ontology/intent/2026-12-10-refund.json";
 
 fn make_invariant(spec: &str, block: &str) -> IntentEntry {
     let mut item = make_item(spec, block, &[]);

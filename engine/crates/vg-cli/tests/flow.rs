@@ -100,7 +100,7 @@ fn publish_rule(project: &Path, branch: &str) -> String {
             },
             quote: format!("never force push to {branch}"),
         },
-        basis: Basis::ModelExtracted,
+        basis: Basis::AgentProposed,
         blocked_example: format!("git push --force origin {branch}"),
         allowed_example: "git push --force origin feature/x".into(),
         also_allowed: Vec::new(),
@@ -336,10 +336,22 @@ fn work_that_touches_no_rule_produces_no_output() {
 #[test]
 fn the_prompt_note_is_short_and_only_about_related_rules() {
     let dir = make_project();
-    let terms = dir.path().join(".vg/ontology/terms.ttl");
-    let mut text = std::fs::read_to_string(&terms).unwrap();
-    text.push_str("<urn:vg:term:force-push> a vg:Term ; rdfs:label \"force push\" .\n");
-    std::fs::write(&terms, text).unwrap();
+    Store::open(dir.path())
+        .publish_entity(&vg_model::Published::wrap_original(vg_model::Entity {
+            id: vg_model::EntityId::make("force push").unwrap(),
+            label: "force push".into(),
+            aliases: Vec::new(),
+            kinds: Vec::new(),
+            anchors: Vec::new(),
+            evidence: Evidence {
+                source: Source::Document {
+                    path: "docs/git.md".into(),
+                },
+                quote: "force push".into(),
+            },
+            merged_into: None,
+        }))
+        .unwrap();
     for i in 0..9 {
         publish_rule(dir.path(), &format!("branch{i}"));
     }
@@ -614,7 +626,7 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
             },
             quote: "never run npm publish".into(),
         },
-        basis: Basis::ModelExtracted,
+        basis: Basis::AgentProposed,
         blocked_example: "npm publish".into(),
         allowed_example: String::new(),
         also_allowed: Vec::new(),
@@ -688,6 +700,7 @@ fn a_rule_keeps_blocking_while_a_list_of_kinds_waits_without_an_answer() {
                     id: KindId::make("service").unwrap(),
                     label: "service".into(),
                     description: "Something that runs.".into(),
+                    parent: None,
                 },
                 members: vec![],
                 examples: vec!["billing-api".into()],
@@ -872,21 +885,20 @@ fn leftovers_of_a_merge_are_named_with_their_repair() {
         !verify.ok,
         "{}\n{}",
         verify.out,
-        std::fs::read_to_string(path.join(".vg/ontology/rules.ttl")).unwrap()
+        std::fs::read_to_string(path.join(".vg/ontology/rules.jsonl")).unwrap()
     );
     assert!(
-        verify.out.contains(&format!(
-            "the block of urn:vg:rule:{id} in .vg/ontology/rules.ttl holds two versions"
-        )),
+        verify
+            .out
+            .contains(&format!("{id} is in .vg/ontology/rules.jsonl twice")),
         "{}",
         verify.out
     );
-    assert!(verify.out.contains("one `vg:definition` line is left"));
+    assert!(verify.out.contains("remove the duplicate line"));
 
-    let rules = path.join(".vg/ontology/rules.ttl");
+    let rules = path.join(".vg/ontology/rules.jsonl");
     let text = std::fs::read_to_string(&rules).unwrap();
-    let marked =
-        text.replacen("# vg:begin", "<<<<<<< HEAD\n# vg:begin", 1) + "=======\n>>>>>>> alice\n";
+    let marked = format!("<<<<<<< HEAD\n{text}=======\n>>>>>>> alice\n");
     std::fs::write(&rules, marked).unwrap();
     let hook = run_pre_tool_in(path, "fresh", "git push --force origin main");
     assert!(hook.ok);
@@ -897,9 +909,9 @@ fn leftovers_of_a_merge_are_named_with_their_repair() {
     assert!(
         verify
             .out
-            .contains("a merge left conflict markers in .vg/ontology/rules.ttl")
+            .contains("a merge left conflict markers in .vg/ontology/rules.jsonl")
     );
-    assert!(verify.out.contains(&format!("urn:vg:rule:{id}")));
+    assert!(verify.out.contains(&id), "{}", verify.out);
     assert!(verify.out.contains("delete only the three marker lines"));
 }
 
@@ -975,40 +987,69 @@ fn a_rule_whose_source_sentence_is_gone_is_reported_and_still_applies() {
 }
 
 #[test]
-fn an_ontology_from_a_newer_engine_is_not_read_and_the_user_is_told_to_upgrade() {
-    let dir = make_project();
-    publish_rule(dir.path(), "main");
-    std::fs::write(dir.path().join(".vg/ontology/format"), "99\n").unwrap();
+fn an_ontology_with_an_unsupported_format_fails_open_and_tells_the_user() {
+    for format in ["1", "99"] {
+        let dir = make_project();
+        publish_rule(dir.path(), "main");
+        std::fs::write(
+            dir.path().join(".vg/ontology/format"),
+            format!("{format}\n"),
+        )
+        .unwrap();
 
-    let hook = run_pre_tool(dir.path(), "git push --force origin main");
-    assert!(hook.ok);
-    assert!(
-        !hook.out.contains("\"deny\""),
-        "an engine that cannot read the rules must not guess"
-    );
-    let message = serde_json::from_str::<Value>(&hook.out).unwrap()["systemMessage"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    assert!(message.contains("format 99") && message.contains("Install the newer vg"));
-    assert_eq!(
-        run_pre_tool(dir.path(), "ls").out,
-        "",
-        "told once per session"
-    );
+        let hook = run_pre_tool(dir.path(), "git push --force origin main");
+        assert!(hook.ok);
+        assert!(
+            !hook.out.contains("\"deny\""),
+            "an engine that cannot read format {format} must fail open"
+        );
+        let message = serde_json::from_str::<Value>(&hook.out).unwrap()["systemMessage"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            message.contains(&format!("format {format}")) && message.contains("format 2"),
+            "{message}"
+        );
+        assert_eq!(
+            run_pre_tool(dir.path(), "ls").out,
+            "",
+            "told once per session"
+        );
 
-    let doctor = run_vg(dir.path(), &["doctor"], "");
-    assert!(!doctor.ok);
-    assert!(doctor.out.contains("install.sh"));
+        let doctor = run_vg(dir.path(), &["doctor"], "");
+        assert!(!doctor.ok);
+        assert!(doctor.out.contains("format 2"), "{}", doctor.out);
+    }
 }
 
 #[test]
 fn doctor_says_when_a_newer_release_is_out() {
     let dir = make_project();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
     let url = format!("http://{}/releases", listener.local_addr().unwrap());
+    let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let server_finished = std::sync::Arc::clone(&finished);
     let server = std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut stream = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if server_finished.load(std::sync::atomic::Ordering::Acquire)
+                        || std::time::Instant::now() >= deadline
+                    {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(error) => panic!("accept failed: {error}"),
+            }
+        };
+        stream.set_nonblocking(false).unwrap();
+        let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+        let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(2)));
         let mut buffer = [0_u8; 2048];
         let _ = stream.read(&mut buffer).unwrap();
         let body = json!([
@@ -1031,6 +1072,7 @@ fn doctor_says_when_a_newer_release_is_out() {
         .env("VG_PERSONAL_DIR", dir.path().join("none"))
         .env("VG_RELEASES_URL", url);
     let out = run(command, "").out;
+    finished.store(true, std::sync::atomic::Ordering::Release);
     server.join().unwrap();
     assert!(out.contains("warn  vg 99.1.0 is out"), "{out}");
     assert!(out.contains("install.sh"));
@@ -1085,27 +1127,17 @@ fn a_file_written_by_claude_is_not_copied_into_the_verdict_log() {
 }
 
 #[test]
-fn doctor_says_when_a_rule_written_by_hand_slows_every_check() {
+fn doctor_reports_broken_rules_jsonl_and_hooks_fail_open() {
     let dir = make_project();
     publish_rule(dir.path(), "main");
-    let quiet = run_vg(dir.path(), &["doctor"], "");
-    assert!(!quiet.out.contains("did not write"), "{}", quiet.out);
-
-    let rules = dir.path().join(".vg/ontology/rules.ttl");
+    let rules = dir.path().join(".vg/ontology/rules.jsonl");
     let mut text = std::fs::read_to_string(&rules).unwrap();
-    text.push_str(
-        "\n<urn:example:no-deploy> a sh:NodeShape ;\n    sh:targetClass <urn:vg:action:deploy> ;\n    sh:not [ sh:class <urn:vg:action:deploy> ] .\n",
-    );
+    text.push_str("\n{ broken json\n");
     std::fs::write(&rules, text).unwrap();
     let doctor = run_vg(dir.path(), &["doctor"], "");
-    assert!(
-        doctor
-            .out
-            .contains("warn  rules.ttl holds a rule that vg did not write, starting at `<urn:example:no-deploy> a sh:NodeShape ;`"),
-        "{}",
-        doctor.out
-    );
-    assert!(is_blocked(dir.path(), "git push --force origin main"));
+    assert!(!doctor.ok);
+    assert!(doctor.out.contains("rules.jsonl"), "{}", doctor.out);
+    assert!(!is_blocked(dir.path(), "git push --force origin main"));
 }
 
 #[test]

@@ -69,7 +69,7 @@ fn an_acceptance_item_reads_back_its_covers_targets_and_check_files() {
 #[test]
 fn an_item_without_covers_or_check_has_empty_lists() {
     let layer =
-        read_intent_text(Path::new("refund.ttl"), &write_intent_file(&make_export())).unwrap();
+        read_intent_text(Path::new("refund.json"), &write_intent_file(&make_export())).unwrap();
     for block in ["I1", "D2"] {
         let item = layer.items.iter().find(|item| item.block == block).unwrap();
         assert!(item.covers.is_empty(), "{block}");
@@ -89,7 +89,7 @@ fn only_the_check_field_of_each_item_becomes_its_checks() {
         ],
         ..make_export()
     });
-    let layer = read_intent_text(Path::new("refund.ttl"), &text).unwrap();
+    let layer = read_intent_text(Path::new("refund.json"), &text).unwrap();
     let find = |block: &str| {
         layer
             .items
@@ -117,7 +117,7 @@ fn a_design_relation_reads_back_its_from_rel_and_to_fields_in_order() {
         )],
         ..make_export()
     });
-    let layer = read_intent_text(Path::new("refund.ttl"), &text).unwrap();
+    let layer = read_intent_text(Path::new("refund.json"), &text).unwrap();
     let m1 = layer.items.iter().find(|item| item.block == "M1").unwrap();
     let read = |name: &str| {
         m1.fields

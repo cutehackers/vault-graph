@@ -5,8 +5,11 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use vg_model::{Evidence, Fact, FactId, KindId, RuleId, Source, TermId, Triple, VaultPage};
-use vg_store::{Ontology, Store, StoredRule, StoredTerm};
+use vg_model::{
+    ActionId, Basis, Constraint, Entity, EntityId, Evidence, Fact, FactId, KindId, Rule, RuleId,
+    Source, Triple, VaultPage,
+};
+use vg_store::{Ontology, Store, StoredRule};
 use vg_verify::{
     FILE_INDEX, FileIndex, FileIndexError, Fingerprint, IndexedConflict, build_file_index,
     list_fingerprint_sources, look_up_for_a_path,
@@ -21,14 +24,15 @@ fn make_evidence() -> Evidence {
     }
 }
 
-fn make_term(id: &str, label: &str, aliases: &[&str]) -> StoredTerm {
-    StoredTerm {
-        id: TermId::make(id).unwrap(),
+fn make_entity(id: &str, label: &str, aliases: &[&str]) -> Entity {
+    Entity {
+        id: EntityId::make(id).unwrap(),
         label: label.to_owned(),
         aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
-        parent: None,
-        kind: Some(KindId::make("service").unwrap()),
-        evidence: Some(make_evidence()),
+        kinds: vec![KindId::make("service").unwrap()],
+        anchors: Vec::new(),
+        evidence: make_evidence(),
+        merged_into: None,
     }
 }
 
@@ -38,9 +42,9 @@ fn make_triple_fact(id: &str, subject: &str, predicate: &str, object: &str) -> F
         statement: format!("{subject} {predicate} {object}"),
         evidence: make_evidence(),
         triple: Some(Triple {
-            subject: TermId::make(subject).unwrap(),
+            subject: EntityId::make(subject).unwrap(),
             predicate: predicate.to_owned(),
-            object: TermId::make(object).unwrap(),
+            object: EntityId::make(object).unwrap(),
         }),
         valid_from: None,
         supersedes: None,
@@ -61,17 +65,22 @@ fn make_sentence_fact(id: &str, statement: &str) -> Fact {
 }
 
 fn make_rule(id: &str, statement: &str) -> StoredRule {
-    StoredRule {
+    let rule = Rule {
         id: RuleId::make(id).unwrap(),
         statement: statement.to_owned(),
-        action: None,
-        evidence: Some(make_evidence()),
-        alternative: None,
-        rule: None,
-    }
+        action: ActionId::make(id).unwrap(),
+        constraint: Constraint::Never,
+        evidence: make_evidence(),
+        basis: Basis::AgentProposed,
+        blocked_example: String::new(),
+        allowed_example: String::new(),
+        also_allowed: Vec::new(),
+        alternative: String::new(),
+    };
+    StoredRule::from(&rule)
 }
 
-fn make_page(path: &str, date: Option<&str>, mentions: &[&str], described: &[&str]) -> VaultPage {
+fn make_page(path: &str, date: Option<&str>, mentions: &[&str]) -> VaultPage {
     VaultPage {
         vault: "notes".to_owned(),
         path: path.to_owned(),
@@ -82,31 +91,26 @@ fn make_page(path: &str, date: Option<&str>, mentions: &[&str], described: &[&st
         summary: String::new(),
         mentions: mentions
             .iter()
-            .map(|id| TermId::make(id).unwrap())
+            .map(|id| EntityId::make(id).unwrap())
             .collect(),
-        described: described
-            .iter()
-            .map(|id| TermId::make(id).unwrap())
-            .collect(),
-        described_with: String::new(),
         modified: 0,
         size: 0,
     }
 }
 
 fn make_memory() -> (Ontology, Vec<VaultPage>, Vec<IndexedConflict>) {
-    let terms = vec![
-        make_term("billing-api", "billing-api", &["Billing API"]),
-        make_term("payments", "payments", &[]),
-        make_term("auth-service", "auth-service", &["AuthSvc"]),
-        make_term("database", "Database", &[]),
-        make_term("ledger", "ledger", &[]),
-        make_term("user-store", "user_store", &[]),
-        make_term("payment-team", "결제팀", &[]),
-        make_term("api", "API", &[]),
-        make_term("api-gateway", "api-gateway", &[]),
-        make_term("orphan", "Orphan Term", &[]),
-        make_term("redis-cache", "redis cache", &["Redis"]),
+    let entities = vec![
+        make_entity("billing-api", "billing-api", &["Billing API"]),
+        make_entity("payments", "payments", &[]),
+        make_entity("auth-service", "auth-service", &["AuthSvc"]),
+        make_entity("database", "Database", &[]),
+        make_entity("ledger", "ledger", &[]),
+        make_entity("user-store", "user_store", &[]),
+        make_entity("payment-team", "결제팀", &[]),
+        make_entity("api", "API", &[]),
+        make_entity("api-gateway", "api-gateway", &[]),
+        make_entity("orphan", "Orphan Term", &[]),
+        make_entity("redis-cache", "redis cache", &["Redis"]),
     ];
     let mut replaced = make_triple_fact("f-new-db", "billing-api", "depends_on", "database");
     replaced.supersedes = Some(FactId::make("f-old-db").unwrap());
@@ -138,32 +142,31 @@ fn make_memory() -> (Ontology, Vec<VaultPage>, Vec<IndexedConflict>) {
         rules.insert(RuleId::make(id).unwrap(), make_rule(id, statement));
     }
     let ontology = Ontology {
-        terms,
+        entities,
         facts,
         rules,
         ..Ontology::default()
     };
     let pages = vec![
-        make_page("billing.md", Some("2026-01-02"), &["billing-api"], &[]),
-        make_page("db.md", Some("2026-03-01"), &["database"], &["billing-api"]),
-        make_page("auth.md", None, &["auth-service"], &[]),
+        make_page("billing.md", Some("2026-01-02"), &["billing-api"]),
+        make_page("db.md", Some("2026-03-01"), &["database", "billing-api"]),
+        make_page("auth.md", None, &["auth-service"]),
         make_page(
             "older.md",
             Some("2025-01-01"),
             &["billing-api", "billing-api"],
-            &[],
         ),
-        make_page("ghost.md", None, &["ghost"], &[]),
+        make_page("ghost.md", None, &["ghost"]),
     ];
     let conflicts = vec![
         IndexedConflict {
-            subject: TermId::make("billing-api").unwrap(),
+            subject: EntityId::make("billing-api").unwrap(),
             predicate: "depends_on".to_owned(),
             kind: KindId::make("service").unwrap(),
             facts: vec![ontology.facts[5].clone(), ontology.facts[13].clone()],
         },
         IndexedConflict {
-            subject: TermId::make("user-store").unwrap(),
+            subject: EntityId::make("user-store").unwrap(),
             predicate: "backed_by".to_owned(),
             kind: KindId::make("service").unwrap(),
             facts: vec![ontology.facts[8].clone(), ontology.facts[12].clone()],
@@ -213,11 +216,15 @@ fn the_index_answers_every_path_as_the_whole_lookup_does() {
     let mut shown = 0;
     for path in PATHS {
         let whole = look_up_for_a_path(&ontology, &pages, path);
-        let named = index.find_named_terms(path);
+        let named = index.find_named_entities(path);
         let answer = index.look_up_named(&named, path).unwrap();
         assert_eq!(answer.lookup, whole, "{path}");
         assert_eq!(index.look_up_path(path).unwrap().lookup, whole, "{path}");
-        let ids: Vec<TermId> = whole.terms.iter().map(|term| term.id.clone()).collect();
+        let ids: Vec<EntityId> = whole
+            .entities
+            .iter()
+            .map(|entity| entity.id.clone())
+            .collect();
         assert_eq!(named.ids, ids, "{path}");
         assert_eq!(
             index.has_anything_to_show(&named),
@@ -280,10 +287,10 @@ fn the_memory_covers_every_case_the_index_must_keep() {
     );
     assert!(
         index
-            .find_named_terms("services/payments/main.go")
+            .find_named_entities("services/payments/main.go")
             .is_empty()
     );
-    let orphan = index.find_named_terms("orphan-term/a.md");
+    let orphan = index.find_named_entities("orphan-term/a.md");
     assert!(!orphan.is_empty());
     assert!(index.has_anything_to_show(&orphan));
 }
@@ -292,7 +299,7 @@ fn the_memory_covers_every_case_the_index_must_keep() {
 fn a_broken_or_foreign_index_is_reported_and_never_read() {
     let (ontology, pages, conflicts) = make_memory();
     let text = build_file_index(&ontology, &pages, &conflicts, &measure_one_path("x")).unwrap();
-    let other = text.replacen("vg-file-index 1", "vg-file-index 999", 1);
+    let other = text.replacen("vg-file-index 2", "vg-file-index 999", 1);
     assert!(matches!(
         FileIndex::parse(other),
         Err(FileIndexError::Format(_))
@@ -370,19 +377,12 @@ fn every_source_changed_in_size_or_time_makes_the_index_stale_and_a_restore_does
     let store = Store::open(dir.path());
     fs::create_dir_all(dir.path().join(".vg/cache")).unwrap();
     let sources = list_fingerprint_sources(&store, Some(personal.path()));
-    assert_eq!(sources.len(), 13);
-    for name in [
-        "terms.ttl",
-        "actions.ttl",
-        "rules.ttl",
-        "facts.ttl",
-        "frame.ttl",
-    ] {
+    assert_eq!(sources.len(), 10);
+    for name in ["frame.toml", "entities.jsonl", "facts.jsonl", "rules.jsonl"] {
         assert!(sources.contains(&dir.path().join(".vg/ontology").join(name)));
         assert!(sources.contains(&personal.path().join(name)));
     }
     assert!(sources.contains(&dir.path().join(".vg/ontology/judgments.jsonl")));
-    assert!(sources.contains(&dir.path().join(".vg/cache/inferred.ttl")));
     assert!(sources.contains(&dir.path().join(".vg/cache/vault.json")));
     for path in &sources {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -453,4 +453,73 @@ fn every_source_changed_in_size_or_time_makes_the_index_stale_and_a_restore_does
     )
     .unwrap();
     assert!(without_personal.is_stale(&measure()));
+}
+
+#[test]
+fn file_index_matches_whole_lookup_across_multi_hop_merges_and_neighbor_tombstones() {
+    let mut oldest_pay = make_entity("oldest-pay", "OldestPay", &[]);
+    oldest_pay.merged_into = Some(EntityId::make("legacy-pay").unwrap());
+    let mut legacy_pay = make_entity("legacy-pay", "LegacyPay", &[]);
+    legacy_pay.merged_into = Some(EntityId::make("billing-api").unwrap());
+    let billing_api = make_entity("billing-api", "billing-api", &[]);
+
+    let mut old_db = make_entity("old-db", "OldDb", &[]);
+    old_db.merged_into = Some(EntityId::make("billing-db").unwrap());
+    let billing_db = make_entity("billing-db", "billing-db", &[]);
+    let replica_db = make_entity("replica-db", "replica-db", &[]);
+
+    let ontology = Ontology {
+        entities: vec![
+            oldest_pay,
+            legacy_pay,
+            billing_api,
+            old_db,
+            billing_db,
+            replica_db,
+        ],
+        facts: vec![
+            make_triple_fact("f-hist", "oldest-pay", "uses", "old-db"),
+            make_triple_fact("f-near", "billing-db", "replicates", "replica-db"),
+        ],
+        ..Ontology::default()
+    };
+    let pages = vec![make_page(
+        "legacy-notes.md",
+        Some("2026-01-01"),
+        &["oldest-pay"],
+    )];
+    let text = build_file_index(&ontology, &pages, &[], &measure_one_path("merged")).unwrap();
+    let index = FileIndex::parse(text).unwrap();
+
+    for path in [
+        "src/billing-api/handler.rs",
+        "src/LegacyPay/mod.rs",
+        "src/OldestPay/mod.rs",
+        "src/billing-db/store.rs",
+        "src/OldDb/store.rs",
+    ] {
+        let whole = look_up_for_a_path(&ontology, &pages, path);
+        let from_index = index.look_up_path(path).unwrap().lookup;
+        assert_eq!(from_index, whole, "{path}");
+    }
+
+    let billing = index.look_up_path("src/billing-api/handler.rs").unwrap();
+    assert_eq!(billing.lookup.entities.len(), 1);
+    assert_eq!(billing.lookup.entities[0].id.read_text(), "billing-api");
+    let fact_ids: Vec<&str> = billing
+        .lookup
+        .facts
+        .iter()
+        .map(|fact| fact.id.read_text())
+        .collect();
+    assert!(fact_ids.contains(&"f-hist"), "{fact_ids:?}");
+    assert!(fact_ids.contains(&"f-near"), "{fact_ids:?}");
+    assert_eq!(billing.lookup.pages.len(), 1);
+    assert_eq!(billing.lookup.pages[0].path, "legacy-notes.md");
+
+    let two_hop = index.look_up_path("src/OldestPay/mod.rs").unwrap();
+    assert_eq!(two_hop.lookup.entities.len(), 1);
+    assert_eq!(two_hop.lookup.entities[0].id.read_text(), "billing-api");
+    assert_eq!(two_hop.lookup.facts.len(), 2);
+    assert_eq!(two_hop.lookup.pages.len(), 1);
 }

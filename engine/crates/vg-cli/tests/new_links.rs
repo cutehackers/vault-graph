@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use vg_model::{Evidence, Kind, KindId, Published, RelationDefinition, Source, Term, TermId};
+use vg_model::{Entity, EntityId, Evidence, Kind, KindId, Published, RelationSchema, Source};
 use vg_store::{Sharing, Store};
 
 const VG: &str = env!("CARGO_BIN_EXE_vg");
@@ -76,6 +76,7 @@ fn publish_kind(store: &Store, name: &str) -> KindId {
             id: id.clone(),
             label: name.into(),
             description: format!("Things of {name}."),
+            parent: None,
         }))
         .unwrap();
     id
@@ -83,26 +84,27 @@ fn publish_kind(store: &Store, name: &str) -> KindId {
 
 fn publish_term(store: &Store, name: &str, kind: &KindId) {
     store
-        .publish_term(&Published::wrap_original(Term {
-            id: TermId::make(name).unwrap(),
+        .publish_entity(&Published::wrap_original(Entity {
+            id: EntityId::make(name).unwrap(),
             label: name.into(),
             aliases: Vec::new(),
-            parent: None,
-            kind: Some(kind.clone()),
+            kinds: vec![kind.clone()],
+            anchors: Vec::new(),
             evidence: Evidence {
                 source: Source::Document {
                     path: "docs/design.md".into(),
                 },
                 quote: format!("{name} is a service"),
             },
+            merged_into: None,
         }))
         .unwrap();
 }
 
 fn publish_definition(store: &Store, name: &str, from: &KindId, to: &KindId) {
     store
-        .publish_relation_definition(&Published::wrap_original(
-            RelationDefinition::make(name, from, to).unwrap(),
+        .publish_relation_schema(&Published::wrap_original(
+            RelationSchema::make(name, from, to).unwrap(),
         ))
         .unwrap();
 }
@@ -206,7 +208,7 @@ fn a12_list_shows_numbers_and_remembers_the_pairs_time_and_fingerprint() {
         vec!["1. 알림 -> 주문", "2. 주문 -> 결제", "3. 환불 -> 결제"],
         "{out}"
     );
-    assert!(out.contains("no term is named 알림"), "{out}");
+    assert!(out.contains("no entity is named 알림"), "{out}");
     assert!(
         out.contains("1. 알림 -> 주문 in src/notice.rs: use crate::order::Order;"),
         "{out}"

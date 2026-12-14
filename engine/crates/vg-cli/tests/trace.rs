@@ -127,7 +127,7 @@ fn record_ok(project: &Path) -> String {
 fn locate_trace(project: &Path, spec: &str) -> std::path::PathBuf {
     project
         .join(".vg/ontology/trace")
-        .join(format!("{spec}.ttl"))
+        .join(format!("{spec}.jsonl"))
 }
 
 fn read_trace(project: &Path, spec: &str) -> Option<String> {
@@ -136,7 +136,7 @@ fn read_trace(project: &Path, spec: &str) -> Option<String> {
 
 fn read_links(project: &Path, spec: &str) -> Vec<TraceLink> {
     read_trace(project, spec)
-        .map(|text| read_trace_text(Path::new("trace.ttl"), &text).unwrap())
+        .map(|text| read_trace_text(Path::new("trace.jsonl"), &text).unwrap())
         .unwrap_or_default()
 }
 
@@ -503,8 +503,8 @@ fn a15_a_broken_intent_file_skips_only_its_spec_and_names_it_with_the_commit() {
     let first = commit_all(dir.path(), "first");
     write_file(
         dir.path(),
-        &format!(".vg/ontology/intent/{OTHER}.ttl"),
-        "this is not turtle <\n",
+        &format!(".vg/ontology/intent/{OTHER}.json"),
+        "{ not json\n",
     );
     write_file(
         dir.path(),
@@ -720,19 +720,18 @@ fn f6_a_trace_file_broken_by_hand_is_rebuilt_to_the_same_bytes() {
     commit_all(dir.path(), "first");
     record_ok(dir.path());
     let original = read_trace(dir.path(), SPEC).unwrap();
-    let broken: String = original
-        .lines()
-        .filter(|line| !line.contains("vg:evidenceLine"))
-        .map(|line| format!("{line}\n"))
-        .collect();
+    let broken = original.replace(
+        "\"evidence_line\":\"pub fn validate() {}\"",
+        "\"evidence_line\":\"\"",
+    );
+    assert_ne!(broken, original);
     fs::write(locate_trace(dir.path(), SPEC), &broken).unwrap();
     let out = record_ok(dir.path());
     assert!(out.contains("rebuilt from the start"), "{out}");
     assert_eq!(read_trace(dir.path(), SPEC).unwrap(), original);
 
-    let emptied = original.replace("\"pub fn validate() {}\"", "\"\"");
-    assert_ne!(emptied, original);
-    fs::write(locate_trace(dir.path(), SPEC), &emptied).unwrap();
+    let invalid = "{ broken json\n";
+    fs::write(locate_trace(dir.path(), SPEC), invalid).unwrap();
     record_ok(dir.path());
     assert_eq!(read_trace(dir.path(), SPEC).unwrap(), original);
 }
@@ -745,13 +744,13 @@ fn a8_a_hand_removed_evidence_line_fails_verify_is_named_by_doctor_and_record_re
     commit_all(dir.path(), "first");
     record_ok(dir.path());
     let original = read_trace(dir.path(), SPEC).unwrap();
-    let broken: String = original
-        .lines()
-        .filter(|line| !line.contains("vg:evidenceLine"))
-        .map(|line| format!("{line}\n"))
-        .collect();
+    let broken = original.replace(
+        "\"evidence_line\":\"pub fn validate() {}\"",
+        "\"evidence_line\":\"\"",
+    );
+    assert_ne!(broken, original);
     fs::write(locate_trace(dir.path(), SPEC), &broken).unwrap();
-    let shown = format!(".vg/ontology/trace/{SPEC}.ttl");
+    let shown = format!(".vg/ontology/trace/{SPEC}.jsonl");
 
     let verify = run_vg(dir.path(), &["verify"]);
     assert_eq!(verify.code, Some(1), "{}{}", verify.out, verify.err);
@@ -871,7 +870,7 @@ fn write_links(project: &Path, spec: &str, links: &[TraceLink]) {
         .collect();
     let path = locate_trace(project, spec);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, vg_model::trace::write_trace_file(&links)).unwrap();
+    fs::write(path, vg_model::trace::write_trace_lines(&links)).unwrap();
 }
 
 fn read_trace_folder(project: &Path) -> Vec<(String, Vec<u8>)> {
@@ -1004,7 +1003,7 @@ fn a10_show_follows_replaced_items_back_to_their_recorded_lines() {
     fs::remove_file(
         dir.path()
             .join(".vg/ontology/intent")
-            .join(format!("{OTHER}.ttl")),
+            .join(format!("{OTHER}.json")),
     )
     .unwrap();
     assert_eq!(show(dir.path(), &format!("{SPEC}:D2")), expected);
@@ -1193,7 +1192,7 @@ fn a2_no_command_or_hook_changes_a_byte_of_the_trace_folder() {
     });
     fs::write(
         locate_trace(dir.path(), SPEC),
-        vg_model::trace::write_trace_file(&links),
+        vg_model::trace::write_trace_lines(&links),
     )
     .unwrap();
     let before = read_trace_folder(dir.path());

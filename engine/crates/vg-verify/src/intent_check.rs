@@ -154,7 +154,7 @@ pub(crate) fn split_place(place: &str) -> (&str, Option<&str>) {
 const INTENT_FOLDER: &str = ".vg/ontology/intent";
 
 pub(crate) fn describe_intent_file(spec: &str) -> String {
-    format!("{INTENT_FOLDER}/{spec}.ttl")
+    format!("{INTENT_FOLDER}/{spec}.json")
 }
 
 pub(crate) fn is_outside_project(place: &str) -> bool {

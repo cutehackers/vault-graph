@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{Value, json};
-use vg_model::trace::write_trace_file;
+use vg_model::trace::write_trace_lines;
 use vg_model::{IntentId, TraceLink};
 use vg_store::{Sharing, Store};
 
@@ -230,8 +230,8 @@ fn a7_broken_intent_file_is_a_failure_naming_it_and_others_are_still_checked() {
     import_place(dir.path(), "src/refund.rs#validate");
     write_file(
         dir.path(),
-        ".vg/ontology/intent/2026-12-01-bad.ttl",
-        "this is not turtle\n",
+        ".vg/ontology/intent/2026-12-01-bad.json",
+        "{ not json\n",
     );
     let run = run_vg(dir.path(), &["verify"]);
     assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
@@ -239,10 +239,9 @@ fn a7_broken_intent_file_is_a_failure_naming_it_and_others_are_still_checked() {
     assert_eq!(section.len(), 2, "{}", run.out);
     assert!(!section[0].contains("line 1"), "{}", section[0]);
     assert!(!section[0].contains("column"), "{}", section[0]);
-    assert!(section[0].contains("Parser error"), "{}", section[0]);
     assert!(
         section[0].starts_with(
-            "Broken intent\t2026-12-01-bad:\t.vg/ontology/intent/2026-12-01-bad.ttl\t"
+            "Broken intent\t2026-12-01-bad:\t.vg/ontology/intent/2026-12-01-bad.json\t"
         ),
         "{}",
         run.out
@@ -853,7 +852,7 @@ fn a10_without_a_concept_map_verify_prints_relation_lines_from_at() {
                 "Unchecked\t{SPEC}:M2\tsrc/refund.rs\tno line in src/refund.rs uses or links to 장부 (src/ledger.rs); the places of 환불 요청 come only from at; the places of 장부 come only from at"
             ),
             format!(
-                "Unchecked\t{SPEC}:M5\t.vg/ontology/intent/{SPEC}.ttl\t배송 has no place in an at or in .vg/ontology/concepts; at 없음"
+                "Unchecked\t{SPEC}:M5\t.vg/ontology/intent/{SPEC}.json\t배송 has no place in an at or in .vg/ontology/concepts; at 없음"
             ),
         ],
         "{}",
@@ -873,7 +872,7 @@ fn record_trace(project: &Path) -> String {
     fs::read_to_string(
         project
             .join(".vg/ontology/trace")
-            .join(format!("{SPEC}.ttl")),
+            .join(format!("{SPEC}.jsonl")),
     )
     .unwrap()
 }
@@ -909,14 +908,14 @@ fn a8_a_trace_without_its_evidence_line_is_a_broken_trace_failure_without_line_n
             .unwrap_or_default()
     );
 
-    let broken: String = original
-        .lines()
-        .filter(|line| !line.contains("vg:evidenceLine"))
-        .map(|line| format!("{line}\n"))
-        .collect();
+    let broken = original.replace(
+        "\"evidence_line\":\"pub fn validate() {}\"",
+        "\"evidence_line\":\"\"",
+    );
+    assert_ne!(broken, original);
     write_file(
         dir.path(),
-        &format!(".vg/ontology/trace/{SPEC}.ttl"),
+        &format!(".vg/ontology/trace/{SPEC}.jsonl"),
         &broken,
     );
     let run = run_vg(dir.path(), &["verify"]);
@@ -928,7 +927,7 @@ fn a8_a_trace_without_its_evidence_line_is_a_broken_trace_failure_without_line_n
         let fields: Vec<&str> = line.split('\t').collect();
         assert_eq!(fields.len(), 4, "{line}");
         assert_eq!(fields[1], format!("{SPEC}:"));
-        assert_eq!(fields[2], format!(".vg/ontology/trace/{SPEC}.ttl"));
+        assert_eq!(fields[2], format!(".vg/ontology/trace/{SPEC}.jsonl"));
         assert!(!has_line_number(fields[3]), "{line}");
     }
     assert!(
@@ -946,15 +945,15 @@ fn f6_a_trace_that_is_not_turtle_fails_verify_even_without_intent() {
     let dir = make_project();
     write_file(
         dir.path(),
-        &format!(".vg/ontology/trace/{SPEC}.ttl"),
-        "this is not turtle <\n",
+        &format!(".vg/ontology/trace/{SPEC}.jsonl"),
+        "{ not json\n",
     );
     let run = run_vg(dir.path(), &["verify"]);
     assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
     let lines = find_broken_trace_lines(&run.out);
     assert_eq!(lines.len(), 1, "{}", run.out);
     assert!(lines[0].starts_with(&format!(
-        "Broken trace\t{SPEC}:\t.vg/ontology/trace/{SPEC}.ttl\t"
+        "Broken trace\t{SPEC}:\t.vg/ontology/trace/{SPEC}.jsonl\t"
     )));
     assert!(!has_line_number(lines[0]), "{}", lines[0]);
 }
@@ -1276,7 +1275,7 @@ fn a10_diff_has_the_unnumbered_new_link_section_and_verify_summary_does_not() {
             "(1)",
             "Frame not checked:",
             "From 환불 요청",
-            "- 환불 요청 -> 주문 in src/refund.rs: use crate::order::Order; (no term is named 환불 요청; no term is named 주문)",
+            "- 환불 요청 -> 주문 in src/refund.rs: use crate::order::Order; (no entity is named 환불 요청; no entity is named 주문)",
             "Waiting for a spec change: 1. Hidden as implementation detail: 1.",
         ],
         "{}",
@@ -1330,8 +1329,8 @@ fn make_link(spec: &str, block: &str, place: &str, line: &str, commit: &str) -> 
 fn write_trace(project: &Path, spec: &str, links: &[TraceLink]) {
     write_file(
         project,
-        &format!(".vg/ontology/trace/{spec}.ttl"),
-        &write_trace_file(links),
+        &format!(".vg/ontology/trace/{spec}.jsonl"),
+        &write_trace_lines(links),
     );
 }
 
@@ -1547,7 +1546,7 @@ fn a5_replaced_removed_and_moved_links_are_past_and_the_old_place_drifts_until_a
     );
     fs::remove_file(
         dir.path()
-            .join(format!(".vg/ontology/intent/{OTHER_SPEC}.ttl")),
+            .join(format!(".vg/ontology/intent/{OTHER_SPEC}.json")),
     )
     .unwrap();
     let run = run_vg(dir.path(), &["verify"]);
@@ -1774,8 +1773,8 @@ fn a8_one_broken_trace_file_leaves_the_drift_of_the_other_spec() {
     write_file(dir.path(), "src/ledger.rs", "pub fn post(a: u8) {}\n");
     write_file(
         dir.path(),
-        &format!(".vg/ontology/trace/{OTHER_SPEC}.ttl"),
-        "this is not turtle <\n",
+        &format!(".vg/ontology/trace/{OTHER_SPEC}.jsonl"),
+        "{ not json\n",
     );
     let before = read_trace_folder(dir.path());
     let run = run_vg(dir.path(), &["verify"]);
@@ -1817,8 +1816,8 @@ fn a8_links_of_a_spec_with_a_broken_intent_file_are_unchecked_not_past() {
     write_file(dir.path(), "src/ledger.rs", "pub fn post(a: u8) {}\n");
     write_file(
         dir.path(),
-        &format!(".vg/ontology/intent/{SPEC}.ttl"),
-        "this is not turtle\n",
+        &format!(".vg/ontology/intent/{SPEC}.json"),
+        "{ not json\n",
     );
     let run = run_vg(dir.path(), &["verify"]);
     assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);

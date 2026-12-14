@@ -7,8 +7,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 
 use serde_json::{Value, json};
 use vg_model::{
-    CodeVerified, Evidence, Fact, Kind, KindId, Published, RelationDefinition, Source, Term,
-    TermId, Triple,
+    CodeVerified, Entity, EntityId, Evidence, Fact, Kind, KindId, Published, RelationSchema,
+    Source, Triple,
 };
 use vg_store::Store;
 
@@ -62,14 +62,18 @@ fn make_evidence(quote: &str) -> Evidence {
 
 fn add_term(store: &Store, name: &str, kind: Option<&str>, quote: &str) {
     store
-        .publish_term(&Published::wrap_verified(
-            Term {
-                id: TermId::make(name).unwrap(),
+        .publish_entity(&Published::wrap_verified(
+            Entity {
+                id: EntityId::make(name).unwrap(),
                 label: name.into(),
                 aliases: vec![],
-                parent: None,
-                kind: kind.map(|kind| KindId::make(kind).unwrap()),
+                kinds: kind
+                    .map(|kind| KindId::make(kind).unwrap())
+                    .into_iter()
+                    .collect(),
+                anchors: vec![],
                 evidence: make_evidence(quote),
+                merged_into: None,
             },
             CodeVerified::make_by_filter(),
         ))
@@ -80,9 +84,9 @@ fn add_fact(store: &Store, subject: &str, predicate: &str, object: &str) {
     let statement = format!("{subject} {predicate} {object}");
     let fact = Fact::make_from_triple(
         Triple {
-            subject: TermId::make(subject).unwrap(),
+            subject: EntityId::make(subject).unwrap(),
             predicate: predicate.into(),
-            object: TermId::make(object).unwrap(),
+            object: EntityId::make(object).unwrap(),
         },
         statement.clone(),
         make_evidence(&format!("{statement}.")),
@@ -106,12 +110,13 @@ fn make_project() -> (tempfile::TempDir, Store) {
                 id: KindId::make(kind).unwrap(),
                 label: kind.into(),
                 description: format!("A {kind}."),
+                parent: None,
             }))
             .unwrap();
     }
     store
-        .publish_relation_definition(&Published::wrap_original(
-            RelationDefinition::make(
+        .publish_relation_schema(&Published::wrap_original(
+            RelationSchema::make(
                 "owns",
                 &KindId::make("team").unwrap(),
                 &KindId::make("service").unwrap(),
@@ -280,7 +285,7 @@ fn list_fact_ids(store: &Store) -> Vec<String> {
 fn find_kind_of(store: &Store, name: &str) -> Option<String> {
     let ontology = store.load().unwrap();
     ontology
-        .find_kind_of(&TermId::make(name).unwrap())
+        .find_kind_of(&EntityId::make(name).unwrap())
         .map(ToString::to_string)
 }
 
@@ -348,7 +353,7 @@ fn the_review_page_is_served_only_with_its_token_and_only_to_this_computer() {
         store
             .load()
             .unwrap()
-            .find_term(&TermId::make("pg").unwrap())
+            .find_entity(&EntityId::make("pg").unwrap())
             .is_some()
     );
     assert!(read_judgments(&store).is_empty());
@@ -374,7 +379,7 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     assert_eq!(renamed.status, 200, "{}", renamed.body);
     let ontology = store.load().unwrap();
     let postgres = ontology
-        .find_term(&TermId::make("postgres").unwrap())
+        .find_entity(&EntityId::make("postgres").unwrap())
         .unwrap();
     assert_eq!(postgres.label, "PostgreSQL");
     assert_eq!(postgres.aliases, vec!["postgres".to_owned()]);
@@ -384,21 +389,46 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     );
     assert_eq!(merged.status, 200, "{}", merged.body);
     let ontology = store.load().unwrap();
-    assert!(
+    assert_eq!(
         ontology
-            .find_term(&TermId::make("invoice service").unwrap())
-            .is_none()
+            .find_raw_entity(&EntityId::make("invoice service").unwrap())
+            .and_then(|entity| entity.merged_into.clone()),
+        Some(EntityId::make("billing-api").unwrap())
     );
     let kept = ontology
-        .find_term(&TermId::make("billing-api").unwrap())
+        .find_entity(&EntityId::make("billing-api").unwrap())
         .unwrap();
     assert_eq!(kept.aliases, vec!["invoice service".to_owned()]);
-    assert!(list_fact_ids(&store).contains(&"billing-api-reads-pg".to_owned()));
+    assert!(list_fact_ids(&store).contains(&"invoice-service-reads-pg".to_owned()));
+    assert!(
+        merged.parse_json()["facts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|fact| {
+                fact["id"] == "invoice-service-reads-pg"
+                    && fact["subject"] == "billing-api"
+                    && fact["predicate"] == "reads"
+                    && fact["object"] == "pg"
+            })
+    );
 
     let merged_twice =
         review.correct(&json!({ "action": "merge_terms", "term": "pg", "into": "PostgreSQL" }));
     assert_eq!(merged_twice.status, 200, "{}", merged_twice.body);
-    assert!(list_fact_ids(&store).contains(&"billing-api-reads-postgres".to_owned()));
+    assert!(list_fact_ids(&store).contains(&"invoice-service-reads-pg".to_owned()));
+    assert!(
+        merged_twice.parse_json()["facts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|fact| {
+                fact["id"] == "invoice-service-reads-pg"
+                    && fact["subject"] == "billing-api"
+                    && fact["predicate"] == "reads"
+                    && fact["object"] == "PostgreSQL"
+            })
+    );
 
     let confirmed = review.correct(&json!({
         "action": "confirm_fact", "fact": make_edge("billing-api", "uses", "PostgreSQL"),
@@ -462,12 +492,15 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     assert_eq!(refusal["refused"], true);
     assert!(refusal["blocked_by"].as_str().is_some(), "{refusal}");
     assert!(
-        refusal["error"].as_str().unwrap().contains("merge_terms"),
+        refusal["error"]
+            .as_str()
+            .unwrap()
+            .contains("merge_entities"),
         "{refusal}"
     );
     let ontology = store.load().unwrap();
     assert_eq!(
-        ontology.label_of(&TermId::make("postgres").unwrap()),
+        ontology.label_of(&EntityId::make("postgres").unwrap()),
         "PostgreSQL"
     );
     assert!(list_fact_ids(&store).contains(&"billing-api-writes-to-postgres".to_owned()));
@@ -478,13 +511,14 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     assert_eq!(find_kind_of(&store, "postgres"), None);
     let ontology = store.load().unwrap();
     assert_eq!(
-        ontology.label_of(&TermId::make("postgres").unwrap()),
+        ontology.label_of(&EntityId::make("postgres").unwrap()),
         "PostgreSQL"
     );
-    assert!(
+    assert_eq!(
         ontology
-            .find_term(&TermId::make("invoice service").unwrap())
-            .is_none()
+            .find_raw_entity(&EntityId::make("invoice service").unwrap())
+            .and_then(|entity| entity.merged_into.clone()),
+        Some(EntityId::make("billing-api").unwrap())
     );
     assert!(list_fact_ids(&store).contains(&"billing-api-writes-to-postgres".to_owned()));
     assert!(!list_fact_ids(&store).contains(&"payments-team-owns-billing-api".to_owned()));
@@ -513,7 +547,7 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
         store
             .load()
             .unwrap()
-            .find_term(&TermId::make("payments team").unwrap())
+            .find_entity(&EntityId::make("payments team").unwrap())
             .is_none()
     );
     assert!(
@@ -525,13 +559,13 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     let log = read_judgments(&store);
     for line in [
         "viewer set_kind postgres",
-        "viewer rename_term postgres",
-        "viewer merge_terms invoice-service",
+        "viewer rename_entity postgres",
+        "viewer merge_entities invoice-service",
         "viewer confirm_fact billing-api-uses-postgres",
         "viewer add_fact billing-api-writes-to-postgres",
         "viewer reject_fact payments-team-owns-billing-api",
         "viewer undo payments-team-owns-billing-api",
-        "viewer reject_term payments-team",
+        "viewer reject_entity payments-team",
     ] {
         assert!(
             log.iter().any(|entry| entry == line),
@@ -542,7 +576,7 @@ fn every_correction_changes_the_originals_is_recorded_and_can_be_taken_back() {
     assert_eq!(
         judged
             .iter()
-            .filter(|judgment| judgment.action == "rename_term")
+            .filter(|judgment| judgment.action == "rename_entity")
             .count(),
         1
     );
@@ -616,7 +650,7 @@ fn find_definitions(store: &Store) -> Vec<String> {
     store
         .load()
         .unwrap()
-        .relation_definitions
+        .relation_schemas
         .iter()
         .map(|definition| {
             format!(
@@ -718,7 +752,7 @@ fn a_kind_and_a_relation_definition_are_renamed_described_and_removed_in_the_vie
     assert!(
         vg_build::replay_rejections(&store)
             .unwrap()
-            .definitions
+            .relations
             .contains("maintains-from-team-to-web-service")
     );
     assert!(store.list_held_facts().unwrap().is_empty());
@@ -730,7 +764,7 @@ fn a_kind_and_a_relation_definition_are_renamed_described_and_removed_in_the_vie
     assert!(
         vg_build::replay_rejections(&store)
             .unwrap()
-            .definitions
+            .relations
             .is_empty()
     );
 
@@ -854,7 +888,10 @@ fn corrections_of_an_earlier_review_can_be_taken_back_until_the_files_change_els
     assert_eq!(back.status, 200, "{}", back.body);
     assert_eq!(find_kind_of(&store, "postgres"), None);
     assert_eq!(
-        store.load().unwrap().label_of(&TermId::make("pg").unwrap()),
+        store
+            .load()
+            .unwrap()
+            .label_of(&EntityId::make("pg").unwrap()),
         "pgbouncer"
     );
     let closed = review.close();
@@ -868,7 +905,10 @@ fn corrections_of_an_earlier_review_can_be_taken_back_until_the_files_change_els
     let gone = review.take_back(2);
     assert_eq!(gone.status, 404, "{}", gone.body);
     assert_eq!(
-        store.load().unwrap().label_of(&TermId::make("pg").unwrap()),
+        store
+            .load()
+            .unwrap()
+            .label_of(&EntityId::make("pg").unwrap()),
         "pgbouncer"
     );
 }
@@ -911,27 +951,29 @@ fn make_linked_project() -> tempfile::TempDir {
             id: service.clone(),
             label: "service".into(),
             description: "A service.".into(),
+            parent: None,
         }))
         .unwrap();
     store
-        .publish_relation_definition(&Published::wrap_original(
-            RelationDefinition::make("uses", &service, &service).unwrap(),
+        .publish_relation_schema(&Published::wrap_original(
+            RelationSchema::make("uses", &service, &service).unwrap(),
         ))
         .unwrap();
     for name in ["환불", "결제", "주문"] {
         store
-            .publish_term(&Published::wrap_original(Term {
-                id: TermId::make(name).unwrap(),
+            .publish_entity(&Published::wrap_original(Entity {
+                id: EntityId::make(name).unwrap(),
                 label: name.into(),
                 aliases: vec![],
-                parent: None,
-                kind: Some(service.clone()),
+                kinds: vec![service.clone()],
+                anchors: vec![],
                 evidence: Evidence {
                     source: Source::Document {
                         path: "docs/design.md".into(),
                     },
                     quote: format!("{name} is a service"),
                 },
+                merged_into: None,
             }))
             .unwrap();
     }

@@ -8,14 +8,14 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 use vg_model::{
-    ActionDefinition, ActionId, Approver, Basis, Constraint, Evidence, Fact, FactId, Judgment,
-    Kind, KindId, Published, RelationDefinition, Rule, RuleId, Source, Term, TermId, Triple,
+    ActionDefinition, ActionId, Approver, Basis, Constraint, Entity, EntityId, Evidence, Fact,
+    FactId, Judgment, Kind, KindId, Published, RelationSchema, Rule, RuleId, Source, Triple,
 };
 use vg_store::{Sharing, Store};
 
 const VG: &str = env!("CARGO_BIN_EXE_vg");
 const SPEC: &str = "2026-12-09-refund";
-const INTENT_FILE: &str = ".vg/ontology/intent/2026-12-09-refund.ttl";
+const INTENT_FILE: &str = ".vg/ontology/intent/2026-12-09-refund.json";
 const REVERSED_LINE: &str =
     "reversed: M13 main host runsOn payment service: the frame has runs on from service to host";
 
@@ -66,20 +66,22 @@ fn publish_kind(store: &Store, name: &str) -> KindId {
             id: id.clone(),
             label: name.into(),
             description: format!("Things of {name}."),
+            parent: None,
         }))
         .unwrap();
     id
 }
 
-fn publish_term(store: &Store, name: &str, kind: &KindId) {
+fn publish_entity(store: &Store, name: &str, kind: &KindId) {
     store
-        .publish_term(&Published::wrap_original(Term {
-            id: TermId::make(name).unwrap(),
+        .publish_entity(&Published::wrap_original(Entity {
+            id: EntityId::make(name).unwrap(),
             label: name.into(),
             aliases: Vec::new(),
-            parent: None,
-            kind: Some(kind.clone()),
+            kinds: vec![kind.clone()],
+            anchors: Vec::new(),
             evidence: make_evidence(),
+            merged_into: None,
         }))
         .unwrap();
 }
@@ -91,12 +93,12 @@ fn make_project() -> tempfile::TempDir {
     let service = publish_kind(&store, "service");
     let host = publish_kind(&store, "host");
     store
-        .publish_relation_definition(&Published::wrap_original(
-            RelationDefinition::make("runs on", &service, &host).unwrap(),
+        .publish_relation_schema(&Published::wrap_original(
+            RelationSchema::make("runs on", &service, &host).unwrap(),
         ))
         .unwrap();
-    publish_term(&store, "payment service", &service);
-    publish_term(&store, "main host", &host);
+    publish_entity(&store, "payment service", &service);
+    publish_entity(&store, "main host", &host);
     dir
 }
 
@@ -171,7 +173,7 @@ fn read_intent(project: &Path, spec: &str) -> String {
     fs::read_to_string(
         project
             .join(".vg/ontology/intent")
-            .join(format!("{spec}.ttl")),
+            .join(format!("{spec}.json")),
     )
     .unwrap()
 }
@@ -222,7 +224,7 @@ fn importing_twice_or_in_another_order_gives_the_same_bytes_with_all_eight_kinds
     let text = String::from_utf8(first).unwrap();
     for kind in ["D", "I", "A", "F", "R", "X", "O", "M"] {
         assert!(
-            text.contains(&format!("vg:blockKind \"{kind}\"")),
+            text.contains(&format!("\"kind\": \"{kind}\"")),
             "no item of kind {kind}"
         );
     }
@@ -237,39 +239,40 @@ fn a_block_id_finds_the_source_place_and_at_and_two_specs_keep_their_own_items()
         &make_export("2026-12-10-later", vec![make_block("M12", &[])]),
     );
     let text = read_intent(dir.path(), SPEC);
-    let begin = text
-        .find("# vg:begin <urn:vg:intent:2026-12-09-refund-m12>")
-        .unwrap();
-    let end = text
-        .find("# vg:end <urn:vg:intent:2026-12-09-refund-m12>")
-        .unwrap();
-    let item = &text[begin..end];
-    for expected in [
-        "vg:spec \"2026-12-09-refund\"",
-        "vg:blockId \"M12\"",
-        "vg:sourceFile \"docs/specs/2026-12-09-refund/spec.html\"",
-        "vg:line 76",
-        "vg:hash \"92a3b4c5\"",
-        "vg:at \"src/refund.rs#refund\"",
-        "vg:at \"no/such/file.rs\"",
-    ] {
-        assert!(item.contains(expected), "{expected} is not in {item}");
-    }
-    assert!(text.contains("vg:at \"src/refund.rs#pay_once\""));
-    let research = &text[text
-        .find("# vg:begin <urn:vg:intent:2026-12-09-refund-x1>")
+    let parsed: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(parsed["spec"], "2026-12-09-refund");
+    let m12 = parsed["blocks"]
+        .as_array()
         .unwrap()
-        ..text
-            .find("# vg:end <urn:vg:intent:2026-12-09-refund-x1>")
-            .unwrap()];
+        .iter()
+        .find(|block| block["id"] == "M12")
+        .unwrap();
+    assert_eq!(m12["file"], "docs/specs/2026-12-09-refund/spec.html");
+    assert_eq!(m12["line"], 76);
+    assert_eq!(m12["hash"], "92a3b4c5");
+    assert!(text.contains("src/refund.rs#refund"));
+    assert!(text.contains("no/such/file.rs"));
+    assert!(text.contains("src/refund.rs#pay_once"));
+    let x1 = parsed["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|block| block["id"] == "X1")
+        .unwrap();
+    assert_eq!(x1["file"], "docs/specs/2026-12-09-refund/research/today.md");
+    let layer = Store::open(dir.path()).read_intent_layer().unwrap();
     assert!(
-        research.contains("vg:sourceFile \"docs/specs/2026-12-09-refund/research/today.md\""),
-        "{research}"
+        layer
+            .items
+            .iter()
+            .any(|item| item.iri == "urn:vg:intent:2026-12-10-later-m12")
     );
-    assert!(text.contains("vg:basedOn <urn:vg:intent:2026-12-09-refund-x1>"));
-    let later = read_intent(dir.path(), "2026-12-10-later");
-    assert!(later.contains("<urn:vg:intent:2026-12-10-later-m12> a vg:IntentItem"));
-    assert!(text.contains("<urn:vg:intent:2026-12-09-refund-m12> a vg:IntentItem"));
+    assert!(
+        layer
+            .items
+            .iter()
+            .any(|item| item.iri == "urn:vg:intent:2026-12-09-refund-m12")
+    );
 }
 
 #[test]
@@ -283,9 +286,20 @@ fn replaces_becomes_a_supersedes_link_and_a_missing_target_is_reported() {
         ],
     );
     let run = import(dir.path(), &export);
-    let text = read_intent(dir.path(), SPEC);
-    assert!(text.contains("vg:supersedes <urn:vg:intent:2026-12-09-refund-d2>"));
-    assert!(text.contains("vg:supersedes <urn:vg:intent:2026-12-01-old-d3>"));
+    let layer = Store::open(dir.path()).read_intent_layer().unwrap();
+    let d1 = layer
+        .items
+        .iter()
+        .find(|item| item.iri == "urn:vg:intent:2026-12-09-refund-d1")
+        .unwrap();
+    assert!(
+        d1.supersedes
+            .contains(&"urn:vg:intent:2026-12-09-refund-d2".to_owned())
+    );
+    assert!(
+        d1.supersedes
+            .contains(&"urn:vg:intent:2026-12-01-old-d3".to_owned())
+    );
     let missing: Vec<&str> = run
         .out
         .lines()
@@ -361,7 +375,7 @@ fn publish_rule(store: &Store) {
             },
             quote: "never force push to main".into(),
         },
-        basis: Basis::ModelExtracted,
+        basis: Basis::AgentProposed,
         blocked_example: "git push --force origin main".into(),
         allowed_example: "git push --force origin feature/x".into(),
         also_allowed: Vec::new(),
@@ -385,9 +399,9 @@ fn import_changes_no_file_outside_the_intent_folder() {
             statement: "The payment service runs on the main host.".into(),
             evidence: make_evidence(),
             triple: Some(Triple {
-                subject: TermId::make("payment service").unwrap(),
+                subject: EntityId::make("payment service").unwrap(),
                 predicate: "runs on".into(),
-                object: TermId::make("main host").unwrap(),
+                object: EntityId::make("main host").unwrap(),
             }),
             valid_from: None,
             supersedes: None,
@@ -405,13 +419,7 @@ fn import_changes_no_file_outside_the_intent_folder() {
         })
         .unwrap();
     let ontology = dir.path().join(".vg/ontology");
-    for name in [
-        "terms.ttl",
-        "facts.ttl",
-        "frame.ttl",
-        "rules.ttl",
-        "actions.ttl",
-    ] {
+    for name in ["entities.jsonl", "facts.jsonl", "frame.toml", "rules.jsonl"] {
         assert!(ontology.join(name).is_file(), "{name} is missing");
     }
     let before = read_folder(&dir.path().join(".vg"));
@@ -449,7 +457,7 @@ fn importing_again_without_a_block_warns_about_it_and_the_link_to_it() {
             "warning: 2026-12-10-later:D1 points to the removed block 2026-12-09-refund:D2",
         ]
     );
-    assert!(!read_intent(dir.path(), SPEC).contains("2026-12-09-refund-d2"));
+    assert!(!read_intent(dir.path(), SPEC).contains("\"id\": \"D2\""));
 }
 
 #[test]

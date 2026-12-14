@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use vg_model::{
-    Approver, Evidence, Fact, FactId, HeldFact, Kind, KindId, ProposalId, ProposalItem, Published,
-    RelationDefinition, Source, Term, TermId, Triple, normalize_predicate,
+    Approver, Entity, EntityId, Evidence, Fact, FactId, HeldFact, Kind, KindId, ProposalId,
+    ProposalItem, Published, RelationSchema, Source, Triple, normalize_anchor, normalize_predicate,
 };
-use vg_store::{Ontology, Store, StoredTerm, format_date, read_clock};
+use vg_store::{Ontology, Store, format_date, read_clock};
 
 use crate::BuildError;
 use crate::frame::settle_facts;
@@ -47,33 +47,43 @@ pub struct Quote {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConceptTarget {
-    Term(String),
-    NewTerm(String),
+    #[serde(alias = "term")]
+    Entity(String),
+    #[serde(alias = "new_term")]
+    NewEntity(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Correction {
     SetKind {
-        term: String,
+        #[serde(alias = "term")]
+        entity: String,
         value: String,
     },
     ProposeKind {
-        term: String,
+        #[serde(alias = "term")]
+        entity: String,
         value: String,
         #[serde(default)]
         description: String,
     },
-    RenameTerm {
-        term: String,
+    #[serde(alias = "rename_term")]
+    RenameEntity {
+        #[serde(alias = "term")]
+        entity: String,
         value: String,
     },
-    MergeTerms {
-        term: String,
+    #[serde(alias = "merge_terms")]
+    MergeEntities {
+        #[serde(alias = "term")]
+        entity: String,
         into: String,
     },
-    RejectTerm {
-        term: String,
+    #[serde(alias = "reject_term")]
+    RejectEntity {
+        #[serde(alias = "term")]
+        entity: String,
     },
     ConfirmFact {
         fact: NamedTriple,
@@ -150,6 +160,71 @@ fn is_same(a: &Triple, b: &Triple) -> bool {
         && normalize_predicate(&a.predicate) == normalize_predicate(&b.predicate)
 }
 
+pub fn merge_entities(
+    store: &Store,
+    source_id: &EntityId,
+    target_id: &EntityId,
+    by: Approver,
+    reason: &str,
+) -> Result<EntityId, BuildError> {
+    let ontology = store.load()?;
+    let canonical_source = ontology.resolve_entity_id(source_id);
+    let canonical_target = ontology.resolve_entity_id(target_id);
+    if canonical_source == canonical_target {
+        return Err(refuse("an entity cannot be merged into itself".into()));
+    }
+    let mut gone = ontology
+        .find_raw_entity(&canonical_source)
+        .ok_or_else(|| refuse(format!("there is no entity `{source_id}`")))?
+        .clone();
+    let mut kept = ontology
+        .find_raw_entity(&canonical_target)
+        .ok_or_else(|| refuse(format!("there is no entity `{target_id}`")))?
+        .clone();
+
+    for name in gone.list_names() {
+        let folded = Ontology::fold_name(name);
+        let known = Ontology::fold_name(&kept.label) == folded
+            || kept
+                .aliases
+                .iter()
+                .any(|alias| Ontology::fold_name(alias) == folded);
+        if !known {
+            kept.aliases.push(name.to_owned());
+        }
+    }
+    for kind in &gone.kinds {
+        if !kept.kinds.contains(kind) {
+            kept.kinds.push(kind.clone());
+        }
+    }
+    for anchor in &gone.anchors {
+        let clean = normalize_anchor(anchor);
+        if !clean.is_empty() && !kept.anchors.contains(&clean) {
+            kept.anchors.push(clean);
+        }
+    }
+    gone.merged_into = Some(kept.id.clone());
+
+    let kept_id = kept.id.clone();
+    store.publish_entity(&Published::wrap_original(kept))?;
+    store.publish_entity(&Published::wrap_original(gone.clone()))?;
+
+    let mut details = vec![("into", kept_id.to_string()), ("label", gone.label.clone())];
+    if !reason.trim().is_empty() {
+        details.push(("reason", reason.trim().to_owned()));
+    }
+    write_judgment(store, by, "merge_entities", gone.id.read_text(), &details)?;
+    log(
+        store,
+        "merge_entities",
+        "entity",
+        gone.id.read_text(),
+        by.read_text(),
+    )?;
+    Ok(kept_id)
+}
+
 impl Work<'_> {
     fn record(
         &mut self,
@@ -175,14 +250,11 @@ impl Work<'_> {
         Ok(())
     }
 
-    fn find_term(&self, name: &str) -> Result<&StoredTerm, BuildError> {
-        let wanted = name.trim().to_lowercase();
-        let terms = &self.ontology.terms;
-        terms
-            .iter()
-            .find(|term| term.label.to_lowercase() == wanted)
-            .or_else(|| terms.iter().find(|term| term.id.read_text() == name))
-            .ok_or_else(|| refuse(format!("there is no term named `{name}`")))
+    fn find_entity(&self, name: &str) -> Result<&Entity, BuildError> {
+        self.ontology
+            .find_named_entity(name)
+            .or_else(|| self.ontology.find_anchored_entity(name))
+            .ok_or_else(|| refuse(format!("there is no entity named `{name}`")))
     }
 
     fn resolve_triple(&self, named: &NamedTriple) -> Result<Triple, BuildError> {
@@ -190,10 +262,10 @@ impl Work<'_> {
         if predicate.is_empty() {
             return Err(refuse("the relation has no name".into()));
         }
-        let subject = self.find_term(&named.subject)?.id.clone();
-        let object = self.find_term(&named.object)?.id.clone();
+        let subject = self.find_entity(&named.subject)?.id.clone();
+        let object = self.find_entity(&named.object)?.id.clone();
         if subject == object {
-            return Err(refuse("a fact needs two different terms".into()));
+            return Err(refuse("a fact needs two different entities".into()));
         }
         Ok(Triple {
             subject,
@@ -214,9 +286,14 @@ impl Work<'_> {
     fn find_fact(&self, named: &NamedTriple) -> Result<(Fact, bool), BuildError> {
         let triple = self.resolve_triple(named)?;
         let is = |fact: &&Fact| {
-            fact.triple
-                .as_ref()
-                .is_some_and(|own| is_same(own, &triple))
+            fact.triple.as_ref().is_some_and(|own| {
+                let normalized = Triple {
+                    subject: self.ontology.resolve_entity_id(&own.subject),
+                    predicate: own.predicate.clone(),
+                    object: self.ontology.resolve_entity_id(&own.object),
+                };
+                is_same(&normalized, &triple)
+            })
         };
         if let Some(fact) = self.ontology.facts.iter().find(is) {
             return Ok((fact.clone(), false));
@@ -230,15 +307,30 @@ impl Work<'_> {
     }
 
     fn has_fact(&self, triple: &Triple) -> bool {
+        let wanted = Triple {
+            subject: self.ontology.resolve_entity_id(&triple.subject),
+            predicate: triple.predicate.clone(),
+            object: self.ontology.resolve_entity_id(&triple.object),
+        };
         self.ontology
             .facts
             .iter()
             .chain(self.held.iter().map(|held| &held.fact))
-            .any(|fact| fact.triple.as_ref().is_some_and(|own| is_same(own, triple)))
+            .any(|fact| {
+                fact.triple.as_ref().is_some_and(|own| {
+                    let normalized = Triple {
+                        subject: self.ontology.resolve_entity_id(&own.subject),
+                        predicate: own.predicate.clone(),
+                        object: self.ontology.resolve_entity_id(&own.object),
+                    };
+                    is_same(&normalized, &wanted)
+                })
+            })
     }
 
-    fn put_term(&self, term: Term) -> Result<(), BuildError> {
-        self.store.publish_term(&Published::wrap_original(term))?;
+    fn put_entity(&self, entity: Entity) -> Result<(), BuildError> {
+        self.store
+            .publish_entity(&Published::wrap_original(entity))?;
         Ok(())
     }
 
@@ -253,29 +345,32 @@ impl Work<'_> {
         Ok(())
     }
 
-    fn drop_waiting_choice(&self, id: &TermId) {
-        if let Ok(proposal) = ProposalId::make(&format!("kind of {id}")) {
-            let _ = self.store.take_proposal(&proposal);
-        }
-    }
-
     fn set_kind(&mut self, name: &str, value: &str) -> Result<(), BuildError> {
-        let mut term = self.find_term(name)?.make_term();
+        let mut entity = self.find_entity(name)?.clone();
         let wanted = value.trim().to_lowercase();
-        let kind = if wanted.is_empty() {
-            None
+        let next_kinds = if wanted.is_empty() {
+            Vec::new()
         } else {
-            Some(self.find_kind(value)?.id.clone())
+            vec![self.find_kind(value)?.id.clone()]
         };
-        let name_kind = |kind: &Option<vg_model::KindId>| {
-            kind.as_ref()
-                .map_or_else(|| "none".to_owned(), ToString::to_string)
+        let format_kinds = |kinds: &[KindId]| {
+            if kinds.is_empty() {
+                "none".to_owned()
+            } else {
+                kinds
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
         };
-        let details = [("from", name_kind(&term.kind)), ("to", name_kind(&kind))];
-        term.kind = kind;
-        let id = term.id.clone();
-        self.put_term(term)?;
-        self.drop_waiting_choice(&id);
+        let details = [
+            ("from", format_kinds(&entity.kinds)),
+            ("to", format_kinds(&next_kinds)),
+        ];
+        entity.kinds = next_kinds;
+        let id = entity.id.clone();
+        self.put_entity(entity)?;
         self.record("set_kind", id.read_text(), &details)
     }
 
@@ -288,29 +383,29 @@ impl Work<'_> {
             .ok_or_else(|| refuse(format!("there is no kind named `{name}`")))
     }
 
-    fn find_definition(&self, named: &NamedDefinition) -> Result<&RelationDefinition, BuildError> {
+    fn find_schema(&self, named: &NamedDefinition) -> Result<&RelationSchema, BuildError> {
         let from = self.find_kind(&named.from)?.id.clone();
         let to = self.find_kind(&named.to)?.id.clone();
         let key = normalize_predicate(&named.predicate);
         self.ontology
-            .relation_definitions
+            .relation_schemas
             .iter()
-            .find(|definition| {
-                definition.from == from
-                    && definition.to == to
-                    && normalize_predicate(&definition.predicate) == key
+            .find(|schema| {
+                schema.from == from
+                    && schema.to == to
+                    && normalize_predicate(&schema.predicate) == key
             })
             .ok_or_else(|| {
                 refuse(format!(
-                    "there is no relation definition `{}`",
+                    "there is no relation schema `{}`",
                     named.format_text()
                 ))
             })
     }
 
-    fn put_definition(&self, definition: RelationDefinition) -> Result<(), BuildError> {
+    fn put_schema(&self, schema: RelationSchema) -> Result<(), BuildError> {
         self.store
-            .publish_relation_definition(&Published::wrap_original(definition))?;
+            .publish_relation_schema(&Published::wrap_original(schema))?;
         Ok(())
     }
 
@@ -327,29 +422,17 @@ impl Work<'_> {
                     }
                     None => false,
                 },
-                ProposalItem::RelationDefinition { definition, .. }
-                    if &definition.from == old || &definition.to == old =>
+                ProposalItem::RelationSchema { schema, .. }
+                    if &schema.from == old || &schema.to == old =>
                 {
                     match new {
                         Some(new) => {
-                            *definition = swap_kind(definition, old, &new.id)?;
-                            waiting.id = ProposalId::make(&format!("relation {}", definition.id))?;
+                            *schema = swap_kind(schema, old, &new.id)?;
+                            waiting.id = ProposalId::make(&format!("relation {}", schema.id))?;
                             true
                         }
                         None => false,
                     }
-                }
-                ProposalItem::KindChoice {
-                    by_embedding,
-                    by_model,
-                    ..
-                } if by_embedding.as_ref() == Some(old) || by_model.as_ref() == Some(old) => {
-                    for side in [&mut *by_embedding, &mut *by_model] {
-                        if side.as_ref() == Some(old) {
-                            *side = new.map(|new| new.id.clone());
-                        }
-                    }
-                    by_embedding != by_model
                 }
                 _ => continue,
             };
@@ -363,21 +446,34 @@ impl Work<'_> {
 
     fn move_kind(&self, old: &KindId, new: Option<&Kind>) -> Result<usize, BuildError> {
         let mut moved = 0;
-        for term in &self.ontology.terms {
-            if term.kind.as_ref() == Some(old) {
-                let mut changed = term.make_term();
-                changed.kind = new.map(|new| new.id.clone());
-                self.put_term(changed)?;
+        for entity in &self.ontology.entities {
+            if entity.kinds.contains(old) {
+                let mut changed = entity.clone();
+                changed.kinds.retain(|kind| kind != old);
+                if let Some(new) = new
+                    && !changed.kinds.contains(&new.id)
+                {
+                    changed.kinds.push(new.id.clone());
+                }
+                self.put_entity(changed)?;
                 moved += 1;
             }
         }
-        for definition in &self.ontology.relation_definitions {
-            if &definition.from != old && &definition.to != old {
+        for kind in &self.ontology.kinds {
+            if kind.parent.as_ref() == Some(old) {
+                let mut changed = kind.clone();
+                changed.parent = new.map(|new| new.id.clone());
+                self.store
+                    .publish_kind(&Published::wrap_original(changed))?;
+            }
+        }
+        for schema in &self.ontology.relation_schemas {
+            if &schema.from != old && &schema.to != old {
                 continue;
             }
-            self.store.remove_relation_definition(&definition.id)?;
+            self.store.remove_relation_schema(&schema.id)?;
             if let Some(new) = new {
-                self.put_definition(swap_kind(definition, old, &new.id)?)?;
+                self.put_schema(swap_kind(schema, old, &new.id)?)?;
             }
         }
         self.move_kind_in_proposals(old, new)?;
@@ -397,6 +493,7 @@ impl Work<'_> {
             id: KindId::make(value)?,
             label: value.to_owned(),
             description: old.description.clone(),
+            parent: old.parent.clone(),
         };
         let wanted = value.to_lowercase();
         let taken = self.ontology.kinds.iter().find(|other| {
@@ -404,7 +501,7 @@ impl Work<'_> {
         });
         if let Some(other) = taken {
             return Err(refuse(format!(
-                "`{value}` already names the kind `{}`. Give the terms that kind instead",
+                "`{value}` already names the kind `{}`. Give the entities that kind instead",
                 other.label
             )));
         }
@@ -443,18 +540,18 @@ impl Work<'_> {
 
     fn remove_kind(&mut self, name: &str) -> Result<(), BuildError> {
         let old = self.find_kind(name)?.clone();
-        let terms = self.move_kind(&old.id, None)?;
+        let entities = self.move_kind(&old.id, None)?;
         self.store.remove_kind(&old.id)?;
         self.record(
             "remove_kind",
             old.id.read_text(),
-            &[("label", old.label), ("terms", terms.to_string())],
+            &[("label", old.label), ("entities", entities.to_string())],
         )
     }
 
     fn rename_predicate_in_facts(
         &self,
-        old: &RelationDefinition,
+        old: &RelationSchema,
         value: &str,
     ) -> Result<usize, BuildError> {
         let key = normalize_predicate(&old.predicate);
@@ -462,12 +559,10 @@ impl Work<'_> {
             let Some(triple) = fact.triple.as_ref() else {
                 return Ok(None);
             };
-            let ends = (
-                self.ontology.find_kind_of(&triple.subject),
-                self.ontology.find_kind_of(&triple.object),
-            );
-            let fits = ends == (Some(&old.from), Some(&old.to))
-                || ends == (Some(&old.to), Some(&old.from));
+            let from_kinds = self.ontology.list_expanded_kinds_of(&triple.subject);
+            let to_kinds = self.ontology.list_expanded_kinds_of(&triple.object);
+            let fits = (from_kinds.contains(&old.from) && to_kinds.contains(&old.to))
+                || (to_kinds.contains(&old.from) && from_kinds.contains(&old.to));
             if !fits || normalize_predicate(&triple.predicate) != key {
                 return Ok(None);
             }
@@ -532,17 +627,19 @@ impl Work<'_> {
         if value.is_empty() {
             return Err(refuse("the new name is empty".into()));
         }
-        let old = self.find_definition(named)?.clone();
+        let old = self.find_schema(named)?.clone();
         if old.predicate == value {
             return Err(refuse("the relation has this name already".into()));
         }
-        let new = RelationDefinition {
+        let new = RelationSchema {
             description: old.description.clone(),
-            ..RelationDefinition::make(value, &old.from, &old.to)?
+            inverse: old.inverse.clone(),
+            forbidden: old.forbidden,
+            ..RelationSchema::make(value, &old.from, &old.to)?
         };
         let taken = self
             .ontology
-            .relation_definitions
+            .relation_schemas
             .iter()
             .any(|other| other.id != old.id && other.id == new.id);
         if taken {
@@ -551,8 +648,8 @@ impl Work<'_> {
                 old.from, old.to
             )));
         }
-        self.store.remove_relation_definition(&old.id)?;
-        self.put_definition(new.clone())?;
+        self.store.remove_relation_schema(&old.id)?;
+        self.put_schema(new.clone())?;
         let facts = self.rename_predicate_in_facts(&old, value)?;
         self.record(
             "rename_relation",
@@ -571,14 +668,14 @@ impl Work<'_> {
         named: &NamedDefinition,
         value: &str,
     ) -> Result<(), BuildError> {
-        let mut definition = self.find_definition(named)?.clone();
+        let mut schema = self.find_schema(named)?.clone();
         let value = value.trim();
-        if definition.description == value {
+        if schema.description == value {
             return Err(refuse("the relation has this description already".into()));
         }
-        let old = std::mem::replace(&mut definition.description, value.to_owned());
-        let id = definition.id.clone();
-        self.put_definition(definition)?;
+        let old = std::mem::replace(&mut schema.description, value.to_owned());
+        let id = schema.id.clone();
+        self.put_schema(schema)?;
         self.record(
             "describe_relation",
             id.read_text(),
@@ -587,8 +684,8 @@ impl Work<'_> {
     }
 
     fn remove_relation(&mut self, named: &NamedDefinition) -> Result<(), BuildError> {
-        let old = self.find_definition(named)?.clone();
-        self.store.remove_relation_definition(&old.id)?;
+        let old = self.find_schema(named)?.clone();
+        self.store.remove_relation_schema(&old.id)?;
         if let Ok(waiting) = ProposalId::make(&format!("relation {}", old.id)) {
             let _ = self.store.take_proposal(&waiting);
         }
@@ -691,140 +788,119 @@ impl Work<'_> {
         value: &str,
         description: &str,
     ) -> Result<(), BuildError> {
-        let term = self.find_term(name)?.id.clone();
-        crate::frame::withdraw_term_from_proposed_kinds(self.store, &term)?;
+        let entity = self.find_entity(name)?.id.clone();
+        crate::frame::withdraw_entity_from_proposed_kinds(self.store, &entity)?;
         crate::frame::propose_stated_kind(
             self.store,
             value,
             description,
-            &[term.to_string()],
+            None,
+            &[entity.to_string()],
             self.by,
         )?;
         self.recorded.push(Recorded {
             at: read_clock(),
             action: "propose_kind".into(),
-            target: term.to_string(),
+            target: entity.to_string(),
         });
         Ok(())
     }
 
-    fn rename_term(&mut self, name: &str, value: &str) -> Result<(), BuildError> {
+    fn rename_entity(&mut self, name: &str, value: &str) -> Result<(), BuildError> {
         let value = value.trim();
         if value.is_empty() {
             return Err(refuse("the new name is empty".into()));
         }
-        let mut term = self.find_term(name)?.make_term();
-        let wanted = value.to_lowercase();
-        let taken = self.ontology.terms.iter().find(|other| {
-            other.id != term.id && other.list_names().any(|name| name.to_lowercase() == wanted)
+        let mut entity = self.find_entity(name)?.clone();
+        let wanted = Ontology::fold_name(value);
+        let taken = self.ontology.list_active_entities().find(|other| {
+            other.id != entity.id
+                && other
+                    .list_names()
+                    .any(|known| Ontology::fold_name(known) == wanted)
         });
         if let Some(other) = taken {
             return Err(refuse(format!(
-                "`{value}` already names the term `{}`. Merge the two instead",
+                "`{value}` already names the entity `{}`. Merge the two instead",
                 other.label
             )));
         }
-        let old = std::mem::replace(&mut term.label, value.to_owned());
-        term.aliases.retain(|alias| alias.to_lowercase() != wanted);
-        if old != value && !term.aliases.contains(&old) {
-            term.aliases.push(old.clone());
+        let old = std::mem::replace(&mut entity.label, value.to_owned());
+        entity
+            .aliases
+            .retain(|alias| Ontology::fold_name(alias) != wanted);
+        if old != value && !entity.aliases.contains(&old) {
+            entity.aliases.push(old.clone());
         }
-        let id = term.id.clone();
-        self.put_term(term)?;
+        let id = entity.id.clone();
+        self.put_entity(entity)?;
         self.record(
-            "rename_term",
+            "rename_entity",
             id.read_text(),
             &[("from", old), ("to", value.to_owned())],
         )
     }
 
-    fn move_fact(&self, fact: &Fact, from: &TermId, to: &TermId) -> Option<Option<Fact>> {
-        let triple = fact.triple.as_ref()?;
-        if &triple.subject != from && &triple.object != from {
-            return None;
+    fn merge_entity_names(&mut self, name: &str, into: &str) -> Result<(), BuildError> {
+        let gone = self.find_entity(name)?.id.clone();
+        let kept = self.find_entity(into)?.id.clone();
+        if gone == kept {
+            return Err(refuse("an entity cannot be merged into itself".into()));
         }
-        let swap = |id: &TermId| if id == from { to.clone() } else { id.clone() };
-        let new = Triple {
-            subject: swap(&triple.subject),
-            predicate: triple.predicate.clone(),
-            object: swap(&triple.object),
-        };
-        if new.subject == new.object {
-            return Some(None);
-        }
-        let id = FactId::make_for_triple(&new).ok()?;
-        Some(Some(Fact {
-            id,
-            statement: self.format_statement(&new),
-            triple: Some(new),
-            ..fact.clone()
-        }))
-    }
-
-    fn merge_terms(&mut self, name: &str, into: &str) -> Result<(), BuildError> {
-        let gone = self.find_term(name)?.clone();
-        let mut kept = self.find_term(into)?.make_term();
-        if gone.id == kept.id {
-            return Err(refuse("a term cannot be merged into itself".into()));
-        }
-        for name in gone.list_names() {
-            let known = name.to_lowercase() == kept.label.to_lowercase()
-                || kept.aliases.iter().any(|alias| alias == name);
-            if !known {
-                kept.aliases.push(name.clone());
-            }
-        }
-        if kept.parent.as_ref() == Some(&gone.id) {
-            kept.parent = gone.parent.clone().filter(|parent| parent != &kept.id);
-        }
-        let kept_id = kept.id.clone();
-        self.put_term(kept)?;
-        for other in &self.ontology.terms {
-            if other.id != kept_id && other.id != gone.id && other.parent.as_ref() == Some(&gone.id)
-            {
-                let mut child = other.make_term();
-                child.parent = Some(kept_id.clone());
-                self.put_term(child)?;
-            }
-        }
-        self.store.remove_term(&gone.id)?;
-        self.drop_waiting_choice(&gone.id);
-        self.ontology = self.store.load()?;
-        let mut seen: Vec<FactId> = Vec::new();
-        for fact in self.ontology.facts.clone() {
-            match self.move_fact(&fact, &gone.id, &kept_id) {
-                None => seen.push(fact.id),
-                Some(new) => {
-                    self.store.remove_fact(&fact.id)?;
-                    if let Some(new) = new.filter(|new| !seen.contains(&new.id)) {
-                        seen.push(new.id.clone());
-                        self.put_fact(new)?;
-                    }
+        if self.quiet {
+            let mut source = self
+                .ontology
+                .find_raw_entity(&gone)
+                .cloned()
+                .ok_or_else(|| refuse(format!("there is no entity `{gone}`")))?;
+            let mut target = self
+                .ontology
+                .find_raw_entity(&kept)
+                .cloned()
+                .ok_or_else(|| refuse(format!("there is no entity `{kept}`")))?;
+            for alias in source.list_names() {
+                let folded = Ontology::fold_name(alias);
+                let known = Ontology::fold_name(&target.label) == folded
+                    || target
+                        .aliases
+                        .iter()
+                        .any(|known| Ontology::fold_name(known) == folded);
+                if !known {
+                    target.aliases.push(alias.to_owned());
                 }
             }
-        }
-        for held in self.held.clone() {
-            if let Some(new) = self.move_fact(&held.fact, &gone.id, &kept_id) {
-                self.store.release_held(&held.fact.id)?;
-                if let Some(new) = new.filter(|new| !seen.contains(&new.id)) {
-                    seen.push(new.id.clone());
-                    self.store.hold_fact(&HeldFact { fact: new, ..held })?;
+            for kind in &source.kinds {
+                if !target.kinds.contains(kind) {
+                    target.kinds.push(kind.clone());
                 }
             }
+            for anchor in &source.anchors {
+                let clean = normalize_anchor(anchor);
+                if !clean.is_empty() && !target.anchors.contains(&clean) {
+                    target.anchors.push(clean);
+                }
+            }
+            source.merged_into = Some(target.id.clone());
+            self.put_entity(target)?;
+            self.put_entity(source)?;
+        } else {
+            merge_entities(self.store, &gone, &kept, self.by, "")?;
         }
-        self.record(
-            "merge_terms",
-            gone.id.read_text(),
-            &[("into", kept_id.to_string()), ("label", gone.label.clone())],
-        )
+        self.recorded.push(Recorded {
+            at: read_clock(),
+            action: "merge_entities".into(),
+            target: gone.to_string(),
+        });
+        Ok(())
     }
 
-    fn reject_term(&mut self, name: &str) -> Result<(), BuildError> {
-        let gone = self.find_term(name)?.clone();
+    fn reject_entity(&mut self, name: &str) -> Result<(), BuildError> {
+        let gone = self.find_entity(name)?.clone();
         let touches = |fact: &Fact| {
-            fact.triple
-                .as_ref()
-                .is_some_and(|triple| triple.subject == gone.id || triple.object == gone.id)
+            fact.triple.as_ref().is_some_and(|triple| {
+                self.ontology.resolve_entity_id(&triple.subject) == gone.id
+                    || self.ontology.resolve_entity_id(&triple.object) == gone.id
+            })
         };
         for fact in self.ontology.facts.iter().filter(|fact| touches(fact)) {
             self.store.remove_fact(&fact.id)?;
@@ -832,17 +908,9 @@ impl Work<'_> {
         for held in self.held.iter().filter(|held| touches(&held.fact)) {
             self.store.release_held(&held.fact.id)?;
         }
-        for other in &self.ontology.terms {
-            if other.parent.as_ref() == Some(&gone.id) {
-                let mut child = other.make_term();
-                child.parent = None;
-                self.put_term(child)?;
-            }
-        }
-        self.store.remove_term(&gone.id)?;
-        self.drop_waiting_choice(&gone.id);
+        self.store.remove_entity(&gone.id)?;
         self.record(
-            "reject_term",
+            "reject_entity",
             gone.id.read_text(),
             &[("label", gone.label.clone())],
         )
@@ -917,10 +985,10 @@ impl Work<'_> {
                 "the concept map has no concept `{concept}`"
             )));
         }
-        if let Some(term) = self.ontology.find_named_term(concept) {
+        if let Some(entity) = self.ontology.find_named_entity(concept) {
             return Err(refuse(format!(
-                "the concept `{concept}` already matches the term `{}`",
-                term.label
+                "the concept `{concept}` already matches the entity `{}`",
+                entity.label
             )));
         }
         Ok(concept.to_owned())
@@ -945,53 +1013,55 @@ impl Work<'_> {
     ) -> Result<(), BuildError> {
         let concept = self.find_unbound_concept(concept)?;
         match to {
-            ConceptTarget::Term(name) => {
-                let mut term = self
+            ConceptTarget::Entity(name) => {
+                let mut entity = self
                     .ontology
-                    .find_named_term(name)
-                    .ok_or_else(|| refuse(format!("there is no term named `{}`", name.trim())))?
-                    .make_term();
-                term.aliases.push(concept.clone());
-                let id = term.id.clone();
-                self.put_term(term)?;
+                    .find_named_entity(name)
+                    .ok_or_else(|| refuse(format!("there is no entity named `{}`", name.trim())))?
+                    .clone();
+                entity.aliases.push(concept.clone());
+                let id = entity.id.clone();
+                self.put_entity(entity)?;
                 self.record(
                     "bind_concept",
                     &concept,
                     &[
                         ("concept", concept.clone()),
-                        ("term", id.to_string()),
+                        ("entity", id.to_string()),
                         ("created", "false".to_owned()),
                         ("words", words.trim().to_owned()),
                     ],
                 )
             }
-            ConceptTarget::NewTerm(kind_name) => {
+            ConceptTarget::NewEntity(kind_name) => {
                 let kind_name = kind_name.trim();
                 if kind_name.is_empty() {
-                    return Err(refuse("name the kind of the new term".into()));
+                    return Err(refuse("name the kind of the new entity".into()));
                 }
-                let id = TermId::make(&concept)?;
-                if let Some(other) = self.ontology.find_term(&id) {
+                let id = EntityId::make(&concept)?;
+                if let Some(other) = self.ontology.find_raw_entity(&id) {
                     return Err(refuse(format!(
-                        "the new term `{concept}` would have the id `{id}`, and the term `{}` has it already",
+                        "the new entity `{concept}` would have the id `{id}`, and `{}` has it already",
                         other.label
                     )));
                 }
                 let kind = self.find_kind(kind_name).ok().map(|kind| kind.id.clone());
                 let known = kind.is_some();
-                self.put_term(Term {
+                self.put_entity(Entity {
                     id: id.clone(),
                     label: concept.clone(),
                     aliases: Vec::new(),
-                    parent: None,
-                    kind,
+                    kinds: kind.into_iter().collect(),
+                    anchors: Vec::new(),
                     evidence: self.make_stated_evidence(words)?,
+                    merged_into: None,
                 })?;
                 if !known {
                     crate::frame::propose_stated_kind(
                         self.store,
                         kind_name,
                         "",
+                        None,
                         &[id.to_string()],
                         self.by,
                     )?;
@@ -1001,7 +1071,7 @@ impl Work<'_> {
                     &concept,
                     &[
                         ("concept", concept.clone()),
-                        ("term", id.to_string()),
+                        ("entity", id.to_string()),
                         ("kind", kind_name.to_owned()),
                         ("created", "true".to_owned()),
                         ("words", words.trim().to_owned()),
@@ -1044,18 +1114,16 @@ impl Work<'_> {
 }
 
 fn swap_kind(
-    definition: &RelationDefinition,
+    schema: &RelationSchema,
     old: &KindId,
     new: &KindId,
-) -> Result<RelationDefinition, BuildError> {
+) -> Result<RelationSchema, BuildError> {
     let swap = |id: &KindId| if id == old { new.clone() } else { id.clone() };
-    Ok(RelationDefinition {
-        description: definition.description.clone(),
-        ..RelationDefinition::make(
-            &definition.predicate,
-            &swap(&definition.from),
-            &swap(&definition.to),
-        )?
+    Ok(RelationSchema {
+        description: schema.description.clone(),
+        inverse: schema.inverse.clone(),
+        forbidden: schema.forbidden,
+        ..RelationSchema::make(&schema.predicate, &swap(&schema.from), &swap(&schema.to))?
     })
 }
 
@@ -1080,6 +1148,7 @@ pub fn replace_fact(
     let new = work.find_published(new)?;
     let old = work.find_published(old)?;
     work.mark_replaced(new.clone(), &old)?;
+    vg_reason::compile_store(store)?;
     Ok((new, old))
 }
 
@@ -1103,15 +1172,15 @@ fn apply(
 ) -> Result<Vec<Recorded>, BuildError> {
     let mut work = open_work(store, by, quiet)?;
     match correction {
-        Correction::SetKind { term, value } => work.set_kind(term, value)?,
+        Correction::SetKind { entity, value } => work.set_kind(entity, value)?,
         Correction::ProposeKind {
-            term,
+            entity,
             value,
             description,
-        } => work.propose_kind(term, value, description)?,
-        Correction::RenameTerm { term, value } => work.rename_term(term, value)?,
-        Correction::MergeTerms { term, into } => work.merge_terms(term, into)?,
-        Correction::RejectTerm { term } => work.reject_term(term)?,
+        } => work.propose_kind(entity, value, description)?,
+        Correction::RenameEntity { entity, value } => work.rename_entity(entity, value)?,
+        Correction::MergeEntities { entity, into } => work.merge_entity_names(entity, into)?,
+        Correction::RejectEntity { entity } => work.reject_entity(entity)?,
         Correction::ConfirmFact { fact } => work.confirm_fact(fact)?,
         Correction::RejectFact { fact } => work.reject_fact(fact)?,
         Correction::ChangeFact { fact, to } => work.change_fact(fact, to)?,
@@ -1128,15 +1197,16 @@ fn apply(
         Correction::BindConcept { concept, to, words } => work.bind_concept(concept, to, words)?,
     }
     settle_facts(store)?;
+    vg_reason::compile_store(store)?;
     Ok(work.recorded)
 }
 
 pub fn undo(store: &Store, recorded: &[Recorded], by: Approver) -> Result<(), BuildError> {
     for made in recorded {
         if made.action == "propose_kind"
-            && let Ok(term) = TermId::make(&made.target)
+            && let Ok(entity) = EntityId::make(&made.target)
         {
-            crate::frame::withdraw_term_from_proposed_kinds(store, &term)?;
+            crate::frame::withdraw_entity_from_proposed_kinds(store, &entity)?;
         }
         write_judgment(
             store,
@@ -1151,6 +1221,7 @@ pub fn undo(store: &Store, recorded: &[Recorded], by: Approver) -> Result<(), Bu
         log(store, "undo", "correction", &made.target, &made.action)?;
     }
     settle_facts(store)?;
+    vg_reason::compile_store(store)?;
     Ok(())
 }
 
@@ -1159,27 +1230,28 @@ pub fn unbind(store: &Store, concept: &str, by: Approver) -> Result<Recorded, Bu
     let bound = crate::frame::list_judgments_in_force(store)?
         .into_iter()
         .rfind(|judgment| judgment.action == "bind_concept" && judgment.target == concept)
-        .ok_or_else(|| refuse(format!("the concept `{concept}` is not bound to a term")))?;
-    let term = bound
+        .ok_or_else(|| refuse(format!("the concept `{concept}` is not bound to an entity")))?;
+    let entity = bound
         .details
-        .get("term")
-        .map(|text| TermId::make(text))
+        .get("entity")
+        .or_else(|| bound.details.get("term"))
+        .map(|text| EntityId::make(text))
         .transpose()?;
-    if let Some(term) = term {
+    if let Some(entity) = entity {
         if bound
             .details
             .get("created")
             .is_some_and(|text| text == "true")
         {
-            crate::frame::withdraw_term_from_proposed_kinds(store, &term)?;
-            store.remove_term(&term)?;
-        } else if let Some(stored) = store.load()?.find_term(&term) {
+            crate::frame::withdraw_entity_from_proposed_kinds(store, &entity)?;
+            store.remove_entity(&entity)?;
+        } else if let Some(stored) = store.load()?.find_entity(&entity) {
             let wanted = Ontology::fold_name(concept);
-            let mut changed = stored.make_term();
+            let mut changed = stored.clone();
             changed
                 .aliases
                 .retain(|alias| Ontology::fold_name(alias.trim()) != wanted);
-            store.publish_term(&Published::wrap_original(changed))?;
+            store.publish_entity(&Published::wrap_original(changed))?;
         }
     }
     let made = Recorded {

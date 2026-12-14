@@ -1,10 +1,10 @@
-use vg_model::{BlockKind, KindId, SpecBlock, SpecExport, TermId, Triple};
-use vg_store::{FrameVerdict, Ontology, StoredTerm};
+use vg_model::{BlockKind, Entity, EntityId, KindId, SpecBlock, SpecExport, Triple};
+use vg_store::{FrameVerdict, Ontology};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unresolved {
     NoField(String),
-    NoTerm(String),
+    NoEntity(String),
     NoKind(String),
 }
 
@@ -12,14 +12,15 @@ impl Unresolved {
     fn describe(&self) -> String {
         match self {
             Self::NoField(field) => format!("the block has no {field} field"),
-            Self::NoTerm(name) => format!("no term is named {name}"),
-            Self::NoKind(name) => format!("the term {name} has no kind"),
+            Self::NoEntity(name) => format!("no entity is named {name}"),
+            Self::NoKind(name) => format!("the entity {name} has no kind"),
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RelationVerdict {
+    Forbidden { from: KindId, to: KindId },
     Reversed { from: KindId, to: KindId },
     Undefined { from: KindId, to: KindId },
     NoDefinition,
@@ -30,9 +31,10 @@ impl RelationVerdict {
     #[must_use]
     pub fn read_name(&self) -> &'static str {
         match self {
+            Self::Forbidden { .. } => "forbidden",
             Self::Reversed { .. } => "reversed",
             Self::Undefined { .. } => "undefined between kinds",
-            Self::NoDefinition => "no relation definition",
+            Self::NoDefinition => "no relation schema",
             Self::Unchecked(_) => "unchecked",
         }
     }
@@ -59,6 +61,9 @@ impl RelationFinding {
         };
         let predicate = split_relation_name(&self.rel);
         let detail = match &self.verdict {
+            RelationVerdict::Forbidden { from, to } => {
+                format!("the frame forbids {predicate} from {from} to {to}")
+            }
             RelationVerdict::Reversed { from, to } => {
                 format!("the frame has {predicate} from {from} to {to}")
             }
@@ -131,38 +136,38 @@ fn read_field<'a>(block: &'a SpecBlock, name: &str) -> &'a str {
         .map_or("", |field| field.value.trim())
 }
 
-pub(crate) fn find_term<'a>(ontology: &'a Ontology, name: &str) -> Option<&'a StoredTerm> {
-    ontology.find_named_term(name)
+pub(crate) fn find_entity<'a>(ontology: &'a Ontology, name: &str) -> Option<&'a Entity> {
+    ontology.find_named_entity(name)
 }
 
-fn resolve_term<'a>(
+fn resolve_entity<'a>(
     ontology: &'a Ontology,
     field: &str,
     name: &str,
     reasons: &mut Vec<Unresolved>,
-) -> Option<&'a TermId> {
+) -> Option<&'a EntityId> {
     if name.is_empty() {
         reasons.push(Unresolved::NoField(field.to_owned()));
         return None;
     }
-    let Some(term) = find_term(ontology, name) else {
-        reasons.push(Unresolved::NoTerm(name.to_owned()));
+    let Some(entity) = find_entity(ontology, name) else {
+        reasons.push(Unresolved::NoEntity(name.to_owned()));
         return None;
     };
-    if term.kind.is_none() {
+    if entity.kinds.is_empty() {
         reasons.push(Unresolved::NoKind(name.to_owned()));
         return None;
     }
-    Some(&term.id)
+    Some(&entity.id)
 }
 
 fn judge(ontology: &Ontology, from: &str, rel: &str, to: &str) -> Option<RelationVerdict> {
     let mut reasons = Vec::new();
-    let subject = resolve_term(ontology, "from", from, &mut reasons);
+    let subject = resolve_entity(ontology, "from", from, &mut reasons);
     if rel.is_empty() {
         reasons.push(Unresolved::NoField(String::from("rel")));
     }
-    let object = resolve_term(ontology, "to", to, &mut reasons);
+    let object = resolve_entity(ontology, "to", to, &mut reasons);
     let (Some(subject), Some(object), true) = (subject, object, reasons.is_empty()) else {
         return Some(RelationVerdict::Unchecked(reasons));
     };
@@ -173,9 +178,13 @@ fn judge(ontology: &Ontology, from: &str, rel: &str, to: &str) -> Option<Relatio
     };
     match ontology.check_against_frame(&triple) {
         FrameVerdict::Fits => None,
-        FrameVerdict::Reversed { definition } => Some(RelationVerdict::Reversed {
-            from: definition.from,
-            to: definition.to,
+        FrameVerdict::Forbidden { schema } => Some(RelationVerdict::Forbidden {
+            from: schema.from,
+            to: schema.to,
+        }),
+        FrameVerdict::Reversed { schema } => Some(RelationVerdict::Reversed {
+            from: schema.from,
+            to: schema.to,
         }),
         FrameVerdict::Undefined { from, to } => Some(RelationVerdict::Undefined { from, to }),
         FrameVerdict::Unchecked => Some(RelationVerdict::NoDefinition),

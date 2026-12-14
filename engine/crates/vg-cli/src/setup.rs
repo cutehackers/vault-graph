@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use anyhow::Context as _;
 use serde_json::{Map, Value, json};
@@ -689,53 +688,11 @@ fn check_merge_leftovers(report: &mut Report, store: &Store) {
                     "{item} is in .vg/ontology/{file} twice, because two branches changed the same item"
                 ),
                 &format!(
-                                        "open .vg/ontology/{file} and delete one of the two blocks from `# vg:begin <{item}>` to `# vg:end <{item}>`. Then run `vg verify`."
-                ),
-            ),
-            OriginalProblem::Mixed { file, item } => report.fail(
-                &format!(
-                    "the block of {item} in .vg/ontology/{file} holds two versions, because two branches changed the same item"
-                ),
-                &format!(
-                    "open .vg/ontology/{file}. Between `# vg:begin <{item}>` and `# vg:end <{item}>` some lines appear twice, once per branch. Delete the lines of the version you do not want, so that one `vg:definition` line is left. Then run `vg verify`."
+                    "open .vg/ontology/{file} and remove the duplicate line for {item}. Then run `vg verify`."
                 ),
             ),
         }
     }
-}
-
-const RETIRED_NAMES: [&str; 3] = ["vg:Concept", "urn:vg:concept:", "vg:RelationDef "];
-
-fn list_files_with_retired_names(store: &Store) -> Vec<String> {
-    let folder = store.locate_root().join("ontology");
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return Vec::new();
-    };
-    let mut files: Vec<String> = entries
-        .flatten()
-        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "ttl"))
-        .filter(|entry| {
-            std::fs::read_to_string(entry.path())
-                .is_ok_and(|text| RETIRED_NAMES.iter().any(|name| text.contains(name)))
-        })
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect();
-    files.sort();
-    files
-}
-
-fn check_retired_names(report: &mut Report, store: &Store) {
-    let files = list_files_with_retired_names(store);
-    if files.is_empty() {
-        return;
-    }
-    report.warn(
-        &format!(
-            "{} in .vg/ontology was written before terms were renamed (`vg:Concept` is now `vg:Term`), so vg does not read its terms and relation definitions",
-            files.join(", ")
-        ),
-        "run `vg build <documents>` again. Rules are not affected",
-    );
 }
 
 pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
@@ -750,10 +707,10 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
     check_merge_leftovers(report, store);
     let ontology = match store.load() {
         Ok(ontology) => ontology,
-        Err(err @ vg_store::StoreError::NewerFormat { .. }) => {
+        Err(err @ vg_store::StoreError::UnsupportedFormat { .. }) => {
             report.fail(
                 &format!("{err}, so no rule blocks anything here"),
-                &format!("install the newest vg: {INSTALL_LINE}"),
+                "use a format 2 ontology folder (run `vg init` in a fresh project, or convert `.vg/ontology` to format 2)",
             );
             return;
         }
@@ -761,33 +718,23 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         Err(err) => {
             report.fail(
                 &format!("the ontology cannot be read, so no rule blocks anything: {err}"),
-                "repair the named file (it is Turtle text), or restore it with `git checkout -- <file>`",
+                "repair the named file in .vg/ontology, or restore it with `git checkout -- <file>`",
             );
             return;
         }
     };
     report.note_ok(&format!(
-        "ontology loads: {} terms, {} kinds, {} relation definitions, {} facts, {} rules",
-        ontology.terms.len(),
+        "ontology loads: {} entities, {} kinds, {} relation schemas, {} facts, {} rules",
+        ontology.entities.len(),
         ontology.kinds.len(),
-        ontology.relation_definitions.len(),
+        ontology.relation_schemas.len(),
         ontology.facts.len(),
         ontology.rules.len()
     ));
     crate::graph::check_facts(report, store, &ontology, dir);
-    check_retired_names(report, store);
-    if let Some(line) = vg_verify::find_hand_written_rule(&ontology.rules_ttl) {
-        let shown: String = line.chars().take(80).collect();
-        report.warn(
-            &format!(
-                "rules.ttl holds a rule that vg did not write, starting at `{shown}`. It still blocks, but because of it every check reads all rules and terms instead of only the rules of the command, which is slower with many rules"
-            ),
-            "tell Claude the rule in one sentence so that vg writes it, then delete the hand-written lines. Keep them if vg cannot express the rule",
-        );
-    }
     let mut tested = 0;
     for (id, info) in &ontology.rules {
-        let Some(rule) = &info.rule else { continue };
+        let rule = &info.rule;
         let Some(action) = ontology
             .actions
             .iter()
@@ -795,7 +742,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
             .find(|action| action.id == rule.action)
         else {
             report.fail(
-                &format!("rule {id} has no action in actions.ttl, so it blocks nothing"),
+                &format!("rule {id} has no action in rules.jsonl, so it blocks nothing"),
                 &format!("run `vg rules retire {id}` and state the rule again"),
             );
             continue;
@@ -1113,50 +1060,13 @@ fn check_local_mcp(report: &mut Report, dir: &Path) {
     );
 }
 
-fn check_models(report: &mut Report, store: &Store) {
-    let config = match store.read_config() {
-        Ok(config) => config,
-        Err(err) => {
-            report.fail(
-                &format!("the configuration cannot be read: {err}"),
-                "repair .vg/config.toml, or delete it and run `vg setup`",
-            );
-            return;
-        }
-    };
-    if find_on_path(&config.models.server_command).is_none() {
-        report.warn(
-            &format!(
-                "`{}` is not on PATH (needed only for `vg build`)",
-                config.models.server_command
-            ),
-            "install the model server, or set `models.server_command` in .vg/config.toml",
-        );
-    }
-    match vg_build::list_served_models(&config.model.base_url, Duration::from_secs(3)) {
-        Err(err) => report.warn(
-            &format!("the model server does not answer (needed only for `vg build`): {err}"),
-            "start it in another terminal with `vg models start`",
+fn check_config(report: &mut Report, store: &Store) {
+    match store.read_config() {
+        Ok(_) => report.note_ok("configuration loads"),
+        Err(err) => report.fail(
+            &format!("the configuration cannot be read: {err}"),
+            "repair .vg/config.toml, or delete it and run `vg setup`",
         ),
-        Ok(served) => {
-            report.note_ok(&format!(
-                "model server answers at {}",
-                config.model.base_url
-            ));
-            for (role, model) in [
-                ("chat", &config.model.chat_model),
-                ("embedding", &config.model.embed_model),
-            ] {
-                if served.iter().any(|name| name == model) {
-                    report.note_ok(&format!("{role} model {model} is available"));
-                } else {
-                    report.warn(
-                        &format!("the server does not list the {role} model {model}"),
-                        "put the model into the folder `models.dir` names, or change the model name in .vg/config.toml",
-                    );
-                }
-            }
-        }
     }
 }
 
@@ -1284,7 +1194,7 @@ pub(crate) fn run_doctor(explicit: Option<&Path>) -> anyhow::Result<()> {
     check_dialog_hooks(&mut report, &dir);
     check_mcp(&mut report, &dir, sharing);
     check_trace(&mut report, &store, &dir);
-    check_models(&mut report, &store);
+    check_config(&mut report, &store);
     println!("\n{} failed, {} warning(s)", report.failed, report.warned);
     anyhow::ensure!(report.failed == 0, "{} check(s) failed", report.failed);
     Ok(())

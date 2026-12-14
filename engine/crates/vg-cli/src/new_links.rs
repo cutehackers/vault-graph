@@ -220,7 +220,7 @@ pub(crate) fn compute_fingerprint(
         "judgments {}",
         describe_size(&store.locate_root().join("ontology").join("judgments.jsonl"))
     );
-    Ok(vg_build::hash_content(&text))
+    Ok(vg_model::shorten_hash(&text))
 }
 
 fn compute_links(
@@ -515,7 +515,7 @@ fn is_fitting(ontology: &Ontology, from: &str, rel: &str, to: &str) -> bool {
 
 fn pick_relation(ontology: &Ontology, from: &str, to: &str) -> (String, String, String) {
     let names: BTreeSet<&str> = ontology
-        .relation_definitions
+        .relation_schemas
         .iter()
         .map(|definition| definition.predicate.as_str())
         .collect();

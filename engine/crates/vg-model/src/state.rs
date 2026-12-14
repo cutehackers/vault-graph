@@ -1,9 +1,9 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use std::collections::{BTreeMap, BTreeSet};
-
-use crate::{ActionDefinition, Fact, Kind, KindId, ProposalId, RelationDefinition, Rule, TermId};
+use crate::{ActionDefinition, Entity, EntityId, Fact, Kind, ProposalId, RelationSchema, Rule};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -75,6 +75,9 @@ impl<T> Published<T> {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)]
 pub enum ProposalItem {
+    Entity {
+        entity: Entity,
+    },
     Rule {
         action: ActionDefinition,
         rule: Rule,
@@ -84,19 +87,23 @@ pub enum ProposalItem {
     },
     Kind {
         proposed: Kind,
-        members: Vec<TermId>,
+        #[serde(default)]
+        members: Vec<EntityId>,
+        #[serde(default)]
         examples: Vec<String>,
     },
-    RelationDefinition {
-        definition: RelationDefinition,
+    RelationSchema {
+        schema: RelationSchema,
+        #[serde(default)]
         examples: Vec<String>,
+        #[serde(default)]
         seen: usize,
     },
-    KindChoice {
-        term: TermId,
-        label: String,
-        by_embedding: Option<KindId>,
-        by_model: Option<KindId>,
+    Merge {
+        source: EntityId,
+        target: EntityId,
+        #[serde(default)]
+        reason: String,
     },
 }
 
@@ -104,11 +111,12 @@ impl ProposalItem {
     #[must_use]
     pub fn name_kind(&self) -> &'static str {
         match self {
+            Self::Entity { .. } => "entity",
             Self::Rule { .. } => "rule",
             Self::Fact { .. } => "fact",
             Self::Kind { .. } => "kind",
-            Self::RelationDefinition { .. } => "relation_definition",
-            Self::KindChoice { .. } => "kind_choice",
+            Self::RelationSchema { .. } => "relation_schema",
+            Self::Merge { .. } => "merge",
         }
     }
 
@@ -119,10 +127,7 @@ impl ProposalItem {
 
     #[must_use]
     pub fn is_in_a_batch(&self) -> bool {
-        matches!(
-            self,
-            Self::Kind { .. } | Self::RelationDefinition { .. } | Self::KindChoice { .. }
-        )
+        matches!(self, Self::Kind { .. } | Self::RelationSchema { .. })
     }
 }
 
@@ -170,6 +175,18 @@ impl Proposal {
     #[must_use]
     pub fn summarize(&self) -> String {
         match &self.item {
+            ProposalItem::Entity { entity } => {
+                let mut text = format!("entity: {}", entity.label);
+                if !entity.kinds.is_empty() {
+                    let kinds: Vec<&str> =
+                        entity.kinds.iter().map(crate::KindId::read_text).collect();
+                    text.push_str(&format!(" [{}]", kinds.join(", ")));
+                }
+                if !entity.anchors.is_empty() {
+                    text.push_str(&format!(" @ {}", entity.anchors.join(", ")));
+                }
+                text
+            }
             ProposalItem::Rule { rule, .. } => format!("rule: {}", rule.statement),
             ProposalItem::Fact { fact } => format!("fact: {}", fact.statement),
             ProposalItem::Kind {
@@ -181,44 +198,63 @@ impl Proposal {
                     .map(String::as_str)
                     .collect();
                 let more = examples.len().saturating_sub(EXAMPLES_SHOWN);
-                format!(
-                    "kind {}: {} e.g. {}{}",
-                    proposed.label,
-                    proposed.description,
-                    shown.join(", "),
-                    if more > 0 {
-                        format!(" (+{more} more)")
-                    } else {
-                        String::new()
-                    }
-                )
-            }
-            ProposalItem::RelationDefinition {
-                definition,
-                examples,
-                seen,
-            } => format!(
-                "relation {}: {} -> {} (seen {seen}) e.g. {}",
-                definition.predicate,
-                definition.from,
-                definition.to,
-                examples.join("; ")
-            ),
-            ProposalItem::KindChoice {
-                label,
-                by_embedding,
-                by_model,
-                ..
-            } => {
-                let name = |kind: &Option<KindId>| {
-                    kind.as_ref()
-                        .map_or_else(|| "none".to_owned(), ToString::to_string)
+                let parent = proposed
+                    .parent
+                    .as_ref()
+                    .map_or_else(String::new, |parent| format!(" (< {parent})"));
+                let sample = if shown.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        " e.g. {}{}",
+                        shown.join(", "),
+                        if more > 0 {
+                            format!(" (+{more} more)")
+                        } else {
+                            String::new()
+                        }
+                    )
                 };
                 format!(
-                    "kind of {label}: the large model says {}, the embedding model says {}",
-                    name(by_model),
-                    name(by_embedding)
+                    "kind {}{parent}: {}{sample}",
+                    proposed.label, proposed.description
                 )
+            }
+            ProposalItem::RelationSchema {
+                schema,
+                examples,
+                seen,
+            } => {
+                let qualifier = if schema.forbidden { "forbidden " } else { "" };
+                let inverse = schema
+                    .inverse
+                    .as_deref()
+                    .map_or_else(String::new, |inv| format!(" (inverse: {inv})"));
+                let seen_part = if *seen > 0 {
+                    format!(" (seen {seen})")
+                } else {
+                    String::new()
+                };
+                let sample = if examples.is_empty() {
+                    String::new()
+                } else {
+                    format!(" e.g. {}", examples.join("; "))
+                };
+                format!(
+                    "{qualifier}relation {}: {} -> {}{inverse}{seen_part}{sample}",
+                    schema.predicate, schema.from, schema.to
+                )
+            }
+            ProposalItem::Merge {
+                source,
+                target,
+                reason,
+            } => {
+                if reason.is_empty() {
+                    format!("merge: {source} -> {target}")
+                } else {
+                    format!("merge: {source} -> {target} ({reason})")
+                }
             }
         }
     }
@@ -237,11 +273,7 @@ pub struct VaultPage {
     #[serde(default)]
     pub summary: String,
     #[serde(default)]
-    pub mentions: Vec<TermId>,
-    #[serde(default)]
-    pub described: Vec<TermId>,
-    #[serde(default)]
-    pub described_with: String,
+    pub mentions: Vec<EntityId>,
     pub modified: u64,
     pub size: u64,
 }
@@ -252,20 +284,20 @@ impl VaultPage {
         format!("{}:{}", self.vault, self.path)
     }
 
-    pub fn list_linked(&self) -> impl Iterator<Item = &TermId> {
-        self.mentions.iter().chain(&self.described)
+    pub fn list_linked(&self) -> impl Iterator<Item = &EntityId> {
+        self.mentions.iter()
     }
 
     #[must_use]
     pub fn is_linked(&self) -> bool {
-        !self.mentions.is_empty() || !self.described.is_empty()
+        !self.mentions.is_empty()
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct VaultCache {
     #[serde(default)]
-    pub terms: String,
+    pub entities: String,
     #[serde(default)]
     pub pages: Vec<VaultPage>,
 }

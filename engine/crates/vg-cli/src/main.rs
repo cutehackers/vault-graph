@@ -106,19 +106,22 @@ enum Command {
         bin_dir: Option<PathBuf>,
     },
     #[command(
-        about = "Check the installation, the project settings and the model server, and say how to fix what is wrong"
+        about = "Check the installation and the project settings, and say how to fix what is wrong"
     )]
     Doctor,
     #[command(
-        about = "Build the ontology from documents. A folder means every .md, .markdown and .txt file in it. Documents that did not change are skipped"
+        about = "Submit structured agent proposals (entities, kinds, relation schemas, facts, rules, merges) as JSON for mechanical checks and review"
     )]
-    Build {
-        #[arg(required = true)]
-        #[arg(help = "Documents or folders to read")]
-        paths: Vec<PathBuf>,
-        #[arg(long)]
-        #[arg(help = "Build again even when the document did not change")]
-        force: bool,
+    Propose {
+        #[arg(help = "Proposal JSON file, or - for standard input")]
+        input: String,
+    },
+    #[command(about = "Run the deterministic pre-reasoner and compile `.vg/cache/graph.idx`")]
+    Compile,
+    #[command(about = "Export the ontology and pre-reasoned triples to an interchange format")]
+    Export {
+        #[arg(long, help = "Write Turtle text with no external RDF dependencies")]
+        turtle: bool,
     },
     #[command(about = "Show the review queue, try, fix, approve or reject what waits in it")]
     Review {
@@ -146,7 +149,7 @@ enum Command {
         #[command(subcommand)]
         action: Option<FactsAction>,
     },
-    #[command(about = "Show the kinds and relation definitions, or propose new ones")]
+    #[command(about = "Show the kinds and relation schemas")]
     Frame {
         #[command(subcommand)]
         action: Option<FrameAction>,
@@ -195,11 +198,6 @@ enum Command {
         #[arg(help = "Tool input as JSON")]
         input: String,
     },
-    #[command(about = "Manage the model server")]
-    Models {
-        #[command(subcommand)]
-        action: ModelsAction,
-    },
     #[command(about = "Claude Code hooks. They read JSON from standard input")]
     Hook {
         #[command(subcommand)]
@@ -238,7 +236,7 @@ enum ReviewAction {
         #[arg(
             long,
             value_delimiter = ',',
-            help = "With --all: the kind for an entry the two models judged differently, as <number>=<kind> or <number>=none, and for a concept line <number>=term:<term> (another spelling of that term) or <number>=new:<kind> (a new term of that kind)"
+            help = "With --all: for a concept line, `<number>=entity:<entity>` (or `<number>=term:<entity>`) to add an alias, or `<number>=new:<kind>` for a new entity of that kind"
         )]
         choose: Vec<String>,
     },
@@ -324,7 +322,7 @@ enum IntentAction {
         input: String,
     },
     #[command(
-        about = "Print the same report, write `.vg/ontology/intent/<spec-id>.ttl` and print its path"
+        about = "Print the same report, write `.vg/ontology/intent/<spec-id>.json` and print its path"
     )]
     Import {
         #[arg(help = "Spec export JSON file, or - for standard input")]
@@ -409,12 +407,8 @@ enum FactsAction {
 
 #[derive(Subcommand)]
 enum FrameAction {
-    #[command(about = "List kinds and relation definitions")]
+    #[command(about = "List kinds and relation schemas")]
     Show,
-    #[command(
-        about = "Group the terms without a kind and propose kinds and relation definitions. Calls the model server"
-    )]
-    Propose,
 }
 
 #[derive(Subcommand)]
@@ -499,12 +493,6 @@ struct EditArgs {
     remove_exception: Option<String>,
 }
 
-#[derive(Subcommand)]
-enum ModelsAction {
-    #[command(about = "Start the model server with the configured model folder as `HF_HUB_CACHE`")]
-    Start,
-}
-
 #[derive(Subcommand, Clone, Copy)]
 enum HookKind {
     #[command(about = "SessionStart")]
@@ -578,7 +566,9 @@ fn main() -> ExitCode {
         ),
         Command::Install { bin_dir } => install::install(bin_dir),
         Command::Doctor => setup::run_doctor(cli.project.as_deref()),
-        Command::Build { paths, force } => commands::build(cli.project.as_deref(), &paths, force),
+        Command::Propose { input } => commands::propose(cli.project.as_deref(), &input),
+        Command::Compile => commands::compile(cli.project.as_deref()),
+        Command::Export { turtle } => commands::export(cli.project.as_deref(), turtle),
         Command::Review { action } => {
             rules::review(cli.project.as_deref(), action.unwrap_or(ReviewAction::List))
         }
@@ -609,9 +599,6 @@ fn main() -> ExitCode {
         } => trace::show_trace_places(cli.project.as_deref(), json),
         Command::Why { target } => why::show_why(cli.project.as_deref(), &target),
         Command::Check { tool, input } => commands::check(cli.project.as_deref(), tool, &input),
-        Command::Models {
-            action: ModelsAction::Start,
-        } => commands::start_models(cli.project.as_deref()),
         Command::Mcp => mcp::serve(cli.project.as_deref()),
     };
     match result {

@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use vg_model::{Approver, Fact, KindId, TermId};
+use vg_model::{Approver, EntityId, Fact, KindId};
 use vg_store::{Ontology, Store};
 
 use crate::error::BuildError;
@@ -11,7 +11,7 @@ pub const KEEP_BOTH: &str = "keep_both";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conflict {
-    pub subject: TermId,
+    pub subject: EntityId,
     pub predicate: String,
     pub kind: KindId,
     pub facts: Vec<Fact>,
@@ -29,16 +29,23 @@ impl Conflict {
     }
 }
 
-fn count_objects(facts: &[&Fact]) -> usize {
+fn resolve_with<'a>(redirects: &'a BTreeMap<EntityId, EntityId>, id: &'a EntityId) -> &'a EntityId {
+    redirects.get(id).unwrap_or(id)
+}
+
+fn count_objects(redirects: &BTreeMap<EntityId, EntityId>, facts: &[&Fact]) -> usize {
     facts
         .iter()
         .filter_map(|fact| fact.triple.as_ref())
-        .map(|triple| &triple.object)
+        .map(|triple| resolve_with(redirects, &triple.object))
         .collect::<BTreeSet<_>>()
         .len()
 }
 
-fn has_a_source_with_two_objects(facts: &[&Fact]) -> bool {
+fn has_a_source_with_two_objects(
+    redirects: &BTreeMap<EntityId, EntityId>,
+    facts: &[&Fact],
+) -> bool {
     let mut by_source: BTreeMap<String, Vec<&Fact>> = BTreeMap::new();
     for fact in facts {
         by_source
@@ -46,13 +53,28 @@ fn has_a_source_with_two_objects(facts: &[&Fact]) -> bool {
             .or_default()
             .push(fact);
     }
-    by_source.values().any(|own| count_objects(own) > 1)
+    by_source
+        .values()
+        .any(|own| count_objects(redirects, own) > 1)
 }
 
 #[must_use]
 pub fn find_conflicts(ontology: &Ontology, kept: &BTreeSet<String>) -> Vec<Conflict> {
-    let replaced = ontology.list_superseded();
-    let mut groups: BTreeMap<(String, KindId), BTreeMap<TermId, Vec<&Fact>>> = BTreeMap::new();
+    let redirects = ontology.build_redirect_map();
+    let mut primary_kinds: BTreeMap<&EntityId, &KindId> = BTreeMap::new();
+    for only_active in [true, false] {
+        for entity in &ontology.entities {
+            if entity.is_merged() == only_active {
+                continue;
+            }
+            if let Some(kind) = entity.kinds.first() {
+                let canonical = resolve_with(&redirects, &entity.id);
+                primary_kinds.entry(canonical).or_insert(kind);
+            }
+        }
+    }
+    let replaced: BTreeSet<vg_model::FactId> = ontology.list_superseded().into_iter().collect();
+    let mut groups: BTreeMap<(String, KindId), BTreeMap<EntityId, Vec<&Fact>>> = BTreeMap::new();
     for fact in &ontology.facts {
         if replaced.contains(&fact.id) {
             continue;
@@ -60,13 +82,15 @@ pub fn find_conflicts(ontology: &Ontology, kept: &BTreeSet<String>) -> Vec<Confl
         let Some(triple) = &fact.triple else {
             continue;
         };
-        let Some(kind) = ontology.find_kind_of(&triple.object) else {
+        let subject = resolve_with(&redirects, &triple.subject).clone();
+        let object = resolve_with(&redirects, &triple.object);
+        let Some(kind) = primary_kinds.get(object) else {
             continue;
         };
         groups
-            .entry((triple.predicate.trim().to_lowercase(), kind.clone()))
+            .entry((triple.predicate.trim().to_lowercase(), (*kind).clone()))
             .or_default()
-            .entry(triple.subject.clone())
+            .entry(subject)
             .or_default()
             .push(fact);
     }
@@ -74,12 +98,12 @@ pub fn find_conflicts(ontology: &Ontology, kept: &BTreeSet<String>) -> Vec<Confl
     for ((predicate, kind), by_subject) in groups {
         if by_subject
             .values()
-            .any(|facts| has_a_source_with_two_objects(facts))
+            .any(|facts| has_a_source_with_two_objects(&redirects, facts))
         {
             continue;
         }
         for (subject, facts) in by_subject {
-            if count_objects(&facts) < 2 {
+            if count_objects(&redirects, &facts) < 2 {
                 continue;
             }
             let conflict = Conflict {

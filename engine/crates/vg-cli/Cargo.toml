@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 vg-model.workspace = true
 vg-store.workspace = true
+vg-reason.workspace = true
 vg-build.workspace = true
 vg-verify.workspace = true
 anyhow.workspace = true

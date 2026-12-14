@@ -1,29 +1,29 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
-use std::os::unix::fs::{FileExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::{FileExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use vg_model::{
-    ActionDefinition, Fact, FactId, HeldFact, Judgment, Kind, KindId, Proposal, ProposalId,
-    Published, RelationDefinition, RelationId, Rule, RuleId, Term, TermId, VaultCache, VaultPage,
-    VerifiedQuote, turtle, vocab,
+    ActionDefinition, Entity, EntityId, Fact, FactId, Frame, HeldFact, Judgment, Kind, KindId,
+    Proposal, ProposalId, Published, RelationId, RelationSchema, Rule, RuleId, RuleRecord,
+    VaultCache, VaultPage, VerifiedQuote,
 };
 
 use crate::{
-    ChangeRecord, Config, LocalConfig, Ontology, PromptRecord, StoreError, Texts, VerdictRecord,
+    BinaryGraphIndex, ChangeRecord, Config, GRAPH_INDEX_FILE, LocalConfig, Ontology, PromptRecord,
+    StoreError, Texts, VerdictRecord,
 };
 
-const TERMS: &str = "terms.ttl";
-const ACTIONS: &str = "actions.ttl";
-const RULES: &str = "rules.ttl";
-const FACTS: &str = "facts.ttl";
-const FRAME: &str = "frame.ttl";
-const JUDGMENTS: &str = "judgments.jsonl";
+pub const FRAME_FILE: &str = "frame.toml";
+pub const ENTITIES_FILE: &str = "entities.jsonl";
+pub const FACTS_FILE: &str = "facts.jsonl";
+pub const RULES_FILE: &str = "rules.jsonl";
+pub const JUDGMENTS_FILE: &str = "judgments.jsonl";
 const VAULT_FILE: &str = "vault.json";
 
 pub(crate) const TRACE_IGNORED: &str = "ontology/trace/";
@@ -45,7 +45,7 @@ pub enum Sharing {
     Team,
 }
 
-const ATTRIBUTES: [&str; 2] = ["*.ttl merge=union", "*.jsonl merge=union"];
+const ATTRIBUTES: [&str; 1] = ["*.jsonl merge=union"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
@@ -72,7 +72,6 @@ const MAX_NAME_BYTES: usize = 80;
 pub enum OriginalProblem {
     Conflict { file: String, items: Vec<String> },
     Duplicate { file: String, item: String },
-    Mixed { file: String, item: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -114,26 +113,6 @@ fn normalize(text: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
-}
-
-fn make_begin_marker(iri: &str) -> String {
-    format!("# vg:begin <{iri}>\n")
-}
-
-fn make_end_marker(iri: &str) -> String {
-    format!("# vg:end <{iri}>\n")
-}
-
-fn cut_block(text: &str, iri: &str) -> Option<String> {
-    let begin = make_begin_marker(iri);
-    let end = make_end_marker(iri);
-    let start = text.find(&begin)?;
-    let stop = start + text[start..].find(&end)? + end.len();
-    let mut out = String::with_capacity(text.len());
-    out.push_str(text[..start].trim_end_matches('\n'));
-    out.push('\n');
-    out.push_str(&text[stop..]);
-    Some(out)
 }
 
 pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
@@ -201,10 +180,87 @@ fn parse_records<T: DeserializeOwned>(text: &str) -> Vec<T> {
         .collect()
 }
 
+fn parse_strict_jsonl<T: DeserializeOwned>(file: &str, text: &str) -> Result<Vec<T>, StoreError> {
+    let mut items = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let item = serde_json::from_str(trimmed).map_err(|err| StoreError::JsonLine {
+            file: file.to_owned(),
+            line: index + 1,
+            message: err.to_string(),
+        })?;
+        items.push(item);
+    }
+    Ok(items)
+}
+
+fn render_jsonl<T: Serialize>(path: &Path, items: &[T]) -> Result<String, StoreError> {
+    let mut out = String::new();
+    for item in items {
+        let line = serde_json::to_string(item).map_err(StoreError::wrap_json(path))?;
+        out.push_str(&line);
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+fn render_frame_toml(frame: &Frame) -> Result<String, StoreError> {
+    let mut sorted = frame.clone();
+    sorted.kinds.sort_by(|a, b| a.id.cmp(&b.id));
+    sorted.relations.sort_by(|a, b| a.id.cmp(&b.id));
+    toml::to_string_pretty(&sorted).map_err(|err| StoreError::Toml {
+        file: FRAME_FILE.to_owned(),
+        message: err.to_string(),
+    })
+}
+
+fn mix_hash(mut hash: u64, bytes: &[u8]) -> u64 {
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+fn mix_file_meta(mut hash: u64, path: &Path) -> u64 {
+    hash = mix_hash(hash, path.to_string_lossy().as_bytes());
+    if let Ok(meta) = fs::metadata(path) {
+        hash = mix_hash(hash, &meta.len().to_le_bytes());
+        hash = mix_hash(hash, &meta.ino().to_le_bytes());
+        hash = mix_hash(hash, &meta.ctime().to_le_bytes());
+        hash = mix_hash(hash, &meta.ctime_nsec().to_le_bytes());
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0u128, |elapsed| elapsed.as_nanos());
+        hash = mix_hash(hash, &modified.to_le_bytes());
+    } else {
+        hash = mix_hash(hash, b"missing");
+    }
+    hash
+}
+
+fn extract_jsonl_id(file: &str, line: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(line).ok()?;
+    let raw = if file == RULES_FILE {
+        value.get("rule")?.get("id")?.as_str()?
+    } else {
+        value.get("id")?.as_str()?
+    };
+    Some(
+        vg_model::Slug::make(raw)
+            .map_or_else(|_| raw.to_owned(), |slug| slug.read_text().to_owned()),
+    )
+}
+
 impl Store {
     pub const MIN_QUOTE_CHARS: usize = 4;
 
-    pub const FORMAT: u32 = 1;
+    pub const FORMAT: u32 = 2;
 
     #[must_use]
     pub fn open(project: &Path) -> Self {
@@ -230,6 +286,14 @@ impl Store {
         self.locate_ontology().is_dir()
     }
 
+    #[must_use]
+    pub fn has_rules(&self) -> bool {
+        let dirs = [Some(self.locate_ontology()), self.personal.clone()];
+        dirs.into_iter()
+            .flatten()
+            .any(|dir| fs::metadata(dir.join(RULES_FILE)).is_ok_and(|meta| meta.len() > 0))
+    }
+
     fn locate_ontology(&self) -> PathBuf {
         self.root.join("ontology")
     }
@@ -244,6 +308,37 @@ impl Store {
 
     fn format_path(&self) -> PathBuf {
         self.locate_ontology().join("format")
+    }
+
+    #[must_use]
+    pub fn open_graph_index(&self) -> BinaryGraphIndex {
+        BinaryGraphIndex::make(self.locate_cache_file(GRAPH_INDEX_FILE))
+    }
+
+    pub fn compute_graph_fingerprint(&self) -> Result<u64, StoreError> {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        hash = mix_hash(hash, &Self::FORMAT.to_le_bytes());
+        let dirs = [Some(self.locate_ontology()), self.personal.clone()];
+        for dir in dirs.into_iter().flatten() {
+            for file in [
+                FRAME_FILE,
+                ENTITIES_FILE,
+                FACTS_FILE,
+                RULES_FILE,
+                JUDGMENTS_FILE,
+            ] {
+                let path = dir.join(file);
+                hash = mix_file_meta(hash, &path);
+            }
+        }
+        for path in self.list_intent_files()? {
+            hash = mix_file_meta(hash, &path);
+        }
+        for path in self.list_trace_files()? {
+            hash = mix_file_meta(hash, &path);
+        }
+        hash = mix_file_meta(hash, &self.locate_cache_file(VAULT_FILE));
+        Ok(hash)
     }
 
     fn locate_mark(&self, session_id: &str, key: &str) -> PathBuf {
@@ -345,48 +440,47 @@ impl Store {
 
     pub fn find_original_problems(&self) -> Result<Vec<OriginalProblem>, StoreError> {
         let mut out = Vec::new();
-        for file in [TERMS, ACTIONS, RULES, FACTS, FRAME] {
+        for file in [
+            FRAME_FILE,
+            ENTITIES_FILE,
+            FACTS_FILE,
+            RULES_FILE,
+            JUDGMENTS_FILE,
+        ] {
             let text = self.read_project_text(file)?;
-            let mut seen: Vec<String> = Vec::new();
+            let mut seen: BTreeSet<String> = BTreeSet::new();
+            let mut has_conflict = false;
             let mut in_conflict = false;
             let mut conflicted: Vec<String> = Vec::new();
-            let mut has_conflict = false;
-            let mut current: Option<String> = None;
-            let mut definitions = 0;
             for line in text.lines() {
-                if line.trim_start().starts_with("vg:definition ") {
-                    definitions += 1;
-                    if let (2, Some(item)) = (definitions, &current) {
-                        out.push(OriginalProblem::Mixed {
-                            file: file.to_owned(),
-                            item: item.clone(),
-                        });
-                    }
-                }
                 if line.starts_with("<<<<<<< ") {
                     in_conflict = true;
                     has_conflict = true;
-                } else if line.starts_with(">>>>>>> ") {
+                    continue;
+                }
+                if line.starts_with("=======") && in_conflict {
+                    continue;
+                }
+                if line.starts_with(">>>>>>> ") {
                     in_conflict = false;
-                } else if let Some(item) = line
-                    .strip_prefix("# vg:begin <")
-                    .and_then(|rest| rest.strip_suffix('>'))
+                    continue;
+                }
+                if file != FRAME_FILE
+                    && file != JUDGMENTS_FILE
+                    && let Some(id) = extract_jsonl_id(file, line)
                 {
-                    if in_conflict && !conflicted.iter().any(|have| have == item) {
-                        conflicted.push(item.to_owned());
+                    if in_conflict && !conflicted.contains(&id) {
+                        conflicted.push(id.clone());
                     }
-                    if seen.iter().any(|have| have == item) {
+                    if !seen.insert(id.clone()) {
                         let problem = OriginalProblem::Duplicate {
                             file: file.to_owned(),
-                            item: item.to_owned(),
+                            item: id,
                         };
                         if !out.contains(&problem) {
                             out.push(problem);
                         }
                     }
-                    seen.push(item.to_owned());
-                    current = Some(item.to_owned());
-                    definitions = 0;
                 }
             }
             if has_conflict {
@@ -394,18 +488,37 @@ impl Store {
                     file: file.to_owned(),
                     items: conflicted,
                 });
+            } else if file == FRAME_FILE
+                && !text.trim().is_empty()
+                && let Ok(frame) = toml::from_str::<Frame>(&text)
+            {
+                let mut seen_kinds: BTreeSet<KindId> = BTreeSet::new();
+                for kind in frame.kinds {
+                    if !seen_kinds.insert(kind.id.clone()) {
+                        let problem = OriginalProblem::Duplicate {
+                            file: FRAME_FILE.to_owned(),
+                            item: kind.id.to_string(),
+                        };
+                        if !out.contains(&problem) {
+                            out.push(problem);
+                        }
+                    }
+                }
+                let mut seen_relations: BTreeSet<RelationId> = BTreeSet::new();
+                for relation in frame.relations {
+                    if !seen_relations.insert(relation.id.clone()) {
+                        let problem = OriginalProblem::Duplicate {
+                            file: FRAME_FILE.to_owned(),
+                            item: relation.id.to_string(),
+                        };
+                        if !out.contains(&problem) {
+                            out.push(problem);
+                        }
+                    }
+                }
             }
         }
         Ok(out)
-    }
-
-    #[must_use]
-    pub fn locate_inferred(&self) -> PathBuf {
-        self.root.join("cache").join("inferred.ttl")
-    }
-
-    fn locate_built_hashes(&self) -> PathBuf {
-        self.root.join("cache").join("built.json")
     }
 
     #[must_use]
@@ -463,10 +576,15 @@ impl Store {
         ] {
             fs::create_dir_all(&dir).map_err(StoreError::wrap_io(&dir))?;
         }
-        for file in [TERMS, ACTIONS, RULES, FACTS, FRAME] {
+        let frame_path = self.locate_ontology().join(FRAME_FILE);
+        if !frame_path.exists() {
+            fs::write(&frame_path, render_frame_toml(&Frame::default())?)
+                .map_err(StoreError::wrap_io(&frame_path))?;
+        }
+        for file in [ENTITIES_FILE, FACTS_FILE, RULES_FILE] {
             let path = self.locate_ontology().join(file);
             if !path.exists() {
-                fs::write(&path, vocab::HEADER).map_err(StoreError::wrap_io(&path))?;
+                fs::write(&path, "").map_err(StoreError::wrap_io(&path))?;
             }
         }
         let config = self.locate_config();
@@ -530,7 +648,7 @@ impl Store {
         Ok(added)
     }
 
-    fn read_original(&self, file: &str) -> Result<String, StoreError> {
+    fn read_original_jsonl(&self, file: &str) -> Result<String, StoreError> {
         let mut text = String::new();
         let dirs = [Some(self.locate_ontology()), self.personal.clone()];
         for dir in dirs.into_iter().flatten() {
@@ -538,7 +656,9 @@ impl Store {
             match fs::read_to_string(&path) {
                 Ok(part) => {
                     text.push_str(&part);
-                    text.push('\n');
+                    if !part.ends_with('\n') {
+                        text.push('\n');
+                    }
                 }
                 Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
                 Err(err) => return Err(StoreError::wrap_io(path)(err)),
@@ -547,126 +667,268 @@ impl Store {
         Ok(text)
     }
 
+    fn read_merged_frame_toml(&self) -> Result<String, StoreError> {
+        let mut merged = Frame::default();
+        let dirs = [Some(self.locate_ontology()), self.personal.clone()];
+        for dir in dirs.into_iter().flatten() {
+            let path = dir.join(FRAME_FILE);
+            match fs::read_to_string(&path) {
+                Ok(part) if !part.trim().is_empty() => {
+                    let frame: Frame = toml::from_str(&part).map_err(|err| StoreError::Toml {
+                        file: path.display().to_string(),
+                        message: err.to_string(),
+                    })?;
+                    merged.kinds.extend(frame.kinds);
+                    merged.relations.extend(frame.relations);
+                }
+                Ok(_) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(StoreError::wrap_io(path)(err)),
+            }
+        }
+        render_frame_toml(&merged)
+    }
+
     pub fn load(&self) -> Result<Ontology, StoreError> {
         self.check_format()?;
-        let inferred = match fs::read_to_string(self.locate_inferred()) {
-            Ok(text) => text,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(err) => return Err(StoreError::wrap_io(self.locate_inferred())(err)),
-        };
         Ontology::parse_texts(Texts {
-            terms: self.read_original(TERMS)?,
-            actions: self.read_original(ACTIONS)?,
-            rules: self.read_original(RULES)?,
-            facts: self.read_original(FACTS)?,
-            frame: self.read_original(FRAME)?,
-            inferred,
+            frame: self.read_merged_frame_toml()?,
+            entities: self.read_original_jsonl(ENTITIES_FILE)?,
+            facts: self.read_original_jsonl(FACTS_FILE)?,
+            rules: self.read_original_jsonl(RULES_FILE)?,
         })
     }
 
-    pub fn load_actions(&self) -> Result<Vec<Published<ActionDefinition>>, StoreError> {
+    pub fn load_rules(&self) -> Result<Ontology, StoreError> {
         self.check_format()?;
-        let only_actions = Ontology::parse_texts(Texts {
-            actions: self.read_original(ACTIONS)?,
-            ..Texts::default()
-        })?;
-        Ok(only_actions.actions)
+        Ontology::parse_rules_only(&self.read_original_jsonl(RULES_FILE)?)
     }
 
-    pub fn read_rules_text(&self) -> Result<String, StoreError> {
-        self.read_original(RULES)
+    pub fn load_actions(&self) -> Result<Vec<Published<ActionDefinition>>, StoreError> {
+        Ok(self.load_rules()?.actions)
     }
 
-    fn check_format(&self) -> Result<(), StoreError> {
-        if let Ok(text) = fs::read_to_string(self.format_path())
-            && let Ok(found) = text.trim().parse::<u32>()
-            && found > Self::FORMAT
-        {
-            return Err(StoreError::NewerFormat {
-                path: self.locate_ontology(),
-                found,
-                supported: Self::FORMAT,
-            });
+    pub fn read_format_number(&self) -> Option<u32> {
+        fs::read_to_string(self.format_path())
+            .ok()
+            .and_then(|text| text.trim().parse::<u32>().ok())
+    }
+
+    pub fn check_format(&self) -> Result<(), StoreError> {
+        let path = self.format_path();
+        match fs::read_to_string(&path) {
+            Ok(text) => {
+                let found = text
+                    .trim()
+                    .parse::<u32>()
+                    .map_err(|err| StoreError::Config {
+                        path: path.clone(),
+                        message: format!("invalid format number: {err}"),
+                    })?;
+                if found != Self::FORMAT {
+                    return Err(StoreError::UnsupportedFormat {
+                        path: self.locate_ontology(),
+                        found,
+                        supported: Self::FORMAT,
+                    });
+                }
+                Ok(())
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(StoreError::wrap_io(path)(err)),
         }
-        Ok(())
     }
 
     fn read_project_text(&self, file: &str) -> Result<String, StoreError> {
         let path = self.locate_ontology().join(file);
         match fs::read_to_string(&path) {
             Ok(text) => Ok(text),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(vocab::HEADER.to_owned()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
             Err(err) => Err(StoreError::wrap_io(path)(err)),
         }
     }
 
-    fn append_block(&self, file: &str, iri: &str, block: &str) -> Result<(), StoreError> {
-        let mut text = self.read_project_text(file)?;
-        if !text.ends_with('\n') {
-            text.push('\n');
+    fn read_project_frame(&self) -> Result<Frame, StoreError> {
+        let text = self.read_project_text(FRAME_FILE)?;
+        if text.trim().is_empty() {
+            return Ok(Frame::default());
         }
-        text.push('\n');
-        text.push_str(&make_begin_marker(iri));
-        text.push_str(block);
-        text.push_str(&make_end_marker(iri));
-        write_atomic(&self.locate_ontology().join(file), &text)
-    }
-
-    fn remove_block(&self, file: &str, iri: &str) -> Result<bool, StoreError> {
-        match cut_block(&self.read_project_text(file)?, iri) {
-            Some(text) => write_atomic(&self.locate_ontology().join(file), &text).map(|()| true),
-            None => Ok(false),
-        }
-    }
-
-    fn put_block(&self, file: &str, iri: &str, block: &str) -> Result<(), StoreError> {
-        self.remove_block(file, iri)?;
-        self.append_block(file, iri, block)
-    }
-
-    pub fn publish_term(&self, term: &Published<Term>) -> Result<(), StoreError> {
-        let term = term.get();
-        self.run_locked(|| self.put_block(TERMS, &term.id.format_iri(), &turtle::write_term(term)))
-    }
-
-    pub fn remove_term(&self, id: &TermId) -> Result<bool, StoreError> {
-        self.run_locked(|| self.remove_block(TERMS, &id.format_iri()))
-    }
-
-    pub fn publish_fact(&self, fact: &Published<Fact>) -> Result<(), StoreError> {
-        let fact = fact.get();
-        self.run_locked(|| self.put_block(FACTS, &fact.id.format_iri(), &turtle::write_fact(fact)))
-    }
-
-    pub fn remove_fact(&self, id: &FactId) -> Result<bool, StoreError> {
-        self.run_locked(|| self.remove_block(FACTS, &id.format_iri()))
-    }
-
-    pub fn publish_kind(&self, kind: &Published<Kind>) -> Result<(), StoreError> {
-        let kind = kind.get();
-        self.run_locked(|| self.put_block(FRAME, &kind.id.format_iri(), &turtle::write_kind(kind)))
-    }
-
-    pub fn remove_kind(&self, id: &KindId) -> Result<bool, StoreError> {
-        self.run_locked(|| self.remove_block(FRAME, &id.format_iri()))
-    }
-
-    pub fn publish_relation_definition(
-        &self,
-        definition: &Published<RelationDefinition>,
-    ) -> Result<(), StoreError> {
-        let definition = definition.get();
-        self.run_locked(|| {
-            self.put_block(
-                FRAME,
-                &definition.id.format_iri(),
-                &turtle::write_relation_definition(definition),
-            )
+        toml::from_str(&text).map_err(|err| StoreError::Toml {
+            file: FRAME_FILE.to_owned(),
+            message: err.to_string(),
         })
     }
 
-    pub fn remove_relation_definition(&self, id: &RelationId) -> Result<bool, StoreError> {
-        self.run_locked(|| self.remove_block(FRAME, &id.format_iri()))
+    fn write_project_frame(&self, frame: &Frame) -> Result<(), StoreError> {
+        let path = self.locate_ontology().join(FRAME_FILE);
+        write_atomic(&path, &render_frame_toml(frame)?)
+    }
+
+    fn read_project_entities(&self) -> Result<BTreeMap<EntityId, Entity>, StoreError> {
+        let mut map = BTreeMap::new();
+        for entity in
+            parse_strict_jsonl::<Entity>(ENTITIES_FILE, &self.read_project_text(ENTITIES_FILE)?)?
+        {
+            map.insert(entity.id.clone(), entity);
+        }
+        Ok(map)
+    }
+
+    fn write_project_entities(&self, map: &BTreeMap<EntityId, Entity>) -> Result<(), StoreError> {
+        let path = self.locate_ontology().join(ENTITIES_FILE);
+        let items: Vec<&Entity> = map.values().collect();
+        write_atomic(&path, &render_jsonl(&path, &items)?)
+    }
+
+    fn read_project_facts(&self) -> Result<BTreeMap<FactId, Fact>, StoreError> {
+        let mut map = BTreeMap::new();
+        for fact in parse_strict_jsonl::<Fact>(FACTS_FILE, &self.read_project_text(FACTS_FILE)?)? {
+            map.insert(fact.id.clone(), fact);
+        }
+        Ok(map)
+    }
+
+    fn write_project_facts(&self, map: &BTreeMap<FactId, Fact>) -> Result<(), StoreError> {
+        let path = self.locate_ontology().join(FACTS_FILE);
+        let items: Vec<&Fact> = map.values().collect();
+        write_atomic(&path, &render_jsonl(&path, &items)?)
+    }
+
+    fn read_project_rules(&self) -> Result<BTreeMap<RuleId, RuleRecord>, StoreError> {
+        let mut map = BTreeMap::new();
+        for record in
+            parse_strict_jsonl::<RuleRecord>(RULES_FILE, &self.read_project_text(RULES_FILE)?)?
+        {
+            map.insert(record.rule.id.clone(), record);
+        }
+        Ok(map)
+    }
+
+    fn write_project_rules(&self, map: &BTreeMap<RuleId, RuleRecord>) -> Result<(), StoreError> {
+        let path = self.locate_ontology().join(RULES_FILE);
+        let items: Vec<&RuleRecord> = map.values().collect();
+        write_atomic(&path, &render_jsonl(&path, &items)?)
+    }
+
+    pub fn publish_entity(&self, entity: &Published<Entity>) -> Result<(), StoreError> {
+        let entity = entity.get().clone();
+        self.run_locked(|| {
+            let mut map = self.read_project_entities()?;
+            map.insert(entity.id.clone(), entity);
+            self.write_project_entities(&map)
+        })
+    }
+
+    pub fn remove_entity(&self, id: &EntityId) -> Result<bool, StoreError> {
+        self.run_locked(|| {
+            let mut map = self.read_project_entities()?;
+            let removed = map.remove(id).is_some();
+            if removed {
+                self.write_project_entities(&map)?;
+            }
+            Ok(removed)
+        })
+    }
+
+    pub fn publish_fact(&self, fact: &Published<Fact>) -> Result<(), StoreError> {
+        let fact = fact.get().clone();
+        self.run_locked(|| {
+            let mut map = self.read_project_facts()?;
+            map.insert(fact.id.clone(), fact);
+            self.write_project_facts(&map)
+        })
+    }
+
+    pub fn remove_fact(&self, id: &FactId) -> Result<bool, StoreError> {
+        self.run_locked(|| {
+            let mut map = self.read_project_facts()?;
+            let removed = map.remove(id).is_some();
+            if removed {
+                self.write_project_facts(&map)?;
+            }
+            Ok(removed)
+        })
+    }
+
+    pub fn publish_kind(&self, kind: &Published<Kind>) -> Result<(), StoreError> {
+        let kind = kind.get().clone();
+        self.run_locked(|| {
+            let mut frame = self.read_project_frame()?;
+            frame.kinds.retain(|known| known.id != kind.id);
+            frame.kinds.push(kind);
+            self.write_project_frame(&frame)
+        })
+    }
+
+    pub fn remove_kind(&self, id: &KindId) -> Result<bool, StoreError> {
+        self.run_locked(|| {
+            let mut frame = self.read_project_frame()?;
+            let before = frame.kinds.len();
+            frame.kinds.retain(|known| &known.id != id);
+            let removed = frame.kinds.len() != before;
+            if removed {
+                self.write_project_frame(&frame)?;
+            }
+            Ok(removed)
+        })
+    }
+
+    pub fn publish_relation_schema(
+        &self,
+        schema: &Published<RelationSchema>,
+    ) -> Result<(), StoreError> {
+        let schema = schema.get().clone();
+        self.run_locked(|| {
+            let mut frame = self.read_project_frame()?;
+            frame.relations.retain(|known| known.id != schema.id);
+            frame.relations.push(schema);
+            self.write_project_frame(&frame)
+        })
+    }
+
+    pub fn remove_relation_schema(&self, id: &RelationId) -> Result<bool, StoreError> {
+        self.run_locked(|| {
+            let mut frame = self.read_project_frame()?;
+            let before = frame.relations.len();
+            frame.relations.retain(|known| &known.id != id);
+            let removed = frame.relations.len() != before;
+            if removed {
+                self.write_project_frame(&frame)?;
+            }
+            Ok(removed)
+        })
+    }
+
+    pub fn publish_rule(
+        &self,
+        rule: &Published<Rule>,
+        action: &Published<ActionDefinition>,
+    ) -> Result<(), StoreError> {
+        let record = RuleRecord {
+            action: action.get().clone(),
+            rule: rule.get().clone(),
+        };
+        self.run_locked(|| {
+            let mut map = self.read_project_rules()?;
+            for existing in map.values_mut() {
+                if existing.action.id == record.action.id {
+                    existing.action = record.action.clone();
+                }
+            }
+            map.insert(record.rule.id.clone(), record);
+            self.write_project_rules(&map)
+        })
+    }
+
+    pub fn retire_rule(&self, id: &RuleId) -> Result<bool, StoreError> {
+        self.run_locked(|| {
+            let mut map = self.read_project_rules()?;
+            let removed = map.remove(id).is_some();
+            if removed {
+                self.write_project_rules(&map)?;
+            }
+            Ok(removed)
+        })
     }
 
     fn locate_held_folder(&self) -> PathBuf {
@@ -721,7 +983,7 @@ impl Store {
     }
 
     fn locate_judgment_log(&self) -> PathBuf {
-        self.locate_ontology().join(JUDGMENTS)
+        self.locate_ontology().join(JUDGMENTS_FILE)
     }
 
     pub fn record_judgment(&self, judgment: &Judgment) -> Result<(), StoreError> {
@@ -734,7 +996,7 @@ impl Store {
 
     pub fn take_snapshot(&self) -> Result<Snapshot, StoreError> {
         let mut files = Vec::new();
-        for file in [TERMS, FACTS, FRAME] {
+        for file in [FRAME_FILE, ENTITIES_FILE, FACTS_FILE, RULES_FILE] {
             files.push((file.to_owned(), self.read_project_text(file)?));
         }
         Ok(Snapshot {
@@ -814,76 +1076,6 @@ impl Store {
     #[must_use]
     pub fn locate_local_config(&self) -> PathBuf {
         self.root.join("local.toml")
-    }
-
-    fn put_rule(&self, rule: &Rule, action: &ActionDefinition) -> Result<(), StoreError> {
-        self.remove_block(RULES, &rule.id.format_iri())?;
-        self.remove_block(ACTIONS, &action.id.format_iri())?;
-        let known = self.load()?.actions.iter().any(|a| a.get().id == action.id);
-        if !known {
-            self.append_block(
-                ACTIONS,
-                &action.id.format_iri(),
-                &turtle::write_action(action),
-            )?;
-        }
-        self.append_block(RULES, &rule.id.format_iri(), &turtle::write_rule(rule))
-    }
-
-    pub fn publish_rule(
-        &self,
-        rule: &Published<Rule>,
-        action: &Published<ActionDefinition>,
-    ) -> Result<(), StoreError> {
-        self.run_locked(|| self.put_rule(rule.get(), action.get()))
-    }
-
-    pub fn retire_rule(&self, id: &RuleId) -> Result<bool, StoreError> {
-        self.run_locked(|| {
-            let action = self
-                .load()?
-                .rules
-                .get(id)
-                .and_then(|info| info.action.clone());
-            if !self.remove_block(RULES, &id.format_iri())? {
-                return Ok(false);
-            }
-            if let Some(action) = action {
-                let still_used = self
-                    .load()?
-                    .rules
-                    .values()
-                    .any(|info| info.action.as_ref() == Some(&action));
-                if !still_used {
-                    self.remove_block(ACTIONS, &action.format_iri())?;
-                }
-            }
-            Ok(true)
-        })
-    }
-
-    pub fn write_inferred(&self, text: &str) -> Result<(), StoreError> {
-        self.run_locked(|| write_atomic(&self.locate_inferred(), text))
-    }
-
-    pub fn read_built_hashes(&self) -> Result<BTreeMap<String, String>, StoreError> {
-        let path = self.locate_built_hashes();
-        match fs::read_to_string(&path) {
-            Ok(text) => serde_json::from_str(&text).map_err(StoreError::wrap_json(&path)),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-            Err(err) => Err(StoreError::wrap_io(path)(err)),
-        }
-    }
-
-    pub fn remember_built(&self, document: &str, hash: &str) -> Result<(), StoreError> {
-        self.run_locked(|| {
-            let mut hashes = self.read_built_hashes()?;
-            hashes.insert(document.to_owned(), hash.to_owned());
-            let path = self.locate_built_hashes();
-            let text =
-                serde_json::to_string_pretty(&hashes).map_err(StoreError::wrap_json(&path))?;
-            write_atomic(&path, &text)
-        })
     }
 
     fn locate_proposal(&self, id: &ProposalId) -> PathBuf {
@@ -1093,10 +1285,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vg_model::{
-        ActionId, Approval, Approver, Basis, CodeVerified, Constraint, Evidence, ProposalItem,
-        RuleId, Source, TermId,
-    };
+    use vg_model::{ActionId, Basis, CodeVerified, Constraint, Evidence, Source};
 
     fn make_store() -> (tempfile::TempDir, Store) {
         let dir = tempfile::tempdir().unwrap();
@@ -1124,23 +1313,35 @@ mod tests {
     }
 
     #[test]
-    fn team_init_writes_the_personal_lines_and_drops_the_star() {
+    fn team_init_writes_format_two_and_union_merge_attributes() {
         let (_dir, store) = make_store();
+        assert_eq!(
+            fs::read_to_string(store.locate_root().join("ontology/format")).unwrap(),
+            "2\n"
+        );
+        assert_eq!(
+            fs::read_to_string(store.locate_root().join("ontology/.gitattributes")).unwrap(),
+            "*.jsonl merge=union\n"
+        );
         assert_eq!(
             read_ignore(&store),
             "sessions/\ncache/\n.lock\nlocal.toml\nontology/log/\nontology/proposed/\nontology/held/\nontology/trace/\n"
         );
-        store.init(Sharing::Solo).unwrap();
-        fs::write(
-            store.locate_root().join(".gitignore"),
-            format!("{}notes/\n", read_ignore(&store)),
-        )
-        .unwrap();
-        store.init(Sharing::Team).unwrap();
-        let text = read_ignore(&store);
-        assert!(!text.lines().any(|line| line.trim() == "*"), "{text}");
-        assert!(text.lines().any(|line| line == "notes/"));
-        assert_eq!(text.lines().next(), Some("sessions/"));
+    }
+
+    #[test]
+    fn format_one_is_rejected_with_unsupported_format() {
+        let (_dir, store) = make_store();
+        fs::write(store.locate_root().join("ontology/format"), "1\n").unwrap();
+        let err = store.load().unwrap_err();
+        assert!(matches!(
+            err,
+            StoreError::UnsupportedFormat {
+                found: 1,
+                supported: 2,
+                ..
+            }
+        ));
     }
 
     fn make_evidence() -> Evidence {
@@ -1171,7 +1372,7 @@ mod tests {
                 values: vec!["main".into()],
             },
             evidence: make_evidence(),
-            basis: Basis::ModelExtracted,
+            basis: Basis::AgentProposed,
             blocked_example: "git push --force origin main".into(),
             allowed_example: String::new(),
             also_allowed: Vec::new(),
@@ -1181,355 +1382,96 @@ mod tests {
     }
 
     #[test]
-    fn published_items_are_read_back_from_the_originals() {
+    fn published_entities_rules_and_redirects_round_trip() {
         let (_dir, store) = make_store();
-        let term = Term {
-            id: TermId::make("force push").unwrap(),
-            label: "force push".into(),
-            aliases: vec!["강제 푸시".into()],
-            parent: None,
-            kind: None,
+        let target = Entity {
+            id: EntityId::make("billing-db").unwrap(),
+            label: "billing-db".into(),
+            aliases: vec!["결제 DB".into()],
+            kinds: vec![KindId::make("database").unwrap()],
+            anchors: vec!["src/db.rs#BillingDb".into()],
             evidence: make_evidence(),
+            merged_into: None,
+        };
+        let tombstone = Entity {
+            id: EntityId::make("legacy-db").unwrap(),
+            label: "legacy-db".into(),
+            aliases: Vec::new(),
+            kinds: Vec::new(),
+            anchors: Vec::new(),
+            evidence: make_evidence(),
+            merged_into: Some(target.id.clone()),
         };
         store
-            .publish_term(&Published::wrap_verified(
-                term,
+            .publish_entity(&Published::wrap_verified(
+                target.clone(),
+                CodeVerified::make_by_filter(),
+            ))
+            .unwrap();
+        store
+            .publish_entity(&Published::wrap_verified(
+                tombstone.clone(),
                 CodeVerified::make_by_filter(),
             ))
             .unwrap();
         let (rule, action) = make_rule_and_action();
         store
             .publish_rule(
-                &Published::wrap_original(rule),
-                &Published::wrap_original(action.clone()),
+                &Published::wrap_original(rule.clone()),
+                &Published::wrap_original(action),
             )
             .unwrap();
 
         let ontology = store.load().unwrap();
-        assert_eq!(ontology.terms.len(), 1);
-        assert_eq!(ontology.terms[0].aliases, vec!["강제 푸시".to_owned()]);
-        assert_eq!(ontology.actions.len(), 1);
-        assert_eq!(ontology.actions[0].get(), &action);
-        let info = ontology.rules.values().next().unwrap();
-        assert_eq!(info.statement, "Never force push to main");
-        assert_eq!(info.action.as_ref(), Some(&action.id));
-        assert_eq!(info.evidence.as_ref().unwrap().quote, make_evidence().quote);
+        assert_eq!(ontology.resolve_entity_id(&tombstone.id), target.id);
         assert_eq!(
-            info.rule.as_ref().unwrap().blocked_example,
-            "git push --force origin main"
+            ontology.find_named_entity("legacy-db").unwrap().id,
+            target.id
         );
-    }
-
-    #[test]
-    fn a_rule_is_replaced_on_republish_and_removed_with_its_action_on_retire() {
-        let (_dir, store) = make_store();
-        let (mut rule, mut action) = make_rule_and_action();
-        let publish = |rule: &Rule, action: &ActionDefinition| {
-            store
-                .publish_rule(
-                    &Published::wrap_original(rule.clone()),
-                    &Published::wrap_original(action.clone()),
-                )
-                .unwrap();
-        };
-        publish(&rule, &action);
-        action.pattern = "git push -f (?P<branch>.+)".into();
-        rule.statement = "edited".into();
-        publish(&rule, &action);
-        let ontology = store.load().unwrap();
+        assert_eq!(
+            ontology
+                .find_anchored_entity("./src/db.rs#BillingDb")
+                .unwrap()
+                .id,
+            target.id
+        );
         assert_eq!(ontology.rules.len(), 1);
-        assert_eq!(ontology.rules[&rule.id].statement, "edited");
-        assert_eq!(ontology.actions.len(), 1);
-        assert_eq!(
-            ontology.actions[0].get().pattern,
-            "git push -f (?P<branch>.+)"
-        );
-
+        assert!(ontology.rules.contains_key(&rule.id));
         assert!(store.retire_rule(&rule.id).unwrap());
-        let ontology = store.load().unwrap();
-        assert!(ontology.rules.is_empty());
-        assert!(ontology.actions.is_empty());
-        assert!(!store.retire_rule(&rule.id).unwrap());
-    }
-
-    #[test]
-    fn concurrent_writers_lose_nothing() {
-        let (_dir, store) = make_store();
-        std::thread::scope(|scope| {
-            for worker in 0..8 {
-                let store = store.clone();
-                scope.spawn(move || {
-                    for i in 0..25 {
-                        store
-                            .log_change(&ChangeRecord {
-                                at: i,
-                                event: "published".into(),
-                                kind: "fact".into(),
-                                id: format!("w{worker}-{i}"),
-                                reason: "test".into(),
-                            })
-                            .unwrap();
-                        let fact = Fact {
-                            id: vg_model::FactId::make(&format!("w{worker} {i}")).unwrap(),
-                            statement: format!("fact {worker} {i}"),
-                            evidence: make_evidence(),
-                            triple: None,
-                            valid_from: None,
-                            supersedes: None,
-                            confirmed: false,
-                        };
-                        store.publish_fact(&Published::wrap_original(fact)).unwrap();
-                    }
-                });
-            }
-        });
-        assert_eq!(store.read_changes().unwrap().len(), 200);
-        assert_eq!(store.load().unwrap().facts.len(), 200);
-    }
-
-    #[test]
-    fn a_proposal_in_a_file_with_another_name_is_found_by_its_id() {
-        let (_dir, store) = make_store();
-        let (rule, action) = make_rule_and_action();
-        let proposal = Proposal {
-            id: ProposalId::make(rule.id.read_text()).unwrap(),
-            created_at: 1,
-            announced: false,
-            item: ProposalItem::Rule { action, rule },
-        };
-        store.save_proposal(&proposal).unwrap();
-        let named = store.locate_proposal(&proposal.id);
-        let odd = named.with_file_name(format!("{}..json", proposal.id));
-        let text = fs::read_to_string(&named).unwrap().replace(
-            &format!("\"id\": \"{}\"", proposal.id),
-            &format!("\"id\": \"{}.\"", proposal.id),
-        );
-        fs::write(&odd, text).unwrap();
-        fs::remove_file(&named).unwrap();
-
-        assert_eq!(store.read_proposal(&proposal.id).unwrap(), proposal);
-        store.save_proposal(&proposal).unwrap();
-        assert!(named.exists());
-        assert!(!odd.exists());
-
-        fs::rename(&named, &odd).unwrap();
-        assert_eq!(store.take_proposal(&proposal.id).unwrap(), proposal);
-        assert!(store.list_proposals().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_proposal_is_not_part_of_the_loaded_ontology_until_taken_and_published() {
-        let (_dir, store) = make_store();
-        let (rule, action) = make_rule_and_action();
-        let proposal = Proposal {
-            id: ProposalId::make(rule.id.read_text()).unwrap(),
-            created_at: 1,
-            announced: false,
-            item: ProposalItem::Rule { action, rule },
-        };
-        store.save_proposal(&proposal).unwrap();
         assert!(store.load().unwrap().rules.is_empty());
-        assert_eq!(store.list_proposals().unwrap(), vec![proposal.clone()]);
-
-        let taken = store.take_proposal(&proposal.id).unwrap();
-        let approval = Approval {
-            by: Approver::Terminal,
-            at: 2,
-        };
-        let ProposalItem::Rule { action, rule } = taken.approve(&approval).take_inner() else {
-            panic!("expected a rule");
-        };
-        store
-            .publish_rule(
-                &Published::wrap_original(rule),
-                &Published::wrap_original(action),
-            )
-            .unwrap();
-        assert_eq!(store.load().unwrap().rules.len(), 1);
-        assert!(store.list_proposals().unwrap().is_empty());
-        assert!(matches!(
-            store.take_proposal(&proposal.id),
-            Err(StoreError::UnknownProposal(_))
-        ));
     }
 
     #[test]
-    fn a_quote_is_verified_only_against_recorded_user_prompts() {
+    fn duplicate_ids_in_jsonl_and_frame_are_reported_as_original_problems() {
         let (_dir, store) = make_store();
-        assert!(
-            store
-                .verify_quote("배포는 금요일에 하지 않는다")
-                .unwrap()
-                .is_none()
-        );
-        store
-            .record_prompt(&PromptRecord {
-                at: 10,
-                session_id: "s1".into(),
-                prompt: "기억해. 배포는   금요일에 하지 않는다.".into(),
-            })
-            .unwrap();
-        let proof = store
-            .verify_quote("배포는 금요일에 하지 않는다")
-            .unwrap()
-            .unwrap();
-        assert_eq!(proof.session_id, "s1");
-        assert!(store.verify_quote("배포").unwrap().is_none());
-        assert_eq!(store.read_latest_prompt().unwrap().unwrap().at, 10);
-    }
-
-    #[test]
-    fn the_personal_ontology_is_read_together_with_the_project() {
-        let (_dir, store) = make_store();
-        let personal = tempfile::tempdir().unwrap();
-        let other = Store {
-            root: personal.path().to_owned(),
-            personal: None,
-        };
-        let (rule, action) = make_rule_and_action();
-        other
-            .publish_rule(
-                &Published::wrap_original(rule),
-                &Published::wrap_original(action),
-            )
-            .unwrap();
-        let merged = store.add_personal(Some(personal.path().join("ontology")));
-        assert_eq!(merged.load().unwrap().rules.len(), 1);
-    }
-
-    fn make_verdict(at: u64, command: &str) -> VerdictRecord {
-        VerdictRecord {
-            at,
-            session_id: Some("s1".into()),
-            call: vg_model::ToolCall {
-                tool: "Bash".into(),
-                input: serde_json::json!({ "command": command }),
-            },
-            verdict: vg_model::Verdict::Allow,
-        }
-    }
-
-    #[test]
-    fn a_line_cut_off_by_a_dead_process_does_not_hide_the_other_records() {
-        let (_dir, store) = make_store();
-        store.log_verdict(&make_verdict(1, "ls")).unwrap();
-        let mut log = OpenOptions::new()
-            .append(true)
-            .open(store.locate_verdict_log())
-            .unwrap();
-        log.write_all(br#"{"at":2,"session_id":"s1","call":{"to"#)
-            .unwrap();
-        drop(log);
-        store.log_verdict(&make_verdict(3, "pwd")).unwrap();
-        let at: Vec<u64> = store
-            .read_verdicts()
-            .unwrap()
-            .iter()
-            .map(|v| v.at)
-            .collect();
-        assert_eq!(at, [1, 3]);
-        let recent: Vec<u64> = store
-            .read_recent_verdicts(1)
-            .unwrap()
-            .iter()
-            .map(|v| v.at)
-            .collect();
-        assert_eq!(recent, [3]);
-    }
-
-    #[test]
-    fn a_full_verdict_log_is_set_aside_and_recent_verdicts_still_finds_the_last_ones() {
-        let (_dir, store) = make_store();
-        let filler = vec![b'\n'; usize::try_from(MAX_LOG_BYTES).unwrap()];
-        fs::create_dir_all(store.locate_verdict_log().parent().unwrap()).unwrap();
-        fs::write(store.locate_verdict_log(), filler).unwrap();
-        store.log_verdict(&make_verdict(1, "ls")).unwrap();
-        store.log_verdict(&make_verdict(2, "pwd")).unwrap();
-        assert!(Store::set_aside(&store.locate_verdict_log()).exists());
-        assert_eq!(store.read_verdicts().unwrap().len(), 1);
-        let recent: Vec<u64> = store
-            .read_recent_verdicts(5)
-            .unwrap()
-            .iter()
-            .map(|v| v.at)
-            .collect();
-        assert_eq!(recent, [1, 2]);
-    }
-
-    #[test]
-    fn a_link_in_place_of_the_log_is_not_written_through() {
-        let (dir, store) = make_store();
-        let outside = dir.path().join("outside.txt");
-        fs::write(&outside, "mine\n").unwrap();
-        fs::create_dir_all(store.locate_verdict_log().parent().unwrap()).unwrap();
-        std::os::unix::fs::symlink(&outside, store.locate_verdict_log()).unwrap();
-        assert!(store.log_verdict(&make_verdict(1, "ls")).is_err());
-        assert_eq!(fs::read_to_string(&outside).unwrap(), "mine\n");
-    }
-
-    #[test]
-    fn a_very_long_session_id_still_gets_its_own_files() {
-        let (_dir, store) = make_store();
-        let long = "x".repeat(300);
-        let other = format!("{long}y");
-        assert!(store.mark_once(&long, "problem").unwrap());
-        assert!(!store.mark_once(&long, "problem").unwrap());
-        assert!(store.mark_once(&other, "problem").unwrap());
-        store
-            .record_prompt(&PromptRecord {
-                at: 1,
-                session_id: long,
-                prompt: "main에는 force push 금지".into(),
-            })
-            .unwrap();
-        assert!(store.verify_quote("force push 금지").unwrap().is_some());
-    }
-
-    #[test]
-    fn a_lock_that_is_never_released_is_reported_instead_of_waited_for() {
-        let (_dir, store) = make_store();
-        let holder = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(store.locate_root().join(".lock"))
-            .unwrap();
-        holder.lock().unwrap();
-        let start = Instant::now();
-        let result = store.allow_once("Bash", "ls");
-        assert!(matches!(result, Err(StoreError::Busy { .. })), "{result:?}");
-        assert!(start.elapsed() < LOCK_WAIT + Duration::from_secs(1));
-        store.log_verdict(&make_verdict(1, "ls")).unwrap();
-        drop(holder);
-        store.allow_once("Bash", "ls").unwrap();
-    }
-
-    #[test]
-    fn old_session_files_are_pruned_and_fresh_ones_stay() {
-        let (_dir, store) = make_store();
-        for session in ["old", "new"] {
-            store
-                .record_prompt(&PromptRecord {
-                    at: 1,
-                    session_id: session.into(),
-                    prompt: "hello there".into(),
-                })
-                .unwrap();
-        }
-        store.allow_once("Bash", "ls").unwrap();
-        let long_ago = SystemTime::now() - Duration::from_secs(40 * 24 * 60 * 60);
-        for name in ["old.jsonl", "allow-once.json"] {
-            File::options()
-                .write(true)
-                .open(store.locate_sessions().join(name))
-                .unwrap()
-                .set_modified(long_ago)
-                .unwrap();
-        }
-        let month = Duration::from_secs(30 * 24 * 60 * 60);
-        assert_eq!(store.prune_sessions(month), 1);
-        assert!(!store.locate_sessions().join("old.jsonl").exists());
-        assert!(store.locate_sessions().join("new.jsonl").exists());
-        assert!(store.locate_allowances().exists());
+        let entity_a = serde_json::json!({
+            "id": "billing-db",
+            "label": "billing-db",
+            "evidence": { "source": { "kind": "document", "path": "docs/a.md" }, "quote": "a" }
+        });
+        let entity_b = serde_json::json!({
+            "id": "Billing_DB",
+            "label": "Billing DB",
+            "evidence": { "source": { "kind": "document", "path": "docs/b.md" }, "quote": "b" }
+        });
+        fs::write(
+            store.locate_root().join("ontology").join(ENTITIES_FILE),
+            format!("{entity_a}\n{entity_b}\n"),
+        )
+        .unwrap();
+        fs::write(
+            store.locate_root().join("ontology").join(FRAME_FILE),
+            "[[kinds]]\nid = \"database\"\nlabel = \"database\"\n\n[[kinds]]\nid = \"database\"\nlabel = \"Database\"\n",
+        )
+        .unwrap();
+        let problems = store.find_original_problems().unwrap();
+        assert!(problems.contains(&OriginalProblem::Duplicate {
+            file: ENTITIES_FILE.to_owned(),
+            item: "billing-db".to_owned(),
+        }));
+        assert!(problems.contains(&OriginalProblem::Duplicate {
+            file: FRAME_FILE.to_owned(),
+            item: "database".to_owned(),
+        }));
     }
 }

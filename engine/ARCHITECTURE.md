@@ -1,17 +1,17 @@
 # Vault-Graph Engine Architecture
 
-The `vg` engine (`engine/`, Rust workspace) builds a project knowledge graph (terms, kinds, facts with evidence, and rules) from documents, linked Vaults, and approved specs. During coding sessions, it injects relevant facts/decisions and enforces rules on tool calls.
+The `vg` engine (`engine/`, Rust workspace) builds a project knowledge graph (entities, kinds, relation schemas, facts with evidence, intents, traces, and rules) from agent proposals, user statements, linked Vaults, and approved specs. During coding sessions, it injects relevant facts/decisions and enforces rules on tool calls without calling any model directly.
 
 - **Scope**: `engine/` is the entire engine. `packages/` holds six standalone Python packages unused by the engine ([0007](docs/decisions/0007-same-repo-new-folder.md)).
 - **Source of truth**: Any mismatch between this document and the code is a bug. Rationale and rejected alternatives live in [docs/decisions/](docs/decisions/).
 
 ## Five principles
 
-1. **Four-stage model build**: `chunk` → `extract` → `filter` → `reason`. The generative model is called twice per chunk (terms+relations, then rules), and afterward only to judge new term kinds and name term groups ([0047](docs/decisions/0047-two-requests-per-chunk-and-sentences-as-evidence.md)).
+1. **Agent delegation, deterministic engine**: Coding agents extract entities, kinds, relation schemas, facts, rules, and merge proposals and submit them through `vg_propose` / `vg propose`. The engine never calls an LLM; it runs deterministic mechanical checks, pre-reasoning, and index compilation ([0078](docs/decisions/0078-format-2-entity-core-and-agent-delegation.md)).
 2. **Deterministic checking**: Checking never calls a model. Same input always yields the same verdict.
-3. **Approval only for blockers**: User-stated items and code-verified terms publish immediately. Model-extracted rules block nothing until human-approved.
+3. **Human approval for proposals and blockers**: Trusted user statements (`vg_state` with verified quote) and approved specs publish immediately. Agent-proposed items and rules require human approval (`judgments.jsonl`); rules block nothing until approved.
 4. **Only rules block**: Facts inform and never stop a tool call ([0037](docs/decisions/0037-frame-and-facts.md)).
-5. **Read-only Vault**: The Vault is human-owned. The engine only reads it and can rebuild all derived data.
+5. **Read-only Vault**: The Vault is human-owned. The engine only reads it and can rebuild all derived caches.
 
 ## Six layers
 
@@ -19,79 +19,79 @@ Upper layers call lower layers only; each crate's `Cargo.toml` enforces this.
 
 | Layer | Crate | Responsibilities | Forbidden |
 | --- | --- | --- | --- |
-| 6 surface | `vg-cli` | `vg` binary: CLI commands, 4 Claude Code hooks, 4 MCP tools, viewer. Delegates to lower layers. | Verdict logic |
-| 5 verify | `vg-verify` | Maps tool calls to actions, validates rules in memory, looks up terms/facts/Vault pages, verifies code against approved specs (`vg verify`), orders new links for review, checks the trace shape. | Model calls, file writes |
-| 4 build | `vg-build` | Chunks, extracts, filters, publishes/queues items; proposes frame; checks facts against frame; reads Vaults; handles review, corrections, and new-link answers. | Producing verdicts |
-| 3 reason | `vg-reason` | Expands hidden subclass relations from published terms; reports contradictions. | Modifying originals |
-| 2 store | `vg-store` | Reads/writes original files, review queue, held facts, logs, caches, and user prompt logs. | Judging content validity |
-| 1 model | `vg-model` | Core types, vocabulary, and pure Turtle/SHACL renderers. | File or network I/O |
+| 6 surface | `vg-cli` | `vg` binary: CLI commands, 4 Claude Code hooks, 5 MCP tools, viewer. Delegates to lower layers. | Verdict logic |
+| 5 verify | `vg-verify` | Evaluates rules directly in pure Rust (reading `GateSection` from `cache/graph.idx` with fallback to `rules.jsonl`), looks up entities/facts/Vault pages, verifies code against approved specs (`vg verify`), orders new links for review, validates trace link shapes. | Model calls, file writes |
+| 4 build | `vg-build` | Validates agent proposals (`vg_propose`), handles user statements (`vg_state`), checks facts against `frame.toml`, syncs Vaults deterministically, handles review, corrections (with `merged_into` tombstones), and new-link answers. | Producing verdicts |
+| 3 reason | `vg-reason` | Pure Rust deterministic pre-reasoner: resolves `merged_into` redirects, expands kind hierarchy transitivity, derives inverse triples, detects schema violations and contradictions, and compiles the 2-section `cache/graph.idx`. | Modifying originals |
+| 2 store | `vg-store` | Reads/writes `format 2` original files (`frame.toml`, `*.jsonl`, `intent/*.json`, `trace/*.jsonl`), review queue, held facts, logs, caches, user prompt logs, and the `GraphIndex` (`BinaryGraphIndex`) binary snapshot. | Judging content validity |
+| 1 model | `vg-model` | Core types (`Entity`, `Kind`, `RelationSchema`, `Fact`, `Rule`, `ProposalSubmission`, `GateSection`, `MemorySection`), JSON schemas, and pure-string `export_turtle`. | File or network I/O |
 
 ```text
 vg-cli ──> vg-verify ──> vg-store ──> vg-model
-   ├─────> vg-build ───> vg-reason ─> vg-model
-   │           └───────> vg-store
+   ├─────> vg-build ───> vg-reason ─> vg-store ──> vg-model
+   ├─────> vg-reason ──> vg-store ──> vg-model
    └─────> vg-store, vg-model
 ```
 
-`vg-verify` does not depend on `vg-build` or `vg-reason`, making model calls structurally impossible in the checking path.
+`vg-verify` does not depend on `vg-build` or `vg-reason`, keeping verification strictly read-only and deterministic.
 
 ## Data structures (layer 1)
 
-All types are defined once in `vg-model`. LLM JSON schemas, review queue files, and MCP tool input schemas are generated from them.
+All types are defined once in `vg-model`. Proposal JSON schemas, spec export schemas, review queue files, and MCP tool input schemas are generated from them.
 
 | Type | Meaning |
 | --- | --- |
 | `Slug` | IRI-safe identifier; strips whitespace and illegal IRI characters on construction. |
-| `TermId`, `KindId`, `RelationId`, `RuleId`, `FactId`, `ActionId`, `ProposalId` | `Slug` newtypes preventing cross-ID mixups. |
-| `Evidence` | Source (document path or user prompt) and exact quote. |
-| `Term` | Name, aliases, optional parent term, optional kind, evidence. |
-| `Kind` | Name and one-sentence description (part of frame). |
-| `RelationDefinition` | Relation name plus source kind and target kind (part of frame). |
-| `Triple` | Subject term, relation, object term. |
+| `EntityId`, `KindId`, `RelationId`, `RuleId`, `FactId`, `ActionId`, `ProposalId`, `IntentId` | `Slug` newtypes preventing cross-ID mixups. |
+| `Evidence` | Source (document path, user prompt session, or intent spec) and exact quote. |
+| `Entity` | Six core fields (`id`, `label`, `aliases`, `kinds`, `anchors`, `evidence`) plus `merged_into: Option<EntityId>` tombstone. |
+| `Kind` | Name, one-sentence description, and optional `parent: Option<KindId>` (part of `frame.toml`). |
+| `RelationSchema` | Predicate, `from` kind, `to` kind, optional `inverse`, `forbidden` flag, and description (part of `frame.toml`). |
+| `Triple` | Subject `EntityId`, predicate, object `EntityId`. |
 | `Fact` | Statement and evidence; relation facts also carry `Triple`. Optional: valid-from date, replaced fact ID, human confirmation flag. |
-| `HeldFact` | Fact that violates the frame or whose sentence names only one term, with reason and reversed flag. |
+| `HeldFact` | Fact that violates `frame.toml` or whose sentence names only one entity, with reason and reversed flag. |
 | `Judgment` | Human decision record: timestamp, actor, action, target, details. |
 | `SettledLinks` | Concept pairs whose latest new-link answer in force is implementation detail, and pairs waiting for a spec change. |
-| `VaultPage` | Cached Vault note: title, type, date, status, summary, mentioned terms, and implicitly described terms. |
-| `ActionDefinition` | Tool name, input field, and regex matching a tool call; named capture groups become action parameters. |
-| `Rule` | Statement, target action, constraint, evidence, `blocked_example`, and `allowed_example`. |
+| `VaultPage` | Cached Vault note: title, type, date, status, summary, mentioned `EntityId`s (deterministic name matching only). |
+| `ActionDefinition` | Tool name, input field, regex matching a tool call (named capture groups become parameters), `anywhere` flag, and exceptions. |
+| `Rule` / `RuleRecord` | Statement, target action, constraint, evidence, basis (`UserStated`, `AgentProposed`, `SpecApproved`), `blocked_example`, `allowed_example`, `also_allowed`, `alternative`. `RuleRecord` pairs `ActionDefinition` and `Rule` per line in `rules.jsonl`. |
 | `Constraint` | `Never` (always block), `ParamNotIn` (block on listed values), `ParamIn` (allow only listed values). |
-| `Proposal` | Review queue entry (one JSON file): rule+action, fact, kind+members, relation definition, or conflicting kind judgment. |
+| `Proposal` / `ProposalItem` | Review queue entry (one JSON file): `Entity`, `Kind`, `RelationSchema`, `Fact`, `Rule`, or `Merge`. |
+| `ProposalSubmission` | Structured agent proposal payload for `vg_propose` / `vg propose` (`docs/schema/proposal.schema.json`). |
+| `GateSection`, `MemorySection`, `CompiledGraph` | Pre-reasoned 2-section binary index payload for `cache/graph.idx` with `InferenceReport`, `InferredTriple`, `SchemaViolation`, and `Contradiction`. |
 | `Published<T>` | Wrapper required by `vg-verify`; guarantees the item is published. |
 | `ToolCall` | Pending tool invocation: tool name and JSON input. |
 | `Verdict` | `Allow`, or `Deny` with violated rules. |
 | `TraceLink` | Intent item, place, file, evidence line, and commit of one recorded Convergence ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). |
-| `Extraction` | Combined LLM extraction output for one chunk. |
 
 **Creating `Published<T>`** (four paths only):
 1. Human `Approval` of a `Proposal`.
 2. User statement backed by a `VerifiedQuote` in recorded prompts.
-3. Filter-stage code checks (`CodeVerified`).
+3. Mechanical filter verification (`CodeVerified`).
 4. Loading from original files, which store published items only (`Published::wrap_original`).
 
 ## Files (layer 2)
 
-Originals are human-readable, git-versioned text files under `.vg/`.
+Originals are human-readable, git-versioned `format 2` text files under `.vg/` ([0078](docs/decisions/0078-format-2-entity-core-and-agent-delegation.md)).
 
 ```text
 .vg/
-  config.toml        shared config: model server URL/models, model dir, build/frame limits
+  config.toml        shared config: `[hooks]` and `[trace]` settings
   local.toml         personal: linked Vault folders
   .gitignore         ignores personal files (sessions/, cache/, .lock, local.toml, ontology/log/,
                      ontology/proposed/, ontology/held/, ontology/trace/). Starts with `*` in solo mode.
   .lock              write lock preventing concurrent overwrites
   ontology/
-    format           schema version (`1`)
-    .gitattributes   `*.ttl merge=union` and `*.jsonl merge=union` for conflict-free branch merges
-    terms.ttl        published terms with kinds (Turtle)
-    frame.ttl        kinds and relation definitions (Turtle)
-    actions.ttl      action definitions (Turtle)
-    rules.ttl        published rules as SHACL shapes with vg annotations (Turtle)
-    facts.ttl        published facts (Turtle)
+    format           schema version (`2`)
+    .gitattributes   `*.jsonl merge=union` for conflict-free branch merges
+    frame.toml       kinds (with optional `parent`) and relation schemas (`inverse`, `forbidden`)
+    entities.jsonl   published entities (6 fields + `merged_into` tombstone), one JSON object per line
+    facts.jsonl      published facts (one JSON object per line)
+    rules.jsonl      published `RuleRecord` (`action` + `rule`), one JSON object per line
     intent/
-      <spec-id>.ttl  Intent layer: blocks of one approved bake spec (Turtle)
+      <spec-id>.json Intent layer: normalized `bake spec export` JSON per spec
     trace/
-      <spec-id>.ttl  trace links of one spec, rebuilt from git, never committed (Turtle)
+      <spec-id>.jsonl trace links of one spec, rebuilt from git, never committed
     judgments.jsonl  append-only human decisions
     proposed/        review queue (<id>.json per item)
     held/            held facts (<id>.json per fact with reason)
@@ -104,11 +104,9 @@ Originals are human-readable, git-versioned text files under `.vg/`.
                                  per-session deduplication markers
     allow-once.json              single-use user overrides
   cache/
-    answers/         cached LLM responses per chunk
-    inferred.ttl     reasoner subclass expansions (safe to delete)
-    built.json       document content hashes for incremental builds
+    graph.idx        2-section compiled binary snapshot (`VGX2` header + `gate` + `memory` via `postcard`; safe to delete, auto-recompiled)
     vault.json       cached Vault page nodes
-    file-index       path index for pre-tool file hook (safe to delete)
+    file-index       path index for pre-tool file hook (format 2; safe to delete)
     intent-places    file path → Intent items table with fingerprint (safe to delete)
     intent-links     git-derived Intent item → file links; head line `vg-intent-links 2 <branch> <tip>`
                      (safe to delete)
@@ -127,67 +125,71 @@ Originals are human-readable, git-versioned text files under `.vg/`.
 
 - **Personal ontology**: Same layout in `$VG_PERSONAL_DIR` (default `$HOME/.vg/ontology`); loaded alongside the project ontology during checks.
 - **Solo vs. team mode** ([0066](docs/decisions/0066-solo-mode-and-team-mode.md)): Solo when git does not track `.vg/ontology` (or outside git); otherwise team. `vg init` and `vg setup` write `.vg/.gitignore` for the mode; `vg share` migrates solo → team.
-- **URNs**: Vocabulary `urn:vg:ns:`; item namespaces `urn:vg:term:`, `kind:`, `relation:`, `action:`, `rule:`, `fact:`, `param:`.
-- **Locking & atomic writes** ([0025](docs/decisions/0025-writes-are-locked-and-marked.md)): Whole-file writes acquire `.vg/.lock` (2s timeout), write a unique temp file, flush, and rename. Log lines append lock-free in a single write (symlinks refused; truncated lines skipped on read; `verdicts.jsonl` rotates to `.1` at 4 MB; allowed calls truncate long inputs to 400 chars). Engine-written Turtle blocks sit between `# vg:begin <iri>` and `# vg:end <iri>`, and rules embed JSON in `vg:definition` so hand-written Turtle is preserved.
-- **Git tracking** ([0029](docs/decisions/0029-personal-files-and-union-merge.md)): Team mode commits published ontology, frame, `intent/`, `judgments.jsonl`, `.gitattributes`, `format`, and `config.toml`; everything else is personal. `ontology/trace/` is ignored in both modes ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)).
-- **Format guard** ([0032](docs/decisions/0032-format-number.md)): Refuses to read if `format` exceeds supported version (`1`).
-- **Query copy** ([0019](docs/decisions/0019-query-copy-in-memory.md)): Parsed into memory from originals on every run; never persisted.
+- **URNs (for `vg export --turtle` and IRIs)**: Vocabulary `urn:vg:ns:`; item namespaces `urn:vg:entity:`, `kind:`, `relation:`, `action:`, `rule:`, `fact:`, `param:`, `intent:`, `trace:`.
+- **Locking & atomic writes** ([0025](docs/decisions/0025-writes-are-locked-and-marked.md)): Whole-file writes acquire `.vg/.lock` (2s timeout), write a unique temp file, flush, and rename. Log lines append lock-free in a single write (symlinks refused; truncated lines skipped on read; `verdicts.jsonl` rotates to `.1` at 4 MB; allowed calls truncate long inputs to 400 chars).
+- **Git tracking** ([0029](docs/decisions/0029-personal-files-and-union-merge.md)): Team mode commits published ontology (`frame.toml`, `entities.jsonl`, `facts.jsonl`, `rules.jsonl`), `intent/`, `judgments.jsonl`, `.gitattributes`, `format`, and `config.toml`; everything else is personal. `ontology/trace/` is ignored in both modes ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)).
+- **Format guard** ([0032](docs/decisions/0032-format-number.md), [0078](docs/decisions/0078-format-2-entity-core-and-agent-delegation.md)): Reads only `format 2`. Any other format version returns `StoreError::UnsupportedFormat` (hooks fail open with a one-time notice; `vg doctor` reports the mismatch).
+- **Compiled 2-section index (`cache/graph.idx`)**: Fixed 48-byte little-endian header (`magic = "VGX2"`, `version = 1`, `fingerprint`, `gate_offset`, `gate_len`, `memory_offset`, `memory_len`) followed by `postcard`-serialized `GateSection` and `MemorySection`. Accessed through the `GraphIndex` trait (`BinaryGraphIndex`), allowing `vg-verify` to seek and deserialize only `GateSection` without reading `MemorySection`. Derived cache: automatically recompiled if missing or stale.
 
-## Build (layer 4)
+## Agent proposals, pre-reasoning, and review (layers 3 & 4)
 
-`vg build <paths>` ingests files or folders (`.md`, `.markdown`, `.txt`; skips `target`, `node_modules`, `vendor`, and dot-folders). Unchanged files (by hash in `cache/built.json`) are skipped unless `--force`. LLM answers are cached in `cache/answers/` by `(model, instructions, text, schema)` ([0048](docs/decisions/0048-model-answers-are-saved-and-reused.md)); changed files re-chunk and only query changed chunks (`--force` re-queries all).
+The engine runs no local model server. Coding agents extract structured knowledge from documents and code and submit it through `vg_propose` (MCP) or `vg propose <file|->` (CLI) using `ProposalSubmission` (`docs/schema/proposal.schema.json`).
 
-### Four stages per document
+### Mechanical verification (`vg-build::propose`)
 
-1. **Chunk**: Embeds paragraphs via `Embedder` (batches of 32) and splits on large semantic distance. Tables and code blocks split only if larger than `chunk_max_chars` (default 1500, [0047](docs/decisions/0047-two-requests-per-chunk-and-sentences-as-evidence.md)), at line boundaries.
-2. **Extract**: Calls `ChatModel` twice per chunk—`GraphExtraction` (terms listed before relations so relations only reference named terms) then `RuleExtraction`—and merges into `Extraction`. Parse failures skip only that chunk and are reported. `ask_for_missed = true` (off by default, [0051](docs/decisions/0051-a-second-request-for-missed-relations-is-off-by-default.md)) adds a second pass for missed terms/relations.
-3. **Filter**:
-   - **Term merging (`TermMerger`)**: Never merges code-like names (paths, filenames, hyphen/digit names) by embedding—only when one is a path of the other (e.g., `.gitattributes` and `.vg/ontology/.gitattributes`). Never merges a name with one adding a word (`vg` vs `vg verify`) unless the longer is a capitalized proper name (`Claude` vs `Claude Code`), nor two names differing by one whole word (`vg rules edit` vs `vg rules retire`) ([0050](docs/decisions/0050-a-fact-needs-a-sentence-that-names-both-terms.md)).
-   - **Evidence & schema validation**: Verifies quote presence in chunk (replacing minor word/markup diffs with exact source text). Rejects heading-only quotes and relations quoted solely from fenced code lines. If a relation's subject appears only inside a longer inline code span (e.g., `vg` in `` `vg verify` ``), promotes that code span as subject. Terms with missing/heading quotes inherit a valid relation quote naming them. Validates known subject/object terms, tool/field names, regex compilation, and constraint params matching named regex groups.
-   - **Rule self-test** ([0024](docs/decisions/0024-rules-test-themselves.md)): Each rule must block `blocked_example` and allow `allowed_example` via `RuleTester` (implemented in `vg-cli` using `vg_verify::is_blocking`, keeping `vg-build` and `vg-verify` decoupled). Failing rules are dropped and reported.
-4. **Publish & reason**: Passing terms publish to `terms.ttl`. Relations become facts with triples and evidence, routed to `facts.ttl` or `held/` by the frame check. Document facts whose sentence names only one term (or nests the subject inside a longer term name) are also held (confirmable in viewer). Rules and actions queue in `proposed/`. The reasoner writes subclass expansions to `cache/inferred.ttl`.
+1. **Quote grounding**: Verifies that every entity, fact, and rule `quote` exists verbatim (whitespace/case folded) in `source_path` under the project root. Rejects section headings and (for facts/rules) quotes inside fenced code blocks.
+2. **Exact linking & deduplication**: Entities match existing active entities by exact folded name (`id`/`label`/`aliases`) or normalized code anchor (`file#Symbol`). No embedding-based auto-merging exists. Previously rejected items (from `judgments.jsonl`) are skipped.
+3. **Frame checks**: Facts referencing known entities are checked against `frame.toml` (taking kind ancestors, `forbidden`, and direction into account). Reversed, forbidden, or mismatched facts are rejected or held with the exact reason.
+4. **Rule self-test** ([0024](docs/decisions/0024-rules-test-themselves.md)): Each rule must compile its regex, reference a valid named capture group (when parameterized), block `blocked_example`, and allow `allowed_example` via `RuleTester` (`GateTester` in `vg-cli` using `vg_verify::is_blocking`).
+5. **Review queue & approval**: Valid proposals queue in `proposed/`. Approving writes the originals (`frame.toml`, `entities.jsonl`, `facts.jsonl`, `rules.jsonl`), appends to `judgments.jsonl` and `changes.jsonl`, and recompiles `cache/graph.idx`. Merging entities (`Merge` proposal or viewer merge) sets `merged_into` on the source entity tombstone instead of deleting it, folds aliases/kinds/anchors into the target, and preserves historical fact entity IDs resolved through `merged_into` redirects.
 
-After all documents complete, `vg build` re-checks all facts, proposes kinds and relation definitions, and syncs linked Vaults.
+### Pre-reasoning (`vg-reason`)
 
-### Model server, review, and user statements
+Pure Rust `GraphReasoner` (`Reasoner` trait) compiles the loaded store into `CompiledGraph` and writes `cache/graph.idx`:
 
-- **Model server**: OpenAI-compatible HTTP (default `mlx-omni-server`), configured in `.vg/config.toml`. Because the server uses the JSON schema only to constrain output (the model does not see it), prompts explain every field with an example. Each request opens a fresh connection to avoid idle timeouts. If unreachable, `vg build` stops and prompts `vg models start`.
-- **Rule review & edits**: Rules are reviewed individually via `vg review` or `vg_review` (showing quote, match, and live example checks). `vg review test` tests arbitrary input; `vg review edit` saves only if self-test passes. Approval writes `rules.ttl`, `actions.ttl`, and `changes.jsonl`. Published rules are modified with `vg rules edit` (self-tested) or removed with `vg rules retire` (both log to `changes.jsonl`); hand-written SHACL shapes are edited directly in `rules.ttl`.
-- **User statements (`vg_state`)**: Stated facts get today's date as validity start; `replaces` retires the old fact from lookup ([0052](docs/decisions/0052-a-stated-fact-can-replace-an-old-fact.md)); `holds_with` marks two conflicting facts as both valid. Rules require `blocked_example` and a passing self-test. If the quote exists in `sessions/`, the item publishes immediately; otherwise it queues in `proposed/`.
+- Resolves `merged_into` redirect chains (with cycle detection) into `GateSection::redirects`.
+- Computes transitive kind-parent closure (`kind_ancestors`, with cycle detection) and expanded `entity_kinds`.
+- Builds O(1) lookup tables (`name_to_entity`, `anchor_to_entity`) pointing to canonical `EntityId`s.
+- Derives inverse triples for `RelationSchema::inverse` (`MemorySection::inferred_triples` and `GateSection::entity_relations`).
+- Reports `SchemaViolation`s (domain/range mismatch, reversed, forbidden) and `Contradiction`s (conflicting same-kind answers and kind/redirect cycles) in `InferenceReport`.
+
+### User statements (`vg_state`)
+
+Trusted user statements can record a `Fact`, `Rule`, or `Entity`:
+
+- Facts get today's date as `valid_from`; `replaces` retires the old fact from lookup ([0052](docs/decisions/0052-a-stated-fact-can-replace-an-old-fact.md)); `holds_with` marks two conflicting facts as both valid.
+- Entities auto-link on exact name/anchor match or create a new `Entity` immediately when the quote is verified in `sessions/`.
+- Rules require `blocked_example` and a passing self-test. If the quote exists in `sessions/`, the item publishes immediately and recompiles `cache/graph.idx`; otherwise it queues in `proposed/`.
 
 ## Frame
 
-The frame (`frame.ttl`) defines `kinds` and `relation_definitions`; facts fill it ([0037](docs/decisions/0037-frame-and-facts.md)). It is inferred, not hand-authored. Thresholds live in `[frame]` (untuned).
+The frame (`frame.toml`) defines `kinds` (with optional `parent` hierarchy) and `relations` (`RelationSchema` with `from`, `to`, optional `inverse`, and `forbidden` flag; [0037](docs/decisions/0037-frame-and-facts.md), [0078](docs/decisions/0078-format-2-entity-core-and-agent-delegation.md)).
 
-- **Proposing kinds** ([0038](docs/decisions/0038-kinds-are-proposed-from-groups.md), [0058](docs/decisions/0058-a-small-set-of-terms-is-grouped-by-pairs.md)): Embeds untyped term names. For ≥ `small_set` terms (default 30), subtracts the mean vector and clusters close terms. For < `small_set`, uses pairwise clustering: takes the mean of the lower half of pair scores as baseline, rescales scores, and merges closest groups while average ≥ `cluster_threshold`. The generative model names and describes each group into a proposal. Runs at end of `vg build`, in `vg frame propose`, and in `vg doctor` when untyped terms ≥ `untyped_notice`.
-- **User-named kinds** ([0046](docs/decisions/0046-a-person-can-name-a-kind-as-a-proposal.md)): Named in the viewer or via `vg_review` (`propose_kind`); enters the review list like any other proposal.
-- **Judging new terms** ([0039](docs/decisions/0039-kind-judgment.md)): Embedding model finds closest kinds; generative model picks one or none. Agreement applies immediately; disagreement queues both choices for review.
-- **Proposing relation definitions**: Proposed when the same relation occurs `definition_min_count` times between the same pair of kinds.
-- **Checking facts** ([0041](docs/decisions/0041-facts-publish-when-they-fit-the-frame.md)): Applies when both terms have kinds and the relation has definitions. Matching `(subject_kind, object_kind)` publishes; reversed-only holds as reversed; other mismatch holds. Undefined relations (counting toward future proposals) and untyped terms publish unchecked. Frame edits re-evaluate held and unconfirmed published facts; sentence-held facts stay held.
-- **Batch review** ([0040](docs/decisions/0040-batch-review-by-the-users-words.md)): Proposed kinds, relation definitions, and kind-judgment conflicts form one numbered list (3 examples per line). Concept lines come last ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)): every concept of `.vg/ontology/concepts` that matches no term name or alias, shown as `concept <name>: no term matches, files <patterns>`. They are made when the list is read, not stored in `proposed/`, so a concept removed from the map or bound to a term drops out. Decided via `vg review approve --all [--except N] [--choose N=<choice>]`, or via Stop hook + `vg_review` (`approve_batch`, accepted only if Claude's words appear in the latest user prompt recorded after the list was shown). Default is approve; excepted items are rejected (an excepted concept line writes `concept_rejected` and is not asked again); unanswered lists block nothing. A choice is `<kind>` or `none` for a kind-judgment conflict, and for a concept line `term:<term>` (another spelling of that term) or `new:<kind>` (a new term of that kind). A concept line with no choice is not approved by a plain "approve" and stays in the list. A number of zero or past the list refuses the whole answer; a choice that cannot be applied fails only its own line.
-- **Concept binding** ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)): `term:<term>` adds the concept name to that term's aliases. `new:<kind>` makes a term named after the concept with the user's words as evidence; an existing kind is set at once, an unknown kind becomes a kind proposal in the list and the term waits untyped. Both write a `bind_concept` judgment (details `concept`, `term`, `created`, `kind` for a new term, and `words`). A missing term, or a new term whose id another term has, fails that line and writes nothing. `vg review unbind <concept>` removes the alias or the made term and writes an `undo` judgment, so the concept line comes back. Binding never guesses: only the user's words or the terminal command bind a concept.
-- **Judgments** ([0045](docs/decisions/0045-judgments-are-recorded.md)): Every decision appends to `judgments.jsonl`; builds skip previously rejected items.
-- **Fact lifetime** ([0043](docs/decisions/0043-fact-lifetime.md), [0060](docs/decisions/0060-a-person-marks-one-fact-as-replacing-another.md)): Carries valid-from date and optional `replaces`. Builds auto-replace when a rewritten document sentence keeps the relation and one term while the old quote disappears. Manual replacement uses `vg facts replace <old> --with <new>` or viewer (`옛 사실 대신하기`), logging `replace_fact`. Self-replace, double-replace, cycles, and replacing >1 fact are forbidden. Replaced facts are excluded from lookup; orphaned quotes warn in `vg doctor` and `vg verify`.
-- **Two answers (conflicts)** ([0054](docs/decisions/0054-two-documents-that-answer-differently-are-reported.md)): Two current facts with the same subject and relation but different objects of the same kind are reported (in build, `doctor`, `verify`, `diff`, hooks, `vg_lookup`) unless one document gives both or the user recorded `holds_with`. Never blocks.
+- **Proposing kinds and relation schemas**: Submitted by coding agents via `vg_propose` / `vg propose`, or named by the user in the viewer or via `vg_review` (`propose_kind`, [0046](docs/decisions/0046-a-person-can-name-a-kind-as-a-proposal.md)).
+- **Checking facts** ([0041](docs/decisions/0041-facts-publish-when-they-fit-the-frame.md)): Applies when both entities have kinds (expanded through `parent` ancestors) and the predicate has schemas in `frame.toml`. Forbidden schemas reject; matching `(subject_kind, object_kind)` fits; reversed-only holds as reversed; other mismatch holds. Undefined relations and untyped entities publish unchecked. Frame edits re-evaluate held and unconfirmed published facts; sentence-held facts stay held.
+- **Batch review** ([0040](docs/decisions/0040-batch-review-by-the-users-words.md)): Proposed kinds and relation schemas form one numbered list (3 examples per line). Concept lines come last ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)): every concept of `.vg/ontology/concepts` that matches no entity name or alias, shown as `concept <name>: no entity matches, files <patterns>`. Decided via `vg review approve --all [--except N] [--choose N=<choice>]`, or via Stop hook + `vg_review` (`approve_batch`, accepted only if the user's words appear in the latest prompt recorded after the list was shown). A choice for a concept line is `entity:<entity>` (or alias `term:<entity>`) or `new:<kind>`.
+- **Concept binding** ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)): `entity:<entity>` adds the concept name to that entity's aliases. `new:<kind>` creates an entity named after the concept with the user's words as evidence; an existing kind is set at once, an unknown kind becomes a kind proposal in the list and the entity waits untyped. `vg review unbind <concept>` removes the alias or created entity and writes an `undo` judgment.
+- **Judgments** ([0045](docs/decisions/0045-judgments-are-recorded.md)): Every decision appends to `judgments.jsonl`.
+- **Fact lifetime** ([0043](docs/decisions/0043-fact-lifetime.md), [0060](docs/decisions/0060-a-person-marks-one-fact-as-replacing-another.md)): Carries `valid_from` date and optional `supersedes`. Manual replacement uses `vg facts replace <old> --with <new>` or viewer (`옛 사실 대신하기`), logging `replace_fact`. Replaced facts are excluded from lookup; orphaned quotes warn in `vg doctor` and `vg verify`.
+- **Two answers (conflicts)** ([0054](docs/decisions/0054-two-documents-that-answer-differently-are-reported.md)): Two current facts with the same subject and predicate but different objects of the same kind are reported unless one document gives both or the user recorded `holds_with`. Never blocks.
 
 ## Vault pages
 
-- Linked via `vg vault add <folder>` in `local.toml`. Cached as nodes in `cache/vault.json` (title, type, date, status, summary, mentioned terms). Re-read only on change; no fact extraction, no generative model calls, no writes to the Vault ([0044](docs/decisions/0044-vault-pages-are-nodes-in-the-cache.md)).
-- **Implicit term links** ([0061](docs/decisions/0061-a-vault-page-is-linked-to-a-term-it-describes.md)): `vg vault add`, `vg vault sync`, and end of `vg build` embed terms (`name + quote`) and pages (`title + summary + first 1200 chars`), subtract the term mean vector, and link up to 2 unmentioned terms scoring ≥ `vault_pages.describe_threshold` (default 0.22, unmeasured). Links persist until terms, page, or threshold change. `session-start` reads changed pages without embeddings and preserves unchanged links; if the model server is unreachable, name links still run and skipped embeddings are reported.
+- Linked via `vg vault add <folder>` in `local.toml`. Cached as nodes in `cache/vault.json` (title, type, date, status, summary, mentioned `EntityId`s). Re-read only on change; deterministic name matching only (no embeddings, no generative model calls, no writes to the Vault; [0044](docs/decisions/0044-vault-pages-are-nodes-in-the-cache.md)).
 
 ## Intent layer
 
-Holds approved bake spec designs in `ontology/intent/<spec-id>.ttl` (committed in team mode, ignored in solo mode; [0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md)) and the trace of what the record branch keeps in `ontology/trace/<spec-id>.ttl` (never committed; [0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)).
+Holds approved bake spec designs in `ontology/intent/<spec-id>.json` (committed in team mode, ignored in solo mode; [0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md), [0078](docs/decisions/0078-format-2-entity-core-and-agent-delegation.md)) and the trace of what the record branch keeps in `ontology/trace/<spec-id>.jsonl` (never committed; [0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)).
 
 **Record branch**: `[trace] branch` in `.vg/config.toml` (written by `vg setup --branch`). When unset, the first existing ref of `origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`. Step-4 links and the trace both follow it; changing it rebuilds both.
 
 ### Import and frame check
 
-- **Input**: Reads only `bake spec export` JSON (`SpecExport` in `vg-model`, schema `docs/schema/spec-export.schema.json`): `format` (`1`), `spec_id` (`<date>-<slug>`), spec file, blocks (spec file then research files; kinds `D, I, A, F, R, X, O, M`; id, kind, title, text, source file, title line, hash, fields), and optional `work` records (`items` + `files`, keeping format `1`; [0068](docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md)).
+- **Input**: Reads only `bake spec export` JSON (`SpecExport` in `vg-model`, schema `docs/schema/spec-export.schema.json`): `format` (`1`), `spec` (`<date>-<slug>`), spec file, blocks (kinds `D, I, A, F, R, X, O, M`), and optional `work` records ([0068](docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md)).
 - **Validation**: Exits 1 with field name (writing nothing) on higher format number, invalid JSON, missing fields, unknown kind, duplicate block id, invalid spec id, unknown `work` item id, missing `.vg`, or lock timeout (>2s).
-- **Commands**: `vg intent check <file|->` reports without writing; `vg intent import <file|->` reports, writes `.vg/ontology/intent/<spec-id>.ttl`, and prints `wrote ...`. Both exit 0 even with report lines. Called by bake via `bake spec intent <spec-id> check|import`.
-- **Frame check (M blocks)**: Checks `from`, `rel`, `to` against the frame using the fact checker. `from`/`to` match term names/aliases with `Ontology::find_named_term` (`vg-store`), the folded-name match that the new-link list and the batch concept lines also use (Lookup folds names the same way); `rel` splits camelCase (`hasRefund` → `has refund`). Reports `reversed`, `undefined between kinds`, `no relation definition`, or `unchecked` (missing term/kind/field), ending with `fits: <n>`. Creates no terms, blocks nothing, no fuzzy matching.
-- **Deterministic Turtle output**: Full file rewrite. Each block becomes `urn:vg:intent:<spec-id>-<block-id>` (`vg:IntentItem`) in `# vg:begin`/`# vg:end` markers, sorted by kind (`D, I, A, F, R, X, O, M`) then number, with `vg:sourceFile`, line, hash, verbatim `at`, ordered `vg:fields`, and links (`basis`→`vg:basedOn`, `depends`→`vg:dependsOn`, `covers`→`vg:covers`, `decides`→`vg:decides`, `replaces`→`vg:supersedes`; bare id = same spec, `<spec-id>:<id>` = cross-spec). Work records follow as `urn:vg:intent:<spec-id>-work<n>` (`vg:WorkRecord`, `vg:implements`, `vg:changesFile`). No timestamps/frame/terms stored (byte-identical for same JSON). Warns on missing replaced item, removed blocks, and cross-spec links to removed blocks. Touches nothing outside `ontology/intent/`.
+- **Commands**: `vg intent check <file|->` reports without writing; `vg intent import <file|->` reports, writes `.vg/ontology/intent/<spec-id>.json`, and prints `wrote ...`. Both exit 0 even with report lines.
+- **Frame check (M blocks)**: Checks `from`, `rel`, `to` against `frame.toml` using the fact checker. `from`/`to` match entity names/aliases with `Ontology::find_named_entity` (`vg-store`), folding names identically to Lookup; `rel` splits camelCase (`hasRefund` → `has refund`). Reports `forbidden`, `reversed`, `undefined between kinds`, `no relation schema`, or `unchecked` (missing entity/kind/field), ending with `fits: <n>`. Creates no entities, blocks nothing, no fuzzy matching.
+- **Deterministic JSON output**: Full file rewrite with blocks sorted by kind (`D, I, A, F, R, X, O, M`) then number, pretty-printed identically for the same logical spec. Warns on missing replaced item, removed blocks, and cross-spec links to removed blocks. Touches nothing outside `ontology/intent/`.
 
 ### Spec items on a file
 
@@ -240,7 +242,7 @@ Resolution edge rules: broken relative/project-prefix paths or unreadable manife
 
 A person settles each new link once, in one sentence: add it to the spec, or call it an implementation detail ([0072](docs/decisions/0072-new-links-are-settled-by-a-human-sentence.md)). Nothing here blocks, and `vg verify` keeps its exit code.
 
-- **List (`list_new_link_review`, `vg-verify`)**: No model. Keys a link by its concept pair without direction (file and evidence line are shown only). Drops pairs in an approved `M` block. Groups the rest by the frame: `Not in the frame` (both concepts match a typed term and no relation definition joins the two kinds in either direction, under any name), `Frame not checked` (a concept matches no term or the term has no kind; the reason is shown, e.g. `no term is named 알림`), `In the frame`. Terms are matched by the same folded-name function as the `M` block frame check (`Ontology::find_named_term`), so binding a concept in the batch list moves its lines out of `Frame not checked`. Inside a group: by `from`, then `to`, under one `From <concept>` heading per `from` concept ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)); the `stop` hook, `vg new-links`, `vg diff`, and the viewer show the same headings. Numbers run from 1 across groups and headings. Pairs answered as implementation detail are counted, not listed. Pairs waiting for a spec change are listed without numbers until an approved `M` block has the pair.
+- **List (`list_new_link_review`, `vg-verify`)**: No model. Keys a link by its concept pair without direction (file and evidence line are shown only). Drops pairs in an approved `M` block. Groups the rest by the frame: `Not in the frame` (both concepts match a typed entity and no relation schema joins the two kinds in either direction, under any name), `Frame not checked` (a concept matches no entity or the entity has no kind; the reason is shown, e.g. `no entity is named 알림`), `In the frame`. Entities are matched by the same folded-name function as the `M` block frame check (`Ontology::find_named_entity`), so binding a concept in the batch list moves its lines out of `Frame not checked`. Inside a group: by `from`, then `to`, under one `From <concept>` heading per `from` concept ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)); the `stop` hook, `vg new-links`, `vg diff`, and the viewer show the same headings. Numbers run from 1 across groups and headings. Pairs answered as implementation detail are counted, not listed. Pairs waiting for a spec change are listed without numbers until an approved `M` block has the pair.
 - **Answers (`vg-build`)**: One line in `judgments.jsonl`: action `new_link_detail` or `new_link_to_spec`, target `<from> -> <to>`, details `file`, `evidence`, and `words` (the user's words in the conversation, `vg new-links settle` in the terminal, `vg review open` in the viewer; older lines have none), `by` terminal, conversation, or viewer. Undo judgments remove an answer; for a pair with several answers in force, the latest wins. Team mode commits these lines, so teammates are not asked again.
 - **Numbers**: Apply only to the list last shown, kept in `cache/new-links.json` (`shown`, `shown_at`). Showing the list writes it; settling clears it. Numbers not named stay for later and write nothing. Zero, too large, or a number given both answers is refused and nothing is written.
 - **Add to the spec** ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)): Writes `new_link_to_spec` and prints `draft: vg new-links draft "<from> -> <to>"` for the pair, plus a note when `rel` is empty. `vg new-links draft [pair]` prints, on stdout, a JSON array of `SpecBlock` with one `M` block per pair waiting for a spec change (only the given pair, in either direction, when one is named; a pair that is not waiting is refused). Each block has an empty `id`, title `<from> <rel> <to>` (empty while `rel` is empty, so bake writes it after `rel` is filled), and fields `from`, `rel`, `to`, `at` (the evidence file), and `by`: `사람 (vg new-links <date>: "<words>")`, or only the date for an answer without `words`. `rel` is filled only when exactly one relation definition name fits the two terms through the `M` block frame check; when it fits only reversed, `from` and `to` are swapped. vg writes no bake file and calls no bake command. Claude pipes the drafts into bake: `vg new-links draft | bake spec amend`, which adds the `M` blocks to the approved spec of the current task, records them, and imports the spec again. Once an imported `M` block has the pair, it is neither a new link nor waiting.
@@ -252,11 +254,11 @@ A person settles each new link once, in one sentence: add it to the spec, or cal
 
 Records each spec item Convergence on the record branch with its evidence line and commit ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). Needs only `vg` and `git`; calls no model and runs no tests.
 
-- **Link**: `TraceLink` (`vg:TraceLink`): `vg:traces` (Intent item), `vg:place` (verbatim `at` or concept place), `vg:inFile`, `vg:evidenceLine`, `vg:atCommit` (40-hex hash). Key is item + place + file; IRI `urn:vg:trace:<spec-id>-<block-id>-<key hash>`. One file per spec, sorted, in `# vg:begin`/`# vg:end` blocks; no file when a spec has no links; byte-identical for the same history and intent.
+- **Link**: `TraceLink` (one JSON line per link in `trace/<spec-id>.jsonl`): `item` (IntentId), `place` (verbatim `at` or concept place), `file`, `evidence_line`, `commit` (40-hex hash). Sorted and deduplicated; no file when a spec has no links; byte-identical for the same history and intent.
 - **Evidence line**: `IntentFinding.line` (trimmed definition, first test, or import line; empty for a bare file). Printed evidence is unchanged. Convergence without a line is not recorded and is counted as "without an evidence line". Concept map lines and non-Convergence verdicts are never recorded.
 - **Recording** (`vg-cli` `trace.rs`, `trace_git.rs`): Checks every new first-parent commit of the record branch, oldest first, with the `vg verify` checks (no test report), reading code via `git ls-tree -r` and one `git cat-file --batch` process asked by blob id (each blob once per run). Team mode reads intent and concept map from the commit and starts at the first intent commit; solo mode reads them from the working folder and starts at the tip of its first run. Same line keeps its first commit; a new line replaces line and commit; a later non-Convergence leaves the link.
 - **Restart**: `cache/trace-tip` holds commit, branch, and mode. Missing cache, non-ancestor tip, other branch, other mode, or an unreadable trace file rebuilds from the start. Shallow clones record nothing.
-- **Shape** (`TRACE_SHAPES` in `vg-model`, checked by `vg-verify` `check_trace_shape`/`find_broken_links` via `RuleChecker`): exactly one of each field, non-empty strings, item IRI under `urn:vg:intent:`, 40-hex commit. Links that break it are dropped before writing and printed (`dropped ...`); a spec whose links still break it is not written. `vg verify` and `vg doctor` check every trace file.
+- **Shape** (`vg_model::validate_trace_link`, checked by `vg-verify` `check_trace_shape`/`find_broken_links`): valid JSONL, non-empty `item`, `place`, `file`, `evidence_line`, and 40 lowercase hex `commit`. Links that break it are dropped before writing and printed (`dropped ...`); a spec whose links still break it is not written. `vg verify` and `vg doctor` check every trace file.
 - **Writing** (`vg-store`): whole files under `.vg/.lock`, atomic rename. Team mode adds `ontology/trace/` to `.vg/.gitignore` if missing. `cache/trace-tip` is written only after the trace files.
 - **Status**: `cache/trace-lock` (one recorder at a time; a second ends at once). `cache/trace-status` holds `running` (process id), `done`, or `failed` with last commit, commit count, and error. `running` whose process is gone reads as `failed`.
 - **Link states** (`vg-verify` `judge_trace_links`; [0074](docs/decisions/0074-trace-drift-and-long-memory.md)): judged against the working folder by `vg verify`, `vg doctor`, `vg trace show`, and `vg trace places`; nothing writes the trace. Decided in this order:
@@ -287,32 +289,23 @@ Used by `vg_lookup` and the `prompt` hook (file-only, no model).
 
 ## Verify (layer 5)
 
-Read-only tool-call validation pipeline:
+Read-only tool-call validation pipeline (pure Rust direct evaluator, zero external RDF/SHACL dependencies):
 
-1. **Match action**: Match `actions.ttl` by tool name and regex on the target input field. Every match is judged independently; Bash `command` collapses whitespace runs and line continuations ([0063](docs/decisions/0063-every-command-of-a-line-is-judged.md)), matches only at command start unless `anywhere` ([0027](docs/decisions/0027-match-where-a-command-starts.md)), and ignores matches covered by an action exception (anchored at match start, bounded by `;`, `&`, `|` for commands; [0062](docs/decisions/0062-a-rule-has-exceptions.md)). No match → `Allow`.
-2. **Build node**: Create one call node with named regex groups as properties (stripping surrounding quotes and trailing shell punctuation).
-3. **Validate SHACL**: Check node against targeting shapes in `rules.ttl` via `RuleChecker`.
+1. **Load rules**: Fast-path reads only `GateSection` from `cache/graph.idx` when its fingerprint matches the originals; otherwise reads `rules.jsonl` directly.
+2. **Match action**: Match `ActionDefinition` by tool name and regex on the target input field. Every match is judged independently; Bash `command` collapses whitespace runs and line continuations ([0063](docs/decisions/0063-every-command-of-a-line-is-judged.md)), matches only at command start unless `anywhere` ([0027](docs/decisions/0027-match-where-a-command-starts.md)), and ignores matches covered by an action exception (anchored at match start, bounded by `;`, `&`, `|` for commands; [0062](docs/decisions/0062-a-rule-has-exceptions.md)). No match → `Allow`.
+3. **Evaluate constraint**: Extract named regex groups (stripping surrounding quotes and trailing shell punctuation) and evaluate `Constraint::Never`, `Constraint::ParamNotIn`, or `Constraint::ParamIn` directly in pure Rust.
 4. **Verdict**: Violation → `Deny` (statement, quote, source, alternative); else `Allow`.
 
-- **Lazy loading** ([0034](docs/decisions/0034-a-check-reads-only-what-the-call-needs.md)): Always reads `actions.ttl`; compiles a regex only if its literal prefix appears in input; reads `rules.ttl` only on action match (parsing only matched blocks). Skips `terms.ttl`, `facts.ttl`, and inferred facts unless `rules.ttl` contains unmarked hand-written SHACL shapes (which trigger full-graph validation).
 - **Error handling**: Invalid action regexes are skipped so other rules keep running; potentially matching calls report a failed check rather than silent `Allow`.
 - **Scope**: Only defined actions are checked; actions without rules pass.
 
 ## Configuration
 
-`.vg/config.toml` is committed and optional (every key has a default). Keys in `[frame]`, `[vault_pages]`, and `[hooks]` are documented in their sections above.
+`.vg/config.toml` is committed and optional (every key has a default).
 
 | Key | Default | Controls |
 | --- | --- | --- |
-| `model.base_url` | `http://127.0.0.1:10240` | Local model server URL |
-| `model.chat_model`, `model.embed_model` | Qwen2.5 14B 4-bit, bge-m3 (MLX) | Generative and embedding models |
-| `model.timeout_secs` | `600` | Per-request model timeout |
-| `models.dir` | `~/llm/models` | Model folder passed as `HF_HUB_CACHE` |
-| `models.server_command`, `models.server_args` | `mlx-omni-server`, `--port 10240` | Server launched by `vg models start` |
-| `build.chunk_max_chars`, `build.chunk_min_chars` | `1500`, `300` | Chunk size bounds |
-| `build.chunk_threshold` | `0.45` | Similarity threshold to start a new chunk |
-| `build.merge_threshold` | `0.86` | Embedding similarity threshold to merge terms |
-| `build.ask_for_missed` | `false` | Second LLM pass for missed terms/relations |
+| `hooks.remind_to_record` | `true` | Stop-hook reminder for unrecorded user corrections or conventions |
 | `trace.branch` | unset (first of `origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`) | Record branch for the trace and step-4 links; written by `vg setup --branch` ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)) |
 
 Environment variables: `VG_NO_UPDATE_CHECK=1` disables release checks in `vg doctor`; `VG_RELEASES_URL` overrides the release check URL.
@@ -326,33 +319,34 @@ Single binary `vg`; all commands accept `--project <folder>`. Installed via inst
 | Command | Does |
 | --- | --- |
 | `vg setup [--absolute] [--codex] [--cursor] [--branch <name>]` | Creates `.vg/ontology` and connects hooks/MCP (idempotent; preserves existing settings; aborts on invalid JSON). Writes `[trace] branch`: `--branch`, else keeps the set branch, else the first existing default ref, and prints it (or how to set one if none exists). Team mode writes `.claude/settings.json` + `.mcp.json`; solo mode writes `.claude/settings.local.json` + `claude mcp add --scope local` (prints commands if `claude` missing; warns if team hooks also exist). Works in subfolders by the same mode. `--codex` writes `.codex/hooks.json` + `.codex/config.toml` ([0056](docs/decisions/0056-setup-can-also-connect-codex.md)); `--cursor` writes 5 hooks to `.cursor/hooks.json` + `.cursor/mcp.json` ([0057](docs/decisions/0057-setup-can-also-connect-cursor.md)). Writes no ignore files in `.claude/`, `.codex/`, `.cursor/` ([0066](docs/decisions/0066-solo-mode-and-team-mode.md)). |
-| `vg doctor` | Diagnoses binary, ontology, merge leftovers, rule self-tests, orphaned quotes, single-term fact sentences, stale term names, untyped terms, review queue, hooks/MCP placement, duplicate hooks, broken trace files (fail), Drift trace links (one warning: count, first 3, "The links stay"), record branch and no git (warn), trace status (warn when failed), model server, and newer releases; prints fixes. |
+| `vg doctor` | Diagnoses binary, ontology (`format 2`), merge leftovers, rule self-tests, orphaned quotes, single-entity fact sentences, untyped entities, review queue, hooks/MCP placement, duplicate hooks, broken trace files (fail), Drift trace links (one warning: count, first 3, "The links stay"), record branch and no git (warn), trace status (warn when failed), configuration, and newer releases; prints fixes. |
 | `vg verify [--base <rev>] [--test-report <file>]` | Runs ontology checks from `vg doctor`, `vg diff` summary, Intent layer code verification, the trace shape check (`Broken trace` lines), and the Trace section (Drift lines and `Trace layer:` summary, warning only). Exits 1 on any failure. When nothing failed and no code outside `.vg/` changed, writes `HEAD` to `cache/verified-commit`. |
 | `vg diff [--base <rev>]` | Markdown summary of added/changed/retired rules (with examples) and facts (max 20 per list, with sentence and doc), then `### New links outside the specs (<n>)` grouped by the frame and by `From <concept>`, with waiting and hidden counts (omitted when all are 0; `Not checked: <reason>` without a base). Base defaults to branch point from main. `vg verify` prints the summary without the new-link part. |
 | `vg new-links` | Shows the numbered new-link list and remembers it in `cache/new-links.json` ([0072](docs/decisions/0072-new-links-are-settled-by-a-human-sentence.md)). |
 | `vg new-links settle [--spec <n,..>] [--detail <n,..>]` | Answers numbers of the last shown list `by` terminal. `rest` on one of the two flags takes every number not named; numbers not named otherwise stay for later. For each number added to the spec, prints the `vg new-links draft` command for its pair. |
 | `vg new-links draft ["<from> -> <to>"]` | Prints the `M` block drafts of the pairs waiting for a spec change as a JSON array of `SpecBlock`, for `vg new-links draft \| bake spec amend` ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)). |
 | `vg new-links reopen "<from> -> <to>"` | Takes back the answer for a pair (either direction) with `undo` judgments. |
-| `vg init` | Creates `.vg/ontology`, `config.toml`, and mode-appropriate `.vg/.gitignore`. |
+| `vg init` | Creates `format 2` `.vg/ontology`, `config.toml`, and mode-appropriate `.vg/.gitignore`. |
+| `vg propose <file\|->` | Submits structured agent proposals (`ProposalSubmission` JSON) for mechanical verification (quote grounding, schema checks, rule self-test) and queues valid items for review. |
+| `vg compile` | Runs the deterministic pre-reasoner and compiles `.vg/cache/graph.idx`, reporting inferred kinds, inverse triples, schema violations, and contradictions. |
+| `vg export --turtle` | Exports the ontology and pre-reasoned triples as pure Turtle text with zero external RDF crates. |
 | `vg trace record [--background]` | Records new first-parent commits of the record branch into `ontology/trace/`; prints notices, then `recorded <n> commits of <branch>: <n> links changed, <n> without an evidence line`. Exits 1 with the reason when there is no record branch, the clone is shallow, `cache/trace-lock` is held, or writing fails. `--background` prints nothing and only updates `cache/trace-status` (run by `session-start`). |
 | `vg trace status` | Prints `trace record: <running\|done\|failed>, last commit <hash>, <n> commits recorded[, error: ...]`, or `not recorded yet`. |
 | `vg trace show <file\|spec-id:block-id>` | Prints the trace links of a file, or of a spec item followed by the links of every item it replaced (through `supersedes`, each item once), as `<Alive\|Drift\|Past\|Unchecked>\t<spec-id>:<block-id>\t<file>\t<recorded line> (commit <7 chars>)`. A replaced item first gets `<item> is replaced by <item>`. Without links prints `no trace links for <argument>` and exits 0. Reads only. |
 | `vg why <file>[:<line>]` | Prints the invariants, decisions and design relations of a file from the path table, each with `by`, the spec file and the items it replaced ([0075](docs/decisions/0075-intent-reaches-the-file.md)). With a line: the definitions around it, the commit of `git blame`, then the relations whose `at` names one of them and the items of a spec with a trace link on that commit, then the rest. Only reads; `No approved spec item is tied to <path>` and exit 0 when there is none. |
 | `vg trace places [--json]` | Prints `<concept>\t<place>\t<spec-id>:<block-id>\t<recorded line>` for every `Alive` link, sorted by concept then place; the place is the link's `file#Symbol` place or its file; files no concept owns come last under `unmapped`. `--json` prints the same rows as an array of `concept`, `place`, `item`, `evidence_line`. Reads only. |
-| `vg intent check\|import <file\|->` | Validates bake spec JSON against frame; `import` writes `ontology/intent/<spec-id>.ttl` ([0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md)). |
+| `vg intent check\|import <file\|->` | Validates bake spec JSON against `frame.toml`; `import` writes `ontology/intent/<spec-id>.json` ([0067](docs/decisions/0067-intent-layer-from-a-bake-spec.md)). |
 | `vg share` | Migrates solo → team: updates `.vg/.gitignore`, moves hooks/MCP to team files, lists files to commit (does not commit; requires git; idempotent). |
-| `vg build <paths> [--force]` | Extracts terms, facts, and rule proposals from docs/folders, then proposes frame and syncs Vaults. |
-| `vg review [list]\|test\|edit\|approve\|reject` | Manages review queue; `approve --all [--except N] [--choose N=<kind>\|N=term:<term>\|N=new:<kind>]` decides the batch of kinds, relation definitions, and concept lines. |
-| `vg review unbind <concept>` | Takes back a concept binding: removes the alias or the term made for the concept, and writes an `undo` judgment. |
+| `vg review [list]\|test\|edit\|approve\|reject` | Manages review queue; `approve --all [--except N] [--choose N=entity:<entity>\|N=new:<kind>]` decides the batch of kinds, relation schemas, and concept lines. |
+| `vg review unbind <concept>` | Takes back a concept binding: removes the alias or the entity made for the concept, and writes an `undo` judgment. |
 | `vg review open [--port] [--no-browser]` | Opens editable browser viewer. |
 | `vg view [--out] [--open]` | Generates standalone HTML viewer. |
 | `vg facts [list]\|held\|retire\|replace <old> --with <new>` | Lists published/held facts, retires a fact, or marks replacement. |
 | `vg facts conflicts\|keep-both` | Lists conflicting answers or marks both as valid. |
-| `vg frame [show]\|propose` | Shows or proposes kinds and relation definitions. |
-| `vg vault add\|remove\|list\|sync` | Manages linked Vault folders and syncs pages. |
+| `vg frame [show]` | Shows kinds (with parent hierarchy) and relation schemas (`inverse`, `forbidden`). |
+| `vg vault add\|remove\|list\|sync` | Manages linked Vault folders and syncs pages deterministically. |
 | `vg rules [list]\|test\|edit\|retire` | Lists, tests, edits (self-tested), or retires published rules. |
 | `vg check --tool <name> --input <JSON>` | Evaluates one tool call and prints verdict. |
-| `vg models start` | Starts configured model server with `HF_HUB_CACHE`. |
 | `vg hook session-start\|prompt\|pre-tool\|stop` | Claude Code hooks. |
 | `vg hook <kind> --cursor` (+ `post-tool`) | Cursor hooks (JSON I/O; emits facts and the one-time trace notice in `post-tool` since Cursor's prompt hook cannot inject text). |
 | `vg mcp` | Stdio MCP server. |
@@ -366,35 +360,33 @@ All hooks read JSON from stdin and emit nothing unless relevant ([0030](docs/dec
 
 | Hook | Does | Emits |
 | --- | --- | --- |
-| `session-start` | Prunes prompt logs >30 days old, loads ontology (surfacing broken files), reads changed Vault pages (no model), updates `cache/intent-links`, rebuilds stale `cache/file-index` and `cache/intent-places` ([0065](docs/decisions/0065-file-hook-reads-a-path-index.md), [0068](docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md)). Reads the record branch tip with `git rev-parse`; if it differs from `cache/trace-tip` and no recorder runs, starts `vg trace record --background` as a detached process (own process group, no stdio) and returns without waiting ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). | Nothing, or install notice if `vg` missing from `PATH`. |
-| `prompt` | Records prompt in `sessions/`; runs Lookup on prompt text. | Once after a trace recording ends: done (commit count) or failed (error) notice, marked `told` in `cache/trace-status`. If terms matched: rules, 1–2 hop facts (sentence truncated to 120 chars + doc name), and Vault pages. Max 5 each, 1200 chars total. |
-| `pre-tool` | Runs Verify and logs verdict (honoring and consuming `allow-once`). On file read/write, checks `cache/file-index` (marks group told before parsing originals; rebuilds if stale/missing; [0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md), [0065](docs/decisions/0065-file-hook-reads-a-path-index.md)) and `cache/intent-places`. | On violation: `permissionDecision: "deny"` with rule, source, alternative. On matching file: rules/facts/Vault pages (once per session per term group) and Intent items (kind, id, spec id, title, and the recorded line of a trace link; once per session per item) as `additionalContext` without a permission decision. On an allowed call: the one-time trace notice, if one is waiting, before them. |
+| `session-start` | Prunes prompt logs >30 days old, loads ontology (surfacing broken files or unsupported format), reads changed Vault pages (no model), ensures `cache/graph.idx` is current, updates `cache/intent-links`, rebuilds stale `cache/file-index` and `cache/intent-places` ([0065](docs/decisions/0065-file-hook-reads-a-path-index.md), [0068](docs/decisions/0068-spec-items-reach-the-file-that-implements-them.md)). Reads the record branch tip with `git rev-parse`; if it differs from `cache/trace-tip` and no recorder runs, starts `vg trace record --background` as a detached process (own process group, no stdio) and returns without waiting ([0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)). | Nothing, or install notice if `vg` missing from `PATH`. |
+| `prompt` | Records prompt in `sessions/`; runs Lookup on prompt text. | Once after a trace recording ends: done (commit count) or failed (error) notice, marked `told` in `cache/trace-status`. If entities matched: rules, 1–2 hop facts (sentence truncated to 120 chars + doc name), and Vault pages. Max 5 each, 1200 chars total. |
+| `pre-tool` | Runs Verify and logs verdict (honoring and consuming `allow-once`). On file read/write, checks `cache/file-index` (marks group told before parsing originals; rebuilds if stale/missing; [0053](docs/decisions/0053-facts-about-a-file-arrive-when-it-is-changed.md), [0065](docs/decisions/0065-file-hook-reads-a-path-index.md)) and `cache/intent-places`. | On violation: `permissionDecision: "deny"` with rule, source, alternative. On matching file: rules/facts/Vault pages (once per session per entity group) and Intent items (kind, id, spec id, title, and the recorded line of a trace link; once per session per item) as `additionalContext` without a permission decision. On an allowed call: the one-time trace notice, if one is waiting, before them. |
 | `stop` | Reads last prompt, call log, pending proposals, batch concept lines, and new links. New links are read only at the verified commit: `cache/verified-commit` equals `HEAD` and no code outside `.vg/` changed ([0073](docs/decisions/0073-concepts-bind-to-terms-and-new-links-wait-for-verify.md)); a missing or unreadable record means not verified and is no error. They are skipped once shown this session and reuse the fingerprinted links in `cache/new-links.json`. | If last prompt looks like an unrecorded fact/convention correction (and no `vg` tool ran since): `decision: "block"` prompting `vg_state` (once/prompt, max 3/session; [0055](docs/decisions/0055-a-statement-claude-did-not-record-is-brought-up-once.md)). Else one `decision: "block"` with, once/session each, the batch review list (also when only concept lines wait, with how to answer them) + up to 5 other proposals, and the numbered new-link list asking Claude to get one sentence from the user and pass it to `vg_review` `settle_new_links` ([0072](docs/decisions/0072-new-links-are-settled-by-a-human-sentence.md)). The session marker `.new-links` is set only when the list is shown and has numbers, so a Stop before `vg verify` passes does not stop a later Stop in the same session from showing it. If new links fail while proposals exist, the proposals still go out with a one-time note. |
 
-**Fail-open invariant** ([0026](docs/decisions/0026-hooks-fail-open-and-say-so.md)): Internal errors, corrupt Turtle, or newer format versions exit 0, deny nothing, and warn once per session to run `vg doctor`. Log write failure never downgrades a `Deny`.
+**Fail-open invariant** ([0026](docs/decisions/0026-hooks-fail-open-and-say-so.md)): Internal errors, corrupt JSONL/TOML, or unsupported format versions (`format != 2`) exit 0, deny nothing, and warn once per session to run `vg doctor`. Log write failure never downgrades a `Deny`.
 
 ### MCP tools
 
 | Tool | Does |
 | --- | --- |
-| `vg_lookup` | Runs Lookup on text: returns matching terms, rules, 1–2 hop facts, and Vault pages. |
-| `vg_state` | Publishes user-stated fact/rule (with examples and alternative) if quote is in `sessions/`; else queues in `proposed/`. Reminds Claude that teammates receive rules via PR. |
-| `vg_review` | Lists, tests, edits, approves, or rejects proposals. Rule approval requires user confirmation dialog ([0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides batch list via user's own words; its `choose` takes `<number>=term:<term>` or `<number>=new:<kind>` for a concept line, and the words are kept in the `bind_concept` judgment. `propose_kind` adds a user-named kind. `list` also shows the numbered new-link list and remembers it; `settle_new_links` takes `words`, `to_spec`, and `detail` numbers and writes answers `by` conversation only if `words` are in the user's latest prompt recorded after the list was shown (same check as `approve_batch`). Numbers in neither list stay for later. |
+| `vg_lookup` | Runs Lookup on text: returns matching entities, rules, 1–2 hop facts, and Vault pages. |
+| `vg_propose` | Submits structured agent proposals (`entities`, `kinds`, `relations`, `facts`, `rules`, `merges`), runs mechanical quote/schema/self-test verification, and queues valid items for human review. |
+| `vg_state` | Publishes user-stated fact, rule (with examples and alternative), or entity if quote is in `sessions/`; else queues in `proposed/`. Reminds Claude that teammates receive rules via PR. |
+| `vg_review` | Lists, tests, edits, approves, or rejects proposals. Single-item approval requires user confirmation dialog ([0021](docs/decisions/0021-approval-in-conversation.md)). `approve_batch` decides batch list via user's own words; its `choose` takes `<number>=entity:<entity>` (or `term:<entity>`) or `<number>=new:<kind>` for a concept line. `propose_kind` adds a user-named kind (with optional `parent`). `list` also shows the numbered new-link list and remembers it; `settle_new_links` records answers with the user's words. |
 | `vg_rule` | Lists/tests published rules, adds an exception (`fix`), or grants one-time bypass (`allow_once`). Both `fix` and `allow_once` require user confirmation dialog. |
 
 Confirmation dialogs use MCP elicitation (Claude cannot answer them). Server caps MCP protocol at `2025-11-25` (required for server-initiated requests); clients without elicitation receive a refusal naming the equivalent CLI command.
 
 ## Replaceable parts
 
-All external boundaries sit behind traits so tests inject fakes.
+All internal boundaries sit behind traits so implementations can evolve without changing callers.
 
 | Trait | Crate | Default implementation |
 | --- | --- | --- |
-| `ChatModel` | `vg-build` | `HttpChatModel`: OpenAI-compatible chat with JSON schema |
-| `Embedder` | `vg-build` | `HttpEmbedder`: embeddings endpoint on same server |
-| `TermMerger` | `vg-build` | `EmbeddingMerger`: embedding similarity (excluding code-like names) |
-| `Reasoner` | `vg-reason` | `OwlRlReasoner`: wraps `reasonable` |
-| `RuleChecker` | `vg-verify` | `ShaclChecker`: wraps `rudof` SHACL crate |
+| `GraphIndex` | `vg-store` | `BinaryGraphIndex`: 48-byte `VGX2` header + 2-section `postcard` snapshot (`cache/graph.idx`) |
+| `Reasoner` | `vg-reason` | `GraphReasoner`: pure Rust transitive kinds, redirects, inverse triples, schema/contradiction checks |
 | `CodeReader` | `vg-verify` | `AstGrepReader`: tree-sitter AST extraction via `ast-grep` |
 | `RuleTester` | `vg-build` | `GateTester` (`vg-cli`): invokes `vg_verify::is_blocking` |
 
@@ -404,43 +396,42 @@ One concept, one name across code, files, CLI, viewer, and docs.
 
 | Word | In code | Storage | Meaning (Viewer label) |
 | --- | --- | --- | --- |
-| term | `Term`, `TermId`, `StoredTerm` | `ontology/terms.ttl` | Named project concept (`용어`) |
-| kind | `Kind`, `KindId` | `ontology/frame.ttl` | Term category with one-sentence description (`종류`) |
-| relation definition | `RelationDefinition` | `ontology/frame.ttl` | Relation name with source and target kinds (`관계 정의`) |
-| frame | `Ontology::{kinds, relation_definitions}` | `ontology/frame.ttl` | Kinds and relation definitions together (`틀`) |
-| fact | `Fact`, `Triple` | `ontology/facts.ttl` | Triple or statement with evidence (`사실`) |
-| held fact | `HeldFact` | `ontology/held/` | Fact failing frame or two-term sentence check, with reason (`보관된 사실`) |
+| entity | `Entity`, `EntityId` | `ontology/entities.jsonl` | Unified project node with 6 fields + `merged_into` tombstone (`용어`) |
+| kind | `Kind`, `KindId` | `ontology/frame.toml` | Entity category with description and optional `parent` (`종류`) |
+| relation schema | `RelationSchema` | `ontology/frame.toml` | Relation predicate with `from`/`to` kinds, optional `inverse`, and `forbidden` flag (`관계 정의`) |
+| frame | `Frame`, `Ontology::{kinds, relation_schemas}` | `ontology/frame.toml` | Kinds and relation schemas together (`틀`) |
+| fact | `Fact`, `Triple` | `ontology/facts.jsonl` | Triple or statement with evidence (`사실`) |
+| held fact | `HeldFact` | `ontology/held/` | Fact failing frame or two-entity sentence check, with reason (`보관된 사실`) |
 | evidence | `Evidence` | inside each item | Quoted sentence and source (`근거 문장`) |
-| rule | `Rule`, `StoredRule`, `ActionDefinition` | `ontology/rules.ttl`, `actions.ttl` | Only item that blocks tool calls |
-| proposal | `Proposal`, `ProposalItem` | `ontology/proposed/` | Pending human review item |
+| rule | `Rule`, `RuleRecord`, `ActionDefinition` | `ontology/rules.jsonl` | Only item that blocks tool calls |
+| proposal | `Proposal`, `ProposalItem`, `ProposalSubmission` | `ontology/proposed/` | Pending human review item |
 | batch | `BatchEntry`, `list_batch_entries`, `answer_batch`, `approve_batch` (MCP action) | `cache/batch.json` | Numbered list of proposals and concept lines decided in one answer |
-| concept binding | `Correction::BindConcept`, `ConceptTarget`, `UnboundConcept` | `terms.ttl` (alias or new term), `judgments.jsonl` (`bind_concept`, `concept_rejected`) | A concept of the concept map made a name of a term (`개념 묶음`) |
+| concept binding | `Correction::BindConcept`, `ConceptTarget`, `UnboundConcept` | `entities.jsonl` (alias or new entity), `judgments.jsonl` (`bind_concept`, `concept_rejected`) | A concept of the concept map made a name of an entity (`개념 묶음`) |
 | new link | `NewLink`, `NewLinkReview`, `new-links` (CLI) | `cache/new-links.json` | Cross-concept code arrow (import or string path) added on the branch that no approved `M` block has (`새 연결`). Not `links`, which is spec item → file |
 | new-link answer | `NewLinkAnswer`, `SettledLinks` | `judgments.jsonl` (`new_link_detail`, `new_link_to_spec`) | Implementation detail (`구현 세부`) or add to the spec (`스펙에 추가`); the latter waits (`스펙 수정 대기`) |
 | judgment | `Judgment` | `ontology/judgments.jsonl` | Human decision record |
 | correction | `Correction` | recorded as judgments | Viewer edit |
 | Vault page | `VaultPage` | `cache/vault.json` | Cached page from linked Vault |
-| trace link | `TraceLink` | `ontology/trace/` | Spec item kept by a record-branch commit, with evidence line and commit |
+| trace link | `TraceLink` | `ontology/trace/<spec-id>.jsonl` | Spec item kept by a record-branch commit, with evidence line and commit |
 | record branch | `TraceConfig::branch`, `RecordBranch` | `config.toml` `[trace] branch` | Branch whose first-parent commits are recorded |
 
 ### Naming rules (`crates/`, `xtask/`, viewer)
 
 - Names replace comments; if a name is unclear, split or rename.
 - No empty suffixes (`Manager`, `Helper`, `Util`, `Data`, `Info`) or abbreviations (`cfg`, `ctx`, `Def`). Enforced by `cargo xtask names` in CI.
-- Functions start with a verb (`read_config`, `list_proposals`, `find_term`, `write_fact`), including constructors/conversions/getters (`Store::make`, `TermId::parse_iri`, `Published::wrap_original`, `Store::locate_root`). Boolean functions start with `is_` or `has_`. Exceptions: fixed trait methods (`default`, `fmt`, `from`, `json_schema`), `main`, tests (named as the sentence they prove), and published MCP tool names (`vg_lookup`, `vg_review`, `vg_rule`, `vg_state`).
+- Functions start with a verb (`read_config`, `list_proposals`, `find_entity`, `write_fact`), including constructors/conversions/getters (`Store::open`, `EntityId::parse_iri`, `Published::wrap_original`, `Store::locate_root`). Boolean functions start with `is_` or `has_`. Exceptions: fixed trait methods (`default`, `fmt`, `from`, `json_schema`), `main`, tests (named as the sentence they prove), and published MCP tool names (`vg_lookup`, `vg_propose`, `vg_review`, `vg_rule`, `vg_state`).
 - One responsibility per function; make invalid states unrepresentable; delete dead code.
-- Turtle vocabulary uses `vg:Term` (`urn:vg:term:`) and `vg:RelationDefinition`. Legacy `vg:Concept` files are rejected and flagged by `vg doctor` and `vg verify`.
 
 ## Code rules
 
 - **Errors**: Library crates use `thiserror`; `anyhow` is restricted to `vg-cli` and `xtask`.
 - **Safety & panics**: `unsafe` is forbidden. Library crates contain no `unwrap`, `expect`, or `panic!` (clippy-enforced; tests exempt).
-- **No comments** ([0035](docs/decisions/0035-code-carries-no-comments.md)): Zero line, block, or doc comments (`///`, `//!`) in `crates/`, `xtask/`, tests, or viewer JS/CSS/HTML (`vendor/` exempt). Program-read text uses attributes (`#[arg(help = "...")]`, `#[schemars(description = "...")]`). Enforced by `cargo xtask ci`.
+- **No comments** ([0035](docs/decisions/0035-code-carries-no-comments.md)): Zero line, block, or doc comments (`///`, `//!`) in `crates/`, `xtask/`, tests, or viewer JS/CSS/HTML. Program-read text uses attributes (`#[arg(help = "...")]`, `#[schemars(description = "...")]`). Enforced by `cargo xtask ci`.
 - **Workspace lints & licenses**: Lints live in workspace `Cargo.toml` and are inherited by all crates. `cargo deny check` forbids LGPL/GPL/AGPL-only dependencies.
 - **Tasks (`cargo xtask`)**:
-  - `cargo xtask ci`: comment check, name check, fmt, clippy, tests, the self-check, `cargo deny`, and schema freshness check. The self-check runs the built `vg verify` on this repository, whose `.vg/config.toml` and intent files are committed, and fails on a failed check; `Unchecked` and Drift do not fail it; without `.vg` it prints `self-check skipped: ...` ([0075](docs/decisions/0075-intent-reaches-the-file.md)).
-  - `cargo xtask measure`: benchmarks check latency and file-open hook with 10,000 memories, 10,000 spec items, and 5,000 trace links (unmatched, first told with no line added for a recorded line that is still in the file, already told; [0074](docs/decisions/0074-trace-drift-and-long-memory.md)), and the whole `session-start` hook with one intent item (tip unchanged, tip moved; [0071](docs/decisions/0071-trace-layer-on-the-configured-branch.md)); fails if check > 300 ms, file median > 10 ms, or session-start median > 50 ms. A third session-start case (a real new commit, so step-4 links are read again) is printed only.
-  - `cargo xtask schema`: regenerates `docs/schema/graph.schema.json` and `rules.schema.json`.
+  - `cargo xtask ci`: comment check, name check, fmt, clippy, tests, the self-check, `cargo deny`, and schema freshness check. The self-check runs `vg verify` on this repository when `.vg/ontology/format` is `2`; without `.vg` or on an older format it prints `self-check skipped: ...` ([0075](docs/decisions/0075-intent-reaches-the-file.md)).
+  - `cargo xtask measure`: benchmarks check latency and file-open hook with 10,000 memories, 10,000 spec items, and 5,000 trace links, and the whole `session-start` hook; fails if check > 300 ms, file median > 10 ms, or session-start median > 50 ms.
+  - `cargo xtask schema`: regenerates `docs/schema/proposal.schema.json` and `docs/schema/spec-export.schema.json`.
   - `cargo xtask install`: builds release binary and installs `vg`.
   - `cargo xtask dist`: packages release archive and checksum in `target/dist`.
 - **CI & release** ([0064](docs/decisions/0064-ci-checks-only-changed-engine-code-and-release-reuses-it.md)): `.github/workflows/ci.yml` runs `cargo xtask ci` on PRs and `main` pushes touching engine code. `release.yml` (manual) verifies CI passed on `main`, builds the asset, tests the install script, and tags `engine-vX.Y.Z` (see [../docs/PUBLISH.md](../docs/PUBLISH.md)).
@@ -456,19 +447,16 @@ One concept, one name across code, files, CLI, viewer, and docs.
 
 Decided but unimplemented (details in [docs/backlogs/](docs/backlogs/)):
 
-- Separate GLiNER-Relex term-merging process; `TermMerger` currently uses embeddings ([0014](docs/decisions/0014-decision-model-process.md)).
-- Parent term judgment ([0013](docs/decisions/0013-parent-concept-staged.md)).
-- Answer checking in the `stop` hook (undefined terms or out-of-range values in Claude's output).
-- Partial rule checking when `actions.ttl` or `rules.ttl` is corrupt (broken `terms.ttl`/`facts.ttl` already do not block tool checks; `session-start` still reports them).
-- Disk cache for the query copy ([0019](docs/decisions/0019-query-copy-in-memory.md)); only `prompt` hook and MCP tools would benefit now.
+- Answer checking in the `stop` hook (undefined entities or out-of-range values in Claude's output).
+- Partial rule checking when `rules.jsonl` has a corrupt line (broken `entities.jsonl`/`facts.jsonl` already do not block tool checks; `session-start` still reports them).
+- Single unified query route over `MemorySection` of `cache/graph.idx` (Phase 2).
 - Linux, Windows, Intel Mac builds, and Homebrew package (current release targets Apple Silicon Mac only).
 - First published `engine-v*` release tag (`engine/Cargo.toml` is `0.1.0`; install line works once tagged).
-- Shell AST parsing; rules match text with regexes ([0027](docs/decisions/0027-match-where-a-command-starts.md)).
+- Shell AST parsing (`tree-sitter-bash`) and entity/kind-aware constraints (`ParamIsKind`, `ParamHasRelation`); rules currently match text with regexes ([0027](docs/decisions/0027-match-where-a-command-starts.md)).
 - Automatic repair of merge-corrupted rule blocks (`vg doctor` reports them for manual repair).
 - Shared `allow-once` log (currently personal).
 - Verified live sessions with Codex CLI or Cursor (`vg setup --codex|--cursor` follow docs; unchecked by `vg doctor`).
 - Loading hooks when starting Claude Code in a subfolder without local settings (workaround: run `vg setup` in subfolder).
-- Empirically tuned thresholds for kind clustering, kind judgment, and Vault implicit links (defaults are from one project/model).
 - bake calling `vg trace places` when it writes a spec ([backlog 0021](docs/backlogs/0021-bake-specifier-calls-vg-trace-places.md)).
 - bake exporting `work` from task files and passing the test report to `vg verify` ([backlog 0022](docs/backlogs/0022-bake-exports-work-and-passes-the-test-report.md)).
 - What decisions 0075 and 0076 left open: a release, work records only of verified commits, relations kept by a method call ([backlog 0023](docs/backlogs/0023-what-intent-reach-left-open.md)).

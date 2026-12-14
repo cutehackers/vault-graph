@@ -9,8 +9,14 @@ pub enum StoreError {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("{file} is not valid Turtle: {message}")]
-    Turtle { file: String, message: String },
+    #[error("{file} is not valid TOML: {message}")]
+    Toml { file: String, message: String },
+    #[error("{file} line {line} is not valid JSON: {message}")]
+    JsonLine {
+        file: String,
+        line: usize,
+        message: String,
+    },
     #[error("bad JSON in {path}: {source}")]
     Json {
         path: PathBuf,
@@ -18,14 +24,14 @@ pub enum StoreError {
     },
     #[error("bad configuration in {path}: {message}")]
     Config { path: PathBuf, message: String },
+    #[error("cannot read or write graph index {path}: {message}")]
+    Index { path: PathBuf, message: String },
     #[error(
         "another vg process holds {path} and does not release it. End that process, then try again"
     )]
     Busy { path: PathBuf },
-    #[error(
-        "the ontology in {path} has format {found}, and this vg reads up to format {supported}. Install the newer vg"
-    )]
-    NewerFormat {
+    #[error("the ontology in {path} uses format {found}, and this vg requires format {supported}")]
+    UnsupportedFormat {
         path: PathBuf,
         found: u32,
         supported: u32,

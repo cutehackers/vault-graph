@@ -4,7 +4,7 @@ use std::fs;
 
 use serde_json::{Value, json};
 use vg_model::{
-    Evidence, Kind, KindId, Published, RelationDefinition, Source, SpecExport, Term, TermId,
+    Entity, EntityId, Evidence, Kind, KindId, Published, RelationSchema, Source, SpecExport,
     read_spec_export,
 };
 use vg_store::{Ontology, Store};
@@ -19,15 +19,16 @@ fn make_evidence() -> Evidence {
     }
 }
 
-fn publish_term(store: &Store, name: &str, aliases: &[&str], kind: Option<&KindId>) {
+fn publish_entity(store: &Store, name: &str, aliases: &[&str], kind: Option<&KindId>) {
     store
-        .publish_term(&Published::wrap_original(Term {
-            id: TermId::make(name).unwrap(),
+        .publish_entity(&Published::wrap_original(Entity {
+            id: EntityId::make(name).unwrap(),
             label: name.into(),
             aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
-            parent: None,
-            kind: kind.cloned(),
+            kinds: kind.cloned().into_iter().collect(),
+            anchors: Vec::new(),
             evidence: make_evidence(),
+            merged_into: None,
         }))
         .unwrap();
 }
@@ -39,6 +40,7 @@ fn publish_kind(store: &Store, name: &str) -> KindId {
             id: id.clone(),
             label: name.into(),
             description: format!("Things of {name}."),
+            parent: None,
         }))
         .unwrap();
     id
@@ -51,14 +53,14 @@ fn make_store() -> (tempfile::TempDir, Store) {
     let service = publish_kind(&store, "service");
     let host = publish_kind(&store, "host");
     store
-        .publish_relation_definition(&Published::wrap_original(
-            RelationDefinition::make("runs on", &service, &host).unwrap(),
+        .publish_relation_schema(&Published::wrap_original(
+            RelationSchema::make("runs on", &service, &host).unwrap(),
         ))
         .unwrap();
-    publish_term(&store, "payment service", &["pay-svc"], Some(&service));
-    publish_term(&store, "main host", &[], Some(&host));
-    publish_term(&store, "order service", &[], Some(&service));
-    publish_term(&store, "cache", &[], None);
+    publish_entity(&store, "payment service", &["pay-svc"], Some(&service));
+    publish_entity(&store, "main host", &[], Some(&host));
+    publish_entity(&store, "order service", &[], Some(&service));
+    publish_entity(&store, "cache", &[], None);
     (dir, store)
 }
 
@@ -111,8 +113,8 @@ fn make_six_relations() -> SpecExport {
     ])
 }
 
-fn read_terms(store: &Store) -> String {
-    fs::read_to_string(store.locate_root().join("ontology").join("terms.ttl")).unwrap()
+fn read_entities(store: &Store) -> String {
+    fs::read_to_string(store.locate_root().join("ontology").join("entities.jsonl")).unwrap()
 }
 
 fn load(store: &Store) -> Ontology {
@@ -122,7 +124,7 @@ fn load(store: &Store) -> Ontology {
 #[test]
 fn every_relation_that_does_not_fit_gets_one_named_line_and_fits_are_counted() {
     let (_dir, store) = make_store();
-    let terms_before = read_terms(&store);
+    let entities_before = read_entities(&store);
     let report = check_relations(&load(&store), &make_six_relations());
 
     assert_eq!(report.fitting, 1);
@@ -139,14 +141,14 @@ fn every_relation_that_does_not_fit_gets_one_named_line_and_fits_are_counted() {
         [
             "reversed: M2 main host runsOn payment service: the frame has runs on from service to host",
             "undefined between kinds: M3 payment service runsOn order service: the frame has runs on, but not from service to service",
-            "no relation definition: M4 payment service dependsOn order service: the frame has no relation named depends on",
-            "unchecked: M5 refund queue runsOn main host: no term is named refund queue",
-            "unchecked: M6 payment service runsOn cache: the term cache has no kind",
+            "no relation schema: M4 payment service dependsOn order service: the frame has no relation named depends on",
+            "unchecked: M5 refund queue runsOn main host: no entity is named refund queue",
+            "unchecked: M6 payment service runsOn cache: the entity cache has no kind",
             "fits: 1",
         ]
     );
-    assert_eq!(read_terms(&store), terms_before);
-    assert_eq!(load(&store).terms.len(), 4);
+    assert_eq!(read_entities(&store), entities_before);
+    assert_eq!(load(&store).entities.len(), 4);
 }
 
 #[test]
@@ -172,7 +174,7 @@ fn verdicts_name_what_the_frame_says() {
                 to: service,
             },
             &RelationVerdict::NoDefinition,
-            &RelationVerdict::Unchecked(vec![Unresolved::NoTerm("refund queue".into())]),
+            &RelationVerdict::Unchecked(vec![Unresolved::NoEntity("refund queue".into())]),
             &RelationVerdict::Unchecked(vec![Unresolved::NoKind("cache".into())]),
         ]
     );
@@ -196,7 +198,7 @@ fn a_relation_without_a_field_or_with_two_unknown_names_is_unchecked() {
         report.format_lines(),
         [
             "unchecked: M1 payment service ? main host: the block has no rel field",
-            "unchecked: M2 queue runsOn cache: no term is named queue; the term cache has no kind",
+            "unchecked: M2 queue runsOn cache: no entity is named queue; the entity cache has no kind",
             "fits: 0",
         ]
     );

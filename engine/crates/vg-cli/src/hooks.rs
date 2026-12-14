@@ -67,7 +67,7 @@ const CONVENTION_WORDS: [&str; 10] = [
     "from now on",
     "앞으로는",
 ];
-const RECORDING_TOOLS: [&str; 3] = ["vg_state", "vg_rule", "vg_review"];
+const RECORDING_TOOLS: [&str; 4] = ["vg_state", "vg_propose", "vg_rule", "vg_review"];
 
 fn is_a_question(prompt: &str) -> bool {
     let text = prompt.trim();
@@ -309,8 +309,11 @@ fn format_problem(kind: HookKind, cursor: bool, error: &str) -> String {
 fn handle_session_start(store: &Store) -> anyhow::Result<Option<Answer>> {
     let _ = store.prune_sessions(std::time::Duration::from_secs(SESSION_DAYS * 24 * 60 * 60));
     store.load()?;
-    if let Err(err) = vg_build::vault::sync(store, None) {
+    if let Err(err) = vg_build::vault::sync(store) {
         eprintln!("vg hook: the Vault pages were not read: {err}");
+    }
+    if let Err(err) = vg_reason::ensure_compiled_index(store) {
+        eprintln!("vg hook: the compiled graph index was not updated: {err}");
     }
     crate::links::refresh_links(store);
     refresh_the_file_index(store);
@@ -668,7 +671,7 @@ fn tell_about_the_last_prompt(store: &Store, session_id: &str) -> Option<String>
         .rfind(|record| record.session_id == session_id)?;
     let key = format!(
         "prompt-{}",
-        vg_build::hash_content(&format!("{}\n{}", said.at, said.prompt))
+        vg_model::shorten_hash(&format!("{}\n{}", said.at, said.prompt))
     );
     if !store.mark_once(session_id, &key).unwrap_or(false) {
         return None;
@@ -769,12 +772,12 @@ fn tell_from_the_index(
     path: &str,
     fingerprint: &Fingerprint,
 ) -> Option<String> {
-    let named = index.find_named_terms(path);
+    let named = index.find_named_entities(path);
     if named.is_empty() || !index.has_anything_to_show(&named) {
         return None;
     }
-    let ids: Vec<&vg_model::TermId> = named.ids.iter().collect();
-    if !mark_the_terms_once(store, session_id, &ids) {
+    let ids: Vec<&vg_model::EntityId> = named.ids.iter().collect();
+    if !mark_the_entities_once(store, session_id, &ids) {
         return None;
     }
     match index.look_up_named(&named, path) {
@@ -950,7 +953,7 @@ fn describe_a_gone_line(
 }
 
 fn mark_the_first_edit(store: &Store, session_id: &str, relative: &str) -> Option<bool> {
-    let key = format!("edit-{}", vg_build::hash_content(relative));
+    let key = format!("edit-{}", vg_model::shorten_hash(relative));
     store.mark_once(session_id, &key).ok()
 }
 
@@ -978,7 +981,7 @@ fn tell_the_intent(
     let mut is_full = false;
     let mut lines = None;
     for item in items {
-        let key = format!("intent-{}", vg_build::hash_content(&item.iri));
+        let key = format!("intent-{}", vg_model::shorten_hash(&item.iri));
         let is_retold = retells && item.kind == INVARIANT_KIND;
         if !is_retold && store.has_mark(session_id, &key) {
             continue;
@@ -1024,14 +1027,14 @@ fn tell_the_intent(
     Some(out)
 }
 
-fn mark_the_terms_once(store: &Store, session_id: &str, ids: &[&vg_model::TermId]) -> bool {
+fn mark_the_entities_once(store: &Store, session_id: &str, ids: &[&vg_model::EntityId]) -> bool {
     let mut names: Vec<&str> = Vec::new();
     for id in ids {
         if !names.contains(&id.read_text()) {
             names.push(id.read_text());
         }
     }
-    let key = format!("file-{}", vg_build::hash_content(&names.join("\n")));
+    let key = format!("file-{}", vg_model::shorten_hash(&names.join("\n")));
     store.mark_once(session_id, &key).unwrap_or(false)
 }
 
@@ -1062,7 +1065,7 @@ fn tell_from_the_ontology(
     let pages = store.read_vault_pages().unwrap_or_default();
     let every_conflict = vg_build::list_conflicts_in(store, &ontology).unwrap_or_default();
     write_the_file_index(store, &ontology, &pages, &every_conflict, fingerprint);
-    if ontology.terms.is_empty() {
+    if ontology.entities.is_empty() {
         return None;
     }
     let found = look_up_for_a_path(&ontology, &pages, path);
@@ -1072,8 +1075,8 @@ fn tell_from_the_ontology(
     {
         return None;
     }
-    let ids: Vec<&vg_model::TermId> = found.terms.iter().map(|term| &term.id).collect();
-    if !is_marked && !mark_the_terms_once(store, session_id, &ids) {
+    let ids: Vec<&vg_model::EntityId> = found.entities.iter().map(|entity| &entity.id).collect();
+    if !is_marked && !mark_the_entities_once(store, session_id, &ids) {
         return None;
     }
     let shown: Vec<vg_model::Fact> = found.facts.iter().take(MAX_ITEMS).cloned().collect();
@@ -1137,7 +1140,7 @@ fn handle_pre_tool(
 }
 
 fn has_room_for_a_reminder(store: &Store, session_id: &str, prompt: &str) -> bool {
-    let key = format!("remind-{}", vg_build::hash_content(prompt));
+    let key = format!("remind-{}", vg_model::shorten_hash(prompt));
     if !store.mark_once(session_id, &key).unwrap_or(false) {
         return false;
     }

@@ -4,11 +4,11 @@ use std::time::Instant;
 
 use serde_json::json;
 use vg_model::{
-    ActionDefinition, ActionId, Basis, CodeVerified, Constraint, Evidence, Published, Rule, RuleId,
-    Source, Term, TermId, ToolCall, Verdict,
+    ActionDefinition, ActionId, Basis, CodeVerified, Constraint, Entity, EntityId, Evidence,
+    Published, Rule, RuleId, Source, ToolCall, Verdict,
 };
 use vg_store::Store;
-use vg_verify::{Gate, ShaclChecker, look_up};
+use vg_verify::{Gate, look_up};
 
 fn make_evidence(quote: &str) -> Evidence {
     Evidence {
@@ -38,7 +38,7 @@ fn make_rule(name: &str, action: &ActionDefinition, constraint: Constraint) -> R
         action: action.id.clone(),
         constraint,
         evidence: make_evidence("main 브랜치에는 force push를 하지 않는다"),
-        basis: Basis::ModelExtracted,
+        basis: Basis::AgentProposed,
         blocked_example: String::new(),
         allowed_example: String::new(),
         also_allowed: Vec::new(),
@@ -88,7 +88,7 @@ fn param_not_in_blocks_the_listed_value_and_names_the_rule() {
         push,
     );
     let ontology = store.load().unwrap();
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
 
     let verdict = gate
         .check(&ontology, &make_bash_call("git push --force origin main"))
@@ -235,7 +235,7 @@ fn an_exception_is_stored_with_the_action_and_read_back_by_a_check() {
     publish(&store, rule, publish_action.clone());
     let stored = store.load_actions().unwrap();
     assert_eq!(stored[0].get().exceptions, publish_action.exceptions);
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     let check = |command: &str| {
         gate.check_project(&store, &make_bash_call(command))
             .unwrap()
@@ -280,7 +280,7 @@ fn an_exception_of_a_file_rule_starts_where_the_pattern_starts() {
 #[test]
 fn a_call_without_a_matching_action_or_rule_passes() {
     let (_dir, store) = make_store();
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     assert!(
         gate.check(&store.load().unwrap(), &make_bash_call("rm -rf /"))
             .unwrap()
@@ -324,7 +324,7 @@ fn never_blocks_every_call_of_the_action() {
         drop,
     );
     let ontology = store.load().unwrap();
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     let verdict = gate
         .check(&ontology, &make_bash_call("psql -c 'DROP DATABASE prod'"))
         .unwrap();
@@ -351,7 +351,7 @@ fn param_in_allows_only_the_listed_values() {
         deploy,
     );
     let ontology = store.load().unwrap();
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     assert!(
         gate.check(&ontology, &make_bash_call("deploy --env staging"))
             .unwrap()
@@ -381,34 +381,35 @@ fn the_same_input_always_gets_the_same_verdict_and_originals_do_not_change() {
         ),
         push,
     );
-    let before = std::fs::read_to_string(dir.path().join(".vg/ontology/rules.ttl")).unwrap();
+    let before = std::fs::read_to_string(dir.path().join(".vg/ontology/rules.jsonl")).unwrap();
     let ontology = store.load().unwrap();
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     let call = make_bash_call("git push -f origin main");
     let first = gate.check(&ontology, &call).unwrap();
     for _ in 0..5 {
         assert_eq!(gate.check(&ontology, &call).unwrap(), first);
     }
     assert_eq!(
-        std::fs::read_to_string(dir.path().join(".vg/ontology/rules.ttl")).unwrap(),
+        std::fs::read_to_string(dir.path().join(".vg/ontology/rules.jsonl")).unwrap(),
         before
     );
 }
 
 #[test]
-fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
+fn lookup_finds_entities_by_alias_and_the_rules_that_mention_them() {
     let (_dir, store) = make_store();
-    let term = Term {
-        id: TermId::make("force push").unwrap(),
+    let entity = Entity {
+        id: EntityId::make("force push").unwrap(),
         label: "force push".into(),
         aliases: vec!["강제 푸시".into()],
-        parent: None,
-        kind: None,
+        kinds: Vec::new(),
+        anchors: Vec::new(),
         evidence: make_evidence("force push"),
+        merged_into: None,
     };
     store
-        .publish_term(&Published::wrap_verified(
-            term,
+        .publish_entity(&Published::wrap_verified(
+            entity,
             CodeVerified::make_by_filter(),
         ))
         .unwrap();
@@ -426,7 +427,7 @@ fn lookup_finds_terms_by_alias_and_the_rules_that_mention_them() {
         push,
     );
     let found = look_up(&store.load().unwrap(), &[], "main에 강제 푸시 해도 돼?");
-    assert_eq!(found.terms.len(), 1);
+    assert_eq!(found.entities.len(), 1);
     assert_eq!(found.rules.len(), 1);
     assert!(look_up(&store.load().unwrap(), &[], "오늘 날씨").is_empty());
 }
@@ -451,7 +452,7 @@ fn publish_main_rule(store: &Store) {
 fn quotes_around_a_value_do_not_get_it_past_a_rule() {
     let (_dir, store) = make_store();
     publish_main_rule(&store);
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     for command in [
         "git push --force origin \"main\"",
         "git push --force origin 'main'",
@@ -469,7 +470,7 @@ fn quotes_around_a_value_do_not_get_it_past_a_rule() {
 
 #[test]
 fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything() {
-    let (dir, store) = make_store();
+    let (_dir, store) = make_store();
     publish_main_rule(&store);
     let deploy = make_action("deploy", r"deploy\s+--env\s+(?P<env>\S+)");
     publish(
@@ -484,7 +485,7 @@ fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything
         ),
         deploy,
     );
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     let calls = [
         "ls",
         "git push --force origin main",
@@ -502,48 +503,34 @@ fn reading_only_what_the_call_needs_gives_the_same_verdict_as_reading_everything
                 .collect::<Vec<_>>(),
         ),
     };
-    let same = |store: &Store| {
-        let whole = store.load().unwrap();
-        for command in calls {
-            assert_eq!(
-                rules(gate.check_project(store, &make_bash_call(command)).unwrap()),
-                rules(gate.check(&whole, &make_bash_call(command)).unwrap()),
-                "{command}"
-            );
-        }
-    };
-    same(&store);
+    let whole = store.load().unwrap();
+    for command in calls {
+        assert_eq!(
+            rules(
+                gate.check_project(&store, &make_bash_call(command))
+                    .unwrap()
+            ),
+            rules(gate.check(&whole, &make_bash_call(command)).unwrap()),
+            "{command}"
+        );
+    }
     let both = gate
         .check_project(&store, &make_bash_call(calls[5]))
         .unwrap()
         .format_reason()
         .unwrap();
     assert!(both.contains("Never force push to main") && both.contains("Deploy only to staging"));
-
-    let rules = dir.path().join(".vg/ontology/rules.ttl");
-    let mut text = std::fs::read_to_string(&rules).unwrap();
-    text.push_str(
-        "\n<urn:example:no-deploy> a sh:NodeShape ;\n    sh:targetClass <urn:vg:action:deploy> ;\n    sh:message \"by hand\" ;\n    sh:not [ sh:class <urn:vg:action:deploy> ] .\n",
-    );
-    std::fs::write(&rules, text).unwrap();
-    same(&store);
-    assert!(
-        !gate
-            .check_project(&store, &make_bash_call("deploy --env staging"))
-            .unwrap()
-            .is_allow()
-    );
 }
 
 #[test]
-fn a_call_is_checked_without_reading_terms_or_facts() {
+fn a_call_is_checked_without_reading_entities_or_facts() {
     let (dir, store) = make_store();
     publish_main_rule(&store);
-    for file in ["terms.ttl", "facts.ttl"] {
-        std::fs::write(dir.path().join(".vg/ontology").join(file), "not turtle").unwrap();
+    for file in ["entities.jsonl", "facts.jsonl"] {
+        std::fs::write(dir.path().join(".vg/ontology").join(file), "{not json\n").unwrap();
     }
     assert!(store.load().is_err());
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     assert!(
         !gate
             .check_project(&store, &make_bash_call("git push --force origin main"))
@@ -567,7 +554,7 @@ fn one_invalid_pattern_does_not_switch_off_the_other_rules() {
         make_rule("Never run brokentool", &broken, Constraint::Never),
         broken,
     );
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     assert!(
         !gate
             .check_project(
@@ -609,7 +596,7 @@ fn one_check_with_200_rules_takes_less_than_300_ms() {
             act,
         );
     }
-    let gate = Gate::make(ShaclChecker);
+    let gate = Gate::make();
     let call = make_bash_call("tool137 main");
     let mut worst = std::time::Duration::ZERO;
     for _ in 0..5 {

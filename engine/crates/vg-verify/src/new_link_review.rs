@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use vg_model::{KindId, SettledLinks};
 use vg_store::{ConceptMap, IntentLayer, Ontology};
 
-use crate::intent::find_term;
+use crate::intent::find_entity;
 use crate::new_links::{NewLink, list_placed_concepts, list_spec_pairs, order_pair};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -50,24 +50,27 @@ pub struct NewLinkReview {
     pub unmapped: Vec<SettledPair>,
 }
 
-fn find_kind<'a>(ontology: &'a Ontology, concept: &str) -> Result<&'a KindId, String> {
-    let Some(term) = find_term(ontology, concept) else {
-        return Err(format!("no term is named {concept}"));
+fn find_kinds(ontology: &Ontology, concept: &str) -> Result<Vec<KindId>, String> {
+    let Some(entity) = find_entity(ontology, concept) else {
+        return Err(format!("no entity is named {concept}"));
     };
-    term.kind
-        .as_ref()
-        .ok_or_else(|| format!("the term {concept} has no kind"))
+    let kinds = ontology.list_expanded_kinds_of(&entity.id);
+    if kinds.is_empty() {
+        return Err(format!("the entity {concept} has no kind"));
+    }
+    Ok(kinds)
 }
 
 fn judge_frame(ontology: &Ontology, link: &NewLink) -> (FrameFit, Vec<String>) {
     match (
-        find_kind(ontology, &link.from),
-        find_kind(ontology, &link.to),
+        find_kinds(ontology, &link.from),
+        find_kinds(ontology, &link.to),
     ) {
-        (Ok(from), Ok(to)) => {
-            let defined = ontology.relation_definitions.iter().any(|definition| {
-                (&definition.from == from && &definition.to == to)
-                    || (&definition.from == to && &definition.to == from)
+        (Ok(from_kinds), Ok(to_kinds)) => {
+            let defined = ontology.relation_schemas.iter().any(|schema| {
+                !schema.forbidden
+                    && ((from_kinds.contains(&schema.from) && to_kinds.contains(&schema.to))
+                        || (to_kinds.contains(&schema.from) && from_kinds.contains(&schema.to)))
             });
             let frame = if defined {
                 FrameFit::Inside

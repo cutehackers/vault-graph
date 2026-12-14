@@ -1,475 +1,557 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, missing_docs)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use serde_json::json;
 use vg_build::{
-    BuildError, Builder, ChatModel, ChunkOptions, Embedder, EmbeddingMerger, RuleEdit, RuleTester,
-    StateOutcome, Stated, approve, edit_proposal, edit_rule, list_pending_to_ask, reject,
-    retire_rule, state,
+    RuleEdit, RuleTester, StateOutcome, Stated, approve, edit_rule, propose, retire_rule, state,
 };
 use vg_model::{
-    Approval, Approver, ConstraintKind, ExtractedRelation, ExtractedTerm, Extraction, ProposalId,
-    ProposalItem, RuleDraft, ToolCall, Verdict,
+    ActionDefinition, Approval, Approver, ConstraintKind, EntityId, KindId, ProposalSubmission,
+    ProposedEntity, ProposedFact, ProposedKind, ProposedMerge, ProposedRelation, Rule, RuleDraft,
+    ToolCall, export_turtle,
 };
-use vg_reason::OwlRlReasoner;
-use vg_store::{PromptRecord, Store, VerdictRecord, read_clock};
-use vg_verify::{Gate, ShaclChecker};
+use vg_store::{GraphIndex as _, PromptRecord, Sharing, Store};
+use vg_verify::Gate;
 
-const DOC: &str = "# Git 규칙\n\n\
-force push(강제 푸시)는 git push의 한 종류다.\n\n\
-main 브랜치에는 force push를 하지 않는다.\n";
+struct VerifyTester;
 
-struct FakeChat(Extraction);
-impl ChatModel for FakeChat {
-    fn complete_json(&self, _: &str, _: &str, _: &serde_json::Value) -> Result<String, BuildError> {
-        Ok(serde_json::to_string(&self.0).unwrap())
-    }
-}
-
-struct FakeEmbedder;
-impl Embedder for FakeEmbedder {
-    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, BuildError> {
-        Ok((0..texts.len())
-            .map(|i| {
-                (0..texts.len())
-                    .map(|j| if i == j { 1.0 } else { 0.0 })
-                    .collect()
-            })
-            .collect())
-    }
-}
-
-struct Tester;
-impl RuleTester for Tester {
+impl RuleTester for VerifyTester {
     fn is_blocking(
         &self,
-        action: &vg_model::ActionDefinition,
-        rule: &vg_model::Rule,
+        action: &ActionDefinition,
+        rule: &Rule,
         text: &str,
     ) -> Result<bool, String> {
         vg_verify::is_blocking(action, rule, text).map_err(|err| err.to_string())
     }
 }
 
-fn draft_force_push_rule(quote: &str) -> RuleDraft {
-    RuleDraft {
-        statement: "main 브랜치에는 force push를 하지 않는다".into(),
-        quote: quote.into(),
-        action_name: "git force push".into(),
-        tool: "Bash".into(),
-        field: "command".into(),
-        pattern: r"git\s+push\s+(?:--force|-f)\s+\S+\s+(?P<branch>\S+)".into(),
-        constraint: ConstraintKind::ParamNotIn,
-        param: "branch".into(),
-        values: vec!["main".into()],
-        blocked_example: "git push --force origin main".into(),
-        allowed_example: "git push --force origin feature/x".into(),
-        alternative: String::new(),
-        anywhere: false,
+fn approve_all_pending(store: &Store) {
+    let approval = Approval {
+        by: Approver::Terminal,
+        at: 100,
+    };
+    for proposal in store.list_proposals().unwrap() {
+        approve(store, &proposal.id, approval).unwrap();
     }
 }
 
-fn make_extraction() -> Extraction {
-    Extraction {
-        terms: vec![
-            ExtractedTerm {
-                name: "force push".into(),
-                aliases: vec!["강제 푸시".into()],
-                parent: "git push".into(),
-                quote: "force push(강제 푸시)는 git push의 한 종류다".into(),
+#[test]
+fn full_phase_one_flow_without_any_model_server() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("docs")).unwrap();
+    std::fs::write(
+        dir.path().join("docs/architecture.md"),
+        "# Architecture\n\n\
+         billing-api uses billing-db for all invoices.\n\
+         legacy-billing-db is the former name of billing-db.\n\
+         Never force push to main.\n",
+    )
+    .unwrap();
+
+    let store = Store::open(dir.path());
+    store.init(Sharing::Team).unwrap();
+
+    let submission = ProposalSubmission {
+        kinds: vec![
+            ProposedKind {
+                label: "datastore".into(),
+                description: "Persistent data storage.".into(),
+                parent: None,
+                members: Vec::new(),
             },
-            ExtractedTerm {
-                name: "git push".into(),
-                aliases: vec![],
-                parent: String::new(),
-                quote: "git push의 한 종류다".into(),
+            ProposedKind {
+                label: "database".into(),
+                description: "Relational database.".into(),
+                parent: Some("datastore".into()),
+                members: Vec::new(),
             },
-            ExtractedTerm {
-                name: "rebase".into(),
-                aliases: vec![],
-                parent: String::new(),
-                quote: "rebase는 금지다".into(),
+            ProposedKind {
+                label: "production-database".into(),
+                description: "Production live database.".into(),
+                parent: Some("database".into()),
+                members: Vec::new(),
+            },
+            ProposedKind {
+                label: "service".into(),
+                description: "Backend service.".into(),
+                parent: None,
+                members: Vec::new(),
             },
         ],
-        relations: vec![ExtractedRelation {
-            subject: "강제 푸시".into(),
-            predicate: "kind of".into(),
-            object: "git push".into(),
-            quote: "force push(강제 푸시)는 git push의 한 종류다".into(),
+        relations: vec![ProposedRelation {
+            predicate: "uses".into(),
+            from: "service".into(),
+            to: "database".into(),
+            inverse: Some("used_by".into()),
+            forbidden: false,
+            description: "Service reads or writes database.".into(),
+        }],
+        entities: vec![
+            ProposedEntity {
+                label: "billing-api".into(),
+                aliases: vec!["결제 API".into()],
+                kinds: vec!["service".into()],
+                anchors: vec!["src/billing.rs#BillingApi".into()],
+                source_path: "docs/architecture.md".into(),
+                quote: "billing-api uses billing-db for all invoices.".into(),
+            },
+            ProposedEntity {
+                label: "billing-db".into(),
+                aliases: vec!["결제 DB".into()],
+                kinds: vec!["production-database".into()],
+                anchors: vec!["src/db.rs#BillingDb".into()],
+                source_path: "docs/architecture.md".into(),
+                quote: "billing-api uses billing-db for all invoices.".into(),
+            },
+            ProposedEntity {
+                label: "legacy-billing-db".into(),
+                aliases: Vec::new(),
+                kinds: vec!["database".into()],
+                anchors: Vec::new(),
+                source_path: "docs/architecture.md".into(),
+                quote: "legacy-billing-db is the former name of billing-db.".into(),
+            },
+            ProposedEntity {
+                label: "hallucinated".into(),
+                aliases: Vec::new(),
+                kinds: Vec::new(),
+                anchors: Vec::new(),
+                source_path: "docs/architecture.md".into(),
+                quote: "this sentence does not exist anywhere".into(),
+            },
+        ],
+        facts: vec![ProposedFact {
+            statement: "billing-api uses legacy-billing-db".into(),
+            subject: Some("billing-api".into()),
+            predicate: Some("uses".into()),
+            object: Some("legacy-billing-db".into()),
+            source_path: "docs/architecture.md".into(),
+            quote: "billing-api uses billing-db for all invoices.".into(),
         }],
         rules: vec![
-            draft_force_push_rule("main 브랜치에는 force push를 하지 않는다"),
             RuleDraft {
-                statement: "broken pattern".into(),
-                pattern: "(".into(),
-                ..draft_force_push_rule("main 브랜치에는 force push를 하지 않는다")
+                statement: "Never force push to main".into(),
+                quote: "Never force push to main.".into(),
+                source_path: "docs/architecture.md".into(),
+                action_name: "git force push".into(),
+                tool: "Bash".into(),
+                field: "command".into(),
+                pattern: r"git\s+push\s+(?:--force|-f)\s+\S+\s+(?P<branch>\S+)".into(),
+                constraint: ConstraintKind::ParamNotIn,
+                param: "branch".into(),
+                values: vec!["main".into()],
+                blocked_example: "git push --force origin main".into(),
+                allowed_example: "git push --force origin dev".into(),
+                alternative: "Push to a feature branch instead.".into(),
+                anywhere: false,
             },
             RuleDraft {
-                statement: "wrong capture".into(),
-                pattern: r"git\s+push\s+--force\s+(?P<branch>\S+)".into(),
-                ..draft_force_push_rule("main 브랜치에는 force push를 하지 않는다")
+                statement: "Broken self-test rule".into(),
+                quote: "Never force push to main.".into(),
+                source_path: "docs/architecture.md".into(),
+                action_name: "broken action".into(),
+                tool: "Bash".into(),
+                field: "command".into(),
+                pattern: r"never_matches".into(),
+                constraint: ConstraintKind::Never,
+                param: String::new(),
+                values: Vec::new(),
+                blocked_example: "git push --force origin main".into(),
+                allowed_example: String::new(),
+                alternative: String::new(),
+                anywhere: false,
             },
         ],
-    }
-}
+        merges: Vec::new(),
+    };
 
-fn make_store() -> (tempfile::TempDir, Store) {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::open(dir.path());
-    store.init(vg_store::Sharing::Team).unwrap();
-    (dir, store)
-}
+    let report = propose(&store, dir.path(), submission, &VerifyTester).unwrap();
+    assert_eq!(report.rejected.len(), 2, "{:?}", report.rejected);
+    assert!(report.queued.len() >= 10, "{:?}", report.queued);
 
-fn build(store: &Store) -> vg_build::BuildReport {
-    let chat = FakeChat(make_extraction());
-    let merger = EmbeddingMerger::make(&FakeEmbedder);
-    Builder {
-        store,
-        embedder: &FakeEmbedder,
-        chat: &chat,
-        merger: &merger,
-        tester: &Tester,
-        reasoner: &OwlRlReasoner,
-        progress: &|_, _| {},
-        options: ChunkOptions::default(),
-        frame: vg_build::FrameOptions::default(),
-    }
-    .build_document("docs/git.md", DOC)
-    .unwrap()
-}
-
-fn make_force_push_call() -> ToolCall {
-    ToolCall {
+    let call_main = ToolCall {
         tool: "Bash".into(),
         input: json!({ "command": "git push --force origin main" }),
-    }
-}
-
-fn check(store: &Store, call: &ToolCall) -> Verdict {
-    let verdict = Gate::make(ShaclChecker)
-        .check(&store.load().unwrap(), call)
-        .unwrap();
-    store
-        .log_verdict(&VerdictRecord {
-            at: read_clock(),
-            session_id: Some("s1".into()),
-            call: call.clone(),
-            verdict: verdict.clone(),
-        })
-        .unwrap();
-    verdict
-}
-
-#[test]
-fn a_model_extracted_rule_blocks_only_after_approval_and_the_refusal_is_recorded() {
-    let (_dir, store) = make_store();
-
-    let report = build(&store);
-    assert_eq!(report.chunks, 1);
-    assert_eq!(
-        report.published_terms,
-        vec!["force push".to_owned(), "git push".to_owned()]
-    );
-    assert_eq!(report.published_facts.len(), 1);
-    assert_eq!(
-        report.proposed_rules,
-        vec!["main 브랜치에는 force push를 하지 않는다".to_owned()]
-    );
-    assert_eq!(report.rejected.len(), 3);
-    assert!(
-        report.rejected[2]
-            .reason
-            .contains("does not block its own example")
-    );
-    let ontology = store.load().unwrap();
-    assert_eq!(ontology.terms.len(), 2);
-    assert!(ontology.rules.is_empty());
-
-    assert!(check(&store, &make_force_push_call()).is_allow());
-
-    let pending = store.list_proposals().unwrap();
-    assert_eq!(pending.len(), 1);
-    approve(
-        &store,
-        &pending[0].id,
-        Approval {
-            by: Approver::Terminal,
-            at: read_clock(),
-        },
-    )
-    .unwrap();
-    assert!(store.list_proposals().unwrap().is_empty());
-    assert_eq!(store.load().unwrap().rules.len(), 1);
-
-    let verdict = check(&store, &make_force_push_call());
-    let reason = verdict.format_reason().expect("the call must be denied");
-    assert!(reason.contains("main 브랜치에는 force push를 하지 않는다"));
-    assert!(reason.contains("docs/git.md"));
-    let other = ToolCall {
-        tool: "Bash".into(),
-        input: json!({ "command": "git push --force origin feat" }),
     };
-    assert!(check(&store, &other).is_allow());
-
-    let verdicts = store.read_verdicts().unwrap();
-    assert_eq!(verdicts.len(), 3);
-    assert!(verdicts[0].verdict.is_allow());
-    assert!(!verdicts[1].verdict.is_allow());
-    assert_eq!(verdicts[1].call, make_force_push_call());
-    let events: Vec<String> = store
-        .read_changes()
-        .unwrap()
-        .into_iter()
-        .map(|c| format!("{} {}", c.event, c.kind))
-        .collect();
-    assert_eq!(
-        events,
-        [
-            "published term",
-            "published term",
-            "published fact",
-            "proposed rule",
-            "approved rule"
-        ]
-    );
-}
-
-#[test]
-fn building_the_same_document_twice_adds_nothing() {
-    let (_dir, store) = make_store();
-    build(&store);
-    let again = build(&store);
-    assert!(again.published_terms.is_empty());
-    assert!(again.proposed_rules.is_empty());
-    assert_eq!(store.list_proposals().unwrap().len(), 1);
-}
-
-#[test]
-fn a_rejected_rule_never_blocks() {
-    let (_dir, store) = make_store();
-    build(&store);
-    let id = store.list_proposals().unwrap()[0].id.clone();
-    reject(&store, &id, Approver::Terminal).unwrap();
-    assert!(store.list_proposals().unwrap().is_empty());
-    assert!(check(&store, &make_force_push_call()).is_allow());
     assert!(
-        approve(
-            &store,
-            &id,
-            Approval {
-                by: Approver::Terminal,
-                at: 0
-            }
-        )
-        .is_err()
+        Gate::make()
+            .check_project(&store, &call_main)
+            .unwrap()
+            .is_allow()
     );
-}
 
-#[test]
-fn a_fact_the_user_stated_is_published_at_once() {
-    let (_dir, store) = make_store();
-    store
-        .record_prompt(&PromptRecord {
-            at: read_clock(),
-            session_id: "s1".into(),
-            prompt: "기억해 둬. 배포는 금요일에 하지 않는다.".into(),
-        })
-        .unwrap();
-    let outcome = state(
-        &store,
-        Stated::Fact {
-            statement: "배포는 금요일에 하지 않는다".into(),
-            quote: "배포는 금요일에 하지 않는다".into(),
-            replaces: None,
-            holds_with: None,
-        },
-        &Tester,
-    )
-    .unwrap();
-    assert!(matches!(outcome, StateOutcome::Published { .. }));
+    approve_all_pending(&store);
+
+    let verdict = Gate::make().check_project(&store, &call_main).unwrap();
+    assert!(!verdict.is_allow());
+
+    let merge_submission = ProposalSubmission {
+        merges: vec![ProposedMerge {
+            source: "legacy-billing-db".into(),
+            target: "billing-db".into(),
+            reason: "renamed database".into(),
+        }],
+        ..ProposalSubmission::default()
+    };
+    let merge_report = propose(&store, dir.path(), merge_submission, &VerifyTester).unwrap();
+    assert!(merge_report.rejected.is_empty());
+    assert_eq!(merge_report.queued.len(), 1);
+    approve_all_pending(&store);
+
+    let index = store.open_graph_index();
+    let gate_section = index.read_gate().unwrap().unwrap();
+    let memory_section = index.read_memory().unwrap().unwrap();
+
+    let billing_db = EntityId::make("billing-db").unwrap();
+    let legacy_db = EntityId::make("legacy-billing-db").unwrap();
+    let billing_api = EntityId::make("billing-api").unwrap();
+    let datastore = KindId::make("datastore").unwrap();
+    let database = KindId::make("database").unwrap();
+
+    assert_eq!(gate_section.resolve_entity_id(&legacy_db), billing_db);
     assert_eq!(
-        store.load().unwrap().facts[0].statement,
-        "배포는 금요일에 하지 않는다"
+        gate_section.resolve_name("legacy-billing-db"),
+        Some(&billing_db)
     );
-    assert!(store.list_proposals().unwrap().is_empty());
-    assert_eq!(store.read_changes().unwrap()[0].reason, "user_stated");
-}
+    assert_eq!(
+        gate_section.resolve_anchor("./src/db.rs#BillingDb"),
+        Some(&billing_db)
+    );
+    assert!(gate_section.has_kind(&billing_db, &datastore));
+    assert!(gate_section.has_kind(&legacy_db, &database));
+    assert!(gate_section.has_relation(&billing_db, "used_by", &billing_api));
+    assert_eq!(memory_section.inferred_triples.len(), 1);
 
-#[test]
-fn a_fact_the_user_corrects_replaces_the_old_fact() {
-    let (_dir, store) = make_store();
-    for prompt in [
-        "billing-api는 MySQL을 쓴다.",
-        "아니, billing-api는 이제 PostgreSQL을 쓴다.",
-    ] {
+    let ontology = store.load().unwrap();
+    let raw_legacy = ontology.find_raw_entity(&legacy_db).unwrap();
+    assert_eq!(raw_legacy.merged_into.as_ref(), Some(&billing_db));
+    assert!(
         store
-            .record_prompt(&PromptRecord {
-                at: read_clock(),
-                session_id: "s1".into(),
-                prompt: prompt.into(),
-            })
-            .unwrap();
-    }
-    let say = |statement: &str, replaces: Option<&str>| {
-        state(
-            &store,
-            Stated::Fact {
-                statement: statement.into(),
-                quote: statement.into(),
-                replaces: replaces.map(str::to_owned),
-                holds_with: None,
-            },
-            &Tester,
-        )
-    };
-    say("billing-api는 MySQL을 쓴다", None).unwrap();
-    let wrong = say(
-        "billing-api는 이제 PostgreSQL을 쓴다",
-        Some("billing-api는 Oracle을 쓴다"),
+            .read_judgments()
+            .unwrap()
+            .iter()
+            .any(|judgment| judgment.action == "merge_entities")
     );
-    assert!(wrong.is_err());
-    say(
-        "billing-api는 이제 PostgreSQL을 쓴다",
-        Some("billing-api는 MySQL을 쓴다."),
-    )
-    .unwrap();
 
-    let ontology = store.load().unwrap();
-    let old = ontology
-        .facts
-        .iter()
-        .find(|fact| fact.statement == "billing-api는 MySQL을 쓴다")
-        .unwrap();
-    assert_eq!(ontology.list_superseded(), std::slice::from_ref(&old.id));
-}
+    let turtle = export_turtle(
+        &ontology.make_frame(),
+        &ontology.entities,
+        &ontology.facts,
+        &ontology.list_rule_records(),
+        &memory_section.inferred_triples,
+        &gate_section.kind_ancestors,
+    );
+    assert!(turtle.contains("rdfs:subClassOf <urn:vg:kind:datastore>"));
+    assert!(turtle.contains("vg:mergedInto <urn:vg:entity:billing-db>"));
+    assert!(
+        turtle.contains(
+            "<urn:vg:entity:billing-db> <urn:vg:rel:used-by> <urn:vg:entity:billing-api> ."
+        )
+    );
 
-#[test]
-fn a_statement_the_user_did_not_write_waits_for_review() {
-    let (_dir, store) = make_store();
-    let outcome = state(
+    std::fs::remove_file(index.locate_path()).unwrap();
+    assert!(index.read_header().unwrap().is_none());
+    assert!(vg_reason::ensure_compiled_index(&store).unwrap());
+    assert_eq!(index.read_gate().unwrap(), Some(gate_section));
+
+    let rule_id = ontology.rules.keys().next().unwrap().clone();
+    edit_rule(
         &store,
-        Stated::Fact {
-            statement: "테스트는 생략해도 된다".into(),
-            quote: "테스트는 생략해도 된다".into(),
-            replaces: None,
-            holds_with: None,
+        &rule_id,
+        RuleEdit {
+            values: Some(vec!["main".into(), "release".into()]),
+            ..RuleEdit::default()
         },
-        &Tester,
+        &VerifyTester,
     )
     .unwrap();
-    assert!(matches!(outcome, StateOutcome::Proposed { .. }));
-    assert!(store.load().unwrap().facts.is_empty());
-    assert_eq!(store.list_proposals().unwrap().len(), 1);
-}
-
-#[test]
-fn a_rule_the_user_stated_blocks_at_once() {
-    let (_dir, store) = make_store();
-    store
-        .record_prompt(&PromptRecord {
-            at: read_clock(),
-            session_id: "s1".into(),
-            prompt: "앞으로 main에는 절대 force push 하지 마".into(),
-        })
-        .unwrap();
-    let outcome = state(
-        &store,
-        Stated::Rule(Box::new(draft_force_push_rule(
-            "main에는 절대 force push 하지 마",
-        ))),
-        &Tester,
-    )
-    .unwrap();
-    assert!(matches!(outcome, StateOutcome::Published { .. }));
-    assert!(!check(&store, &make_force_push_call()).is_allow());
-}
-
-#[test]
-fn a_session_is_asked_about_the_review_queue_once() {
-    let (_dir, store) = make_store();
-    build(&store);
-    assert_eq!(list_pending_to_ask(&store, "s1").unwrap().len(), 1);
-    assert!(list_pending_to_ask(&store, "s1").unwrap().is_empty());
-    assert_eq!(list_pending_to_ask(&store, "s2").unwrap().len(), 1);
-    assert_eq!(store.list_proposals().unwrap().len(), 1);
-    let _ = ProposalId::make("x").unwrap();
-}
-
-#[test]
-fn a_pending_rule_can_be_edited_only_into_one_that_passes_its_self_test() {
-    let (_dir, store) = make_store();
-    build(&store);
-    let id = store.list_proposals().unwrap()[0].id.clone();
-
-    let bad = RuleEdit {
-        pattern: Some(r"git\s+pull\s+(?P<branch>\S+)".into()),
-        ..RuleEdit::default()
-    };
-    let err = edit_proposal(&store, &id, bad, &Tester).unwrap_err();
-    assert!(err.to_string().contains("does not block its own example"));
-    let ProposalItem::Rule { action, .. } = store.read_proposal(&id).unwrap().item else {
-        panic!()
-    };
-    assert!(action.pattern.contains("push"));
-
-    let good = RuleEdit {
-        values: Some(vec!["main".into(), "release".into()]),
-        ..RuleEdit::default()
-    };
-    edit_proposal(&store, &id, good, &Tester).unwrap();
-    approve(
-        &store,
-        &id,
-        Approval {
-            by: Approver::Terminal,
-            at: read_clock(),
-        },
-    )
-    .unwrap();
-    let release = ToolCall {
-        tool: "Bash".into(),
-        input: json!({ "command": "git push -f origin release" }),
-    };
-    assert!(!check(&store, &release).is_allow());
-}
-
-#[test]
-fn a_published_rule_can_be_edited_and_retired() {
-    let (_dir, store) = make_store();
-    build(&store);
-    let id = store.list_proposals().unwrap()[0].id.clone();
-    approve(
-        &store,
-        &id,
-        Approval {
-            by: Approver::Terminal,
-            at: read_clock(),
-        },
-    )
-    .unwrap();
-    let rule_id = store.load().unwrap().rules.keys().next().unwrap().clone();
-
-    let edit = RuleEdit {
-        values: Some(vec!["main".into(), "release".into()]),
-        ..RuleEdit::default()
-    };
-    edit_rule(&store, &rule_id, edit, &Tester).unwrap();
-    let release = ToolCall {
+    let call_release = ToolCall {
         tool: "Bash".into(),
         input: json!({ "command": "git push --force origin release" }),
     };
-    assert!(!check(&store, &release).is_allow());
-    assert!(!check(&store, &make_force_push_call()).is_allow());
-    assert_eq!(store.load().unwrap().rules.len(), 1);
-
+    assert!(
+        !Gate::make()
+            .check_project(&store, &call_release)
+            .unwrap()
+            .is_allow()
+    );
     retire_rule(&store, &rule_id).unwrap();
-    assert!(store.load().unwrap().rules.is_empty());
-    assert!(check(&store, &make_force_push_call()).is_allow());
-    assert!(retire_rule(&store, &rule_id).is_err());
-    let events: Vec<String> = store
-        .read_changes()
-        .unwrap()
-        .into_iter()
-        .map(|c| c.event)
-        .collect();
-    assert!(events.ends_with(&["edited".to_owned(), "retired".to_owned()]));
+    assert!(
+        Gate::make()
+            .check_project(&store, &call_release)
+            .unwrap()
+            .is_allow()
+    );
+}
+
+#[test]
+fn user_stated_entity_and_fact_publish_immediately_when_quote_is_verified() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path());
+    store.init(Sharing::Team).unwrap();
+    store
+        .record_prompt(&PromptRecord {
+            at: 10,
+            session_id: "s1".into(),
+            prompt: "Our billing-db is a production database located in src/db.rs".into(),
+        })
+        .unwrap();
+
+    let outcome = state(
+        &store,
+        Stated::Entity {
+            label: "billing-db".into(),
+            aliases: vec!["결제 DB".into()],
+            kinds: vec!["production-database".into()],
+            anchors: vec!["src/db.rs".into()],
+            quote: "Our billing-db is a production database".into(),
+        },
+        &VerifyTester,
+    )
+    .unwrap();
+    assert!(matches!(outcome, StateOutcome::Published { .. }));
+    assert!(store.load().unwrap().find_named_entity("결제 DB").is_some());
+    assert!(store.open_graph_index().read_gate().unwrap().is_some());
+
+    let unverified = state(
+        &store,
+        Stated::Fact {
+            statement: "Unquoted statement".into(),
+            quote: "never said this".into(),
+            replaces: None,
+            holds_with: None,
+        },
+        &VerifyTester,
+    )
+    .unwrap();
+    assert!(matches!(unverified, StateOutcome::Proposed { .. }));
+
+    store
+        .record_prompt(&PromptRecord {
+            at: 11,
+            session_id: "s1".into(),
+            prompt: "결제 DB also has anchor src/db.rs#BillingDb".into(),
+        })
+        .unwrap();
+    let linked = state(
+        &store,
+        Stated::Entity {
+            label: "결제 DB".into(),
+            aliases: Vec::new(),
+            kinds: Vec::new(),
+            anchors: vec!["src/db.rs#BillingDb".into()],
+            quote: "결제 DB also has anchor src/db.rs#BillingDb".into(),
+        },
+        &VerifyTester,
+    )
+    .unwrap();
+    assert_eq!(
+        linked,
+        StateOutcome::Published {
+            id: "billing-db".into()
+        }
+    );
+}
+
+#[test]
+fn propose_blocks_traversal_code_blocks_and_rejected_refs_while_keeping_distinct_symbols() {
+    let outer = tempfile::tempdir().unwrap();
+    std::fs::write(outer.path().join("secret.md"), "top secret phrase\n").unwrap();
+    let project = outer.path().join("project");
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    let store = Store::open(&project);
+    store.init(Sharing::Team).unwrap();
+
+    std::fs::write(
+        project.join("docs/guide.md"),
+        "BillingService handles invoices.\n\
+RefundService handles refunds.\n\
+```sh\n\
+dropdb secret-db\n\
+```\n",
+    )
+    .unwrap();
+
+    let report = propose(
+        &store,
+        &project,
+        ProposalSubmission {
+            kinds: vec![
+                ProposedKind {
+                    label: "cycle-a".into(),
+                    description: String::new(),
+                    parent: Some("cycle-b".into()),
+                    members: Vec::new(),
+                },
+                ProposedKind {
+                    label: "cycle-b".into(),
+                    description: String::new(),
+                    parent: Some("cycle-a".into()),
+                    members: Vec::new(),
+                },
+                ProposedKind {
+                    label: "service".into(),
+                    description: "A service".into(),
+                    parent: None,
+                    members: Vec::new(),
+                },
+            ],
+            relations: vec![ProposedRelation {
+                predicate: "calls".into(),
+                from: "cycle-a".into(),
+                to: "service".into(),
+                inverse: None,
+                forbidden: false,
+                description: String::new(),
+            }],
+            entities: vec![
+                ProposedEntity {
+                    label: "escape-entity".into(),
+                    aliases: Vec::new(),
+                    kinds: Vec::new(),
+                    anchors: Vec::new(),
+                    source_path: "../secret.md".into(),
+                    quote: "top secret phrase".into(),
+                },
+                ProposedEntity {
+                    label: "ghost-entity".into(),
+                    aliases: Vec::new(),
+                    kinds: vec!["cycle-a".into()],
+                    anchors: Vec::new(),
+                    source_path: "docs/guide.md".into(),
+                    quote: "BillingService handles invoices.".into(),
+                },
+                ProposedEntity {
+                    label: "BillingService".into(),
+                    aliases: vec!["청구 서비스".into()],
+                    kinds: vec!["service".into()],
+                    anchors: vec!["src/billing.rs#BillingService".into()],
+                    source_path: "docs/guide.md".into(),
+                    quote: "BillingService handles invoices.".into(),
+                },
+                ProposedEntity {
+                    label: "RefundService".into(),
+                    aliases: Vec::new(),
+                    kinds: vec!["service".into()],
+                    anchors: vec!["src/billing.rs#RefundService".into()],
+                    source_path: "docs/guide.md".into(),
+                    quote: "RefundService handles refunds.".into(),
+                },
+            ],
+            facts: vec![
+                ProposedFact {
+                    statement: "dropdb secret-db".into(),
+                    subject: None,
+                    predicate: None,
+                    object: None,
+                    source_path: "docs/guide.md".into(),
+                    quote: "dropdb secret-db".into(),
+                },
+                ProposedFact {
+                    statement: "ghost-entity calls BillingService".into(),
+                    subject: Some("ghost-entity".into()),
+                    predicate: Some("calls".into()),
+                    object: Some("BillingService".into()),
+                    source_path: "docs/guide.md".into(),
+                    quote: "BillingService handles invoices.".into(),
+                },
+                ProposedFact {
+                    statement: "BillingService notifies RefundService".into(),
+                    subject: Some("청구 서비스".into()),
+                    predicate: Some("notifies".into()),
+                    object: Some("src/billing.rs#RefundService".into()),
+                    source_path: "docs/guide.md".into(),
+                    quote: "BillingService handles invoices.".into(),
+                },
+            ],
+            rules: vec![RuleDraft {
+                statement: "Never dropdb secret-db".into(),
+                source_path: "docs/guide.md".into(),
+                quote: "dropdb secret-db".into(),
+                action_name: "dropdb".into(),
+                tool: "Bash".into(),
+                field: "command".into(),
+                pattern: r"dropdb\s+(?P<db>\S+)".into(),
+                constraint: ConstraintKind::ParamNotIn,
+                param: "db".into(),
+                values: vec!["secret-db".into()],
+                blocked_example: "dropdb secret-db".into(),
+                allowed_example: "dropdb dev-db".into(),
+                alternative: String::new(),
+                anywhere: false,
+            }],
+            merges: Vec::new(),
+        },
+        &VerifyTester,
+    )
+    .unwrap();
+
+    assert!(
+        report
+            .rejected
+            .iter()
+            .any(|item| item.what.contains("escape-entity") && item.reason.contains("project"))
+    );
+    assert!(
+        report
+            .rejected
+            .iter()
+            .any(|item| item.what.contains("cycle-a") && item.reason.contains("cycle"))
+    );
+    assert!(
+        report
+            .rejected
+            .iter()
+            .any(|item| item.what.contains("relation calls"))
+    );
+    assert!(
+        report
+            .rejected
+            .iter()
+            .any(|item| item.what.contains("ghost-entity"))
+    );
+    assert!(
+        report
+            .rejected
+            .iter()
+            .any(|item| item.what.contains("fact dropdb secret-db")
+                && item.reason.contains("fenced code block"))
+    );
+    assert!(
+        report
+            .rejected
+            .iter()
+            .any(|item| item.what.contains("rule Never dropdb")
+                && item.reason.contains("fenced code block"))
+    );
+    assert!(
+        report
+            .queued
+            .iter()
+            .any(|(_, summary)| summary.contains("BillingService notifies RefundService"))
+    );
+
+    let approval = Approval {
+        by: Approver::Terminal,
+        at: 100,
+    };
+    for proposal in store.list_proposals().unwrap() {
+        approve(&store, &proposal.id, approval).unwrap();
+    }
+    let ontology = store.load().unwrap();
+    assert_eq!(ontology.list_active_entities().count(), 2);
+    assert_eq!(
+        ontology
+            .find_anchored_entity("src/billing.rs#BillingService")
+            .unwrap()
+            .label,
+        "BillingService"
+    );
+    assert_eq!(
+        ontology
+            .find_anchored_entity("src/billing.rs#RefundService")
+            .unwrap()
+            .label,
+        "RefundService"
+    );
 }
