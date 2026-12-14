@@ -641,11 +641,11 @@ fn drop_kept_contradictions(compiled: &mut CompiledGraph, kept: &BTreeSet<String
 }
 
 pub fn compile_in_memory(store: &Store) -> Result<CompiledGraph, ReasonError> {
+    let fingerprint = store.compute_graph_fingerprint()?;
     let ontology = store.load()?;
     let intents = store.read_intent_layer()?;
     let traces = store.read_all_traces()?;
     let vault_pages = store.read_vault_pages().unwrap_or_default();
-    let fingerprint = store.compute_graph_fingerprint()?;
     let kept = list_kept_conflicts(store)?;
     let mut compiled =
         GraphReasoner.compile(&ontology, &intents, &traces, &vault_pages, fingerprint)?;
@@ -654,13 +654,15 @@ pub fn compile_in_memory(store: &Store) -> Result<CompiledGraph, ReasonError> {
 }
 
 pub fn compile_store(store: &Store) -> Result<CompiledGraph, ReasonError> {
-    let compiled = compile_in_memory(store)?;
-    store.open_graph_index().write_sections(
-        compiled.fingerprint,
-        &compiled.gate,
-        &compiled.memory,
-    )?;
-    Ok(compiled)
+    store.run_locked(|| {
+        let compiled = compile_in_memory(store)?;
+        store.open_graph_index().write_sections(
+            compiled.fingerprint,
+            &compiled.gate,
+            &compiled.memory,
+        )?;
+        Ok(compiled)
+    })
 }
 
 pub fn ensure_compiled_index(store: &Store) -> Result<bool, ReasonError> {
@@ -672,8 +674,23 @@ pub fn ensure_compiled_index(store: &Store) -> Result<bool, ReasonError> {
     {
         return Ok(false);
     }
-    compile_store(store)?;
-    Ok(true)
+    store.run_locked(|| {
+        let current = store.compute_graph_fingerprint()?;
+        if store
+            .open_graph_index()
+            .read_gate_if_current(current)?
+            .is_some()
+        {
+            return Ok(false);
+        }
+        let compiled = compile_in_memory(store)?;
+        store.open_graph_index().write_sections(
+            compiled.fingerprint,
+            &compiled.gate,
+            &compiled.memory,
+        )?;
+        Ok(true)
+    })
 }
 
 #[cfg(test)]
