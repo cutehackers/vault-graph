@@ -240,6 +240,27 @@ fn append_rule(out: &mut String, rule: &Rule) {
                 out.push_str(&format!(" ;\n    vg:value {}", format_literal(value)));
             }
         }
+        Constraint::ParamIsKind { param, kinds } => {
+            out.push_str(&format!(
+                " ;\n    vg:constraint \"param_is_kind\" ;\n    vg:param {}",
+                format_literal(param)
+            ));
+            for kind in kinds {
+                out.push_str(&format!(" ;\n    vg:kind <{}>", kind.format_iri()));
+            }
+        }
+        Constraint::ParamHasRelation {
+            param,
+            predicate,
+            target,
+        } => {
+            out.push_str(&format!(
+                " ;\n    vg:constraint \"param_has_relation\" ;\n    vg:param {} ;\n    vg:predicate {} ;\n    vg:target <{}>",
+                format_literal(param),
+                format_literal(predicate),
+                target.format_iri()
+            ));
+        }
     }
     if !rule.alternative.is_empty() {
         out.push_str(&format!(

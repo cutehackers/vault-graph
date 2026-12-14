@@ -5,9 +5,9 @@ use vg_build::{
     RuleEdit, RuleTester, StateOutcome, Stated, approve, edit_rule, propose, retire_rule, state,
 };
 use vg_model::{
-    ActionDefinition, Approval, Approver, ConstraintKind, EntityId, KindId, ProposalSubmission,
-    ProposedEntity, ProposedFact, ProposedKind, ProposedMerge, ProposedRelation, Rule, RuleDraft,
-    ToolCall, export_turtle,
+    ActionDefinition, Approval, Approver, ConstraintKind, EntityId, GateSection, KindId,
+    ProposalSubmission, ProposedEntity, ProposedFact, ProposedKind, ProposedMerge,
+    ProposedRelation, Rule, RuleDraft, ToolCall, export_turtle,
 };
 use vg_store::{GraphIndex as _, PromptRecord, Sharing, Store};
 use vg_verify::Gate;
@@ -17,11 +17,12 @@ struct VerifyTester;
 impl RuleTester for VerifyTester {
     fn is_blocking(
         &self,
+        gate: &GateSection,
         action: &ActionDefinition,
         rule: &Rule,
         text: &str,
     ) -> Result<bool, String> {
-        vg_verify::is_blocking(action, rule, text).map_err(|err| err.to_string())
+        vg_verify::is_blocking_with_gate(gate, action, rule, text).map_err(|err| err.to_string())
     }
 }
 
@@ -140,6 +141,8 @@ fn full_phase_one_flow_without_any_model_server() {
                 constraint: ConstraintKind::ParamNotIn,
                 param: "branch".into(),
                 values: vec!["main".into()],
+                predicate: String::new(),
+                target: String::new(),
                 blocked_example: "git push --force origin main".into(),
                 allowed_example: "git push --force origin dev".into(),
                 alternative: "Push to a feature branch instead.".into(),
@@ -156,6 +159,8 @@ fn full_phase_one_flow_without_any_model_server() {
                 constraint: ConstraintKind::Never,
                 param: String::new(),
                 values: Vec::new(),
+                predicate: String::new(),
+                target: String::new(),
                 blocked_example: "git push --force origin main".into(),
                 allowed_example: String::new(),
                 alternative: String::new(),
@@ -475,6 +480,8 @@ dropdb secret-db\n\
                 constraint: ConstraintKind::ParamNotIn,
                 param: "db".into(),
                 values: vec!["secret-db".into()],
+                predicate: String::new(),
+                target: String::new(),
                 blocked_example: "dropdb secret-db".into(),
                 allowed_example: "dropdb dev-db".into(),
                 alternative: String::new(),
@@ -553,5 +560,227 @@ dropdb secret-db\n\
             .unwrap()
             .label,
         "RefundService"
+    );
+}
+
+#[test]
+fn propose_self_tests_param_is_kind_and_param_has_relation_against_inferred_graph() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path());
+    store.init(Sharing::Team).unwrap();
+    std::fs::create_dir_all(dir.path().join("docs")).unwrap();
+    std::fs::write(
+        dir.path().join("docs/ops.md"),
+        "billing-db is a critical-db.\n\
+         staging-db is a staging-database.\n\
+         checkout-service uses billing-db.\n\
+         Never drop any production-database.\n\
+         Never truncate a database used by checkout-service.\n",
+    )
+    .unwrap();
+
+    let submission = ProposalSubmission {
+        kinds: vec![
+            ProposedKind {
+                label: "production-database".into(),
+                description: "Live database".into(),
+                parent: None,
+                members: Vec::new(),
+            },
+            ProposedKind {
+                label: "critical-db".into(),
+                description: "Tier-0 database".into(),
+                parent: Some("production-database".into()),
+                members: Vec::new(),
+            },
+            ProposedKind {
+                label: "staging-database".into(),
+                description: "Non-production database".into(),
+                parent: None,
+                members: Vec::new(),
+            },
+            ProposedKind {
+                label: "service".into(),
+                description: "Backend service".into(),
+                parent: None,
+                members: Vec::new(),
+            },
+        ],
+        relations: vec![ProposedRelation {
+            predicate: "uses".into(),
+            from: "service".into(),
+            to: "production-database".into(),
+            inverse: Some("used_by".into()),
+            forbidden: false,
+            description: "Service uses database".into(),
+        }],
+        entities: vec![
+            ProposedEntity {
+                label: "billing-db".into(),
+                aliases: vec!["결제 DB".into()],
+                kinds: vec!["critical-db".into()],
+                anchors: Vec::new(),
+                source_path: "docs/ops.md".into(),
+                quote: "billing-db is a critical-db.".into(),
+            },
+            ProposedEntity {
+                label: "staging-db".into(),
+                aliases: Vec::new(),
+                kinds: vec!["staging-database".into()],
+                anchors: Vec::new(),
+                source_path: "docs/ops.md".into(),
+                quote: "staging-db is a staging-database.".into(),
+            },
+            ProposedEntity {
+                label: "checkout-service".into(),
+                aliases: Vec::new(),
+                kinds: vec!["service".into()],
+                anchors: Vec::new(),
+                source_path: "docs/ops.md".into(),
+                quote: "checkout-service uses billing-db.".into(),
+            },
+        ],
+        facts: vec![ProposedFact {
+            statement: "checkout-service uses billing-db".into(),
+            subject: Some("checkout-service".into()),
+            predicate: Some("uses".into()),
+            object: Some("billing-db".into()),
+            source_path: "docs/ops.md".into(),
+            quote: "checkout-service uses billing-db.".into(),
+        }],
+        rules: vec![
+            RuleDraft {
+                statement: "Never drop any production-database".into(),
+                quote: "Never drop any production-database.".into(),
+                source_path: "docs/ops.md".into(),
+                action_name: "dropdb".into(),
+                tool: "Bash".into(),
+                field: "command".into(),
+                pattern: r"dropdb\s+(?P<db>\S+)".into(),
+                constraint: ConstraintKind::ParamIsKind,
+                param: "db".into(),
+                values: vec!["production-database".into()],
+                predicate: String::new(),
+                target: String::new(),
+                blocked_example: "dropdb billing-db".into(),
+                allowed_example: "dropdb staging-db".into(),
+                alternative: "Use a migration instead.".into(),
+                anywhere: false,
+            },
+            RuleDraft {
+                statement: "Bad param_is_kind rule that fails self-test".into(),
+                quote: "Never drop any production-database.".into(),
+                source_path: "docs/ops.md".into(),
+                action_name: "dropdb bad".into(),
+                tool: "Bash".into(),
+                field: "command".into(),
+                pattern: r"dropdb\s+(?P<db>\S+)".into(),
+                constraint: ConstraintKind::ParamIsKind,
+                param: "db".into(),
+                values: vec!["production-database".into()],
+                predicate: String::new(),
+                target: String::new(),
+                blocked_example: "dropdb staging-db".into(),
+                allowed_example: "dropdb billing-db".into(),
+                alternative: String::new(),
+                anywhere: false,
+            },
+            RuleDraft {
+                statement: "Never truncate a database used by checkout-service".into(),
+                quote: "Never truncate a database used by checkout-service.".into(),
+                source_path: "docs/ops.md".into(),
+                action_name: "truncate-db".into(),
+                tool: "Bash".into(),
+                field: "command".into(),
+                pattern: r"truncate-db\s+(?P<db>\S+)".into(),
+                constraint: ConstraintKind::ParamHasRelation,
+                param: "db".into(),
+                values: Vec::new(),
+                predicate: "used_by".into(),
+                target: "checkout-service".into(),
+                blocked_example: "truncate-db billing-db".into(),
+                allowed_example: "truncate-db staging-db".into(),
+                alternative: "Pause checkout-service first.".into(),
+                anywhere: false,
+            },
+        ],
+        merges: Vec::new(),
+    };
+
+    let report = propose(&store, dir.path(), submission, &VerifyTester).unwrap();
+    assert_eq!(report.rejected.len(), 1, "{:?}", report.rejected);
+    assert!(report.rejected[0].what.contains("Bad param_is_kind rule"));
+    assert!(
+        report
+            .queued
+            .iter()
+            .any(|(_, s)| s.contains("Never drop any production-database"))
+    );
+    assert!(
+        report
+            .queued
+            .iter()
+            .any(|(_, s)| s.contains("Never truncate a database used by checkout-service"))
+    );
+
+    approve_all_pending(&store);
+    let gate = Gate::make();
+    assert!(
+        !gate
+            .check_project(
+                &store,
+                &ToolCall {
+                    tool: "Bash".into(),
+                    input: json!({ "command": "dropdb billing-db" }),
+                }
+            )
+            .unwrap()
+            .is_allow()
+    );
+    assert!(
+        gate.check_project(
+            &store,
+            &ToolCall {
+                tool: "Bash".into(),
+                input: json!({ "command": r#"echo "a; dropdb billing-db""# }),
+            }
+        )
+        .unwrap()
+        .is_allow()
+    );
+    assert!(
+        !gate
+            .check_project(
+                &store,
+                &ToolCall {
+                    tool: "Bash".into(),
+                    input: json!({ "command": r#"sudo env FOO=1 bash -c "dropdb billing-db""# }),
+                }
+            )
+            .unwrap()
+            .is_allow()
+    );
+    assert!(
+        !gate
+            .check_project(
+                &store,
+                &ToolCall {
+                    tool: "Bash".into(),
+                    input: json!({ "command": "truncate-db billing-db" }),
+                }
+            )
+            .unwrap()
+            .is_allow()
+    );
+    assert!(
+        gate.check_project(
+            &store,
+            &ToolCall {
+                tool: "Bash".into(),
+                input: json!({ "command": "truncate-db staging-db" }),
+            }
+        )
+        .unwrap()
+        .is_allow()
     );
 }

@@ -1,5 +1,5 @@
 use regex::Regex;
-use vg_model::{ActionDefinition, Constraint, Rule};
+use vg_model::{ActionDefinition, Constraint, GateSection, Rule};
 
 use crate::BuildError;
 
@@ -56,6 +56,7 @@ pub(crate) fn is_code_line(quote: &str, text: &str) -> bool {
 pub trait RuleTester {
     fn is_blocking(
         &self,
+        gate: &GateSection,
         action: &ActionDefinition,
         rule: &Rule,
         text: &str,
@@ -64,12 +65,13 @@ pub trait RuleTester {
 
 pub fn test_rule_on_examples(
     tester: &dyn RuleTester,
+    gate: &GateSection,
     action: &ActionDefinition,
     rule: &Rule,
 ) -> Result<(), BuildError> {
     let run = |text: &str| {
         tester
-            .is_blocking(action, rule, text)
+            .is_blocking(gate, action, rule, text)
             .map_err(BuildError::Invalid)
     };
     if rule.blocked_example.trim().is_empty() {
@@ -128,6 +130,24 @@ pub fn validate_rule(action: &ActionDefinition, rule: &Rule) -> Result<(), Build
     let param = match &rule.constraint {
         Constraint::Never => return Ok(()),
         Constraint::ParamNotIn { param, .. } | Constraint::ParamIn { param, .. } => param,
+        Constraint::ParamIsKind { param, kinds } => {
+            if kinds.is_empty() {
+                return Err(BuildError::Invalid(
+                    "param_is_kind needs at least one kind".into(),
+                ));
+            }
+            param
+        }
+        Constraint::ParamHasRelation {
+            param, predicate, ..
+        } => {
+            if predicate.trim().is_empty() {
+                return Err(BuildError::Invalid(
+                    "param_has_relation needs a relation predicate".into(),
+                ));
+            }
+            param
+        }
     };
     if pattern.capture_names().flatten().any(|name| name == param) {
         Ok(())

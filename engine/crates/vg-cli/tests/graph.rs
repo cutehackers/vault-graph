@@ -357,7 +357,7 @@ fn a_prompt_about_a_term_gets_the_facts_one_and_two_relations_away_and_nothing_e
     assert!(!out.contains("unrelated-tool"), "{out}");
     assert!(out.chars().count() <= 1201);
 
-    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    let found = call_mcp(dir.path(), "vg_query", &json!({ "text": "billing-api" }));
     assert!(found.contains("entity: billing-api"), "{found}");
     assert!(
         found.contains("fact: billing-api uses postgres (since 2026-12-07)"),
@@ -502,7 +502,7 @@ fn a_vault_decision_about_a_term_enters_the_context_and_the_vault_is_only_read()
     );
     assert!(!out.contains("Lunch"), "{out}");
     assert_eq!(say(dir.path(), "s1", "점심 메뉴 추천").out, "");
-    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    let found = call_mcp(dir.path(), "vg_query", &json!({ "text": "billing-api" }));
     assert!(found.contains("wiki/decisions/blue-green.md"), "{found}");
     read_only(false);
     assert_eq!(list_tree(vault.path()), before);
@@ -765,7 +765,7 @@ fn a_prompt_that_names_only_one_plain_word_gets_no_facts() {
         "{two_terms}"
     );
 
-    let asked = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "rules" }));
+    let asked = call_mcp(dir.path(), "vg_query", &json!({ "text": "rules" }));
     assert!(asked.contains("vg rules retire removes rules"), "{asked}");
 }
 
@@ -781,7 +781,7 @@ fn a_short_term_inside_a_longer_named_term_is_not_looked_up() {
 
     let found = call_mcp(
         dir.path(),
-        "vg_lookup",
+        "vg_query",
         &json!({ "text": "what does vg rules retire do?" }),
     );
     assert!(found.contains("vg rules retire removes rules"), "{found}");
@@ -789,7 +789,7 @@ fn a_short_term_inside_a_longer_named_term_is_not_looked_up() {
 
     let short = call_mcp(
         dir.path(),
-        "vg_lookup",
+        "vg_query",
         &json!({ "text": "what does vg read?" }),
     );
     assert!(short.contains("vg reads settings file"), "{short}");
@@ -807,7 +807,7 @@ fn a_name_with_a_hyphen_is_found_when_the_text_writes_it_with_a_space() {
 
     let spaced = call_mcp(
         dir.path(),
-        "vg_lookup",
+        "vg_query",
         &json!({ "text": "why is the Billing API slow, and where are the release notes?" }),
     );
     assert!(spaced.contains("billing-api uses postgres"), "{spaced}");
@@ -844,7 +844,7 @@ fn the_fact_of_the_most_exactly_named_term_comes_first() {
 
     let found = call_mcp(
         dir.path(),
-        "vg_lookup",
+        "vg_query",
         &json!({ "text": "retire one of the rules with vg rules retire" }),
     );
     let exact = found.find("vg rules retire removes rules").expect(&found);
@@ -933,7 +933,7 @@ fn a_fact_the_user_corrects_in_the_conversation_is_no_longer_looked_up() {
     );
     assert!(recorded.starts_with("Published"), "{recorded}");
 
-    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    let found = call_mcp(dir.path(), "vg_query", &json!({ "text": "billing-api" }));
     assert!(
         found.contains("billing-api uses postgres since last month"),
         "{found}"
@@ -977,7 +977,7 @@ fn a_fact_can_be_replaced_by_naming_the_sentence_it_came_from() {
         }),
     );
     assert!(recorded.starts_with("Published"), "{recorded}");
-    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    let found = call_mcp(dir.path(), "vg_query", &json!({ "text": "billing-api" }));
     assert!(!found.contains("billing-api uses mysql"), "{found}");
 }
 
@@ -1033,7 +1033,7 @@ fn two_documents_that_answer_differently_are_reported_and_the_user_chooses_one()
         ),
         "{shown}"
     );
-    let found = call_mcp(dir.path(), "vg_lookup", &json!({ "text": "billing-api" }));
+    let found = call_mcp(dir.path(), "vg_query", &json!({ "text": "billing-api" }));
     assert!(found.contains("Ask the user which one holds"), "{found}");
 
     say(

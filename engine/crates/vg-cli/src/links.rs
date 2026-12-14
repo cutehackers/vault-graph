@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use vg_model::IntentId;
 use vg_store::{Store, read_intent_text};
@@ -21,14 +21,6 @@ const INTENT_FOLDER: &str = ".vg/ontology/intent/";
 const RECORD: char = '\u{1e}';
 const UNIT: char = '\u{1f}';
 const LOG_FORMAT: &str = "--format=%x1e%H%x1f%P%x1f%B%x1f";
-const REF_FILES: [&str; 6] = [
-    "packed-refs",
-    "refs/remotes/origin/HEAD",
-    "refs/remotes/origin/main",
-    "refs/remotes/origin/master",
-    "refs/heads/main",
-    "refs/heads/master",
-];
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Observed {
@@ -450,63 +442,6 @@ pub(crate) fn refresh_links(store: &Store) {
     if let Err(err) = store.write_cache(INTENT_LINKS, &observed.format()) {
         eprintln!("vg hook: the observed links were not written: {err}");
     }
-}
-
-fn find_common_dir(project: &Path) -> Option<PathBuf> {
-    let (base, dot_git) = project.ancestors().find_map(|dir| {
-        let dot_git = dir.join(".git");
-        dot_git.exists().then(|| (dir.to_owned(), dot_git))
-    })?;
-    let git_dir = if dot_git.is_dir() {
-        dot_git
-    } else {
-        let text = std::fs::read_to_string(&dot_git).ok()?;
-        let named = PathBuf::from(text.trim().strip_prefix("gitdir:")?.trim());
-        if named.is_absolute() {
-            named
-        } else {
-            base.join(named)
-        }
-    };
-    match std::fs::read_to_string(git_dir.join("commondir")) {
-        Ok(text) => {
-            let named = PathBuf::from(text.trim());
-            Some(if named.is_absolute() {
-                named
-            } else {
-                git_dir.join(named)
-            })
-        }
-        Err(_) => Some(git_dir),
-    }
-}
-
-fn list_branch_ref_files(common: &Path, branch: &str) -> Vec<PathBuf> {
-    let mut paths = vec![
-        common.join("refs/heads").join(branch),
-        common.join("refs/remotes").join(branch),
-    ];
-    if let Some(full) = branch.strip_prefix("refs/") {
-        paths.push(common.join("refs").join(full));
-    }
-    paths
-}
-
-#[must_use]
-pub(crate) fn list_ref_files(store: &Store) -> Vec<PathBuf> {
-    let mut paths = vec![store.locate_config()];
-    let Some(common) = store.locate_root().parent().and_then(find_common_dir) else {
-        return paths;
-    };
-    paths.extend(REF_FILES.iter().map(|name| common.join(name)));
-    if let Some(branch) = store
-        .read_config()
-        .ok()
-        .and_then(|config| config.trace.branch)
-    {
-        paths.extend(list_branch_ref_files(&common, &branch));
-    }
-    paths
 }
 
 #[cfg(test)]

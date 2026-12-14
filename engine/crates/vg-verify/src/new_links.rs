@@ -8,7 +8,7 @@ use crate::code_facts::{CodeReader, LanguageSupport};
 use crate::code_graph::{Arrow, draw_arrows};
 use crate::import_resolve::ImportResolver;
 use crate::intent_check::{is_outside_project, list_live_items};
-use crate::intent_places::normalize_place;
+use crate::query::normalize_place;
 use crate::relation_check::read_text_file;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

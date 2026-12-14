@@ -261,16 +261,46 @@ pub struct ActionDefinition {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Constraint {
     Never,
-    ParamNotIn { param: String, values: Vec<String> },
-    ParamIn { param: String, values: Vec<String> },
+    ParamNotIn {
+        param: String,
+        values: Vec<String>,
+    },
+    ParamIn {
+        param: String,
+        values: Vec<String>,
+    },
+    ParamIsKind {
+        param: String,
+        kinds: Vec<KindId>,
+    },
+    ParamHasRelation {
+        param: String,
+        predicate: String,
+        target: EntityId,
+    },
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum TaggedConstraint {
     Never,
-    ParamNotIn { param: String, values: Vec<String> },
-    ParamIn { param: String, values: Vec<String> },
+    ParamNotIn {
+        param: String,
+        values: Vec<String>,
+    },
+    ParamIn {
+        param: String,
+        values: Vec<String>,
+    },
+    ParamIsKind {
+        param: String,
+        kinds: Vec<KindId>,
+    },
+    ParamHasRelation {
+        param: String,
+        predicate: String,
+        target: EntityId,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -278,6 +308,8 @@ enum CompactConstraint {
     Never,
     ParamNotIn(String, Vec<String>),
     ParamIn(String, Vec<String>),
+    ParamIsKind(String, Vec<KindId>),
+    ParamHasRelation(String, String, EntityId),
 }
 
 impl Serialize for Constraint {
@@ -293,6 +325,19 @@ impl Serialize for Constraint {
                     param: param.clone(),
                     values: values.clone(),
                 },
+                Self::ParamIsKind { param, kinds } => TaggedConstraint::ParamIsKind {
+                    param: param.clone(),
+                    kinds: kinds.clone(),
+                },
+                Self::ParamHasRelation {
+                    param,
+                    predicate,
+                    target,
+                } => TaggedConstraint::ParamHasRelation {
+                    param: param.clone(),
+                    predicate: predicate.clone(),
+                    target: target.clone(),
+                },
             }
             .serialize(serializer)
         } else {
@@ -304,6 +349,18 @@ impl Serialize for Constraint {
                 Self::ParamIn { param, values } => {
                     CompactConstraint::ParamIn(param.clone(), values.clone())
                 }
+                Self::ParamIsKind { param, kinds } => {
+                    CompactConstraint::ParamIsKind(param.clone(), kinds.clone())
+                }
+                Self::ParamHasRelation {
+                    param,
+                    predicate,
+                    target,
+                } => CompactConstraint::ParamHasRelation(
+                    param.clone(),
+                    predicate.clone(),
+                    target.clone(),
+                ),
             }
             .serialize(serializer)
         }
@@ -319,12 +376,32 @@ impl<'de> Deserialize<'de> for Constraint {
                     Self::ParamNotIn { param, values }
                 }
                 TaggedConstraint::ParamIn { param, values } => Self::ParamIn { param, values },
+                TaggedConstraint::ParamIsKind { param, kinds } => {
+                    Self::ParamIsKind { param, kinds }
+                }
+                TaggedConstraint::ParamHasRelation {
+                    param,
+                    predicate,
+                    target,
+                } => Self::ParamHasRelation {
+                    param,
+                    predicate,
+                    target,
+                },
             })
         } else {
             Ok(match CompactConstraint::deserialize(deserializer)? {
                 CompactConstraint::Never => Self::Never,
                 CompactConstraint::ParamNotIn(param, values) => Self::ParamNotIn { param, values },
                 CompactConstraint::ParamIn(param, values) => Self::ParamIn { param, values },
+                CompactConstraint::ParamIsKind(param, kinds) => Self::ParamIsKind { param, kinds },
+                CompactConstraint::ParamHasRelation(param, predicate, target) => {
+                    Self::ParamHasRelation {
+                        param,
+                        predicate,
+                        target,
+                    }
+                }
             })
         }
     }

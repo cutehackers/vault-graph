@@ -3,7 +3,7 @@ use std::path::Path;
 
 use anyhow::Context as _;
 use vg_model::{Frame, ProposalSubmission, RuleRecord, ToolCall, export_turtle};
-use vg_store::{GraphIndex as _, Store, VerdictRecord, read_clock};
+use vg_store::{Store, VerdictRecord, read_clock};
 use vg_verify::Gate;
 
 use crate::project;
@@ -146,12 +146,12 @@ pub(crate) fn check_and_log(
             .and_then(|fingerprint| {
                 store
                     .open_graph_index()
-                    .read_gate_if_current(fingerprint)
+                    .read_compact_gate_if_current(fingerprint)
                     .ok()
                     .flatten()
             });
         match cached {
-            Some(section) => gate.check_gate_section(&section, &call)?,
+            Some(compact) => gate.check_compact_gate(&compact, &call)?,
             None => match vg_reason::compile_store(store) {
                 Ok(compiled) => gate.check_gate_section(&compiled.gate, &call)?,
                 Err(_) => {

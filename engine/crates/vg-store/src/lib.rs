@@ -12,8 +12,8 @@ pub use concepts::{ConceptLine, ConceptMap, is_pattern_match, read_concept_text}
 pub use config::{Config, HooksConfig, LocalConfig, TraceConfig, VaultRef};
 pub use error::StoreError;
 pub use graph_index::{
-    BinaryGraphIndex, GRAPH_INDEX_FILE, GRAPH_INDEX_MAGIC, GRAPH_INDEX_VERSION, GraphIndex,
-    HEADER_BYTES, IndexHeader,
+    BinaryGraphIndex, BundleReader, GRAPH_INDEX_FILE, GRAPH_INDEX_MAGIC, GRAPH_INDEX_VERSION,
+    GraphIndex, HEADER_BYTES, IndexHeader,
 };
 pub use intent::{
     IntentEntry, IntentImport, IntentLayer, IntentLink, WorkEntry, read_intent_text,

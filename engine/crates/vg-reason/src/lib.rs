@@ -1,3 +1,5 @@
+mod bundles;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use thiserror::Error;
@@ -8,6 +10,8 @@ use vg_model::{
     normalize_predicate, split_anchor_file,
 };
 use vg_store::{GraphIndex as _, IntentLayer, Ontology, Store, StoreError};
+
+pub use bundles::parse_observed_links;
 
 #[derive(Debug, Error)]
 pub enum ReasonError {
@@ -127,11 +131,11 @@ fn list_kept_conflicts(store: &Store) -> Result<BTreeSet<String>, ReasonError> {
         .collect())
 }
 
-type AnswerGroups = BTreeMap<(String, KindId), BTreeMap<EntityId, Vec<(EntityId, String)>>>;
+type AnswerGroups = BTreeMap<(String, KindId), BTreeMap<EntityId, Vec<(EntityId, String, String)>>>;
 
-fn has_source_with_multiple_objects(entries: &[(EntityId, String)]) -> bool {
+fn has_source_with_multiple_objects(entries: &[(EntityId, String, String)]) -> bool {
     let mut by_source: BTreeMap<&str, BTreeSet<&EntityId>> = BTreeMap::new();
-    for (object, source) in entries {
+    for (object, _, source) in entries {
         by_source.entry(source.as_str()).or_default().insert(object);
     }
     by_source.values().any(|objects| objects.len() > 1)
@@ -307,6 +311,7 @@ fn convert_intent_items(intents: &IntentLayer) -> Vec<IndexedIntentItem> {
             block: item.block.clone(),
             kind: item.kind.clone(),
             title: item.title.clone(),
+            source: item.source.clone(),
             places: item.places.clone(),
             supersedes: item.supersedes.clone(),
             covers: item.covers.clone(),
@@ -316,15 +321,25 @@ fn convert_intent_items(intents: &IntentLayer) -> Vec<IndexedIntentItem> {
         .collect()
 }
 
-impl Reasoner for GraphReasoner {
-    fn compile(
-        &self,
-        ontology: &Ontology,
-        intents: &IntentLayer,
-        traces: &[TraceLink],
-        vault_pages: &[VaultPage],
-        fingerprint: u64,
-    ) -> Result<CompiledGraph, ReasonError> {
+pub struct CompileInputs<'a> {
+    pub ontology: &'a Ontology,
+    pub intents: &'a IntentLayer,
+    pub observed_links: &'a [(String, String)],
+    pub traces: &'a [TraceLink],
+    pub vault_pages: &'a [VaultPage],
+    pub kept_conflicts: &'a BTreeSet<String>,
+    pub fingerprint: u64,
+}
+
+impl GraphReasoner {
+    pub fn compile_inputs(&self, inputs: &CompileInputs<'_>) -> Result<CompiledGraph, ReasonError> {
+        let ontology = inputs.ontology;
+        let intents = inputs.intents;
+        let observed_links = inputs.observed_links;
+        let traces = inputs.traces;
+        let vault_pages = inputs.vault_pages;
+        let kept_conflicts = inputs.kept_conflicts;
+        let fingerprint = inputs.fingerprint;
         let mut contradictions: Vec<Contradiction> = Vec::new();
         let mut violations: Vec<SchemaViolation> = Vec::new();
 
@@ -393,7 +408,11 @@ impl Reasoner for GraphReasoner {
                     .or_default()
                     .entry(subject.clone())
                     .or_default()
-                    .push((object.clone(), fact.evidence.source.label()));
+                    .push((
+                        object.clone(),
+                        fact.statement.clone(),
+                        fact.evidence.source.label(),
+                    ));
             }
 
             let matching_schemas: Vec<&RelationSchema> = ontology
@@ -533,19 +552,22 @@ impl Reasoner for GraphReasoner {
             }
             for (subject, entries) in by_subject {
                 let distinct_objects: BTreeSet<&EntityId> =
-                    entries.iter().map(|(object, _)| object).collect();
-                let distinct_sources: BTreeSet<&str> =
-                    entries.iter().map(|(_, source)| source.as_str()).collect();
+                    entries.iter().map(|(object, _, _)| object).collect();
+                let distinct_sources: BTreeSet<&str> = entries
+                    .iter()
+                    .map(|(_, _, source)| source.as_str())
+                    .collect();
                 if distinct_objects.len() > 1 && distinct_sources.len() > 1 {
-                    let names: Vec<String> =
-                        distinct_objects.iter().map(|id| id.to_string()).collect();
+                    let mut parts: Vec<String> = entries
+                        .iter()
+                        .map(|(_, statement, source)| format!("\"{statement}\" ({source})"))
+                        .collect();
+                    parts.sort();
+                    parts.dedup();
                     contradictions.push(Contradiction {
                         kind: "conflicting_facts".to_owned(),
                         subjects: vec![format!("{subject} | {predicate} | {kind}")],
-                        message: format!(
-                            "`{subject}` has conflicting `{predicate}` answers of kind `{kind}`: {}",
-                            names.join(", ")
-                        ),
+                        message: parts.join(" and "),
                     });
                 }
             }
@@ -576,6 +598,16 @@ impl Reasoner for GraphReasoner {
             }
         }
 
+        if !kept_conflicts.is_empty() {
+            contradictions.retain(|item| {
+                !(item.kind == "conflicting_facts"
+                    && item
+                        .subjects
+                        .first()
+                        .is_some_and(|key| kept_conflicts.contains(key)))
+            });
+        }
+
         let report = InferenceReport {
             inferred_kinds,
             inferred_triples: inferred_triples.len(),
@@ -583,6 +615,22 @@ impl Reasoner for GraphReasoner {
             contradictions: contradictions.clone(),
         };
 
+        let file_intent_shown = bundles::build_file_intent_shown(intents, observed_links, traces);
+        let (route, blob) = bundles::build_route_and_bundles(&bundles::BundleInputs {
+            ontology,
+            redirects: &redirects,
+            superseded: &superseded,
+            inferred_triples: &inferred_triples,
+            violations: &violations,
+            contradictions: &contradictions,
+            vault_pages,
+            file_intent_shown: &file_intent_shown,
+        });
+
+        for edges in entity_relations.values_mut() {
+            edges.sort();
+            edges.dedup();
+        }
         let gate = GateSection {
             actions: ontology
                 .actions
@@ -617,78 +665,86 @@ impl Reasoner for GraphReasoner {
             entity_pages,
             file_entities,
             file_intents,
+            file_intent_shown,
         };
 
         Ok(CompiledGraph {
             fingerprint,
             gate,
+            route,
+            bundles: blob,
             memory,
             report,
         })
     }
 }
 
-fn drop_kept_contradictions(compiled: &mut CompiledGraph, kept: &BTreeSet<String>) {
-    if kept.is_empty() {
-        return;
+impl Reasoner for GraphReasoner {
+    fn compile(
+        &self,
+        ontology: &Ontology,
+        intents: &IntentLayer,
+        traces: &[TraceLink],
+        vault_pages: &[VaultPage],
+        fingerprint: u64,
+    ) -> Result<CompiledGraph, ReasonError> {
+        let empty_kept = BTreeSet::new();
+        self.compile_inputs(&CompileInputs {
+            ontology,
+            intents,
+            observed_links: &[],
+            traces,
+            vault_pages,
+            kept_conflicts: &empty_kept,
+            fingerprint,
+        })
     }
-    let keep = |item: &Contradiction| {
-        !(item.kind == "conflicting_facts"
-            && item.subjects.first().is_some_and(|key| kept.contains(key)))
-    };
-    compiled.report.contradictions.retain(keep);
-    compiled.memory.contradictions.retain(keep);
 }
 
 pub fn compile_in_memory(store: &Store) -> Result<CompiledGraph, ReasonError> {
     let fingerprint = store.compute_graph_fingerprint()?;
     let ontology = store.load()?;
     let intents = store.read_intent_layer()?;
+    let observed_links = store
+        .read_cache("intent-links")
+        .ok()
+        .flatten()
+        .map(|text| parse_observed_links(&text))
+        .unwrap_or_default();
     let traces = store.read_all_traces()?;
     let vault_pages = store.read_vault_pages().unwrap_or_default();
     let kept = list_kept_conflicts(store)?;
-    let mut compiled =
-        GraphReasoner.compile(&ontology, &intents, &traces, &vault_pages, fingerprint)?;
-    drop_kept_contradictions(&mut compiled, &kept);
-    Ok(compiled)
+    GraphReasoner.compile_inputs(&CompileInputs {
+        ontology: &ontology,
+        intents: &intents,
+        observed_links: &observed_links,
+        traces: &traces,
+        vault_pages: &vault_pages,
+        kept_conflicts: &kept,
+        fingerprint,
+    })
 }
 
 pub fn compile_store(store: &Store) -> Result<CompiledGraph, ReasonError> {
     store.run_locked(|| {
         let compiled = compile_in_memory(store)?;
-        store.open_graph_index().write_sections(
-            compiled.fingerprint,
-            &compiled.gate,
-            &compiled.memory,
-        )?;
+        store.open_graph_index().write_compiled(&compiled)?;
         Ok(compiled)
     })
 }
 
 pub fn ensure_compiled_index(store: &Store) -> Result<bool, ReasonError> {
     let fingerprint = store.compute_graph_fingerprint()?;
-    if store
-        .open_graph_index()
-        .read_gate_if_current(fingerprint)?
-        .is_some()
-    {
+    if store.open_graph_index().is_current(fingerprint)? {
         return Ok(false);
     }
     store.run_locked(|| {
         let current = store.compute_graph_fingerprint()?;
-        if store
-            .open_graph_index()
-            .read_gate_if_current(current)?
-            .is_some()
-        {
+        if store.open_graph_index().is_current(current)? {
             return Ok(false);
         }
         let compiled = compile_in_memory(store)?;
-        store.open_graph_index().write_sections(
-            compiled.fingerprint,
-            &compiled.gate,
-            &compiled.memory,
-        )?;
+        store.open_graph_index().write_compiled(&compiled)?;
         Ok(true)
     })
 }

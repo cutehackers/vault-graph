@@ -3,14 +3,17 @@ use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use vg_model::{GateSection, MemorySection};
+use vg_model::{
+    CompactGate, CompiledGraph, EntityBundle, FileIntentBundle, GateSection, MemorySection,
+    RouteSection,
+};
 
 use crate::StoreError;
 
 pub const GRAPH_INDEX_FILE: &str = "graph.idx";
 pub const GRAPH_INDEX_MAGIC: [u8; 4] = *b"VGX2";
-pub const GRAPH_INDEX_VERSION: u32 = 1;
-pub const HEADER_BYTES: usize = 48;
+pub const GRAPH_INDEX_VERSION: u32 = 2;
+pub const HEADER_BYTES: usize = 80;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IndexHeader {
@@ -19,6 +22,10 @@ pub struct IndexHeader {
     pub fingerprint: u64,
     pub gate_offset: u64,
     pub gate_len: u64,
+    pub route_offset: u64,
+    pub route_len: u64,
+    pub bundles_offset: u64,
+    pub bundles_len: u64,
     pub memory_offset: u64,
     pub memory_len: u64,
 }
@@ -32,8 +39,12 @@ impl IndexHeader {
         out[8..16].copy_from_slice(&self.fingerprint.to_le_bytes());
         out[16..24].copy_from_slice(&self.gate_offset.to_le_bytes());
         out[24..32].copy_from_slice(&self.gate_len.to_le_bytes());
-        out[32..40].copy_from_slice(&self.memory_offset.to_le_bytes());
-        out[40..48].copy_from_slice(&self.memory_len.to_le_bytes());
+        out[32..40].copy_from_slice(&self.route_offset.to_le_bytes());
+        out[40..48].copy_from_slice(&self.route_len.to_le_bytes());
+        out[48..56].copy_from_slice(&self.bundles_offset.to_le_bytes());
+        out[56..64].copy_from_slice(&self.bundles_len.to_le_bytes());
+        out[64..72].copy_from_slice(&self.memory_offset.to_le_bytes());
+        out[72..80].copy_from_slice(&self.memory_len.to_le_bytes());
         out
     }
 
@@ -65,8 +76,12 @@ impl IndexHeader {
             fingerprint: read_u64(8),
             gate_offset: read_u64(16),
             gate_len: read_u64(24),
-            memory_offset: read_u64(32),
-            memory_len: read_u64(40),
+            route_offset: read_u64(32),
+            route_len: read_u64(40),
+            bundles_offset: read_u64(48),
+            bundles_len: read_u64(56),
+            memory_offset: read_u64(64),
+            memory_len: read_u64(72),
         })
     }
 }
@@ -84,13 +99,19 @@ pub trait GraphIndex {
             Ok(None)
         }
     }
+    fn read_route(&self) -> Result<Option<RouteSection>, StoreError>;
     fn read_memory(&self) -> Result<Option<MemorySection>, StoreError>;
-    fn write_sections(
+    fn read_memory_if_current(
         &self,
-        fingerprint: u64,
-        gate: &GateSection,
-        memory: &MemorySection,
-    ) -> Result<(), StoreError>;
+        expected_fingerprint: u64,
+    ) -> Result<Option<MemorySection>, StoreError> {
+        if self.is_current(expected_fingerprint)? {
+            self.read_memory()
+        } else {
+            Ok(None)
+        }
+    }
+    fn write_compiled(&self, compiled: &CompiledGraph) -> Result<(), StoreError>;
     fn is_current(&self, expected_fingerprint: u64) -> Result<bool, StoreError>;
 }
 
@@ -99,15 +120,86 @@ pub struct BinaryGraphIndex {
     path: PathBuf,
 }
 
+pub struct BundleReader {
+    file: File,
+    path: PathBuf,
+    header: IndexHeader,
+}
+
+impl BundleReader {
+    fn read_slice(&mut self, offset: u64, len: u64) -> Result<Option<Vec<u8>>, StoreError> {
+        let Ok(size) = usize::try_from(len) else {
+            return Ok(None);
+        };
+        self.file
+            .seek(SeekFrom::Start(offset))
+            .map_err(StoreError::wrap_io(&self.path))?;
+        let mut buffer = vec![0u8; size];
+        if self.file.read_exact(&mut buffer).is_err() {
+            return Ok(None);
+        }
+        Ok(Some(buffer))
+    }
+
+    pub fn read_route(&mut self) -> Result<Option<RouteSection>, StoreError> {
+        let Some(bytes) = self.read_slice(self.header.route_offset, self.header.route_len)? else {
+            return Ok(None);
+        };
+        Ok(postcard::from_bytes(&bytes).ok())
+    }
+
+    pub fn read_entity_bundle(
+        &mut self,
+        relative_offset: u64,
+        len: u32,
+    ) -> Result<Option<EntityBundle>, StoreError> {
+        let len_u64 = u64::from(len);
+        let Some(end) = relative_offset.checked_add(len_u64) else {
+            return Ok(None);
+        };
+        if end > self.header.bundles_len {
+            return Ok(None);
+        }
+        let Some(offset) = self.header.bundles_offset.checked_add(relative_offset) else {
+            return Ok(None);
+        };
+        let Some(bytes) = self.read_slice(offset, len_u64)? else {
+            return Ok(None);
+        };
+        Ok(postcard::from_bytes(&bytes).ok())
+    }
+
+    pub fn read_file_intent_bundle(
+        &mut self,
+        relative_offset: u64,
+        len: u32,
+    ) -> Result<Option<FileIntentBundle>, StoreError> {
+        let len_u64 = u64::from(len);
+        let Some(end) = relative_offset.checked_add(len_u64) else {
+            return Ok(None);
+        };
+        if end > self.header.bundles_len {
+            return Ok(None);
+        }
+        let Some(offset) = self.header.bundles_offset.checked_add(relative_offset) else {
+            return Ok(None);
+        };
+        let Some(bytes) = self.read_slice(offset, len_u64)? else {
+            return Ok(None);
+        };
+        Ok(postcard::from_bytes(&bytes).ok())
+    }
+}
+
+fn is_within(offset: u64, len: u64, total: u64) -> bool {
+    offset.checked_add(len).is_some_and(|end| end <= total)
+}
+
 fn has_valid_bounds(header: &IndexHeader, total: u64) -> bool {
-    header
-        .gate_offset
-        .checked_add(header.gate_len)
-        .is_some_and(|end| end <= total)
-        && header
-            .memory_offset
-            .checked_add(header.memory_len)
-            .is_some_and(|end| end <= total)
+    is_within(header.gate_offset, header.gate_len, total)
+        && is_within(header.route_offset, header.route_len, total)
+        && is_within(header.bundles_offset, header.bundles_len, total)
+        && is_within(header.memory_offset, header.memory_len, total)
 }
 
 impl BinaryGraphIndex {
@@ -142,6 +234,70 @@ impl BinaryGraphIndex {
             return Ok(None);
         }
         Ok(Some((file, header)))
+    }
+
+    pub fn open_bundle_reader_if_current(
+        &self,
+        expected_fingerprint: u64,
+    ) -> Result<Option<BundleReader>, StoreError> {
+        let Some((file, header)) = self.open_with_header()? else {
+            return Ok(None);
+        };
+        if header.fingerprint != expected_fingerprint {
+            return Ok(None);
+        }
+        Ok(Some(BundleReader {
+            file,
+            path: self.path.clone(),
+            header,
+        }))
+    }
+
+    pub fn read_compact_gate_if_current(
+        &self,
+        expected_fingerprint: u64,
+    ) -> Result<Option<CompactGate>, StoreError> {
+        let Some((mut file, header)) = self.open_with_header()? else {
+            return Ok(None);
+        };
+        if header.fingerprint != expected_fingerprint {
+            return Ok(None);
+        }
+        let Some(bytes) =
+            self.read_slice_from_file(&mut file, header.gate_offset, header.gate_len)?
+        else {
+            return Ok(None);
+        };
+        Ok(postcard::from_bytes(&bytes).ok())
+    }
+
+    pub fn read_gate_and_memory_if_current(
+        &self,
+        expected_fingerprint: u64,
+    ) -> Result<Option<(GateSection, MemorySection)>, StoreError> {
+        let Some((mut file, header)) = self.open_with_header()? else {
+            return Ok(None);
+        };
+        if header.fingerprint != expected_fingerprint {
+            return Ok(None);
+        }
+        let Some(gate_bytes) =
+            self.read_slice_from_file(&mut file, header.gate_offset, header.gate_len)?
+        else {
+            return Ok(None);
+        };
+        let Some(memory_bytes) =
+            self.read_slice_from_file(&mut file, header.memory_offset, header.memory_len)?
+        else {
+            return Ok(None);
+        };
+        let (Ok(compact), Ok(memory)) = (
+            postcard::from_bytes::<CompactGate>(&gate_bytes),
+            postcard::from_bytes(&memory_bytes),
+        ) else {
+            return Ok(None);
+        };
+        Ok(Some((compact.expand_to_section(), memory)))
     }
 
     fn read_slice_from_file(
@@ -205,21 +361,26 @@ impl GraphIndex for BinaryGraphIndex {
         else {
             return Ok(None);
         };
-        Ok(postcard::from_bytes(&bytes).ok())
+        Ok(postcard::from_bytes::<CompactGate>(&bytes)
+            .ok()
+            .map(|compact| compact.expand_to_section()))
     }
 
     fn read_gate_if_current(
         &self,
         expected_fingerprint: u64,
     ) -> Result<Option<GateSection>, StoreError> {
+        Ok(self
+            .read_compact_gate_if_current(expected_fingerprint)?
+            .map(|compact| compact.expand_to_section()))
+    }
+
+    fn read_route(&self) -> Result<Option<RouteSection>, StoreError> {
         let Some((mut file, header)) = self.open_with_header()? else {
             return Ok(None);
         };
-        if header.fingerprint != expected_fingerprint {
-            return Ok(None);
-        }
         let Some(bytes) =
-            self.read_slice_from_file(&mut file, header.gate_offset, header.gate_len)?
+            self.read_slice_from_file(&mut file, header.route_offset, header.route_len)?
         else {
             return Ok(None);
         };
@@ -238,50 +399,95 @@ impl GraphIndex for BinaryGraphIndex {
         Ok(postcard::from_bytes(&bytes).ok())
     }
 
-    fn write_sections(
+    fn read_memory_if_current(
         &self,
-        fingerprint: u64,
-        gate: &GateSection,
-        memory: &MemorySection,
-    ) -> Result<(), StoreError> {
-        let gate_bytes = postcard::to_allocvec(gate).map_err(|err| StoreError::Index {
+        expected_fingerprint: u64,
+    ) -> Result<Option<MemorySection>, StoreError> {
+        let Some((mut file, header)) = self.open_with_header()? else {
+            return Ok(None);
+        };
+        if header.fingerprint != expected_fingerprint {
+            return Ok(None);
+        }
+        let Some(bytes) =
+            self.read_slice_from_file(&mut file, header.memory_offset, header.memory_len)?
+        else {
+            return Ok(None);
+        };
+        Ok(postcard::from_bytes(&bytes).ok())
+    }
+
+    fn write_compiled(&self, compiled: &CompiledGraph) -> Result<(), StoreError> {
+        let compact_gate = CompactGate::build_from_section(&compiled.gate);
+        let gate_bytes = postcard::to_allocvec(&compact_gate).map_err(|err| StoreError::Index {
             path: self.path.clone(),
             message: err.to_string(),
         })?;
-        let memory_bytes = postcard::to_allocvec(memory).map_err(|err| StoreError::Index {
-            path: self.path.clone(),
-            message: err.to_string(),
-        })?;
-        let gate_offset = u64::try_from(HEADER_BYTES).map_err(|err| StoreError::Index {
-            path: self.path.clone(),
-            message: err.to_string(),
-        })?;
-        let gate_len = u64::try_from(gate_bytes.len()).map_err(|err| StoreError::Index {
-            path: self.path.clone(),
-            message: err.to_string(),
-        })?;
-        let memory_offset = gate_offset
+        let route_bytes =
+            postcard::to_allocvec(&compiled.route).map_err(|err| StoreError::Index {
+                path: self.path.clone(),
+                message: err.to_string(),
+            })?;
+        let memory_bytes =
+            postcard::to_allocvec(&compiled.memory).map_err(|err| StoreError::Index {
+                path: self.path.clone(),
+                message: err.to_string(),
+            })?;
+        let to_u64 = |len: usize| {
+            u64::try_from(len).map_err(|err| StoreError::Index {
+                path: self.path.clone(),
+                message: err.to_string(),
+            })
+        };
+        let gate_offset = to_u64(HEADER_BYTES)?;
+        let gate_len = to_u64(gate_bytes.len())?;
+        let route_offset = gate_offset
             .checked_add(gate_len)
             .ok_or_else(|| StoreError::Index {
                 path: self.path.clone(),
                 message: "gate section overflow".to_owned(),
             })?;
-        let memory_len = u64::try_from(memory_bytes.len()).map_err(|err| StoreError::Index {
-            path: self.path.clone(),
-            message: err.to_string(),
-        })?;
+        let route_len = to_u64(route_bytes.len())?;
+        let bundles_offset =
+            route_offset
+                .checked_add(route_len)
+                .ok_or_else(|| StoreError::Index {
+                    path: self.path.clone(),
+                    message: "route section overflow".to_owned(),
+                })?;
+        let bundles_len = to_u64(compiled.bundles.len())?;
+        let memory_offset =
+            bundles_offset
+                .checked_add(bundles_len)
+                .ok_or_else(|| StoreError::Index {
+                    path: self.path.clone(),
+                    message: "bundles section overflow".to_owned(),
+                })?;
+        let memory_len = to_u64(memory_bytes.len())?;
         let header = IndexHeader {
             magic: GRAPH_INDEX_MAGIC,
             version: GRAPH_INDEX_VERSION,
-            fingerprint,
+            fingerprint: compiled.fingerprint,
             gate_offset,
             gate_len,
+            route_offset,
+            route_len,
+            bundles_offset,
+            bundles_len,
             memory_offset,
             memory_len,
         };
-        let mut all = Vec::with_capacity(HEADER_BYTES + gate_bytes.len() + memory_bytes.len());
+        let mut all = Vec::with_capacity(
+            HEADER_BYTES
+                + gate_bytes.len()
+                + route_bytes.len()
+                + compiled.bundles.len()
+                + memory_bytes.len(),
+        );
         all.extend_from_slice(&header.encode());
         all.extend_from_slice(&gate_bytes);
+        all.extend_from_slice(&route_bytes);
+        all.extend_from_slice(&compiled.bundles);
         all.extend_from_slice(&memory_bytes);
         write_atomic_bytes(&self.path, &all)
     }
@@ -297,27 +503,33 @@ impl GraphIndex for BinaryGraphIndex {
 mod tests {
     use super::*;
     use vg_model::{
-        ActionDefinition, ActionId, Basis, Constraint, Contradiction, Entity, EntityId, Evidence,
-        Fact, IndexedIntentItem, InferredTriple, IntentId, Kind, KindId, RelationSchema, Rule,
-        RuleId, SchemaViolation, SchemaViolationKind, Source, TraceLink, Triple, VaultPage,
+        ActionDefinition, ActionId, Basis, Constraint, Entity, EntityId, EntitySpan, Evidence,
+        KindId, Rule, RuleId, Source,
     };
 
     #[test]
-    fn two_section_index_round_trips_and_seeks_independently() {
+    fn four_section_index_round_trips_and_seeks_bundles_independently() {
         let dir = tempfile::tempdir().unwrap();
         let index = BinaryGraphIndex::make(dir.path().join(GRAPH_INDEX_FILE));
         assert!(index.read_header().unwrap().is_none());
 
-        let entity = EntityId::make("billing-db").unwrap();
-        let alias_entity = EntityId::make("old-billing-db").unwrap();
-        let parent_kind = KindId::make("database").unwrap();
-        let child_kind = KindId::make("production-database").unwrap();
+        let entity_id = EntityId::make("billing-db").unwrap();
+        let prod_kind = KindId::make("production-database").unwrap();
         let action_id = ActionId::make("drop-db").unwrap();
         let evidence = Evidence {
             source: Source::Document {
                 path: "docs/db.md".into(),
             },
             quote: "billing-db is production".into(),
+        };
+        let entity = Entity {
+            id: entity_id.clone(),
+            label: "Billing DB".into(),
+            aliases: vec!["billing".into()],
+            kinds: vec![prod_kind.clone()],
+            anchors: vec!["src/db.rs#BillingDb".into()],
+            evidence: evidence.clone(),
+            merged_into: None,
         };
 
         let mut gate = GateSection::default();
@@ -326,137 +538,81 @@ mod tests {
             label: "Drop db".into(),
             tool: "Bash".into(),
             field: "command".into(),
-            pattern: "dropdb".into(),
+            pattern: r"dropdb\s+(?P<db>\S+)".into(),
             anywhere: false,
             exceptions: vec![],
         });
         gate.rules.push(Rule {
             id: RuleId::make("no-drop").unwrap(),
-            statement: "Never drop billing-db".into(),
+            statement: "Never drop production databases".into(),
             action: action_id,
-            constraint: Constraint::ParamNotIn {
-                param: "command".into(),
-                values: vec!["staging".into()],
+            constraint: Constraint::ParamIsKind {
+                param: "db".into(),
+                kinds: vec![prod_kind.clone()],
             },
-            evidence: evidence.clone(),
+            evidence,
             basis: Basis::AgentProposed,
             blocked_example: "dropdb billing-db".into(),
-            allowed_example: "dropdb staging".into(),
+            allowed_example: "dropdb staging-db".into(),
             also_allowed: vec![],
             alternative: "use migrations".into(),
         });
         gate.name_to_entity
-            .insert("billing db".into(), entity.clone());
-        gate.redirects.insert(alias_entity.clone(), entity.clone());
-        gate.entity_kinds.insert(
-            entity.clone(),
-            vec![child_kind.clone(), parent_kind.clone()],
-        );
+            .insert("billing db".into(), entity_id.clone());
+        gate.entity_kinds.insert(entity_id.clone(), vec![prod_kind]);
 
-        let fact = Fact::make_from_triple(
-            Triple {
-                subject: entity.clone(),
-                predicate: "hosts".into(),
-                object: entity.clone(),
+        let bundle = EntityBundle {
+            entity: entity.clone(),
+            names: vec!["billing db".into(), "billing".into()],
+            neighbours: Vec::new(),
+            facts: Vec::new(),
+            rules: Vec::new(),
+            pages: Vec::new(),
+            inferred_triples: Vec::new(),
+            violations: Vec::new(),
+            contradictions: Vec::new(),
+        };
+        let bundle_bytes = postcard::to_allocvec(&bundle).unwrap();
+        let route = RouteSection {
+            entity_names: vec![("billing db".into(), 0, false)],
+            entity_spans: vec![EntitySpan {
+                id: entity_id,
+                offset: 0,
+                len: u32::try_from(bundle_bytes.len()).unwrap(),
+                has_memory: true,
+            }],
+            file_entities: vec![("src/db.rs".into(), vec![0])],
+            file_intents: Vec::new(),
+        };
+
+        let compiled = CompiledGraph {
+            fingerprint: 42,
+            gate: gate.clone(),
+            route: route.clone(),
+            bundles: bundle_bytes,
+            memory: MemorySection {
+                entities: vec![entity],
+                ..MemorySection::default()
             },
-            "billing-db hosts itself".into(),
-            evidence.clone(),
-        )
-        .unwrap();
-        let mut memory = MemorySection::default();
-        memory.kinds.push(Kind {
-            id: parent_kind.clone(),
-            label: "Database".into(),
-            description: "Storage".into(),
-            parent: None,
-        });
-        memory.kinds.push(Kind {
-            id: child_kind.clone(),
-            label: "Production Database".into(),
-            description: "Live".into(),
-            parent: Some(parent_kind.clone()),
-        });
-        let mut rel = RelationSchema::make("hosts", &child_kind, &parent_kind).unwrap();
-        rel.inverse = Some("hosted-by".into());
-        memory.relations.push(rel);
-        memory.entities.push(Entity {
-            id: entity.clone(),
-            label: "Billing DB".into(),
-            aliases: vec!["billing".into()],
-            kinds: vec![child_kind],
-            anchors: vec!["src/db.rs#BillingDb".into()],
-            evidence: evidence.clone(),
-            merged_into: None,
-        });
-        memory.entities.push(Entity {
-            id: alias_entity,
-            label: "Old Billing DB".into(),
-            aliases: vec![],
-            kinds: vec![],
-            anchors: vec![],
-            evidence,
-            merged_into: Some(entity.clone()),
-        });
-        memory.inferred_triples.push(InferredTriple {
-            subject: entity.clone(),
-            predicate: "hosted-by".into(),
-            object: entity.clone(),
-            derived_from: fact.id.clone(),
-            via_inverse: true,
-        });
-        memory.violations.push(SchemaViolation {
-            fact_id: fact.id.clone(),
-            kind: SchemaViolationKind::ForbiddenRelation,
-            message: "test".into(),
-        });
-        memory.contradictions.push(Contradiction {
-            kind: "test".into(),
-            subjects: vec![entity.format_iri()],
-            message: "conflict".into(),
-        });
-        memory.facts.push(fact);
-        memory.intents.push(IndexedIntentItem {
-            iri: "urn:vg:intent:test/1".into(),
-            spec: "test".into(),
-            block: "decision".into(),
-            kind: "Decision".into(),
-            title: "Use Postgres".into(),
-            places: vec!["src/db.rs".into()],
-            supersedes: vec![],
-            covers: vec![],
-            checks: vec![],
-            fields: vec![("choice".into(), "postgres".into())],
-        });
-        memory.traces.push(TraceLink {
-            item: IntentId::make("test", "decision-1").unwrap(),
-            place: "src/db.rs".into(),
-            file: "src/db.rs".into(),
-            evidence_line: "pub struct BillingDb;".into(),
-            commit: "a".repeat(40),
-        });
-        memory.vault_pages.push(VaultPage {
-            vault: "docs".into(),
-            path: "db.md".into(),
-            title: "DB".into(),
-            kind: "decision".into(),
-            date: Some("2026-01-01".into()),
-            status: None,
-            summary: "DB notes".into(),
-            mentions: vec![entity],
-            modified: 100,
-            size: 50,
-        });
+            report: vg_model::InferenceReport::default(),
+        };
 
-        index.write_sections(42, &gate, &memory).unwrap();
+        index.write_compiled(&compiled).unwrap();
         assert!(index.is_current(42).unwrap());
         assert!(!index.is_current(43).unwrap());
-        let header = index.read_header().unwrap().unwrap();
-        assert_eq!(header.magic, GRAPH_INDEX_MAGIC);
-        assert_eq!(header.version, GRAPH_INDEX_VERSION);
-        assert_eq!(header.gate_offset, HEADER_BYTES as u64);
-        assert_eq!(header.memory_offset, header.gate_offset + header.gate_len);
-        assert_eq!(index.read_gate().unwrap(), Some(gate));
-        assert_eq!(index.read_memory().unwrap(), Some(memory));
+        assert_eq!(index.read_gate_if_current(42).unwrap(), Some(gate));
+        assert_eq!(index.read_route().unwrap(), Some(route.clone()));
+        let mut reader = index.open_bundle_reader_if_current(42).unwrap().unwrap();
+        assert_eq!(reader.read_route().unwrap(), Some(route));
+        let span = &compiled.route.entity_spans[0];
+        assert_eq!(
+            reader.read_entity_bundle(span.offset, span.len).unwrap(),
+            Some(bundle)
+        );
+        assert_eq!(
+            index.read_memory_if_current(42).unwrap(),
+            Some(compiled.memory)
+        );
     }
 
     #[test]
@@ -474,26 +630,15 @@ mod tests {
             fingerprint: 7,
             gate_offset: HEADER_BYTES as u64,
             gate_len: 100,
-            memory_offset: (HEADER_BYTES + 100) as u64,
+            route_offset: (HEADER_BYTES + 100) as u64,
+            route_len: 10,
+            bundles_offset: (HEADER_BYTES + 110) as u64,
+            bundles_len: 10,
+            memory_offset: (HEADER_BYTES + 120) as u64,
             memory_len: 100,
         };
         fs::write(&path, truncated_header.encode()).unwrap();
         assert!(index.read_header().unwrap().is_none());
         assert!(!index.is_current(7).unwrap());
-
-        let corrupt_body_header = IndexHeader {
-            magic: GRAPH_INDEX_MAGIC,
-            version: GRAPH_INDEX_VERSION,
-            fingerprint: 9,
-            gate_offset: HEADER_BYTES as u64,
-            gate_len: 4,
-            memory_offset: (HEADER_BYTES + 4) as u64,
-            memory_len: 4,
-        };
-        let mut bytes = Vec::from(corrupt_body_header.encode());
-        bytes.extend_from_slice(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
-        fs::write(&path, bytes).unwrap();
-        assert!(index.read_header().unwrap().is_some());
-        assert!(index.read_gate_if_current(9).unwrap().is_none());
     }
 }

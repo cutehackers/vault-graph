@@ -61,6 +61,16 @@ fn write_section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_
         return;
     }
     out.push_str(&format!("\n### {title} ({})\n", ids.len()));
+    let gate = vg_reason::Reasoner::compile(
+        &vg_reason::GraphReasoner,
+        ontology,
+        &vg_store::IntentLayer::default(),
+        &[],
+        &[],
+        0,
+    )
+    .map(|compiled| compiled.gate)
+    .unwrap_or_default();
     for id in ids {
         let Some(info) = ontology.rules.get(*id) else {
             continue;
@@ -69,7 +79,7 @@ fn write_section(out: &mut String, title: &str, ontology: &Ontology, ids: &[&vg_
         match format_published(ontology, id) {
             Ok((action, rule)) => {
                 out.push_str("\n```text\n");
-                out.push_str(&format_rule_lines(&action, &rule));
+                out.push_str(&format_rule_lines(&gate, &action, &rule));
                 out.push_str("\n```\n");
             }
             Err(_) => out.push_str("  Incomplete rule record in rules.jsonl.\n"),

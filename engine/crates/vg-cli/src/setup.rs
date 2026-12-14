@@ -732,6 +732,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         ontology.rules.len()
     ));
     crate::graph::check_facts(report, store, &ontology, dir);
+    let gate = crate::tester::load_gate_section(store);
     let mut tested = 0;
     for (id, info) in &ontology.rules {
         let rule = &info.rule;
@@ -750,7 +751,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         let fix = format!("run `vg rules edit {id} --pattern '<regex>'`");
         let failed_here = report.failed;
         if !rule.blocked_example.trim().is_empty() {
-            match GateTester.is_blocking(action, rule, &rule.blocked_example) {
+            match GateTester.is_blocking(&gate, action, rule, &rule.blocked_example) {
                 Ok(true) => {}
                 Ok(false) => report.fail(
                     &format!(
@@ -764,7 +765,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         }
         let allowed = std::iter::once(&rule.allowed_example).chain(&rule.also_allowed);
         for example in allowed.filter(|example| !example.trim().is_empty()) {
-            if GateTester.is_blocking(action, rule, example) == Ok(true) {
+            if GateTester.is_blocking(&gate, action, rule, example) == Ok(true) {
                 report.fail(
                     &format!("rule {id} blocks `{example}`, which must stay allowed"),
                     &fix,

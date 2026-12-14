@@ -12,7 +12,7 @@ use crate::intent_check::{
     FileText, IntentFinding, IntentVerdict, ProjectReading, describe_intent_file,
     describe_language, is_outside_project, read_last_segment, sort_findings, split_place,
 };
-use crate::intent_places::normalize_place;
+use crate::query::normalize_place;
 
 pub const CONCEPT_MAP_FILE: &str = ".vg/ontology/concepts";
 

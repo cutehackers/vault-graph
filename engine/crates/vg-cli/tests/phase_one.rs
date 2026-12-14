@@ -356,6 +356,10 @@ Never drop billing-db from the command line.\n",
         fingerprint: header.fingerprint,
         gate_offset: vg_store::HEADER_BYTES as u64,
         gate_len: 4,
+        route_offset: (vg_store::HEADER_BYTES + 4) as u64,
+        route_len: 0,
+        bundles_offset: (vg_store::HEADER_BYTES + 4) as u64,
+        bundles_len: 0,
         memory_offset: (vg_store::HEADER_BYTES + 4) as u64,
         memory_len: 4,
     };
@@ -681,11 +685,7 @@ billing-api reads oldest-db.\n",
         assert!(run_vg(&root, &["review", "approve", proposal.id.read_text()], "").ok);
     }
 
-    let lookup = call_mcp(
-        &root,
-        "vg_lookup",
-        &json!({ "text": "Check oldest-db now" }),
-    );
+    let lookup = call_mcp(&root, "vg_query", &json!({ "text": "Check oldest-db now" }));
     assert!(lookup.contains("entity: billing-db"), "{lookup}");
     assert!(lookup.contains("billing-api reads oldest-db"), "{lookup}");
 

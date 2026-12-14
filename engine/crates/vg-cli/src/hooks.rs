@@ -5,15 +5,13 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::json;
 use vg_model::{ToolCall, Verdict};
-use vg_store::{ChangeRecord, Ontology, PromptRecord, Store, read_clock};
-use vg_verify::{
-    FILE_INDEX, FileIndex, Fingerprint, INTENT_LINKS, INTENT_PLACES, IndexedConflict, IntentPlaces,
-    IntentShown, build_file_index, look_up_for_a_path, look_up_for_a_prompt, parse_observed_links,
-};
+use vg_store::{ChangeRecord, PromptRecord, Store, read_clock};
+use vg_verify::{QueryContext, QueryIntentItem, QueryResult, query_file_bundles, query_graph};
 
 use crate::commands::check_and_log;
 use crate::links::{RecordBranch, find_default_tip};
 use crate::rules::describe;
+use crate::tester::load_gate_section;
 use crate::trace_status::{
     State, TRACE_STATUS, TraceStatus, TraceTip, read_status, read_tip, take_notice, write_status,
 };
@@ -312,12 +310,10 @@ fn handle_session_start(store: &Store) -> anyhow::Result<Option<Answer>> {
     if let Err(err) = vg_build::vault::sync(store) {
         eprintln!("vg hook: the Vault pages were not read: {err}");
     }
+    crate::links::refresh_links(store);
     if let Err(err) = vg_reason::ensure_compiled_index(store) {
         eprintln!("vg hook: the compiled graph index was not updated: {err}");
     }
-    crate::links::refresh_links(store);
-    refresh_the_file_index(store);
-    find_the_places(store);
     start_the_recorder(store);
     Ok(None)
 }
@@ -419,163 +415,24 @@ fn join_parts(parts: impl IntoIterator<Item = Option<String>>) -> Option<String>
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
-fn measure_the_originals(store: &Store) -> Fingerprint {
-    Fingerprint::measure_store(store, project::find_personal_dir().as_deref())
-}
-
-fn measure_the_place_sources(store: &Store) -> Fingerprint {
-    let mut paths = vg_verify::list_place_sources(store);
-    paths.extend(crate::links::list_ref_files(store));
-    Fingerprint::measure(&paths)
-}
-
-fn find_the_places(store: &Store) -> IntentPlaces {
-    let fingerprint = measure_the_place_sources(store);
-    if let Some(places) = store
-        .read_cache(INTENT_PLACES)
-        .ok()
-        .flatten()
-        .and_then(|text| IntentPlaces::parse_fresh(&text, &fingerprint))
-    {
-        return places;
-    }
-    crate::links::refresh_links(store);
-    let fingerprint = measure_the_place_sources(store);
-    let places = load_intent_places(store);
-    let written = places
-        .format(&fingerprint)
-        .map_err(|err| err.to_string())
-        .and_then(|text| {
-            store
-                .write_cache(INTENT_PLACES, &text)
-                .map_err(|err| err.to_string())
-        });
-    if let Err(err) = written {
-        eprintln!("vg hook: the spec item places were not written: {err}");
-    }
-    places
-}
-
-fn read_a_fresh_index(store: &Store, fingerprint: &Fingerprint) -> Option<FileIndex> {
-    match FileIndex::read(store) {
-        Ok(Some(index)) if !index.is_stale(fingerprint) => Some(index),
-        Ok(_) => None,
-        Err(err) => {
-            eprintln!("vg hook: the file index is read again from the ontology: {err}");
-            None
-        }
-    }
-}
-
-fn convert_to_indexed(conflict: &vg_build::Conflict) -> IndexedConflict {
-    IndexedConflict {
-        subject: conflict.subject.clone(),
-        predicate: conflict.predicate.clone(),
-        kind: conflict.kind.clone(),
-        facts: conflict.facts.clone(),
-    }
-}
-
-fn convert_from_indexed(conflict: IndexedConflict) -> vg_build::Conflict {
-    vg_build::Conflict {
-        subject: conflict.subject,
-        predicate: conflict.predicate,
-        kind: conflict.kind,
-        facts: conflict.facts,
-    }
-}
-
-fn load_intent_places(store: &Store) -> IntentPlaces {
-    let layer = match store.read_intent_layer() {
-        Ok(layer) => layer,
-        Err(err) => {
-            eprintln!("vg hook: the Intent layer was not read: {err}");
-            return IntentPlaces::default();
-        }
-    };
-    for problem in &layer.broken {
-        eprintln!("vg hook: an intent file was skipped: {problem}");
-    }
-    let observed = store
-        .read_cache(INTENT_LINKS)
-        .ok()
-        .flatten()
-        .map(|text| parse_observed_links(&text))
-        .unwrap_or_default();
-    IntentPlaces::build(&layer, &observed, &load_trace_links(store))
-}
-
-fn load_trace_links(store: &Store) -> Vec<vg_model::TraceLink> {
-    let paths = match store.list_trace_files() {
-        Ok(paths) => paths,
-        Err(err) => {
-            eprintln!("vg hook: the trace files were not listed: {err}");
-            return Vec::new();
-        }
-    };
-    let mut links = Vec::new();
-    for path in paths {
-        let read = std::fs::read_to_string(&path)
-            .map_err(|err| format!("{}: {err}", path.display()))
-            .and_then(|text| {
-                vg_store::read_trace_text(&path, &text).map_err(|err| err.to_string())
-            });
-        match read {
-            Ok(found) => links.extend(found),
-            Err(err) => eprintln!("vg hook: a trace file was skipped: {err}"),
-        }
-    }
-    links
-}
-
-fn write_the_file_index(
-    store: &Store,
-    ontology: &Ontology,
-    pages: &[vg_model::VaultPage],
-    conflicts: &[vg_build::Conflict],
-    fingerprint: &Fingerprint,
-) {
-    let indexed: Vec<IndexedConflict> = conflicts.iter().map(convert_to_indexed).collect();
-    let written = build_file_index(ontology, pages, &indexed, fingerprint)
-        .map_err(|err| err.to_string())
-        .and_then(|text| {
-            store
-                .write_cache(FILE_INDEX, &text)
-                .map_err(|err| err.to_string())
-        });
-    if let Err(err) = written {
-        eprintln!("vg hook: the file index was not written: {err}");
-    }
-}
-
-fn refresh_the_file_index(store: &Store) {
-    let fingerprint = measure_the_originals(store);
-    if read_a_fresh_index(store, &fingerprint).is_some() {
-        return;
-    }
-    let ontology = match store.load() {
-        Ok(ontology) => ontology,
-        Err(err) => {
-            eprintln!("vg hook: the file index was not written: {err}");
-            return;
-        }
-    };
-    let pages = store.read_vault_pages().unwrap_or_default();
-    let conflicts = vg_build::list_conflicts_in(store, &ontology).unwrap_or_default();
-    write_the_file_index(store, &ontology, &pages, &conflicts, &fingerprint);
-}
-
-fn format_context(
-    heading: &str,
-    found: &vg_verify::Lookup,
-    pages: &[&vg_model::VaultPage],
-    conflicts: &[vg_build::Conflict],
-) -> String {
+fn format_context(heading: &str, found: &QueryResult, include_intents: bool) -> String {
+    let pages = crate::graph::load_current_pages(found);
     let mut out = String::from(heading);
     for rule in found.rules.iter().take(MAX_ITEMS) {
         out.push_str(&format!("\n- rule: {}", rule.statement));
-        if let Some(alternative) = &rule.alternative {
-            out.push_str(&format!(" Instead: {alternative}"));
+        if !rule.alternative.is_empty() {
+            out.push_str(&format!(" Instead: {}", rule.alternative));
+        }
+    }
+    if include_intents {
+        for item in found.intents.iter().take(MAX_ITEMS) {
+            out.push_str(&format!(
+                "\n- {} {} ({}): {}",
+                describe_kind(&item.kind),
+                item.block,
+                item.spec,
+                item.title
+            ));
         }
     }
     for fact in found.facts.iter().take(MAX_ITEMS) {
@@ -588,21 +445,27 @@ fn format_context(
             ));
         }
     }
-    for conflict in conflicts.iter().take(MAX_CONFLICTS) {
+    for contradiction in found.contradictions.iter().take(MAX_CONFLICTS) {
         out.push_str(&format!(
             "\n- two answers: {}. Ask the user which one holds before relying on either.",
-            crate::graph::format_conflict(conflict)
+            contradiction.message
         ));
     }
     for page in pages.iter().take(MAX_ITEMS) {
         out.push_str(&format!("\n- {}", crate::graph::format_page_line(page)));
     }
+    let intent_left = if include_intents {
+        found.intents.len().saturating_sub(MAX_ITEMS)
+    } else {
+        0
+    };
     let left = found.rules.len().saturating_sub(MAX_ITEMS)
+        + intent_left
         + found.facts.len().saturating_sub(MAX_ITEMS)
         + pages.len().saturating_sub(MAX_ITEMS);
     if left > 0 {
         out.push_str(&format!(
-            "\n- and {left} more. Use the vg_lookup tool to see them."
+            "\n- and {left} more. Use the vg_query tool to see them."
         ));
     }
     if out.chars().count() > MAX_CHARS {
@@ -622,21 +485,40 @@ fn shorten_sentence(sentence: &str) -> String {
     cut
 }
 
+fn query_for_prompt(store: &Store, prompt: &str) -> anyhow::Result<QueryResult> {
+    let (gate, memory) = crate::why::load_compiled_graph(store)?;
+    let mut found = query_graph(
+        &gate,
+        &memory,
+        &QueryContext::PromptText {
+            text: prompt.to_owned(),
+        },
+    );
+    if !found.is_clearly_named {
+        found.facts.clear();
+        found.pages.clear();
+        found.intents.clear();
+        found.inferred_triples.clear();
+        found.violations.clear();
+        found.contradictions.clear();
+    }
+    Ok(found)
+}
+
 fn find_context_for_a_prompt(store: &Store, prompt: &str) -> anyhow::Result<Option<String>> {
-    let pages = store.read_vault_pages().unwrap_or_default();
-    let ontology = store.load()?;
-    let found = look_up_for_a_prompt(&ontology, &pages, prompt);
+    let found = query_for_prompt(store, prompt)?;
     let pages = crate::graph::load_current_pages(&found);
-    if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
+    if found.rules.is_empty()
+        && found.intents.is_empty()
+        && found.facts.is_empty()
+        && pages.is_empty()
+    {
         return Ok(None);
     }
-    let shown: Vec<vg_model::Fact> = found.facts.iter().take(MAX_ITEMS).cloned().collect();
-    let conflicts = crate::graph::list_conflicts_about(store, &ontology, &shown);
     let mut out = format_context(
         "[vg] What the project knows that relates to this prompt:",
         &found,
-        &pages,
-        &conflicts,
+        true,
     );
     if !found.facts.is_empty() && is_stating_a_correction(prompt) {
         out.push_str(
@@ -733,6 +615,27 @@ fn find_path_in_a_patch(call: &ToolCall) -> Option<&str> {
         .map(str::trim)
 }
 
+fn open_current_bundle_reader(store: &Store) -> Option<vg_store::BundleReader> {
+    let fingerprint = store.compute_graph_fingerprint().ok()?;
+    if let Ok(Some(reader)) = store
+        .open_graph_index()
+        .open_bundle_reader_if_current(fingerprint)
+    {
+        return Some(reader);
+    }
+    crate::links::refresh_links(store);
+    if let Err(err) = vg_reason::compile_store(store) {
+        eprintln!("vg hook: the compiled graph index was not updated: {err}");
+        return None;
+    }
+    let refreshed = store.compute_graph_fingerprint().ok()?;
+    store
+        .open_graph_index()
+        .open_bundle_reader_if_current(refreshed)
+        .ok()
+        .flatten()
+}
+
 fn tell_about_the_file(
     store: &Store,
     session_id: &str,
@@ -746,61 +649,49 @@ fn tell_about_the_file(
         .iter()
         .find_map(|field| call.input.get(*field).and_then(serde_json::Value::as_str))
         .or_else(|| find_path_in_a_patch(call))?;
-    let fingerprint = measure_the_originals(store);
-    let facts = match read_a_fresh_index(store, &fingerprint) {
-        Some(index) => tell_from_the_index(store, session_id, &index, path, &fingerprint),
-        None => tell_from_the_ontology(store, session_id, path, &fingerprint, false),
+    let relative = make_project_relative(store, cwd, path);
+    let relative_key = relative.as_deref().unwrap_or("");
+    let found = match open_current_bundle_reader(store) {
+        Some(mut reader) => query_file_bundles(&mut reader, path, relative_key, |ids| {
+            mark_the_entities_once(store, session_id, ids)
+        })
+        .ok()?,
+        None => {
+            let compiled = vg_reason::compile_in_memory(store).ok()?;
+            let mut result = query_graph(
+                &compiled.gate,
+                &compiled.memory,
+                &QueryContext::FilePath {
+                    path: relative.clone().unwrap_or_else(|| path.to_owned()),
+                    is_write: call.tool != READ_TOOL,
+                },
+            );
+            let ids: Vec<vg_model::EntityId> = result
+                .entities
+                .iter()
+                .map(|entity| entity.id.clone())
+                .collect();
+            if !ids.is_empty() && !mark_the_entities_once(store, session_id, &ids) {
+                result.rules.clear();
+                result.facts.clear();
+                result.pages.clear();
+                result.contradictions.clear();
+            }
+            result
+        }
     };
-    let intent = make_project_relative(store, cwd, path).and_then(|relative| {
-        let places = find_the_places(store);
+    let facts = format_the_file_context(&found);
+    let intent = relative.as_deref().and_then(|rel| {
         tell_the_intent(
             store,
             session_id,
-            places.find(&relative),
-            &relative,
+            &found.intents,
+            rel,
             call.tool != READ_TOOL,
         )
     });
     let parts: Vec<String> = [facts, intent].into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join("\n"))
-}
-
-fn tell_from_the_index(
-    store: &Store,
-    session_id: &str,
-    index: &FileIndex,
-    path: &str,
-    fingerprint: &Fingerprint,
-) -> Option<String> {
-    let named = index.find_named_entities(path);
-    if named.is_empty() || !index.has_anything_to_show(&named) {
-        return None;
-    }
-    let ids: Vec<&vg_model::EntityId> = named.ids.iter().collect();
-    if !mark_the_entities_once(store, session_id, &ids) {
-        return None;
-    }
-    match index.look_up_named(&named, path) {
-        Ok(answer) => {
-            let shown: Vec<vg_model::Fact> = answer
-                .lookup
-                .facts
-                .iter()
-                .take(MAX_ITEMS)
-                .cloned()
-                .collect();
-            let conflicts: Vec<vg_build::Conflict> = answer
-                .list_conflicts_about(&shown)
-                .into_iter()
-                .map(convert_from_indexed)
-                .collect();
-            format_the_file_context(&answer.lookup, &conflicts)
-        }
-        Err(err) => {
-            eprintln!("vg hook: the file index is read again from the ontology: {err}");
-            tell_from_the_ontology(store, session_id, path, fingerprint, true)
-        }
-    }
 }
 
 fn resolve_existing(path: &Path) -> PathBuf {
@@ -875,7 +766,7 @@ fn has_received_the_commit(project: &Path, commit: &str) -> bool {
             .is_some()
 }
 
-fn is_kept_in_another_file(project: &Path, item: &IntentShown) -> bool {
+fn is_kept_in_another_file(project: &Path, item: &QueryIntentItem) -> bool {
     item.other_files.iter().any(|other| {
         let path = Path::new(&other.file);
         let is_inside = !path.is_absolute()
@@ -893,7 +784,7 @@ fn is_kept_in_another_file(project: &Path, item: &IntentShown) -> bool {
     })
 }
 
-fn is_line_gone(store: &Store, item: &IntentShown, lines: Option<&BTreeSet<String>>) -> bool {
+fn is_line_gone(store: &Store, item: &QueryIntentItem, lines: Option<&BTreeSet<String>>) -> bool {
     let Some(lines) = lines else {
         return false;
     };
@@ -915,7 +806,7 @@ fn shorten_line(line: &str) -> String {
     cut
 }
 
-fn format_the_item(item: &IntentShown, title: &str) -> String {
+fn format_the_item(item: &QueryIntentItem, title: &str) -> String {
     format!(
         "\n- {} {} ({}): {}",
         describe_kind(&item.kind),
@@ -929,7 +820,7 @@ fn format_the_rest(left: usize, relative: &str) -> String {
     format!("\n- {left} more: vg why {relative}")
 }
 
-fn shorten_to_fit(item: &IntentShown, note: &str, room: usize) -> Option<String> {
+fn shorten_to_fit(item: &QueryIntentItem, note: &str, room: usize) -> Option<String> {
     let fixed = format_the_item(item, "").chars().count() + 1 + note.chars().count();
     let kept = room.checked_sub(fixed)?;
     let title: String = item.title.chars().take(kept).collect();
@@ -938,7 +829,7 @@ fn shorten_to_fit(item: &IntentShown, note: &str, room: usize) -> Option<String>
 
 fn describe_a_gone_line(
     store: &Store,
-    item: &IntentShown,
+    item: &QueryIntentItem,
     lines: &mut Option<Option<BTreeSet<String>>>,
     opened: &Path,
 ) -> String {
@@ -960,7 +851,7 @@ fn mark_the_first_edit(store: &Store, session_id: &str, relative: &str) -> Optio
 fn tell_the_intent(
     store: &Store,
     session_id: &str,
-    items: &[IntentShown],
+    items: &[QueryIntentItem],
     relative: &str,
     is_edit: bool,
 ) -> Option<String> {
@@ -1027,7 +918,7 @@ fn tell_the_intent(
     Some(out)
 }
 
-fn mark_the_entities_once(store: &Store, session_id: &str, ids: &[&vg_model::EntityId]) -> bool {
+fn mark_the_entities_once(store: &Store, session_id: &str, ids: &[vg_model::EntityId]) -> bool {
     let mut names: Vec<&str> = Vec::new();
     for id in ids {
         if !names.contains(&id.read_text()) {
@@ -1038,10 +929,7 @@ fn mark_the_entities_once(store: &Store, session_id: &str, ids: &[&vg_model::Ent
     store.mark_once(session_id, &key).unwrap_or(false)
 }
 
-fn format_the_file_context(
-    found: &vg_verify::Lookup,
-    conflicts: &[vg_build::Conflict],
-) -> Option<String> {
+fn format_the_file_context(found: &QueryResult) -> Option<String> {
     let pages = crate::graph::load_current_pages(found);
     if found.rules.is_empty() && found.facts.is_empty() && pages.is_empty() {
         return None;
@@ -1049,46 +937,8 @@ fn format_the_file_context(
     Some(format_context(
         "[vg] What the project knows about this file:",
         found,
-        &pages,
-        conflicts,
+        false,
     ))
-}
-
-fn tell_from_the_ontology(
-    store: &Store,
-    session_id: &str,
-    path: &str,
-    fingerprint: &Fingerprint,
-    is_marked: bool,
-) -> Option<String> {
-    let ontology = store.load().ok()?;
-    let pages = store.read_vault_pages().unwrap_or_default();
-    let every_conflict = vg_build::list_conflicts_in(store, &ontology).unwrap_or_default();
-    write_the_file_index(store, &ontology, &pages, &every_conflict, fingerprint);
-    if ontology.entities.is_empty() {
-        return None;
-    }
-    let found = look_up_for_a_path(&ontology, &pages, path);
-    if found.rules.is_empty()
-        && found.facts.is_empty()
-        && crate::graph::load_current_pages(&found).is_empty()
-    {
-        return None;
-    }
-    let ids: Vec<&vg_model::EntityId> = found.entities.iter().map(|entity| &entity.id).collect();
-    if !is_marked && !mark_the_entities_once(store, session_id, &ids) {
-        return None;
-    }
-    let shown: Vec<vg_model::Fact> = found.facts.iter().take(MAX_ITEMS).cloned().collect();
-    let conflicts: Vec<vg_build::Conflict> = if shown.is_empty() {
-        Vec::new()
-    } else {
-        every_conflict
-            .into_iter()
-            .filter(|conflict| shown.iter().any(|fact| conflict.is_about(fact)))
-            .collect()
-    };
-    format_the_file_context(&found, &conflicts)
 }
 
 fn handle_pre_tool(
@@ -1162,12 +1012,8 @@ fn remind_to_record(store: &Store, session_id: &str) -> anyhow::Result<Option<An
     else {
         return Ok(None);
     };
-    let corrects = is_stating_a_correction(&said.prompt) && {
-        let pages = store.read_vault_pages().unwrap_or_default();
-        !look_up_for_a_prompt(&store.load()?, &pages, &said.prompt)
-            .facts
-            .is_empty()
-    };
+    let corrects = is_stating_a_correction(&said.prompt)
+        && !query_for_prompt(store, &said.prompt)?.facts.is_empty();
     if !corrects && !is_stating_a_convention(&said.prompt) {
         return Ok(None);
     }
@@ -1319,9 +1165,10 @@ fn format_the_proposals(store: &Store, session_id: &str) -> anyhow::Result<Optio
             single.len()
         ));
     }
+    let gate = load_gate_section(store);
     for proposal in single.iter().take(MAX_PROPOSALS) {
         reason.push('\n');
-        reason.push_str(&describe(proposal));
+        reason.push_str(&describe(&gate, proposal));
     }
     if single.len() > MAX_PROPOSALS {
         reason.push_str(&format!(

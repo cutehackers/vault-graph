@@ -739,3 +739,38 @@ Checked on 2026-12-12 on the development Mac with the release build of this bran
   - Second session, asked to write the ledger line. The edit got the text with the path, and after its commit `vg new-links` listed `환불 -> src/ledger.ts`.
   - `vg verify` then printed one `Absence`: the test the agent wrote did not check the invariant. With a test named `a1_...` it exited 0, and the end of the next session asked for one sentence about the new link.
 - Not done: the hook does not tell the test file which criterion it has to prove or how to name the test, so the first test an agent writes can fail `vg verify`; the `Absence` line then says what is missing.
+
+## Phase 2: Unified query route and reasoning-coupled Bash AST gate (decision 0079)
+
+Measured and checked on 2026-12-14 on the development Mac (Apple Silicon) with the release build (`20,043,232` bytes / ~19.11 MB, vs ~18 MB before adding `tree-sitter-bash` and 20.94 MB before v2).
+
+### `cargo xtask measure` (30 runs each, full process startup included)
+
+| Benchmark | Before Phase 2 (median) | After Phase 2 (median) | Worst of 30 | Gate |
+| --- | --- | --- | --- | --- |
+| 200 rules / 300 facts: deny | 2.9 ms | 2.6 ms | 4.5 ms | < 300 ms |
+| 200 rules / 300 facts: allow (matched) | 2.4 ms | 2.2 ms | 2.5 ms | < 300 ms |
+| 200 rules / 300 facts: allow (no action) | 2.6 ms | 2.0 ms | 2.3 ms | < 300 ms |
+| 10,000 entities / 1,000 rules: `ParamIsKind` deny (`dropdb billing-db`) | — | **2.7 ms** | 3.2 ms | ≤ 7 ms |
+| 10,000 entities / 1,000 rules: `ParamIsKind` allow (`dropdb staging-db`) | — | **2.6 ms** | 3.5 ms | ≤ 7 ms |
+| 10,000 entities / 1,000 rules: quoted string allow (`echo "a; dropdb billing-db"`) | — | **2.5 ms** | 3.2 ms | ≤ 7 ms |
+| 10,000 entities / 1,000 rules: nested `bash -c` deny (`sudo env FOO=1 bash -c "dropdb billing-db"`) | — | **2.6 ms** | 3.0 ms | ≤ 7 ms |
+| File open (10k memories + 10k intents + 5k traces): nothing named | 6.7 ms | **3.2 ms** | 3.6 ms | ≤ 10 ms |
+| File open (10k memories + 10k intents + 5k traces): first told | 7.0 ms | **3.4 ms** | 3.7 ms | ≤ 10 ms |
+| File open (10k memories + 10k intents + 5k traces): already told | 6.8 ms | **3.2 ms** | 3.4 ms | ≤ 10 ms |
+| `session-start`, tip unchanged | 15.0 ms | **16.9 ms** | 18.2 ms | ≤ 50 ms |
+| `session-start`, tip moved | 20.6 ms | **21.0 ms** | 25.5 ms | ≤ 50 ms |
+| `session-start`, tip moved + spec links | 53.3 ms | **48.5 ms** | 55.5 ms | — |
+
+### Empty-project release-binary E2E
+
+Executed against `engine/target/release/vg` in a fresh temporary git repository:
+
+- Proposed and approved a 2-level kind hierarchy (`billing-db -> critical-db -> production-database`), `staging-db`, `checkout-service`, `uses` (inverse `used_by`), `ParamIsKind` (`dropdb`) and `ParamHasRelation` (`truncate-db`) rules (both self-tested during `vg propose`), plus a `merged_into` merge (`legacy-billing-db -> billing-db`), and imported a spec with `I1` and `D1` on `src/billing.rs`.
+- `vg hook session-start` compiled `.vg/cache/graph.idx` (`VGX2` v2) and created neither `cache/file-index` nor `cache/intent-places`.
+- `vg hook pre-tool` denied `dropdb billing-db`, `dropdb legacy-billing-db` (merged alias), `sudo env FOO=1 bash -c "dropdb billing-db"`, and `truncate-db billing-db` (via derived inverse `used_by`), while allowing `dropdb staging-db`, `truncate-db staging-db`, `echo "a; dropdb billing-db"`, `grep "dropdb billing-db" docs/ops.md`, and `git commit -m "dropdb billing-db"`.
+- `vg hook prompt` returned both facts and anchored spec invariant `I1` through the single query route.
+- `vg hook pre-tool` on `Read src/billing.rs` returned facts + `I1` + `D1`, stayed silent on the second `Read`, and re-emphasized only `I1` on the first `Edit`.
+- `vg why src/billing.rs:2` returned `Definition: charge`, `Commit:`, `I1`, `D1`, and `checkout-service uses billing-db` without writing any file.
+- MCP `vg_query` over stdio JSON-RPC returned `entity: billing-db` with expanded kind `production-database`, inferred triple `billing-db used_by checkout-service`, and `I1` for both `{"entity": "결제 DB"}` and `{"file": "src/billing.rs", "line": 2}`.
+

@@ -15,9 +15,10 @@ pub use ids::{
     ActionId, EntityId, FactId, KindId, ProposalId, RelationId, RuleId, Slug, shorten_hash,
 };
 pub use index::{
-    CompiledGraph, Contradiction, GateSection, IndexedIntentItem, InferenceReport, InferredTriple,
-    MemorySection, SchemaViolation, SchemaViolationKind, fold_name, normalize_anchor,
-    split_anchor_file,
+    CompactGate, CompiledGraph, Contradiction, EntityBundle, EntitySpan, FileIntentBundle,
+    FileIntentSpan, GateSection, IndexedIntentItem, IndexedIntentShown, InferenceReport,
+    InferredTriple, MemorySection, OtherEvidence, RouteSection, SchemaViolation,
+    SchemaViolationKind, fold_name, normalize_anchor, split_anchor_file,
 };
 pub use intent::{
     BlockKind, IntentId, SPEC_EXPORT_FORMAT, SpecBlock, SpecExport, SpecExportError, SpecField,

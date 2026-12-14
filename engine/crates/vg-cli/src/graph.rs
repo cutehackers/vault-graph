@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use vg_build::{BatchAnswer, BatchChoice, BatchEntry, BatchOutcome, Conflict, vault};
-use vg_model::{Approval, Approver, FactId, Source, VaultPage};
+use vg_model::{Approval, Approver, FactId, GateSection, Source, VaultPage};
 use vg_store::{Ontology, Store, VaultRef, read_clock};
-use vg_verify::Lookup;
+use vg_verify::{QueryResult, is_current_vault_page};
 
 use crate::setup::Report;
 use crate::{FactsAction, FrameAction, VaultAction, project};
@@ -118,25 +118,11 @@ fn label_page(page: &VaultPage) -> &str {
     }
 }
 
-const RETIRED_STATUSES: [&str; 6] = [
-    "retired",
-    "superseded",
-    "deprecated",
-    "archived",
-    "rejected",
-    "draft",
-];
-
-pub(crate) fn load_current_pages(found: &Lookup) -> Vec<&VaultPage> {
+pub(crate) fn load_current_pages(found: &QueryResult) -> Vec<&VaultPage> {
     found
         .pages
         .iter()
-        .filter(|page| {
-            !page
-                .status
-                .as_deref()
-                .is_some_and(|status| RETIRED_STATUSES.contains(&status))
-        })
+        .filter(|page| is_current_vault_page(page))
         .collect()
 }
 
@@ -153,17 +139,32 @@ pub(crate) fn format_page_line(page: &VaultPage) -> String {
     format!("{}: {}{date}{summary}", label_page(page), page.title)
 }
 
-pub(crate) fn format_lookup(found: &Lookup, conflicts: &[Conflict]) -> String {
+fn describe_intent_kind(kind: &str) -> &'static str {
+    match kind {
+        "I" => "invariant",
+        "D" => "decision",
+        "M" => "design relation",
+        "A" => "acceptance criterion",
+        "F" => "failure behaviour",
+        "R" => "risk",
+        "X" => "fact",
+        "O" => "open question",
+        _ => "spec item",
+    }
+}
+
+pub(crate) fn format_query_result(found: &QueryResult, gate: &GateSection) -> String {
     let mut out = String::new();
     for entity in &found.entities {
         out.push_str(&format!("entity: {}", entity.label));
-        if !entity.kinds.is_empty() {
-            let kinds: Vec<&str> = entity
-                .kinds
-                .iter()
-                .map(vg_model::KindId::read_text)
-                .collect();
-            out.push_str(&format!(" (kinds: {})", kinds.join(", ")));
+        let kinds = gate
+            .entity_kinds
+            .get(&entity.id)
+            .map(Vec::as_slice)
+            .unwrap_or(&entity.kinds);
+        if !kinds.is_empty() {
+            let names: Vec<&str> = kinds.iter().map(vg_model::KindId::read_text).collect();
+            out.push_str(&format!(" (kinds: {})", names.join(", ")));
         }
         if !entity.aliases.is_empty() {
             out.push_str(&format!(" (also: {})", entity.aliases.join(", ")));
@@ -182,8 +183,26 @@ pub(crate) fn format_lookup(found: &Lookup, conflicts: &[Conflict]) -> String {
                 rule.evidence.source.label()
             ));
         }
-        if let Some(alternative) = &rule.alternative {
-            out.push_str(&format!("  instead: {alternative}\n"));
+        if !rule.alternative.is_empty() {
+            out.push_str(&format!("  instead: {}\n", rule.alternative));
+        }
+    }
+    for item in found.near_intents.iter().chain(&found.intents) {
+        out.push_str(&format!(
+            "{} {} ({}): {}\n",
+            describe_intent_kind(&item.kind),
+            item.block,
+            item.spec,
+            item.title
+        ));
+        if !item.by.is_empty() {
+            out.push_str(&format!("  by: {}\n", item.by));
+        }
+        if !item.source.is_empty() {
+            out.push_str(&format!("  source: {}\n", item.source));
+        }
+        if !item.evidence_line.is_empty() {
+            out.push_str(&format!("  evidence: {}\n", item.evidence_line));
         }
     }
     for fact in &found.facts {
@@ -200,10 +219,19 @@ pub(crate) fn format_lookup(found: &Lookup, conflicts: &[Conflict]) -> String {
             ));
         }
     }
-    for conflict in conflicts {
+    for triple in &found.inferred_triples {
+        out.push_str(&format!(
+            "inferred: {} {} {}\n",
+            triple.subject, triple.predicate, triple.object
+        ));
+    }
+    for violation in &found.violations {
+        out.push_str(&format!("schema violation: {}\n", violation.message));
+    }
+    for contradiction in &found.contradictions {
         out.push_str(&format!(
             "two answers: {}\n  Ask the user which one holds. Then call vg_state with the user's words: the fact that holds in `statement` and the other in `replaces`, or the other in `holds_with` when the user says both hold.\n",
-            format_conflict(conflict)
+            contradiction.message
         ));
     }
     for page in load_current_pages(found) {
@@ -224,21 +252,6 @@ pub(crate) fn format_conflict(conflict: &Conflict) -> String {
         .map(|fact| format!("\"{}\" ({})", fact.statement, fact.evidence.source.label()))
         .collect::<Vec<_>>()
         .join(" and ")
-}
-
-pub(crate) fn list_conflicts_about(
-    store: &Store,
-    ontology: &Ontology,
-    facts: &[vg_model::Fact],
-) -> Vec<Conflict> {
-    if facts.is_empty() {
-        return Vec::new();
-    }
-    vg_build::list_conflicts_in(store, ontology)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|conflict| facts.iter().any(|fact| conflict.is_about(fact)))
-        .collect()
 }
 
 pub(crate) fn squash(text: &str) -> String {

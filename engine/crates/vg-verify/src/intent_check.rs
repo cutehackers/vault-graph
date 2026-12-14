@@ -5,8 +5,8 @@ use std::path::{Component, Path};
 use vg_store::{ConceptMap, IntentEntry, IntentLayer};
 
 use crate::code_facts::{CodeReader, FileFacts, LanguageSupport};
-use crate::intent_places::normalize_place;
 use crate::invariant_check::check_invariants;
+use crate::query::normalize_place;
 use crate::relation_check::{DesignRelation, check_design_relations};
 use crate::test_report::{TestReportError, read_junit_report};
 
