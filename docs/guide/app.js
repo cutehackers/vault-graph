@@ -278,7 +278,7 @@ Intent layer: 0 failed, 0 unchecked`
     jumpLabel: "관련 용어 한눈에 찾기 →",
     artifactFlow: {
       inputTitle: "SessionStart · vg why · vg view",
-      inputDesc: "메인 브랜치 새 커밋 감지 · 브라우저 열람/보정",
+      inputDesc: "메인 브랜치 새 커밋 감지 · 브라우저 열람/수정",
       engineTitle: "vg trace record & viewer",
       engineDesc: "백그라운드 커밋 추적 · AST Drift 판정 · 30건 되돌리기 스냅샷",
       outputs: [
@@ -300,7 +300,7 @@ Intent layer: 0 failed, 0 unchecked`
           kind: "cache",
           badge: "브라우저 뷰어 & 되돌리기",
           path: ".vg/cache/graph.html · .vg/cache/review.json",
-          summary: "vg view 정적 HTML 파일 및 vg review open 최근 30건 보정 스냅샷",
+          summary: "vg view 정적 HTML 파일 및 vg review open 최근 30건 수정 스냅샷",
           snippet: `graph.html  # 오프라인 단일 HTML 그래프 뷰어 (개체·앵커·스키마·새 연결)
 review.json # 최근 30건 수정 전 스냅샷 (언제든 × 버튼으로 되돌리기)`
         }
@@ -460,12 +460,12 @@ const GLOSSARY_ITEMS = [
   { term: "Rule (차단 규칙)", cat: "gate", stage: "#stage-2", desc: "도구 호출을 실제로 막을 수 있는 유일한 항목입니다. 단순 문자열뿐 아니라 개체 종류(ParamIsKind)·관계(ParamHasRelation)로도 차단합니다.", meta: ".vg/ontology/rules.jsonl" },
   { term: "tree-sitter-bash AST", cat: "gate", stage: "#stage-2", desc: "Bash 명령을 문자열 검색이 아닌 문법 구조로 읽어 따옴표 안 문구는 무시하고, sudo·파이프·bash -c 안의 실제 명령만 정확히 꺼냅니다.", meta: "vg-verify/src/bash_ast.rs" },
   { term: "allow_once / fix (오차단 복구)", cat: "gate", stage: "#stage-2", desc: "규칙이 잘못 막았을 때 사용자 확인 대화창을 거쳐 10분 내 1회만 통과시키거나(allow_once) 규칙에 예외를 추가(fix)하는 기능입니다.", meta: "vg_rule · sessions/allow-once.json" },
-  { term: "Hook 4종 (Fail-Open)", cat: "gate", stage: "#stage-3", desc: "세션 시작, 질문 입력, 도구 실행 전, 답변 종료 시점에 자동으로 돕는 연결 고리입니다. 내부 오류가 나도 작업을 막지 않는 Fail-Open 원칙을 지킵니다.", meta: ".claude/settings.json" },
+  { term: "Hook 4종 (Fail-Open)", cat: "gate", stage: "#stage-3", desc: "세션 시작, 질문 입력, 도구 실행 전, 답변 종료 시점에 자동으로 돕는 연결 고리입니다. Stop 훅은 기본 digest 모드로 턴을 끊지 않고 1줄 요약만 띄우며, 내부 오류가 나도 Fail-Open 원칙을 지킵니다.", meta: ".claude/settings.json · config.toml" },
   { term: "MCP 도구 6종", cat: "gate", stage: "#stage-1", desc: "코딩 에이전트가 vg와 소통하는 도구 6개: vg_propose(제안), vg_state(직접 기록), vg_intent_put(스펙), vg_query(조회), vg_review(승인·정리), vg_rule(복구).", meta: ".mcp.json · vg mcp" },
   { term: "Intent (설계 스펙: D·I·A·M)", cat: "verify", stage: "#stage-4", desc: "승인된 설계 약속입니다. 결정(D), 불변식(I), 수용 기준(A), 모듈 관계(M)로 구성되며 bake 없이도 vg intent put으로 바로 적을 수 있습니다.", meta: ".vg/ontology/intent/<spec>.json" },
   { term: "Intent Link (스펙-파일 연결)", cat: "verify", stage: "#stage-3", desc: "승인된 스펙 항목(I·D·M)을 실제 구현 파일과 이어 주는 연결입니다. 파일 열기 훅과 vg why가 이 연결을 타고 약속을 보여줍니다.", meta: ".vg/cache/intent-links" },
   { term: "Trace Link (추적 연결)", cat: "verify", stage: "#stage-4", desc: "메인 브랜치 커밋에서 스펙 약속이 실제로 지켜진 파일·근거 줄·커밋을 묶어 둔 이력입니다. 나중에 약속이 사라지면 Drift로 알려줍니다.", meta: ".vg/ontology/trace/<spec>.jsonl · vg trace show" },
-  { term: "New Link / Divergence (새 연결)", cat: "verify", stage: "#stage-4", desc: "작업 중 스펙(M)에 없던 두 개념 사이에 새로 생긴 코드 연결입니다. 내부 헬퍼는 접고, 금지 관계 위반은 실패 처리하며, 나머지는 한 문장으로 정리합니다.", meta: "vg new-links · cache/new-links.json" },
+  { term: "New Link / Divergence (새 연결)", cat: "verify", stage: "#stage-4", desc: "작업 중 스펙(M)에 없던 두 개념 사이에 새로 생긴 코드 연결입니다. 내부 헬퍼와 utility/shared 저우선순위 대상은 기본 자동 접고, 금지 관계 위반은 실패 처리하며, 나머지는 뷰어 그룹 일괄 버튼이나 한 문장으로 정리합니다.", meta: "vg new-links · vg review open · config.toml" },
   { term: "SCIP (Tier 2 정밀 검증)", cat: "verify", stage: "#stage-4", desc: "프로젝트에 index.scip 파일이 있으면 vg verify가 자동으로 읽어 메서드 호출·타입 참조·인터페이스 구현까지 의미 수준으로 검증합니다.", meta: "vg verify --scip · index.scip" },
   { term: "AST Drift (약속 이탈 감지)", cat: "verify", stage: "#stage-4", desc: "Trace에 기록된 근거가 코드에서 정말 사라졌는지 문법 구조(AST)로 확인합니다. 단순 포맷팅이나 줄바꿈 정리에는 가짜 경고를 띄우지 않습니다.", meta: "vg verify · vg doctor" }
 ];

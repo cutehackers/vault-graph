@@ -42,7 +42,7 @@ git commit -m "chore: add vg"
 | `.vg/ontology/judgments.jsonl` | Append-only record of human review decisions. |
 | `.vg/ontology/.gitattributes` | Tells git (`merge=union`) to keep entries from both sides on merge. |
 | `.vg/ontology/format` | Internal schema version guard so older engines fail open instead of guessing. |
-| `.vg/config.toml`, `.vg/.gitignore` | Shared hook/trace settings and personal-file ignore rules. |
+| `.vg/config.toml`, `.vg/.gitignore` | Shared hook (`stop_mode`), review (`auto_publish_*`), new-link policy, and trace settings, plus personal-file ignore rules. |
 | `.claude/settings.json`, `.mcp.json` | Portable hooks (running `vg` from `PATH`) and the `vg` MCP server. |
 
 Personal files stay out of git through `.vg/.gitignore`: recorded prompts (`sessions/`), compiled caches (`cache/graph.idx`, `cache/vault.json`, etc.), lock files, linked Vault paths (`local.toml`), logs (`ontology/log/`), pending proposals (`ontology/proposed/`), held facts (`ontology/held/`), and local git traces (`ontology/trace/`).
@@ -55,6 +55,7 @@ To also connect Codex CLI or Cursor:
 | --- | --- | --- |
 | `vg setup --codex` | `.codex/hooks.json`, `[mcp_servers.vg]` in `.codex/config.toml` | Codex reads `.codex/` in trusted projects after you review hooks with `/hooks`. |
 | `vg setup --cursor` | `.cursor/hooks.json`, `.cursor/mcp.json` | Cursor runs project hooks in trusted workspaces; prompt context arrives after the first tool call. |
+| `vg setup --git-hooks` | `.git/hooks/pre-push` (`# >>> vg pre-push >>>` block) | Idempotently adds `vg verify` before `git push` while preserving any existing hook (bypass once with `git push --no-verify`). |
 
 Claude Code loads `.claude/settings.json` only from the folder a session starts in. If teammates start Claude Code in a subfolder (for example `packages/api`), run `vg setup` once in that subfolder and commit its settings files. All knowledge stays in the one `.vg/` folder at the repository root.
 
@@ -95,7 +96,7 @@ vg rules edit <id> --add-exception 'npm\s+publish\s+--dry-run' --also-allow 'npm
 
 ## 4. Review proposals, facts, and the browser viewer
 
-Pending agent proposals appear once at the end of a turn in Claude Code or via `vg review`:
+Pending agent proposals show a non-blocking one-line digest at the end of a turn by default (`[hooks] stop_mode = "digest"`, configurable to `"block"` or `"off"` in `.vg/config.toml`), so you can batch review before opening a PR via `vg review` or `vg review open`. Optionally, enable `[review] auto_publish_grounded_entities = true` or `auto_publish_fitting_facts = true` to publish quote-grounded non-blocking items as `confirmed = false` for post-hoc opt-out review (`Rule`, `Kind`, `RelationSchema`, and `Merge` always require human approval):
 
 ```sh
 vg review                                     # list pending proposals and concept bindings
@@ -113,7 +114,7 @@ vg view --open                                # generate standalone .vg/cache/gr
 vg review open                                # open editable local viewer (Ctrl-C or Enter to stop)
 ```
 
-In `vg review open`, you can assign or propose kinds, rename or merge entities (keeping a `merged_into` redirect so old references keep working), confirm/edit/replace facts, edit `frame.toml`, settle new code links, and undo any correction under `보정 기록`.
+In `vg review open`, you can inspect the collapsible nested schema architecture view, assign or propose kinds, rename or merge entities (keeping a `merged_into` redirect so old references keep working), confirm/edit/replace facts, edit `frame.toml`, settle individual or whole groups of new code links (`이 그룹 모두 구현 세부`), and undo any correction under `수정 기록`.
 
 To include your own Markdown notes, link a Vault:
 
@@ -135,7 +136,7 @@ vg vault add ~/vaults/my-vault
    - Pass `--test-report <junit.xml>` to fail on failed or skipped invariant tests (without running tests itself).
    - Pass `--scip <index.scip>` (or place `index.scip` at the repo root or `.vg/cache/index.scip`) to automatically promote method calls, type references, and trait implementations to semantic verification.
    - Escalates code links that violate a `forbidden = true` relation schema in `frame.toml` to a failing `Forbidden link`.
-4. **New links outside specs.** When changed code introduces a cross-concept link not in any `M` block (filtering out private internal helpers), `vg new-links` (and the Stop hook after `vg verify` passes) asks for one sentence: add to the spec or mark as an implementation detail.
+4. **New links outside specs.** When changed code introduces a cross-concept link not in any `M` block (filtering out private internal helpers and, by default, `utility`/`shared` low-priority targets via `[new_links] auto_detail_low_priority = true`), `vg new-links`, `vg review open` (including group bulk-settle), and the Stop hook surface the remaining links to add to the spec or mark as an implementation detail. Forbidden relation violations always fail `vg verify`.
 5. **Trace and `vg why`.** `vg trace record` runs in the background when the record branch moves, keeping the commit and evidence line of each converged promise. `vg why path/to/file:12` shows enclosing definitions, blame commit, spec promises, rules, and facts. AST-based Drift detection avoids false warnings from formatting or line-wrapping refactors.
 
 Example GitHub Actions workflow (remove `paths` to verify every code pull request against specs):
