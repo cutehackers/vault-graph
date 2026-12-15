@@ -116,6 +116,30 @@ vg review open                                # open editable local viewer (Ctrl
 
 In `vg review open`, you can inspect the collapsible nested schema architecture view, assign or propose kinds, rename or merge entities (keeping a `merged_into` redirect so old references keep working), confirm/edit/replace facts, edit `frame.toml`, settle individual or whole groups of new code links (`이 그룹 모두 구현 세부`), and undo any correction under `수정 기록`.
 
+Example `.vg/config.toml` for teams that want opt-in auto-publishing of quote-grounded, schema-fitting non-blocking items alongside the default PR-batch workflow:
+
+```toml
+[hooks]
+stop_mode = "digest"                 # "digest" (default) | "block" | "off"
+
+[review]
+auto_publish_grounded_entities = true  # opt-in: publishes grounded entities with known kinds
+auto_publish_fitting_facts = true      # opt-in: publishes FrameVerdict::Fits triples as confirmed = false
+
+[new_links]
+auto_detail_low_priority = true      # default: hides utility/shared links (forbidden still fails verify)
+auto_detail_inside_frame = false     # opt-in: also hide links already allowed by frame.toml
+```
+
+Even with both `[review]` flags enabled, blocking or schema-mutating proposals (`Rule`, `RelationSchema` including `forbidden = true`, `Kind`, and `Merge`) always wait in `proposed/` until a person approves them.
+
+To also run `vg verify` automatically before every `git push` without overwriting existing hooks:
+
+```sh
+vg setup --git-hooks                 # installs # >>> vg pre-push >>> block in .git/hooks/pre-push
+                                     # bypass once with: git push --no-verify
+```
+
 To include your own Markdown notes, link a Vault:
 
 ```sh
