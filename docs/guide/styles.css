@@ -330,7 +330,7 @@ kbd {
   grid-template-columns: 112px repeat(5, minmax(150px, 1fr));
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 6px;
+  padding: 4px 2px 6px;
 }
 
 .journey-lane-head {
@@ -495,100 +495,131 @@ kbd {
   font-size: 0.74rem;
 }
 
-.artifact-flow {
-  display: grid;
-  grid-template-columns: minmax(155px, 0.9fr) 28px minmax(155px, 0.9fr) 28px minmax(280px, 2.2fr);
-  gap: 8px;
-  align-items: center;
-}
-
-.artifact-box {
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
+.artifact-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
   border-radius: var(--radius-sm);
-  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 10px 8px;
 }
 
-.artifact-box .a-role {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  margin-bottom: 4px;
-}
-
-.artifact-box strong {
+.artifact-svg {
   display: block;
-  font-size: 0.86rem;
-  margin-bottom: 3px;
+  width: 100%;
+  min-width: 760px;
+  height: auto;
 }
 
-.artifact-box p {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--text-muted);
+.svg-zone {
+  fill: var(--bg-panel);
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
 }
 
-.artifact-arrow {
-  display: grid;
-  place-items: center;
-  color: var(--accent);
+.svg-zone-label {
+  fill: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
 }
 
-.artifact-outputs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 8px;
+.svg-box {
+  fill: var(--bg-elevated);
+  stroke: var(--border-strong);
+  stroke-width: 1.4;
+  transition: stroke 0.15s, fill 0.15s;
 }
 
-.artifact-node {
-  text-align: left;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
+.svg-box-engine {
+  fill: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-elevated));
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+
+.svg-node-group {
   cursor: pointer;
-  color: var(--text);
-  transition: border-color 0.15s, background 0.15s, transform 0.15s;
 }
 
-.artifact-node:hover {
-  border-color: var(--accent);
-  transform: translateY(-1px);
+.svg-node-group:hover .svg-artifact-box,
+.svg-node-group.active .svg-artifact-box {
+  stroke: var(--accent);
+  stroke-width: 2;
+  fill: color-mix(in srgb, var(--accent-soft) 50%, var(--bg-elevated));
 }
 
-.artifact-node.active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent-soft) 60%, var(--bg-panel));
+.svg-artifact-box {
+  fill: var(--bg-elevated);
+  stroke: var(--border);
+  stroke-width: 1.3;
+  transition: stroke 0.15s, fill 0.15s;
 }
 
-.artifact-node.git {
-  border-left: 3px solid var(--ok);
+.svg-bar-git {
+  fill: var(--ok);
 }
 
-.artifact-node.cache {
-  border-left: 3px solid var(--accent);
+.svg-bar-cache {
+  fill: var(--accent);
 }
 
-.artifact-node.runtime {
-  border-left: 3px solid var(--purple);
+.svg-bar-runtime {
+  fill: var(--purple);
 }
 
-.artifact-path {
-  display: block;
+.svg-edge {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.6;
+  transition: stroke 0.15s, stroke-width 0.15s;
+}
+
+.svg-edge.active {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+
+.svg-edge-label-bg {
+  fill: var(--bg);
+}
+
+.svg-edge-label {
+  fill: var(--text-dim);
   font-family: var(--font-mono);
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: var(--text);
-  word-break: break-all;
+  font-size: 10px;
+  font-weight: 600;
 }
 
-.artifact-summary {
-  display: block;
-  font-size: 0.76rem;
-  color: var(--text-muted);
-  margin-top: 3px;
+.svg-edge-label.active {
+  fill: var(--accent);
+}
+
+.svg-title {
+  fill: var(--text);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.svg-path {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.svg-sub {
+  fill: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+}
+
+.svg-hint {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-dim);
 }
 
 .artifact-preview {

@@ -509,11 +509,150 @@ function renderIndexBar(containerId, activeKeys) {
   );
 }
 
-function buildArrowSvg() {
-  const wrap = createEl("div", { class: "artifact-arrow", "aria-hidden": "true" });
-  wrap.innerHTML =
-    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
-  return wrap;
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function createSvg(tag, attrs, ...children) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (key === "on") {
+      for (const [ev, fn] of Object.entries(value)) el.addEventListener(ev, fn);
+    } else if (value !== null && value !== false) {
+      el.setAttribute(key, String(value));
+    }
+  }
+  for (const child of children.flat()) {
+    if (child !== null && child !== false && child !== undefined) el.append(child);
+  }
+  return el;
+}
+
+function truncateText(text, max) {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function pickEdgeLabel(kind, path) {
+  if (kind === "runtime") return "stdout";
+  if (path.includes("graph.idx")) return path.includes("[") ? "seek read" : "compile";
+  if (path.includes("log/") || path.includes("judgments") || path.includes("sessions/")) return "append";
+  if (kind === "git") return "write";
+  return "cache";
+}
+
+function buildArtifactDiagramSvg(flow, activeIndex, onSelect) {
+  const count = flow.outputs.length;
+  const nodeH = 58;
+  const gap = 14;
+  const topPad = 46;
+  const bottomPad = 24;
+  const totalH = Math.max(250, topPad + count * nodeH + (count - 1) * gap + bottomPad);
+  const midY = topPad + (count * nodeH + (count - 1) * gap) / 2;
+
+  const defs = createSvg(
+    "defs",
+    {},
+    createSvg(
+      "marker",
+      { id: "arr-muted", viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: "auto-start-reverse" },
+      createSvg("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: "var(--border-strong)" })
+    ),
+    createSvg(
+      "marker",
+      { id: "arr-active", viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" },
+      createSvg("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: "var(--accent)" })
+    )
+  );
+
+  const zones = [
+    createSvg("rect", { class: "svg-zone", x: 14, y: 12, width: 202, height: totalH - 24, rx: 12 }),
+    createSvg("text", { class: "svg-zone-label", x: 26, y: 31 }, "1. TRIGGER / INPUT"),
+    createSvg("rect", { class: "svg-zone", x: 266, y: 12, width: 222, height: totalH - 24, rx: 12 }),
+    createSvg("text", { class: "svg-zone-label", x: 278, y: 31 }, "2. vg ENGINE"),
+    createSvg("rect", { class: "svg-zone", x: 562, y: 12, width: 404, height: totalH - 24, rx: 12 }),
+    createSvg("text", { class: "svg-zone-label", x: 574, y: 31 }, "3. GENERATED ARTIFACTS (클릭해 미리보기)")
+  ];
+
+  const inY = midY - 40;
+  const inputBox = createSvg(
+    "g",
+    {},
+    createSvg("rect", { class: "svg-box", x: 26, y: inY, width: 178, height: 80, rx: 10 }),
+    createSvg("text", { class: "svg-title", x: 38, y: inY + 28 }, truncateText(flow.inputTitle, 20)),
+    createSvg("text", { class: "svg-sub", x: 38, y: inY + 49 }, truncateText(flow.inputDesc, 26)),
+    createSvg("text", { class: "svg-sub", x: 38, y: inY + 66 }, "이벤트 · 요청 전달")
+  );
+
+  const engY = midY - 46;
+  const engineBox = createSvg(
+    "g",
+    {},
+    createSvg("rect", { class: "svg-box-engine", x: 278, y: engY, width: 198, height: 92, rx: 10 }),
+    createSvg("text", { class: "svg-title", x: 292, y: engY + 29 }, truncateText(flow.engineTitle, 22)),
+    createSvg("text", { class: "svg-sub", x: 292, y: engY + 51 }, truncateText(flow.engineDesc, 26)),
+    createSvg("text", { class: "svg-sub", x: 292, y: engY + 71 }, "순수 Rust · 결정론적 처리")
+  );
+
+  const inToEng = createSvg("path", {
+    class: "svg-edge active",
+    d: `M 204 ${midY} L 272 ${midY}`,
+    "marker-end": "url(#arr-active)"
+  });
+
+  const edges = [];
+  const nodes = [];
+
+  flow.outputs.forEach((out, idx) => {
+    const y = topPad + idx * (nodeH + gap);
+    const cy = y + nodeH / 2;
+    const isOn = idx === activeIndex;
+    const sx = 476;
+    const tx = 574;
+    const c1x = sx + 48;
+    const c2x = tx - 44;
+    const d = `M ${sx} ${midY} C ${c1x} ${midY}, ${c2x} ${cy}, ${tx - 5} ${cy}`;
+
+    edges.push(
+      createSvg("path", {
+        class: `svg-edge${isOn ? " active" : ""}`,
+        d,
+        "marker-end": isOn ? "url(#arr-active)" : "url(#arr-muted)"
+      })
+    );
+
+    const lx = 524;
+    const ly = midY + (cy - midY) * 0.72;
+    const labelText = pickEdgeLabel(out.kind, out.path);
+    edges.push(
+      createSvg("rect", { class: "svg-edge-label-bg", x: lx - 24, y: ly - 9, width: 48, height: 15, rx: 4 }),
+      createSvg("text", { class: `svg-edge-label${isOn ? " active" : ""}`, x: lx, y: ly + 2, "text-anchor": "middle" }, labelText)
+    );
+
+    const barClass = out.kind === "git" ? "svg-bar-git" : out.kind === "runtime" ? "svg-bar-runtime" : "svg-bar-cache";
+    nodes.push(
+      createSvg(
+        "g",
+        {
+          class: `svg-node-group${isOn ? " active" : ""}`,
+          on: { click: () => onSelect(idx) }
+        },
+        createSvg("rect", { class: "svg-artifact-box", x: tx, y, width: 380, height: nodeH, rx: 9 }),
+        createSvg("rect", { class: barClass, x: tx, y, width: 6, height: nodeH, rx: 3 }),
+        createSvg("text", { class: "svg-path", x: tx + 16, y: y + 23 }, truncateText(out.path, 44)),
+        createSvg("text", { class: "svg-sub", x: tx + 16, y: y + 43 }, truncateText(out.summary, 42))
+      )
+    );
+  });
+
+  return createSvg(
+    "svg",
+    { class: "artifact-svg", viewBox: `0 0 980 ${totalH}`, role: "img", "aria-label": "vg 단계별 중간 생성물 아키텍처 다이어그램" },
+    defs,
+    ...zones,
+    inToEng,
+    ...edges,
+    inputBox,
+    engineBox,
+    ...nodes
+  );
 }
 
 function initJourney() {
@@ -538,7 +677,7 @@ function initJourney() {
     const header = createEl(
       "div",
       { class: "artifact-header" },
-      createEl("h4", {}, `${current.step} (${current.title}) — vg 엔진이 만들어 내는 기술적 중간 생성물`),
+      createEl("h4", {}, `${current.step} (${current.title}) — vg 엔진 중간 생성물 아키텍처 다이어그램`),
       createEl(
         "div",
         { class: "artifact-legend" },
@@ -548,44 +687,13 @@ function initJourney() {
       )
     );
 
-    const outputNodes = flow.outputs.map((out, idx) =>
-      createEl(
-        "button",
-        {
-          type: "button",
-          class: `artifact-node ${out.kind}${idx === activeArtifactIndex ? " active" : ""}`,
-          on: {
-            click: () => {
-              activeArtifactIndex = idx;
-              renderArtifacts(current);
-            }
-          }
-        },
-        createEl("span", { class: "artifact-path" }, out.path),
-        createEl("span", { class: "artifact-summary" }, out.summary)
-      )
-    );
-
-    const diagram = createEl(
+    const svgWrap = createEl(
       "div",
-      { class: "artifact-flow" },
-      createEl(
-        "div",
-        { class: "artifact-box" },
-        createEl("div", { class: "a-role" }, "INPUT · 트리거"),
-        createEl("strong", {}, flow.inputTitle),
-        createEl("p", {}, flow.inputDesc)
-      ),
-      buildArrowSvg(),
-      createEl(
-        "div",
-        { class: "artifact-box" },
-        createEl("div", { class: "a-role" }, "ENGINE · 내부 처리"),
-        createEl("strong", {}, flow.engineTitle),
-        createEl("p", {}, flow.engineDesc)
-      ),
-      buildArrowSvg(),
-      createEl("div", { class: "artifact-outputs" }, ...outputNodes)
+      { class: "artifact-svg-wrap" },
+      buildArtifactDiagramSvg(flow, activeArtifactIndex, (idx) => {
+        activeArtifactIndex = idx;
+        renderArtifacts(current);
+      })
     );
 
     const badgeTone = selected.kind === "git" ? "ok" : selected.kind === "runtime" ? "purple" : "accent";
@@ -595,13 +703,13 @@ function initJourney() {
       createEl(
         "div",
         { class: "artifact-preview-head" },
-        createEl("span", {}, createEl("strong", {}, "선택한 생성물 미리보기: "), createEl("code", {}, selected.path)),
+        createEl("span", {}, createEl("strong", {}, "선택한 생성물 실제 내용 미리보기: "), createEl("code", {}, selected.path)),
         createEl("span", { class: `chip ${badgeTone}` }, selected.badge)
       ),
       createEl("pre", { class: "code-block" }, selected.snippet)
     );
 
-    artifactsBox.replaceChildren(header, diagram, preview);
+    artifactsBox.replaceChildren(header, svgWrap, preview);
   }
 
   function render() {
