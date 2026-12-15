@@ -30,7 +30,7 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "vg",
     version = concat!(env!("CARGO_PKG_VERSION"), " (vault-graph engine)"),
-    about = "Checks Claude's work against the ontology of the project"
+    about = "Checks coding agents against your project's rules, knowledge graph, and specs"
 )]
 struct Cli {
     #[arg(long, global = true)]
@@ -86,7 +86,7 @@ enum Command {
         base: Option<String>,
     },
     #[command(
-        about = "Check the ontology the way CI does: it loads, every rule passes its own test, and nothing is left over from a merge. Fails when not"
+        about = "Verify the ontology, rules, and approved specs against the code (also used in CI)"
     )]
     Verify {
         #[arg(long)]
@@ -139,7 +139,7 @@ enum Command {
         action: Option<RulesAction>,
     },
     #[command(
-        about = "Write the graph as one HTML file to read in a browser: the frame, the facts and their evidence"
+        about = "Write the knowledge graph as a standalone HTML file to inspect in a browser"
     )]
     View {
         #[arg(long, help = "Where to write the file. Default: .vg/cache/graph.html")]
@@ -222,7 +222,7 @@ enum ReviewAction {
     #[command(about = "List pending proposals")]
     List,
     #[command(
-        about = "Approve a pending proposal, or with --all the whole list of kinds, relation definitions and concepts"
+        about = "Approve a pending proposal, or with --all the whole list of kinds, relation schemas and concepts"
     )]
     Approve {
         #[arg(help = "Proposal id")]
@@ -246,7 +246,7 @@ enum ReviewAction {
         choose: Vec<String>,
     },
     #[command(
-        about = "Take back the binding of a concept: remove its alias from the term, or the term made for it"
+        about = "Take back the binding of a concept: remove its alias from the entity, or the entity made for it"
     )]
     Unbind {
         #[arg(help = "Concept name as the concept map writes it")]
@@ -258,7 +258,7 @@ enum ReviewAction {
         id: String,
     },
     #[command(
-        about = "Open the graph in the browser to correct it: the frame, kinds of terms, names, merges, facts, and taking a correction back. Runs until you press Enter"
+        about = "Open the graph in the browser to correct it: the frame, kinds of entities, names, merges, facts, and taking a correction back. Runs until you press Enter"
     )]
     Open {
         #[arg(long, default_value_t = 0, help = "Local port. 0 picks a free one")]
@@ -457,7 +457,7 @@ enum FactsAction {
         )]
         new: String,
     },
-    #[command(about = "Remove a fact. A later build does not bring it back")]
+    #[command(about = "Remove a fact so it is no longer used or proposed again")]
     Retire {
         #[arg(help = "Fact id")]
         id: String,

@@ -160,7 +160,7 @@ enum ReviewAction {
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ReviewParams {
     #[schemars(
-        description = "list: show what waits, and the numbered list of new links that no spec names. approve_batch: approve the numbered list of kinds, relation definitions and concepts with the user's words. settle_new_links: settle the numbered list of new links with the user's words. propose_kind: put a kind the user named for some terms into that list. test: try a pending rule on `text`. edit: change a pending rule. approve, reject: decide one proposal."
+        description = "list: show what waits, and the numbered list of new links that no spec names. approve_batch: approve the numbered list of kinds, relation schemas and concepts with the user's words. settle_new_links: settle the numbered list of new links with the user's words. propose_kind: put a kind the user named for some entities into that list. test: try a pending rule on `text`. edit: change a pending rule. approve, reject: decide one proposal."
     )]
     action: ReviewAction,
     #[serde(default)]
@@ -222,7 +222,7 @@ struct ReviewParams {
     )]
     kind: Option<String>,
     #[serde(default)]
-    #[schemars(description = "For propose_kind: the terms the user said have this kind.")]
+    #[schemars(description = "For propose_kind: the entities the user said have this kind.")]
     terms: Option<Vec<String>>,
     #[serde(default)]
     #[schemars(description = "For propose_kind: optional parent kind name, such as `database`.")]
@@ -874,7 +874,7 @@ fn format_result(result: anyhow::Result<String>) -> String {
 impl VgServer {
     #[tool(
         name = "vg_query",
-        description = "Unified memory query over the compiled project knowledge graph. Pass `text` (prompt/free text), `entity` (entity name/id/alias/anchor), or `file` (with optional `line`) to retrieve matching entities with inferred kinds, rules, approved spec invariants/decisions/relations, 1-2 hop facts, inferred triples, conflicts, and Vault pages."
+        description = "Query the project knowledge graph before editing or answering. Pass `text` (prompt/free text), `entity` (name/id/alias/anchor), or `file` (with optional `line`) to get matching entities (with inferred kinds), rules, approved spec invariants/decisions/relations, acceptance criteria, 1-2 hop facts, inferred triples, conflicts, and Vault pages."
     )]
     async fn serve_query(&self, Parameters(params): Parameters<QueryParams>) -> String {
         format_result(self.format_query(params))
@@ -882,7 +882,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_propose",
-        description = "Submit structured ontology proposals extracted from project documents or code: entities (with aliases, kinds, anchors and evidence quote), kinds (with optional parent), relation schemas (with domain/range/inverse/forbidden), facts, rules (with self-test examples) and entity merges. vg mechanically verifies quotes, schemas and rule self-tests and queues valid items for human approval."
+        description = "Submit structured ontology proposals extracted from project docs or code (use this to bootstrap or expand a project's ontology): entities (aliases, kinds, code anchors, quote), kinds (optional parent), relation schemas (domain/range/inverse/forbidden), facts, rules (with self-test examples), and merges. vg verifies quotes, schemas, and rule self-tests and queues valid items for human approval via vg_review."
     )]
     async fn serve_propose(
         &self,
@@ -925,7 +925,7 @@ impl VgServer {
 
     #[tool(
         name = "vg_intent_put",
-        description = "Create or upsert lightweight spec blocks (D, I, A, M, etc.) directly in `.vg/ontology/intent/<spec>.json` without running bake, report M-block frame checks, auto-create or anchor-enrich entities from M blocks, and recompile `.vg/cache/graph.idx`."
+        description = "Create or update lightweight design spec blocks (D decisions, I invariants, A acceptance criteria, M design relations) directly without needing bake. Checks M blocks against the frame, syncs entities and code anchors, and updates the project graph."
     )]
     async fn serve_intent_put(
         &self,
@@ -937,7 +937,7 @@ impl VgServer {
 
 #[tool_handler(
     name = "vg",
-    instructions = "vg checks Claude's tool calls against the rules of this project. When reading project docs or code to extract entities, kinds, relations, facts, rules or merges, submit them with vg_propose for mechanical checks and review. When registering or updating lightweight design specs or invariants directly without bake, call vg_intent_put. When the user states a project rule, fact or entity (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When the user says a fact vg showed is wrong or out of date, record what the user says with vg_state and name the old fact in replaces. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some entities are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service or file, call vg_query with `text`, `entity`, or `file`: it returns the rules, spec promises, facts, conflicts and past decisions about it."
+    instructions = "vg enforces project rules and provides deterministic project memory (entities, facts, specs, decisions). Tool guide: (1) Bootstrap or extract ontology/rules from project docs or code -> call `vg_propose`, then `vg_review` (`list`) so the user can approve. (2) User directly states a team rule, fact, or entity (\"never force push to main\", \"우리 팀 규칙: ...\") -> call `vg_state` with the user's exact words in `quote` (do not write it to CLAUDE.md or a memory file instead); use `replaces` when the user corrects a fact vg showed. (3) Record or update design decisions, invariants, acceptance criteria, or module relations -> call `vg_intent_put`. (4) Before editing a service, module, or file -> call `vg_query` (`text`, `entity`, or `file`). (5) Review pending proposals, name a kind (`propose_kind`), or settle new links (`settle_new_links`) -> call `vg_review`. (6) Fix a false-positive rule (`fix`) or bypass a blocked command once (`allow_once`) when the user asks -> call `vg_rule`."
 )]
 impl ServerHandler for VgServer {
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {

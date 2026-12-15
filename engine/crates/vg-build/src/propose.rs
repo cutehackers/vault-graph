@@ -92,7 +92,7 @@ fn merge_entity_into_preview(ontology: &mut Ontology, incoming: &Entity) {
             incoming
                 .anchors
                 .iter()
-                .find_map(|anchor| ontology.find_anchored_entity(anchor))
+                .find_map(|anchor| ontology.find_exact_anchored_entity(anchor))
         })
         .map(|entity| entity.id.clone());
     let Some(existing_id) = existing_id else {

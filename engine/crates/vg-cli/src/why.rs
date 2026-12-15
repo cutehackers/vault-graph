@@ -67,8 +67,12 @@ pub(crate) fn make_project_relative(project: &Path, file: &str) -> String {
         }
         candidates.push(project.join(given));
     }
-    for candidate in candidates {
-        let resolved = resolve_existing(&candidate);
+    for candidate in candidates
+        .iter()
+        .filter(|path| path.exists())
+        .chain(candidates.iter().filter(|path| !path.exists()))
+    {
+        let resolved = resolve_existing(candidate);
         if let Ok(relative) = resolved.strip_prefix(&root) {
             let parts: Vec<String> = relative
                 .components()

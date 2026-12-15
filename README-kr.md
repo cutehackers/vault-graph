@@ -2,11 +2,11 @@
 
 [English](README.md) | 한국어
 
-`vg`는 프로젝트의 규칙과 사실을 지식 그래프로 보관하고, Claude Code가 그것을 어기지 않는지 검사합니다. 규칙을 어기는 도구 호출은 실행되기 전에 막습니다. 프롬프트와 관련된 사실과 지난 결정은 Claude에게 건네줍니다.
+`vg`는 프로젝트의 온톨로지(개체, 종류, 관계 스키마, 사실), 규칙, 설계 스펙을 하나의 결정론적 지식 그래프로 보관하고 코딩 에이전트(Claude Code, Codex CLI, Cursor)에 연결합니다. 규칙을 어기는 도구 호출은 실행 전에 차단하고, 프롬프트나 파일·테스트 열기 시점에 필요한 규칙·사실·스펙 약속을 적시에 전달하며, 코드가 스펙을 지키는지 정적으로 검증합니다.
 
-- 검사할 때 모델을 부르지 않습니다. 같은 호출은 항상 같은 판정을 받고, 한 번에 약 0.005초가 걸립니다.
-- 막는 것은 규칙뿐입니다. 모델이 뽑아낸 규칙은 사람이 승인하기 전까지 아무것도 막지 않습니다.
-- 규칙은 `.vg/ontology/`에 있는 텍스트 파일입니다. 팀은 코드처럼 리뷰하고 merge합니다.
+- **엔진 내 모델 호출 0회.** 비정형 추출과 제안은 코딩 에이전트에게 위임하고, `vg`는 기계적 검증·사전 추론·실시간 검사만 결정론적으로 수행합니다(도구 호출당 약 5ms).
+- **막는 것은 규칙뿐입니다.** 사실과 스펙은 정보를 줄 뿐 차단하지 않습니다. 에이전트가 제안한 항목은 사람이 승인하기 전까지 아무것도 막지 않습니다.
+- **Git 친화적 텍스트 원본.** 규칙, 개체, 사실, 스키마, 스펙이 `.vg/ontology/`(`frame.toml`, `*.jsonl`, `intent/*.json`)에 저장되어 코드처럼 리뷰하고 병합합니다.
 
 ## 설치
 
@@ -16,17 +16,42 @@ Apple Silicon Mac에서 실행합니다.
 curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh
 ```
 
-스크립트는 가장 새로운 `engine-v` release를 내려받아 SHA-256을 확인하고 `vg`를 `~/.local/bin`에 설치합니다. 다시 실행하면 업데이트됩니다.
+스크립트는 최신 `engine-v` 릴리즈를 내려받아 SHA-256을 확인하고 `~/.local/bin/vg`에 설치합니다. 다시 실행하면 업데이트됩니다. 소스에서 직접 빌드하려면 `engine/` 폴더에서 `cargo xtask install`을 실행하세요.
 
-## 시작
+## 5분 만에 시작하기
 
-저장소 맨 위 폴더에서 아래 명령을 실행합니다. 그다음 그 폴더에서 Claude Code를 시작하고 `vg` MCP 서버를 허용합니다.
+1. **저장소 연결** (프로젝트 맨 위 폴더에서 실행):
 
 ```sh
 vg setup
 ```
 
-규칙을 평소 말로 알려 줍니다. 예: "팀 규칙: main에 force push 하지 않는다." Claude가 규칙을 기록하고, 그 뒤로 Claude Code는 그 명령을 거부합니다.
+처음에는 솔로 모드로 동작해 개인 파일만 만들고 `git status`를 깨끗하게 유지합니다. 팀과 공유할 준비가 되면 `vg share`를 실행하고 `.vg`, `.claude/settings.json`, `.mcp.json`을 커밋하세요.
+
+2. **Claude Code 시작** 후 `vg` MCP 서버를 허용합니다. (Codex CLI는 `vg setup --codex`, Cursor는 `vg setup --cursor`를 사용합니다.)
+
+3. **초기 온톨로지와 규칙을 에이전트에게 위임**합니다:
+
+```text
+이 프로젝트의 문서와 코드를 분석해서 vg 초기 온톨로지(개체, 종류, 관계 스키마)와 팀 규칙을 제안해 줘.
+```
+
+또는 평소 말로 규칙을 바로 등록합니다:
+
+```text
+팀 규칙: main 브랜치에 force push 하지 않는다. 대신 pull request를 연다.
+```
+
+사용자가 직접 말한 규칙은 즉시 적용되고, 에이전트가 제안한 항목은 승인 대기열(`vg review` 또는 대화 중 승인)을 거칩니다. 이후 금지된 명령은 실행 전에 차단되며, 코드나 테스트 파일을 열 때 관련된 규칙·사실·불변식·수용 기준이 자동으로 전달됩니다.
+
+4. **언제든 검증하고 확인하기**:
+
+```sh
+vg verify                # 규칙·온톨로지·스펙을 코드와 대조해 검증
+vg why path/to/file:12   # 특정 파일이나 줄에 연결된 불변식·결정·사실 조회
+vg view --open           # 브라우저에서 지식 그래프 열람
+vg doctor                # 설치·규칙·훅·MCP 설정 진단
+```
 
 ## 문서
 
@@ -35,12 +60,12 @@ vg setup
 | 문서 | 읽는 사람 |
 | --- | --- |
 | [engine/docs/team.md](engine/docs/team.md) | `vg`를 쓰는 저장소에서 일하는 팀원 |
-| [engine/docs/adopting.md](engine/docs/adopting.md) | 저장소에 `vg`를 넣고 규칙을 관리하는 사람 |
-| [engine/ARCHITECTURE.md](engine/ARCHITECTURE.md) | 엔진을 어떻게 만들었는지 |
+| [engine/docs/adopting.md](engine/docs/adopting.md) | 저장소에 `vg`를 도입하고 온톨로지와 규칙을 관리하는 사람 |
+| [engine/ARCHITECTURE.md](engine/ARCHITECTURE.md) | 엔진 아키텍처와 동작 원리 |
 | [engine/docs/decisions/](engine/docs/decisions/) | 결정마다 이유와 택하지 않은 대안 |
 | [engine/docs/backlogs/](engine/docs/backlogs/) | 정했지만 아직 만들지 않은 것 |
-| [engine/docs/verification.md](engine/docs/verification.md) | 잰 시간과 실제 세션에서 확인한 것 |
-| [docs/PUBLISH.md](docs/PUBLISH.md) | release를 내는 방법 |
+| [engine/docs/verification.md](engine/docs/verification.md) | 실측 지연 시간과 실제 세션 검증 기록 |
+| [docs/PUBLISH.md](docs/PUBLISH.md) | 릴리즈 절차 |
 
 ## 개발
 
@@ -51,7 +76,7 @@ cd engine
 cargo xtask ci
 ```
 
-`cargo xtask ci`는 CI가 돌리는 검사를 모두 돌립니다. `cargo xtask install`은 release 바이너리를 빌드해 설치합니다.
+`cargo xtask ci`는 CI가 돌리는 검사를 모두 실행합니다. `cargo xtask install`은 release 바이너리를 빌드해 설치합니다.
 
 ## Python 패키지
 

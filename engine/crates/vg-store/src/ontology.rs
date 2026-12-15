@@ -171,6 +171,25 @@ impl Ontology {
     }
 
     #[must_use]
+    pub fn find_exact_anchored_entity(&self, anchor: &str) -> Option<&Entity> {
+        let wanted = normalize_anchor(anchor);
+        if wanted.is_empty() {
+            return None;
+        }
+        let matches_exact = |entity: &&Entity| {
+            entity
+                .anchors
+                .iter()
+                .any(|known| normalize_anchor(known) == wanted)
+        };
+        let matched = self
+            .list_active_entities()
+            .find(matches_exact)
+            .or_else(|| self.entities.iter().find(matches_exact))?;
+        self.find_entity(&matched.id)
+    }
+
+    #[must_use]
     pub fn find_anchored_entity(&self, anchor: &str) -> Option<&Entity> {
         let wanted = normalize_anchor(anchor);
         if wanted.is_empty() {

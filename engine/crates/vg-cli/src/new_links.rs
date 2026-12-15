@@ -765,7 +765,7 @@ pub(crate) fn settle_shown_new_links(
             out.push(format!("   draft: vg new-links draft \"{pair}\""));
             if !has_relation(&ontology, &link.from, &link.to) {
                 out.push(
-                    "   rel is empty: no single relation definition fits, so fill rel in the draft before piping it"
+                    "   rel is empty: no single relation schema fits, so fill rel in the draft before piping it"
                         .to_owned(),
                 );
             }

@@ -1008,7 +1008,7 @@ fn an_ontology_with_an_unsupported_format_fails_open_and_tells_the_user() {
             .unwrap()
             .to_owned();
         assert!(
-            message.contains(&format!("format {format}")) && message.contains("format 2"),
+            message.contains(&format!("schema version {format}")) && message.contains("expected 2"),
             "{message}"
         );
         assert_eq!(
@@ -1019,7 +1019,7 @@ fn an_ontology_with_an_unsupported_format_fails_open_and_tells_the_user() {
 
         let doctor = run_vg(dir.path(), &["doctor"], "");
         assert!(!doctor.ok);
-        assert!(doctor.out.contains("format 2"), "{}", doctor.out);
+        assert!(doctor.out.contains("expected 2"), "{}", doctor.out);
     }
 }
 

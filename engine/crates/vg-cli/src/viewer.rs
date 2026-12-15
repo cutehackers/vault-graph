@@ -169,7 +169,13 @@ pub(crate) fn describe_graph(store: &Store) -> anyhow::Result<Value> {
     let kinds: Vec<Value> = ontology
         .kinds
         .iter()
-        .map(|kind| json!({ "name": kind.label, "description": kind.description }))
+        .map(|kind| {
+            json!({
+                "name": kind.label,
+                "parent": find_kind_label(&ontology, kind.parent.as_ref()),
+                "description": kind.description,
+            })
+        })
         .collect();
     let relation_definitions: Vec<Value> = ontology
         .relation_schemas

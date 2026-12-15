@@ -784,3 +784,82 @@ fn propose_self_tests_param_is_kind_and_param_has_relation_against_inferred_grap
         .is_allow()
     );
 }
+
+#[test]
+fn propose_and_approve_keep_file_anchor_and_symbol_anchor_entities_distinct() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path());
+    store.init(Sharing::Team).unwrap();
+    std::fs::create_dir_all(dir.path().join("docs")).unwrap();
+    std::fs::write(
+        dir.path().join("docs/ops.md"),
+        "The billing service writes invoices to billing-db.\n",
+    )
+    .unwrap();
+
+    let submission = ProposalSubmission {
+        kinds: vec![
+            ProposedKind {
+                label: "database".into(),
+                description: "Data store".into(),
+                parent: None,
+                members: Vec::new(),
+            },
+            ProposedKind {
+                label: "service".into(),
+                description: "Application service".into(),
+                parent: None,
+                members: Vec::new(),
+            },
+        ],
+        relations: vec![ProposedRelation {
+            predicate: "writes to".into(),
+            from: "service".into(),
+            to: "database".into(),
+            inverse: None,
+            forbidden: false,
+            description: "Service writes to database".into(),
+        }],
+        entities: vec![
+            ProposedEntity {
+                label: "billing-db".into(),
+                aliases: Vec::new(),
+                kinds: vec!["database".into()],
+                anchors: vec!["src/billing.rs#BillingDb".into()],
+                source_path: "docs/ops.md".into(),
+                quote: "The billing service writes invoices to billing-db.".into(),
+            },
+            ProposedEntity {
+                label: "billing-service".into(),
+                aliases: Vec::new(),
+                kinds: vec!["service".into()],
+                anchors: vec!["src/billing.rs".into()],
+                source_path: "docs/ops.md".into(),
+                quote: "The billing service writes invoices to billing-db.".into(),
+            },
+        ],
+        facts: vec![ProposedFact {
+            statement: "billing-service writes to billing-db.".into(),
+            subject: Some("billing-service".into()),
+            predicate: Some("writes to".into()),
+            object: Some("billing-db".into()),
+            source_path: "docs/ops.md".into(),
+            quote: "The billing service writes invoices to billing-db.".into(),
+        }],
+        rules: Vec::new(),
+        merges: Vec::new(),
+    };
+
+    let report = propose(&store, dir.path(), submission, &VerifyTester).unwrap();
+    assert!(report.rejected.is_empty(), "{:?}", report.rejected);
+    let approval = Approval {
+        by: Approver::Terminal,
+        at: 100,
+    };
+    for proposal in store.list_proposals().unwrap() {
+        approve(&store, &proposal.id, approval).unwrap();
+    }
+    let ontology = store.load().unwrap();
+    assert_eq!(ontology.list_active_entities().count(), 2);
+    assert_eq!(ontology.facts.len(), 1);
+}

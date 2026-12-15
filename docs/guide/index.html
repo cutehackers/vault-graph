@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vg 동작 원리 — 4단계 인터랙티브 시각화 가이드</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#overview">
+        <span class="brand-mark">vg</span>
+        <span>vault-graph 시각화 가이드</span>
+      </a>
+      <nav class="nav-links" aria-label="단계 이동">
+        <a href="#overview" class="active">전체 흐름</a>
+        <a href="#stage-1">1단계 지식·추론</a>
+        <a href="#stage-2">2단계 실시간 차단</a>
+        <a href="#stage-3">3단계 적시 기억</a>
+        <a href="#stage-4">4단계 코드 검증</a>
+        <a href="#glossary">용어 사전</a>
+      </nav>
+      <button id="theme-toggle" class="icon-btn" type="button">라이트 모드</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="overview" class="hero">
+      <div class="eyebrow">Deterministic Knowledge &amp; Guardrail Engine</div>
+      <h1>사람이 요청한 순간부터 <code>vg</code> 내부에서 벌어지는 4단계</h1>
+      <p class="hero-lead">
+        <code>vg</code>는 프로젝트의 온톨로지(개체·종류·관계 스키마), 사실, 행동 규칙, 설계 스펙을 하나의 결정론적 지식 그래프로 통합합니다.
+        엔진 내부에서 LLM을 한 번도 호출하지 않고, 쓰기 시점에 미리 추론·압축해 둔 인덱스로 <strong>2.8ms 만에 위험 명령을 차단</strong>하고 <strong>3.6ms 만에 파일·테스트 기억을 주입</strong>합니다.
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-value ok">0회</div>
+          <div class="kpi-label">엔진 내부 LLM 호출 (완전 결정론)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value accent">2.8 ms</div>
+          <div class="kpi-label">10,000개체 · 1,000규칙 PreToolUse 중앙값</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value accent">3.6 ms</div>
+          <div class="kpi-label">파일·테스트 열기 훅 적시 기억 중앙값</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value">4-Section</div>
+          <div class="kpi-label">gate · route · bundles · memory 바이너리 인덱스</div>
+        </div>
+      </div>
+
+      <div class="overview-map">
+        <div class="overview-flow">
+          <a class="overview-step" href="#stage-1">
+            <span class="step-badge">STAGE 01</span>
+            <h3>지식 채우기 &amp; 사전 추론</h3>
+            <p>사람 발화·에이전트 제안·스펙을 기계 검증 후 <code>graph.idx</code>로 미리 컴파일</p>
+          </a>
+          <a class="overview-step" href="#stage-2">
+            <span class="step-badge">STAGE 02</span>
+            <h3>실시간 방어막 (2.8ms)</h3>
+            <p><code>tree-sitter-bash</code> AST + <code>Entity</code> 계층 해석으로 금지 명령 차단</p>
+          </a>
+          <a class="overview-step" href="#stage-3">
+            <span class="step-badge">STAGE 03</span>
+            <h3>적시 기억 주입 (3.6ms)</h3>
+            <p>프롬프트·파일·테스트·<code>vg why</code>가 단 하나의 <code>query</code> 라우트로 통합</p>
+          </a>
+          <a class="overview-step" href="#stage-4">
+            <span class="step-badge">STAGE 04</span>
+            <h3>정적 검증 &amp; 장기 추적</h3>
+            <p><code>ast-grep</code> + 선택적 <code>.scip</code> + JUnit 보고서 + AST 기반 Drift 추적</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section id="stage-1" class="stage-section">
+      <div class="stage-header">
+        <div class="stage-title-wrap">
+          <span class="stage-num">STAGE 01 · WRITE &amp; PRE-REASONING</span>
+          <h2>1단계: 지식 채우기 &amp; 쓰기 시점 사전 추론</h2>
+          <p class="stage-subtitle">
+            사람이 규칙을 말하거나 에이전트에게 분석을 위임하면, <code>vg</code>가 인용·스키마·규칙 자가 테스트를 검증한 뒤 계층과 역관계를 미리 계산해 <code>cache/graph.idx</code>에 저장합니다.
+          </p>
+        </div>
+        <span class="latency-pill">승인 전 차단 0% · C 의존성 0개</span>
+      </div>
+
+      <div id="s1-tabs" class="tabs" role="tablist"></div>
+      <div id="s1-track" class="pipeline-track"></div>
+
+      <div class="split-grid">
+        <div class="panel-box">
+          <h4>
+            <span id="s1-payload-title">MCP 호출 페이로드</span>
+            <span class="chip accent">JSON Schema 검증</span>
+          </h4>
+          <pre id="s1-payload" class="code-block"></pre>
+        </div>
+        <div class="panel-box">
+          <h4>
+            <span>컴파일 결과: <code>.vg/cache/graph.idx</code> 4-섹션 구조</span>
+            <span class="chip ok">지워도 자동 재생성</span>
+          </h4>
+          <p style="margin:0 0 10px;font-size:0.83rem;color:var(--text-muted)">
+            쓰기 시점에 계층 전이(<code>billing-db → production-database → database</code>), 역관계, <code>merged_into</code> 리다이렉트를 미리 계산해 각 용도별 섹션에 분리 저장합니다.
+          </p>
+          <div id="s1-idx" class="idx-bar"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="stage-2" class="stage-section">
+      <div class="stage-header">
+        <div class="stage-title-wrap">
+          <span class="stage-num">STAGE 02 · REAL-TIME GUARDRAIL</span>
+          <h2>2단계: 실시간 방어막 (<code>PreToolUse</code> 게이트 시뮬레이터)</h2>
+          <p class="stage-subtitle">
+            에이전트가 명령을 실행하기 직전 <code>gate</code> 섹션만 seek 로드해 AST로 파싱하고, 개체 계층으로 판정합니다. 아래 명령을 직접 바꾸거나 프리셋을 눌러 내부 동작을 확인해 보세요.
+          </p>
+        </div>
+        <span class="latency-pill">10k개체 / 1k규칙 중앙값 2.8 ms</span>
+      </div>
+
+      <div id="s2-presets" class="tabs"></div>
+      <div class="sim-controls">
+        <input id="s2-input" class="cmd-input" type="text" aria-label="시뮬레이션할 Bash 명령어" placeholder="예: dropdb billing-db">
+        <label class="toggle-label">
+          <input id="s2-allow-once" type="checkbox">
+          <span><code>allow-once</code> 1회 허용 토큰 활성</span>
+        </label>
+      </div>
+
+      <div class="split-grid">
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="panel-box">
+            <h4><span>1. <code>tree-sitter-bash</code> AST 명령 추출</span></h4>
+            <div id="s2-ast"></div>
+          </div>
+          <div class="panel-box">
+            <h4><span>2. O(1) <code>Entity</code> 해석 &amp; 사전 추론 계층 조인</span></h4>
+            <div id="s2-chain"></div>
+          </div>
+          <div id="s2-verdict" class="verdict-card deny"></div>
+        </div>
+
+        <div class="panel-box">
+          <h4>
+            <span>왜 2.8ms밖에 안 걸리는가?</span>
+            <span class="chip ok">~100× 고속화</span>
+          </h4>
+          <p style="margin:0 0 8px;font-size:0.83rem;color:var(--text-muted)">
+            실행 시점에는 <code>graph.idx</code> 앞쪽의 <code>gate</code> 섹션만 읽고 <code>memory</code>는 건드리지 않습니다.
+          </p>
+          <div id="s2-idx" class="idx-bar"></div>
+          <div class="bar-chart" style="margin-top:20px">
+            <div class="bar-row">
+              <span><strong>현재 vg (CompactGate)</strong></span>
+              <div class="bar-track"><div class="bar-fill ok" style="width:3%"></div></div>
+              <code>2.8 ms</code>
+            </div>
+            <div class="bar-row">
+              <span>목표 기준선 (상한)</span>
+              <div class="bar-track"><div class="bar-fill" style="width:7%"></div></div>
+              <code>7.0 ms</code>
+            </div>
+            <div class="bar-row">
+              <span>과거 전체 그래프 파싱</span>
+              <div class="bar-track"><div class="bar-fill bad" style="width:100%"></div></div>
+              <code>269.7 ms</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="stage-3" class="stage-section">
+      <div class="stage-header">
+        <div class="stage-title-wrap">
+          <span class="stage-num">STAGE 03 · SINGLE MEMORY ROUTE</span>
+          <h2>3단계: 적시 기억 주입 (단일 <code>query</code> 라우트)</h2>
+          <p class="stage-subtitle">
+            질문 입력, 소스 파일 열기, 테스트 파일 열기, <code>vg why</code>가 모두 단 하나의 통합 라우트 <code>query(QueryContext)</code>를 통과합니다. 진입점을 눌러 실제 주입 내용을 비교해 보세요.
+          </p>
+        </div>
+        <span id="s3-latency" class="latency-pill">3.6 ms</span>
+      </div>
+
+      <div id="s3-tabs" class="tabs" role="tablist"></div>
+
+      <div class="split-grid">
+        <div class="panel-box">
+          <h4>
+            <span>에이전트에게 실제로 전달되는 컨텍스트</span>
+            <span class="chip ok">세션 중복 제거</span>
+          </h4>
+          <pre id="s3-output" class="code-block"></pre>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="panel-box">
+            <h4><span>내부 질의 컨텍스트 (<code>QueryContext</code>)</span></h4>
+            <pre id="s3-context" class="code-block"></pre>
+          </div>
+          <div class="panel-box">
+            <h4><span>이 진입점이 읽는 <code>graph.idx</code> 섹션</span></h4>
+            <div id="s3-idx" class="idx-bar"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="stage-4" class="stage-section">
+      <div class="stage-header">
+        <div class="stage-title-wrap">
+          <span class="stage-num">STAGE 04 · VERIFY, SCIP &amp; TRACE</span>
+          <h2>4단계: 정적 코드 검증, 새 연결 정리 &amp; 장기 추적</h2>
+          <p class="stage-subtitle">
+            구현이 끝난 뒤 <code>vg verify</code>는 테스트 실행이나 모델 호출 없이 코드 구조·불변식·금지 경계를 검증합니다. 아래 옵션을 바꿔 Tier 1과 Tier 2(<code>.scip</code>)의 차이를 확인해 보세요.
+          </p>
+        </div>
+        <span id="s4-summary" class="latency-pill"></span>
+      </div>
+
+      <div class="sim-controls">
+        <label class="toggle-label">
+          <input id="s4-scip" type="checkbox" checked>
+          <span><strong>Tier 2 <code>index.scip</code></strong> 자동 승격 활성</span>
+        </label>
+        <label class="toggle-label">
+          <span>JUnit <code>--test-report</code>:</span>
+          <select id="s4-junit" style="background:transparent;color:var(--text);border:none;font-family:var(--font-mono);font-size:0.84rem">
+            <option value="pass">junit-pass.xml (통과)</option>
+            <option value="fail">junit-fail.xml (실패)</option>
+            <option value="none">미지정 (이름만 확인)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="panel-box" style="overflow-x:auto">
+        <table class="verify-table">
+          <thead>
+            <tr>
+              <th>검증 대상</th>
+              <th>적용 엔진 / 계층</th>
+              <th>판정 결과</th>
+              <th>근거 / 동작</th>
+            </tr>
+          </thead>
+          <tbody id="s4-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="glossary" class="stage-section">
+      <div class="stage-header">
+        <div class="stage-title-wrap">
+          <span class="stage-num">GLOSSARY · 용어 사전</span>
+          <h2>핵심 용어 한눈에 찾기</h2>
+          <p class="stage-subtitle">
+            검색하거나 분야별 필터를 눌러 각 용어의 쉬운 뜻과 실제 저장 위치를 확인하세요. 오른쪽 단계 배지를 누르면 해당 단계로 바로 이동합니다.
+          </p>
+        </div>
+      </div>
+
+      <div class="glossary-controls">
+        <div id="glossary-tabs" class="tabs" style="margin-bottom:0"></div>
+        <input id="glossary-search" class="cmd-input" style="flex:0 1 280px" type="search" placeholder="용어·파일명 검색 (예: SCIP, AST, Entity)">
+      </div>
+      <div id="glossary-grid" class="glossary-grid"></div>
+    </section>
+
+    <footer class="footer">
+      vault-graph (<code>vg</code>) Interactive Visual Architecture Guide · 오프라인 실행 가능 (Zero Dependencies) · 브라우저에서 <code>docs/guide/index.html</code>을 열어 언제든 재사용할 수 있습니다.
+    </footer>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

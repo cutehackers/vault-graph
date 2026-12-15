@@ -30,7 +30,9 @@ pub enum StoreError {
         "another vg process holds {path} and does not release it. End that process, then try again"
     )]
     Busy { path: PathBuf },
-    #[error("the ontology in {path} uses format {found}, and this vg requires format {supported}")]
+    #[error(
+        "the ontology in {path} uses schema version {found}, which this vg cannot read (expected {supported})"
+    )]
     UnsupportedFormat {
         path: PathBuf,
         found: u32,
