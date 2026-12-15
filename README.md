@@ -30,7 +30,7 @@ vg setup
 
 `vg setup` starts in solo mode (personal files only; `git status` stays clean). When you are ready to share with teammates, run `vg share` and commit `.vg`, `.claude/settings.json`, and `.mcp.json`.
 
-2. **Start Claude Code** in the repository and allow the `vg` MCP server. (For Codex CLI or Cursor, pass `--codex` or `--cursor` to `vg setup`.)
+2. **Start Claude Code** in the repository and allow the `vg` MCP server. (For Codex CLI or Cursor, pass `--codex` or `--cursor` to `vg setup`; pass `--git-hooks` to also install a non-destructive `pre-push` hook running `vg verify`.)
 
 3. **Delegate your initial ontology and rules** in conversation:
 
