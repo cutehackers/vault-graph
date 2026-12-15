@@ -43,6 +43,12 @@ impl ReviewGroup {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NewLinkPolicy {
+    pub auto_detail_inside_frame: bool,
+    pub auto_detail_low_priority: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct NewLinkReview {
     pub groups: Vec<ReviewGroup>,
@@ -207,6 +213,30 @@ pub fn list_new_link_review_with_scope(
     is_file: &dyn Fn(&str) -> bool,
     internal: usize,
 ) -> NewLinkReview {
+    list_new_link_review_with_policy(
+        links,
+        ontology,
+        settled,
+        layer,
+        map,
+        is_file,
+        internal,
+        NewLinkPolicy::default(),
+    )
+}
+
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn list_new_link_review_with_policy(
+    links: &[NewLink],
+    ontology: &Ontology,
+    settled: &SettledLinks,
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    is_file: &dyn Fn(&str) -> bool,
+    internal: usize,
+    policy: NewLinkPolicy,
+) -> NewLinkReview {
     let mut forbidden = Vec::new();
     let mut allowed_links = Vec::new();
     for link in links {
@@ -232,6 +262,12 @@ pub fn list_new_link_review_with_scope(
             continue;
         }
         let (frame, reasons) = judge_frame(ontology, link);
+        if (frame == FrameFit::Inside && policy.auto_detail_inside_frame)
+            || (frame == FrameFit::LowPriority && policy.auto_detail_low_priority)
+        {
+            hidden += 1;
+            continue;
+        }
         judged.push((frame, link, reasons));
     }
     let places = list_placed_concepts(layer);

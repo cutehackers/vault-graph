@@ -32,8 +32,9 @@ pub use intent_check::{
 };
 pub use invariant_check::check_invariants;
 pub use new_link_review::{
-    FrameFit, NewLinkReview, ReviewGroup, ReviewLine, SettledPair, list_new_link_review,
-    list_new_link_review_with_files, list_new_link_review_with_scope,
+    FrameFit, NewLinkPolicy, NewLinkReview, ReviewGroup, ReviewLine, SettledPair,
+    list_new_link_review, list_new_link_review_with_files, list_new_link_review_with_policy,
+    list_new_link_review_with_scope,
 };
 pub use new_links::{
     NewLink, NewLinkScan, ProjectState, find_new_links, scan_new_links_with_scip,

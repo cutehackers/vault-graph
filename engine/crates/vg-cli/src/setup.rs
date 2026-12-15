@@ -17,6 +17,8 @@ pub(crate) const INSTALL_LINE: &str = "curl -fsSL https://raw.githubusercontent.
 const RELEASES_URL: &str =
     "https://api.github.com/repos/cutehackers/vault-graph/releases?per_page=30";
 const TAG_PREFIX: &str = "engine-v";
+const PRE_PUSH_START: &str = "# >>> vg pre-push >>>";
+const PRE_PUSH_END: &str = "# <<< vg pre-push <<<";
 
 pub(crate) const HOOKS: [(&str, &str, bool); 4] = [
     ("SessionStart", "session-start", false),
@@ -435,12 +437,70 @@ fn set_up_record_branch(store: &Store, dir: &Path, named: Option<&str>) -> anyho
     Ok(())
 }
 
+fn install_pre_push_hook(dir: &Path) -> anyhow::Result<PathBuf> {
+    let output = std::process::Command::new("git")
+        .args(["rev-parse", "--git-path", "hooks/pre-push"])
+        .current_dir(dir)
+        .output()
+        .context("cannot run git to locate hooks/pre-push")?;
+    anyhow::ensure!(
+        output.status.success(),
+        "cannot install git hook: this folder is not in a git repository"
+    );
+    let raw = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let hook_path = if Path::new(&raw).is_absolute() {
+        PathBuf::from(raw)
+    } else {
+        dir.join(raw)
+    };
+    if let Some(parent) = hook_path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("cannot create {}", parent.display()))?;
+    }
+    let block = format!(
+        "{PRE_PUSH_START}\nif command -v vg >/dev/null 2>&1; then\n  vg verify || exit 1\nfi\n{PRE_PUSH_END}"
+    );
+    let next = match std::fs::read_to_string(&hook_path) {
+        Ok(existing) => {
+            if let (Some(start), Some(end)) =
+                (existing.find(PRE_PUSH_START), existing.find(PRE_PUSH_END))
+                && start <= end
+            {
+                let after = end + PRE_PUSH_END.len();
+                format!("{}{block}{}", &existing[..start], &existing[after..])
+            } else if existing.ends_with('\n') || existing.is_empty() {
+                format!("{existing}{block}\n")
+            } else {
+                format!("{existing}\n{block}\n")
+            }
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            format!("#!/bin/sh\n\n{block}\n")
+        }
+        Err(err) => {
+            return Err(err).with_context(|| format!("cannot read {}", hook_path.display()));
+        }
+    };
+    let temp = hook_path.with_extension("vg-tmp");
+    std::fs::write(&temp, next).with_context(|| format!("cannot write {}", temp.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755))
+            .with_context(|| format!("cannot chmod {}", temp.display()))?;
+    }
+    std::fs::rename(&temp, &hook_path)
+        .with_context(|| format!("cannot write {}", hook_path.display()))?;
+    Ok(hook_path)
+}
+
 pub(crate) fn set_up(
     explicit: Option<&Path>,
     absolute: bool,
     codex: bool,
     cursor: bool,
     branch: Option<&str>,
+    git_hooks: bool,
 ) -> anyhow::Result<()> {
     let dir = find_project_dir(explicit)?;
     let binary = if absolute {
@@ -502,6 +562,13 @@ pub(crate) fn set_up(
                 dir.join(".cursor").join("mcp.json").display()
             );
         }
+    }
+    if git_hooks {
+        let hook_path = install_pre_push_hook(&dir)?;
+        println!(
+            "git hook: {} (runs `vg verify` before push; bypass once with `git push --no-verify`)",
+            hook_path.display()
+        );
     }
     match sharing {
         Sharing::Solo => println!(

@@ -314,6 +314,11 @@ fn the_terminal_shows_one_numbered_line_per_proposal_and_approves_all_but_the_na
 #[test]
 fn the_stop_hook_shows_the_same_numbered_list_once_and_work_goes_on_without_an_answer() {
     let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"block\"\n",
+    )
+    .unwrap();
     propose_ten_kinds(&Store::open(dir.path()));
     let stop = |session: &str| {
         let input = json!({ "session_id": session, "stop_hook_active": false });
@@ -1227,6 +1232,11 @@ fn make_one_fact(project: &Path) {
 #[test]
 fn a_correction_claude_did_not_record_is_brought_up_once_when_the_turn_ends() {
     let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"block\"\n",
+    )
+    .unwrap();
     make_one_fact(dir.path());
 
     let shown = say(
@@ -1275,6 +1285,11 @@ fn a_correction_claude_recorded_brings_no_reminder() {
 #[test]
 fn a_convention_the_user_states_is_brought_up_and_ordinary_prompts_are_not() {
     let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"block\"\n",
+    )
+    .unwrap();
     make_one_fact(dir.path());
 
     say(dir.path(), "s1", "우리는 npm 말고 pnpm을 써");
@@ -1303,6 +1318,11 @@ fn a_convention_the_user_states_is_brought_up_and_ordinary_prompts_are_not() {
 #[test]
 fn the_reminder_stops_after_three_in_a_session_and_can_be_turned_off() {
     let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"block\"\n",
+    )
+    .unwrap();
     make_one_fact(dir.path());
     for number in 1..=3 {
         say(
@@ -1549,6 +1569,11 @@ fn cursor_gets_the_facts_for_a_prompt_and_a_file_after_a_tool_call_and_only_once
 #[test]
 fn cursor_gets_a_waiting_list_as_a_follow_up_once_and_not_inside_a_follow_up() {
     let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"block\"\n",
+    )
+    .unwrap();
     make_one_fact(dir.path());
     let said = run_cursor_hook(
         dir.path(),

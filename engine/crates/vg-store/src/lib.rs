@@ -9,7 +9,9 @@ mod store;
 mod trace;
 
 pub use concepts::{ConceptLine, ConceptMap, is_pattern_match, read_concept_text};
-pub use config::{Config, HooksConfig, LocalConfig, TraceConfig, VaultRef};
+pub use config::{
+    Config, HooksConfig, LocalConfig, NewLinksConfig, ReviewConfig, StopMode, TraceConfig, VaultRef,
+};
 pub use error::StoreError;
 pub use graph_index::{
     BinaryGraphIndex, BundleReader, GRAPH_INDEX_FILE, GRAPH_INDEX_MAGIC, GRAPH_INDEX_VERSION,

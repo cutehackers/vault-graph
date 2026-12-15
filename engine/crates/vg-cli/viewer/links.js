@@ -19,6 +19,20 @@ async function settleNewLink(line, answer) {
   }
 }
 
+async function settleNewLinkGroup(group) {
+  if (isSaving) return;
+  isSaving = true;
+  try {
+    const answered = await request("POST", "/new-links/group", { frame: group.frame, answer: "detail" });
+    showCorrected(answered, keepSelection());
+    showToast(`${group.lines.length}건을 구현 세부로 정리했습니다`);
+  } catch (error) {
+    showToast(`저장하지 못했습니다: ${error.message}`);
+  } finally {
+    isSaving = false;
+  }
+}
+
 async function reopenNewLink(pair) {
   if (isSaving) return;
   isSaving = true;
@@ -76,8 +90,11 @@ function buildFrameGroup(group, columns, editable) {
     ...concept.lines.map(buildLineRow),
   ]);
   const head = buildElement("tr", {}, columns.map((column) => buildElement("th", {}, column)));
+  const bulk = editable && group.lines.length > 0
+    ? buildActionButton("이 그룹 모두 구현 세부", "", () => settleNewLinkGroup(group))
+    : null;
   return [
-    buildElement("h4", { class: "frameTitle" }, FRAME_NAMES[group.frame] || group.frame, buildElement("em", {}, group.lines.length)),
+    buildElement("h4", { class: "frameTitle" }, FRAME_NAMES[group.frame] || group.frame, buildElement("em", {}, group.lines.length), bulk),
     buildElement("table", {}, buildElement("thead", {}, head), buildElement("tbody", {}, body)),
   ];
 }

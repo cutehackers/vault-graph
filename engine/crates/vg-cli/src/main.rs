@@ -70,6 +70,11 @@ enum Command {
             help = "Branch whose accepted commits vg records and links to spec items. Written to `.vg/config.toml` for the whole team. Default: the branch already set, else the first of origin/HEAD, origin/main, origin/master, main, master that exists"
         )]
         branch: Option<String>,
+        #[arg(long)]
+        #[arg(
+            help = "Install a non-destructive pre-push git hook that runs `vg verify` before pushing"
+        )]
+        git_hooks: bool,
     },
     #[command(
         about = "Give vg to the team: hooks move to `.claude/settings.json`, the MCP server to `.mcp.json`, and `.vg/.gitignore` keeps only personal files out of git. The vg hooks in `.claude/settings.local.json` and the MCP server registered for this folder only are removed. Runs no git add or git commit"
@@ -609,12 +614,14 @@ fn main() -> ExitCode {
             codex,
             cursor,
             branch,
+            git_hooks,
         } => setup::set_up(
             cli.project.as_deref(),
             absolute,
             codex,
             cursor,
             branch.as_deref(),
+            git_hooks,
         ),
         Command::Share => share::share(cli.project.as_deref()),
         Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),

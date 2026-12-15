@@ -339,6 +339,11 @@ fn f1_a_term_without_a_kind_gives_the_reason_has_no_kind_after_the_terminal_bind
 fn d4_the_stop_hook_shows_a_list_of_only_concept_lines_once_a_session() {
     let dir = make_project(true);
     let root = dir.path();
+    std::fs::write(
+        root.join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"block\"\n",
+    )
+    .unwrap();
     run_ok(root, &["new-links"]);
     let first = stop(root, "s1");
     assert!(

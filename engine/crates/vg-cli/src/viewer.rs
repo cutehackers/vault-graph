@@ -385,6 +385,12 @@ struct NewLinkReopened {
     pair: String,
 }
 
+#[derive(Deserialize)]
+struct NewLinkGroupAsked {
+    frame: String,
+    answer: String,
+}
+
 struct Session<'a> {
     store: &'a Store,
     dir: PathBuf,
@@ -569,6 +575,61 @@ impl Session<'_> {
         Ok(Response::make_json(200, &self.describe_editable_graph()?))
     }
 
+    fn settle_new_link_group(&mut self, body: &[u8]) -> anyhow::Result<Response> {
+        let asked: NewLinkGroupAsked = match serde_json::from_slice(body) {
+            Ok(asked) => asked,
+            Err(err) => {
+                return Ok(Response::make_error(
+                    400,
+                    &format!("not a new-link group answer: {err}"),
+                ));
+            }
+        };
+        if asked.answer != "detail" {
+            return Ok(Response::make_error(
+                400,
+                "group settling supports only detail",
+            ));
+        }
+        if !matches!(
+            asked.frame.as_str(),
+            "outside" | "unchecked" | "inside" | "low_priority"
+        ) {
+            return Ok(Response::make_error(
+                400,
+                &format!("unknown new-link group `{}`", asked.frame),
+            ));
+        }
+        let listed = match scan_new_links(&self.dir, self.store, None)? {
+            Ok(scan) => review_new_links(self.store, &scan.links, scan.internal)?,
+            Err(reason) => return Ok(Response::make_error(409, &reason)),
+        };
+        let Some(group) = listed
+            .groups
+            .iter()
+            .find(|group| read_frame_key(group.frame) == asked.frame)
+            .filter(|group| !group.lines.is_empty())
+        else {
+            return Ok(Response::make_error(
+                409,
+                "no new links to settle in this group. Open the review page again",
+            ));
+        };
+        for line in &group.lines {
+            vg_build::settle_new_link(
+                self.store,
+                Approver::Viewer,
+                NewLinkAnswer::Detail,
+                &line.link.from,
+                &line.link.to,
+                &line.link.file,
+                &line.link.evidence,
+                "vg review open (group)",
+            )?;
+        }
+        Ok(Response::make_json(200, &self.describe_editable_graph()?))
+    }
+
     fn reopen_new_link(&mut self, body: &[u8]) -> anyhow::Result<Response> {
         let asked: NewLinkReopened = match serde_json::from_slice(body) {
             Ok(asked) => asked,
@@ -714,6 +775,7 @@ impl Session<'_> {
             _ if !self.has_token(request) => Ok(Response::make_error(403, "the token is missing")),
             ("POST", "/corrections") => self.apply(&request.body),
             ("POST", "/new-links") => self.settle_new_link(&request.body),
+            ("POST", "/new-links/group") => self.settle_new_link_group(&request.body),
             ("POST", "/new-links/reopen") => self.reopen_new_link(&request.body),
             ("DELETE", path) => match path.strip_prefix("/corrections/") {
                 Some(id) => self.take_back(id),

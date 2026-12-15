@@ -146,6 +146,7 @@ fn make_project(with_spec: bool) -> tempfile::TempDir {
     run_git(root, &["init", "-q", "-b", "main"]);
     let store = Store::open(root);
     store.init(Sharing::Team).unwrap();
+    write_file(root, ".vg/config.toml", "[hooks]\nstop_mode = \"block\"\n");
     let service = publish_kind(&store, "service");
     publish_definition(&store, "uses", &service, &service);
     for name in ["환불", "결제", "주문", "배송"] {
@@ -1339,6 +1340,11 @@ fn internal_count_is_cached_and_low_priority_and_forbidden_show_in_new_links_dif
     run_git(root, &["init", "-q", "-b", "main"]);
     let store = Store::open(root);
     store.init(Sharing::Team).unwrap();
+    write_file(
+        root,
+        ".vg/config.toml",
+        "[new_links]\nauto_detail_low_priority = false\n",
+    );
     let service = publish_kind(&store, "service");
     let ui = publish_kind(&store, "ui");
     let db = publish_kind(&store, "db");

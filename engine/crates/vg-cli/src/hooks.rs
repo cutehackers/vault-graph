@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 use serde_json::json;
 use vg_model::{IndexedAcceptanceCriterion, ToolCall, Verdict};
-use vg_store::{ChangeRecord, PromptRecord, Store, read_clock};
+use vg_store::{ChangeRecord, PromptRecord, StopMode, Store, read_clock};
 use vg_verify::{QueryContext, QueryIntentItem, QueryResult, query_file_bundles, query_graph};
 
 use crate::commands::check_and_log;
@@ -134,6 +134,7 @@ enum Answer {
     FileContext(String),
     Deny(String),
     FollowUp(String),
+    SystemNotice(String),
 }
 
 impl CursorInput {
@@ -171,6 +172,7 @@ fn format_for_claude(answer: Answer) -> String {
         .to_string(),
         Answer::Deny(reason) => format_decision("deny", &reason),
         Answer::FollowUp(reason) => json!({ "decision": "block", "reason": reason }).to_string(),
+        Answer::SystemNotice(text) => json!({ "systemMessage": text }).to_string(),
     }
 }
 
@@ -183,6 +185,7 @@ fn format_for_cursor(answer: Answer) -> String {
             "agent_message": reason,
         }),
         Answer::FollowUp(text) => json!({ "followup_message": text }),
+        Answer::SystemNotice(_) => json!({}),
     }
     .to_string()
 }
@@ -1208,9 +1211,64 @@ fn remind_to_record(store: &Store, session_id: &str) -> anyhow::Result<Option<An
     Ok(Some(Answer::FollowUp(reason)))
 }
 
+fn count_verified_new_links(store: &Store, session_id: &str) -> anyhow::Result<usize> {
+    if has_shown_the_new_links(store, session_id) {
+        return Ok(0);
+    }
+    let Some(dir) = store.locate_root().parent() else {
+        return Ok(0);
+    };
+    if !is_at_the_verified_commit(store, dir) {
+        return Ok(0);
+    }
+    let Ok(review) = crate::new_links::show_new_links(dir, store, None)? else {
+        return Ok(0);
+    };
+    let count: usize = review.groups.iter().map(|group| group.lines.len()).sum();
+    if count == 0 || !store.mark_once(session_id, NEW_LINKS_MARK)? {
+        return Ok(0);
+    }
+    Ok(count)
+}
+
+fn summarize_stop_digest(store: &Store, session_id: &str) -> anyhow::Result<Option<Answer>> {
+    let pending = vg_build::list_pending_to_ask(store, session_id)?.len();
+    let concepts = if has_a_concept_to_ask(store, session_id)? {
+        vg_build::list_batch_entries(store)?
+            .iter()
+            .filter(|entry| matches!(entry, vg_build::BatchEntry::Concept(_)))
+            .count()
+    } else {
+        0
+    };
+    let new_links = count_verified_new_links(store, session_id).unwrap_or(0);
+    let mut parts = Vec::new();
+    if pending > 0 {
+        parts.push(format!("{pending} proposal(s)"));
+    }
+    if concepts > 0 {
+        parts.push(format!("{concepts} unbound concept(s)"));
+    }
+    if new_links > 0 {
+        parts.push(format!("{new_links} new link(s)"));
+    }
+    if parts.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Answer::SystemNotice(format!(
+        "[vg] Waiting for review before PR: {}. Run `vg review open` or `vg diff`.",
+        parts.join(", ")
+    ))))
+}
+
 fn handle_stop(store: &Store, input: &HookInput) -> anyhow::Result<Option<Answer>> {
     if input.stop_hook_active {
         return Ok(None);
+    }
+    match store.read_config()?.hooks.stop_mode {
+        StopMode::Off => return Ok(None),
+        StopMode::Digest => return summarize_stop_digest(store, &input.session_id),
+        StopMode::Block => {}
     }
     if let Some(reminder) = remind_to_record(store, &input.session_id)? {
         return Ok(Some(reminder));

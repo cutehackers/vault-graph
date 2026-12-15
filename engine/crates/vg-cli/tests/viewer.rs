@@ -1320,3 +1320,47 @@ fn viewer_renders_developer_schema_labels_hierarchy_and_forbidden_relations() {
         "missing forbidden relation in payload: {relations:?}"
     );
 }
+
+#[test]
+fn viewer_group_button_settles_non_forbidden_new_link_group_as_detail() {
+    let dir = make_linked_project();
+    let review = Review::open(dir.path());
+    let before = review.read_new_links();
+    let group_frame = before["groups"][0]["frame"].as_str().unwrap().to_owned();
+    assert!(!list_listed_pairs(&before).is_empty(), "{before}");
+
+    let bad = review.post(
+        "/new-links/group",
+        &json!({ "frame": group_frame, "answer": "spec" }),
+    );
+    assert_eq!(bad.status, 400, "{}", bad.body);
+
+    let settled = review.post(
+        "/new-links/group",
+        &json!({ "frame": group_frame, "answer": "detail" }),
+    );
+    assert_eq!(settled.status, 200, "{}", settled.body);
+    let after = &settled.parse_json()["new_links"];
+    assert!(
+        !after["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|group| group["frame"] == json!(group_frame)),
+        "{after}"
+    );
+    assert!(!list_pairs_in(after, "hidden").is_empty(), "{after}");
+
+    let page = review.send(
+        "GET",
+        &format!("/?t={}", review.token),
+        &review.format_host(),
+        None,
+        "",
+    );
+    assert!(
+        page.body.contains("이 그룹 모두 구현 세부"),
+        "missing group bulk settle button"
+    );
+    review.close();
+}

@@ -41,6 +41,15 @@ pub(crate) fn format_proposal_report(report: &vg_build::ProposalReport) -> Strin
     for (id, summary) in &report.queued {
         out.push_str(&format!("  [{id}] {summary}\n"));
     }
+    if !report.auto_published.is_empty() {
+        out.push_str(&format!(
+            "Auto-published (unconfirmed): {}\n",
+            report.auto_published.len()
+        ));
+        for (id, summary) in &report.auto_published {
+            out.push_str(&format!("  [{id}] {summary}\n"));
+        }
+    }
     if !report.rejected.is_empty() {
         out.push_str(&format!("Refused: {}\n", report.rejected.len()));
         for rejected in &report.rejected {
