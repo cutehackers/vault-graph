@@ -3,7 +3,7 @@ use std::process::Command;
 
 use anyhow::Context as _;
 use vg_store::{Ontology, Store, Texts};
-use vg_verify::{IntentFinding, NewLinkReview, TraceState, read_junit_report};
+use vg_verify::{IntentFinding, NewLinkReview, ScipIndex, TraceState, read_junit_report};
 
 use crate::new_links;
 use crate::rules::{format_published, format_rule_lines};
@@ -230,7 +230,7 @@ pub(crate) fn summarize(
     }
     if with_new_links {
         let project_files = new_links::list_project_files(dir);
-        match review_new_links_since(dir, asked_base, project_files.as_deref())? {
+        match review_new_links_since(dir, asked_base, project_files.as_deref(), None)? {
             Ok(review) => write_new_link_section(&mut out, &review),
             Err(reason) => out.push_str(&format!(
                 "\n### New links outside the specs\n\nNot checked: {reason}\n"
@@ -257,8 +257,9 @@ fn review_new_links_since(
     dir: &Path,
     base: Option<&str>,
     project_files: Option<&[String]>,
+    scip: Option<&ScipIndex>,
 ) -> anyhow::Result<Result<NewLinkReview, String>> {
-    let scan = match new_links::find_new_links_since(dir, base, project_files)? {
+    let scan = match new_links::find_new_links_since_with_scip(dir, base, project_files, scip)? {
         Ok(scan) => scan,
         Err(reason) => return Ok(Err(reason)),
     };
@@ -417,6 +418,7 @@ fn print_intent_section(
     dir: &Path,
     base: Option<&str>,
     report_text: Option<&str>,
+    scip: Option<&ScipIndex>,
     folder: &TraceFolder,
 ) -> anyhow::Result<IntentOutcome> {
     let project_files = new_links::list_project_files(dir);
@@ -424,6 +426,7 @@ fn print_intent_section(
         dir,
         project_files.as_deref(),
         report_text,
+        scip,
         &new_links::find_base_commit(dir, base)
             .map(|_| new_links::read_head(dir))
             .unwrap_or_default(),
@@ -453,7 +456,7 @@ fn print_intent_section(
         println!("{line}");
     }
     if section.is_some() {
-        match review_new_links_since(dir, base, project_files.as_deref())? {
+        match review_new_links_since(dir, base, project_files.as_deref(), scip)? {
             Ok(review) => {
                 for line in list_new_link_lines(&review) {
                     println!("{line}");
@@ -475,13 +478,44 @@ fn read_test_report(path: &Path) -> anyhow::Result<String> {
     Ok(text)
 }
 
+fn load_scip_file(path: &Path) -> anyhow::Result<ScipIndex> {
+    let bytes = std::fs::read(path)
+        .with_context(|| format!("cannot read the SCIP index {}", path.display()))?;
+    ScipIndex::decode(&bytes)
+        .with_context(|| format!("{} is not a valid SCIP index", path.display()))
+}
+
+fn load_scip_index(dir: &Path, explicit: Option<&Path>) -> anyhow::Result<Option<ScipIndex>> {
+    if let Some(path) = explicit {
+        return load_scip_file(path).map(Some);
+    }
+    for candidate in [dir.join(".vg/cache/index.scip"), dir.join("index.scip")] {
+        if !candidate.is_file() {
+            continue;
+        }
+        match load_scip_file(&candidate) {
+            Ok(index) => return Ok(Some(index)),
+            Err(error) => {
+                eprintln!(
+                    "warning: ignoring unreadable SCIP index {}: {error:#}",
+                    candidate.display()
+                );
+                return Ok(None);
+            }
+        }
+    }
+    Ok(None)
+}
+
 pub(crate) fn verify(
     explicit: Option<&Path>,
     base: Option<&str>,
     test_report: Option<&Path>,
+    scip_path: Option<&Path>,
 ) -> anyhow::Result<()> {
     let report_text = test_report.map(read_test_report).transpose()?;
     let dir = setup::find_project_dir(explicit)?;
+    let scip = load_scip_index(&dir, scip_path)?;
     let store = Store::open(&dir);
     let mut report = Report::default();
     setup::check_ontology(&mut report, &store, &dir);
@@ -492,7 +526,7 @@ pub(crate) fn verify(
         println!("\n{text}");
     }
     let folder = read_trace_folder(&store, &dir)?;
-    let intent = print_intent_section(&dir, base, report_text.as_deref(), &folder)?;
+    let intent = print_intent_section(&dir, base, report_text.as_deref(), scip.as_ref(), &folder)?;
     print_trace_section(&store, &dir, &folder, &intent.findings)?;
     let failed = report.failed + intent.failed;
     anyhow::ensure!(failed == 0, "{failed} check(s) failed");

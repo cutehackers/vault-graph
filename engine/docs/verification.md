@@ -809,3 +809,57 @@ Executed against `engine/target/release/vg` in a fresh temporary git repository:
 - Adding `use crate::secret::db::read_secret;` (`service calls secret-store` with `forbidden = true` in `frame.toml`) caused `vg verify` to emit `Forbidden link	concepts:refund-service -> src/secret/db.rs	src/refund/api.rs	use crate::secret::db::read_secret;` and fail with `Intent layer: 1 failed, 0 unchecked` (exit 1).
 
 
+
+## Phase 4: Tier 2 `.scip` adapter and full `format 2` repository dogfooding (decision 0081)
+
+Measured and checked on 2026-12-15 on the development Mac (Apple Silicon) with the release build (`engine/target/release/vg`, `20,477,376 bytes` / `19.53 MiB`).
+
+### `cargo xtask measure` (30 runs after warm-up, full process startup included)
+
+| Benchmark | Phase 4 (median) | Worst of 30 | Gate |
+| --- | --- | --- | --- |
+| 200 rules / 300 facts: deny (first run `420.7 ms`) | 2.7 ms | 4.8 ms | < 300 ms |
+| 200 rules / 300 facts: allow (action matched) | 2.2 ms | 2.5 ms | < 300 ms |
+| 200 rules / 300 facts: allow (no action) | 2.5 ms | 2.9 ms | < 300 ms |
+| 10,000 entities / 1,000 rules: `ParamIsKind` deny | **2.7 ms** | 3.4 ms | ≤ 7 ms |
+| 10,000 entities / 1,000 rules: `ParamIsKind` allow | **2.7 ms** | 3.1 ms | ≤ 7 ms |
+| 10,000 entities / 1,000 rules: quoted string allow | **2.6 ms** | 2.9 ms | ≤ 7 ms |
+| 10,000 entities / 1,000 rules: nested `bash -c` deny | **2.6 ms** | 3.2 ms | ≤ 7 ms |
+| File open (10k memories + 10k intents + 5k traces): nothing named | **3.2 ms** | 3.6 ms | ≤ 10 ms |
+| File open (10k memories + 10k intents + 5k traces): first told | **3.4 ms** | 3.8 ms | ≤ 10 ms |
+| File open (10k memories + 10k intents + 5k traces): already told | **3.2 ms** | 3.4 ms | ≤ 10 ms |
+| `session-start`, tip unchanged | **17.6 ms** | 19.3 ms | ≤ 50 ms |
+| `session-start`, tip moved | **22.8 ms** | 27.0 ms | ≤ 50 ms |
+| `session-start`, tip moved + spec links | **47.7 ms** | 63.2 ms | — |
+
+### Tier 2 SCIP precision verification E2E
+
+Verified via pure-Rust `ScipIndex` unit/integration tests (`crates/vg-verify/tests/scip.rs`, 5 tests) and CLI E2E tests (`crates/vg-cli/tests/scip_verify.rs`, 2 tests):
+
+- Method call (`let _ = store.read_intent_layer();` without direct import of `src/store.rs`): `Unchecked` under Tier 1 `ast-grep`, promoted to `Convergence` with exact source-line evidence when `.vg/cache/index.scip` is auto-detected or passed via `--scip`.
+- Trait implementation (`SymbolInformation.relationships` with `is_implementation = true`): promoted from `Unchecked` to `Convergence` with the implementing definition line.
+- Indirect forbidden layer call (`verify` calling `builder.run_build()` in `build` where `frame.toml` marks `verify-layer -> build-layer` `forbidden = true`): `vg verify --scip` emitted `Forbidden link	concepts:verify -> build	src/verify.rs	let _ = builder.run_build();` and exited 1.
+- Uncovered files fall back to Tier 1 `ast-grep`; corrupt auto-discovered `.vg/cache/index.scip` warns on stderr and falls back to Tier 1; corrupt explicit `--scip` exits 1 with `not a valid SCIP index`.
+
+### Repository (`vault-graph`) `format 2` Dogfooding E2E
+
+Executed against `engine/target/release/vg` on this repository's live `.vg/ontology/` (`16` entities, `13` kinds, `17` relation schemas, `12` facts, `3` rules, `16` intent blocks in `2026-12-15-vg-v2-architecture.json`, portable `.claude/settings.json` and `.mcp.json`):
+
+- `vg doctor` (with release `vg` on `PATH`): **0 failed, 0 warning(s)**.
+- `PreToolUse` `git push --force origin main`: **Deny** via 2-level `ParamIsKind` (`main` → `git-branch` → `protected-target`); `echo "git push --force origin main"`: **Allow** (0 bytes stdout).
+- `PreToolUse` file open on `engine/crates/vg-verify/src/gate.rs`: single `query` route injected facts, invariants (`I1`–`I3`), and design relation (`M1`) in one context block.
+- `vg why engine/crates/vg-verify/src/gate.rs`: returned matching invariants, design relation, and facts read-only.
+- `vg trace record` + `vg verify`: **21 Convergence, 0 Unchecked, 0 Divergence (2 internal helper links settled as detail), 0 Failed**; `cargo xtask ci` self-check (`check_own_specs`) passed with 0 failures.
+- `vg export --turtle`: emitted `561` lines of valid Turtle with `rdfs:subClassOf` hierarchies and pre-reasoned triples (zero external RDF crates).
+
+### v1 → v2 Final Before/After Comparison
+
+| Metric / Dimension | v1 Baseline (2026-12-14) | v2 Final (Phase 4, 2026-12-15) | Delta / Notes |
+| --- | --- | --- | --- |
+| Release binary size (`vg`) | `20.94 MB` | `20.48 MB` (`19.53 MiB`) | `-0.46 MB` with `tree-sitter-bash` + pure-Rust SCIP included; `rudof`/`oxigraph`/`reasonable`/local LLM removed |
+| `PreToolUse` ontology-bound latency (10k entities / 1k rules) | `269.7 ms` (Full SHACL) | **`2.6–2.7 ms`** (`CompactGate` + `tree-sitter-bash` + `ParamIsKind`) | **~100× faster** (`≤ 7 ms` gate) |
+| File-open hook latency (10k memories + 10k intents + 5k traces) | `6.7–7.0 ms` (4 split paths) | **`3.2–3.4 ms`** (`BundleReader` single route + acceptance bundle) | **~2× faster** (`≤ 10 ms` gate) |
+| `session-start` latency (unchanged / moved / rebuilt) | `15.0 / 20.6 / 53.3 ms` | **`17.6 / 22.8 / 47.7 ms`** | Within `≤ 50 ms` ceiling |
+| Repository `.vg/ontology/` core state | 5 empty `188 B` `.ttl` headers + stale v1 `.ttl` specs | Live `format 2`: 16 entities, 13 kinds, 17 schemas, 12 facts, 3 rules, 16 intent blocks | Hollow core eliminated; CI self-check active |
+| Repository `vg verify` results | `27` Convergence / `14` Unchecked / `12` Divergence (3× noise) | **`21` Convergence / `0` Unchecked / `0` Divergence / `0` Failed** | 100% convergence on live v2 architecture spec |
+| Semantic code verification depth | Tier 1 direct imports only | Tier 1 (multi-hop re-exports, AST Drift, 3-layer noise control, JUnit 5) + Tier 2 optional pure-Rust `.scip` | Method calls, trait impls, and indirect forbidden layer calls verified |

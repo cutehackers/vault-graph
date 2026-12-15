@@ -1,0 +1,201 @@
+[[kinds]]
+id = "layer"
+label = "Architectural Layer"
+description = "Top-level architectural layer in the vg Rust workspace"
+
+[[kinds]]
+id = "crate"
+label = "Engine Crate"
+description = "Rust workspace crate under engine/crates/"
+parent = "layer"
+
+[[kinds]]
+id = "core-crate"
+label = "Core Crate"
+description = "Lower-layer data, storage, or pre-reasoning crate"
+parent = "crate"
+
+[[kinds]]
+id = "model-crate"
+label = "Model Crate"
+description = "Layer 1 pure data types and schemas with no I/O"
+parent = "core-crate"
+
+[[kinds]]
+id = "store-crate"
+label = "Store Crate"
+description = "Layer 2 format 2 file and binary index persistence crate"
+parent = "core-crate"
+
+[[kinds]]
+id = "reason-crate"
+label = "Reason Crate"
+description = "Layer 3 pure Rust deterministic pre-reasoner crate"
+parent = "core-crate"
+
+[[kinds]]
+id = "build-crate"
+label = "Build Crate"
+description = "Layer 4 proposal validation, user statements, and review crate"
+parent = "crate"
+
+[[kinds]]
+id = "verify-crate"
+label = "Verify Crate"
+description = "Layer 5 read-only rule gate, unified query, and spec verification crate"
+parent = "crate"
+
+[[kinds]]
+id = "surface-crate"
+label = "Surface Crate"
+description = "Layer 6 CLI, hooks, MCP server, and viewer crate"
+parent = "crate"
+
+[[kinds]]
+id = "module"
+label = "Core Module"
+description = "Key Rust module inside an engine crate"
+
+[[kinds]]
+id = "protected-target"
+label = "Protected Target"
+description = "Resource protected against destructive or unauthorized operations"
+
+[[kinds]]
+id = "git-branch"
+label = "Protected Git Branch"
+description = "Git branch protected against force pushes"
+parent = "protected-target"
+
+[[kinds]]
+id = "release-action"
+label = "Release Action"
+description = "Tagging or package publishing operation reserved for a person"
+
+[[relations]]
+id = "calls-surface-verify"
+predicate = "calls"
+from = "surface-crate"
+to = "verify-crate"
+description = "Surface CLI delegates checks and queries to vg-verify"
+
+[[relations]]
+id = "calls-surface-build"
+predicate = "calls"
+from = "surface-crate"
+to = "build-crate"
+description = "Surface CLI delegates proposals and review to vg-build"
+
+[[relations]]
+id = "calls-verify-store"
+predicate = "calls"
+from = "verify-crate"
+to = "store-crate"
+description = "Verify reads compiled index and originals through vg-store"
+
+[[relations]]
+id = "calls-verify-model"
+predicate = "calls"
+from = "verify-crate"
+to = "model-crate"
+description = "Verify uses shared data types from vg-model"
+
+[[relations]]
+id = "calls-build-reason"
+predicate = "calls"
+from = "build-crate"
+to = "reason-crate"
+description = "Build compiles pre-reasoned indexes through vg-reason"
+
+[[relations]]
+id = "calls-reason-store"
+predicate = "calls"
+from = "reason-crate"
+to = "store-crate"
+description = "Pre-reasoner reads originals and writes graph.idx via vg-store"
+
+[[relations]]
+id = "calls-store-model"
+predicate = "calls"
+from = "store-crate"
+to = "model-crate"
+description = "Store persists types defined in vg-model"
+
+[[relations]]
+id = "belongs-to-module-crate"
+predicate = "belongs to"
+from = "module"
+to = "crate"
+inverse = "contains"
+description = "Core module belongs to its owning engine crate"
+
+[[relations]]
+id = "uses-module-module"
+predicate = "uses"
+from = "module"
+to = "module"
+description = "Core module delegates to another module in an allowed layer"
+
+[[relations]]
+id = "forbid-verify-build"
+predicate = "depends on"
+from = "verify-crate"
+to = "build-crate"
+forbidden = true
+description = "vg-verify must never depend on vg-build"
+
+[[relations]]
+id = "forbid-verify-reason"
+predicate = "depends on"
+from = "verify-crate"
+to = "reason-crate"
+forbidden = true
+description = "vg-verify must never depend on vg-reason"
+
+[[relations]]
+id = "forbid-model-store"
+predicate = "depends on"
+from = "model-crate"
+to = "store-crate"
+forbidden = true
+description = "vg-model must never perform I/O or depend on vg-store"
+
+[[relations]]
+id = "forbid-core-verify"
+predicate = "depends on"
+from = "core-crate"
+to = "verify-crate"
+forbidden = true
+description = "Lower core crates (vg-model, vg-store, vg-reason) must never depend on vg-verify"
+
+[[relations]]
+id = "forbid-core-build"
+predicate = "depends on"
+from = "core-crate"
+to = "build-crate"
+forbidden = true
+description = "Lower core crates must never depend on vg-build"
+
+[[relations]]
+id = "forbid-core-surface"
+predicate = "depends on"
+from = "core-crate"
+to = "surface-crate"
+forbidden = true
+description = "Lower core crates must never depend on vg-cli"
+
+[[relations]]
+id = "forbid-verify-surface"
+predicate = "depends on"
+from = "verify-crate"
+to = "surface-crate"
+forbidden = true
+description = "vg-verify must never depend on vg-cli"
+
+[[relations]]
+id = "forbid-build-surface"
+predicate = "depends on"
+from = "build-crate"
+to = "surface-crate"
+forbidden = true
+description = "vg-build must never depend on vg-cli"

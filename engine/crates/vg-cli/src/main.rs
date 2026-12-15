@@ -97,6 +97,11 @@ enum Command {
             help = "JUnit XML report of a test run. A failed test named after an invariant fails the check. vg runs no tests"
         )]
         test_report: Option<PathBuf>,
+        #[arg(long)]
+        #[arg(
+            help = "SCIP index file (index.scip) for semantic method-call and trait-implementation checks. Default: auto-detects .vg/cache/index.scip or index.scip when present"
+        )]
+        scip: Option<PathBuf>,
     },
     #[command(hide = true)]
     #[command(about = "Install this binary as `vg`. The install script runs this")]
@@ -613,10 +618,15 @@ fn main() -> ExitCode {
         ),
         Command::Share => share::share(cli.project.as_deref()),
         Command::Diff { base } => gitflow::diff(cli.project.as_deref(), base.as_deref()),
-        Command::Verify { base, test_report } => gitflow::verify(
+        Command::Verify {
+            base,
+            test_report,
+            scip,
+        } => gitflow::verify(
             cli.project.as_deref(),
             base.as_deref(),
             test_report.as_deref(),
+            scip.as_deref(),
         ),
         Command::Install { bin_dir } => install::install(bin_dir),
         Command::Doctor => setup::run_doctor(cli.project.as_deref()),

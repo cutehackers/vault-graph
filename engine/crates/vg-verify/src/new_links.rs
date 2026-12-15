@@ -13,6 +13,7 @@ use crate::intent_check::{is_outside_project, list_live_items};
 use crate::new_link_review::is_forbidden_link;
 use crate::query::normalize_place;
 use crate::relation_check::read_text_file;
+use crate::scip::ScipIndex;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NewLink {
@@ -134,6 +135,7 @@ fn draw_file_arrows<R, F>(
     resolver: &ImportResolver,
     read_file: &F,
     path: &str,
+    scip: Option<&ScipIndex>,
 ) -> FileArrows
 where
     R: CodeReader,
@@ -145,10 +147,14 @@ where
     let Ok(source) = read_text_file(read_file, path) else {
         return FileArrows::default();
     };
-    reader
+    let mut drawn = reader
         .read_facts(Path::new(path), &source)
         .map(|facts| draw_arrows(resolver, path, &source, &facts))
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if let Some(scip) = scip {
+        scip.augment_arrows(path, &source, &mut drawn);
+    }
+    drawn
 }
 
 fn split_parent_and_name(path: &str) -> (&str, &str) {
@@ -317,7 +323,13 @@ where
         let mut reached = BaseReached::default();
         for base_file in files {
             let drawn = self.arrows.entry(base_file.clone()).or_insert_with(|| {
-                draw_file_arrows(self.reader, &self.resolver, &self.read_file, &base_file)
+                draw_file_arrows(
+                    self.reader,
+                    &self.resolver,
+                    &self.read_file,
+                    &base_file,
+                    None,
+                )
             });
             for arrow in &drawn.arrows {
                 reached.names.extend(self.finder.list_names(&arrow.to));
@@ -382,6 +394,25 @@ where
     F: Fn(&Path) -> io::Result<Vec<u8>>,
     G: Fn(&Path) -> io::Result<Vec<u8>>,
 {
+    scan_new_links_with_scip(layer, map, ontology, changed, now, base, reader, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn scan_new_links_with_scip<R, F, G>(
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    ontology: Option<&Ontology>,
+    changed: &[String],
+    now: ProjectState<'_, F>,
+    base: ProjectState<'_, G>,
+    reader: &R,
+    scip: Option<&ScipIndex>,
+) -> NewLinkScan
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+    G: Fn(&Path) -> io::Result<Vec<u8>>,
+{
     let known = list_spec_pairs(layer);
     let pkg_roots = collect_pkg_roots(now.files);
     let now_resolver =
@@ -419,7 +450,7 @@ where
             base_reached_by_concept.insert(from.to_owned(), reached);
         }
         let before = &base_reached_by_concept[from];
-        for arrow in draw_file_arrows(reader, &now_resolver, &now.read_file, path).arrows {
+        for arrow in draw_file_arrows(reader, &now_resolver, &now.read_file, path, scip).arrows {
             let to_concepts = finder.list_concepts(&arrow.to);
             if to_concepts.is_empty() && !is_outside_target(reader, &arrow.to) {
                 continue;

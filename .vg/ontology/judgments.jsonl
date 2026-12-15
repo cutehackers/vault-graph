@@ -1,0 +1,5 @@
+{"at":1797296400,"by":"terminal","action":"approve_rule","target":"no-force-push-protected-branch","details":{"basis":"user_stated","phase":"v2-phase4-dogfooding"}}
+{"at":1797296401,"by":"terminal","action":"approve_rule","target":"no-agent-git-tag","details":{"basis":"user_stated","phase":"v2-phase4-dogfooding"}}
+{"at":1797296402,"by":"terminal","action":"approve_rule","target":"no-agent-cargo-publish","details":{"basis":"user_stated","phase":"v2-phase4-dogfooding"}}
+{"at":1797296363,"by":"terminal","action":"new_link_detail","target":"scip -> engine/crates/vg-verify/src/code_graph.rs","details":{"evidence":"use crate::code_graph::{Arrow, FileArrows};","file":"engine/crates/vg-verify/src/scip.rs","words":"vg new-links settle"}}
+{"at":1797296363,"by":"terminal","action":"new_link_detail","target":"scip -> engine/crates/vg-verify/src/intent_check.rs","details":{"evidence":"use crate::intent_check::is_outside_project;","file":"engine/crates/vg-verify/src/scip.rs","words":"vg new-links settle"}}

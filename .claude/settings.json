@@ -1,0 +1,45 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v vg >/dev/null 2>&1 && vg hook session-start || echo '{\"systemMessage\":\"[vg] This project checks the commands of Claude against team rules with vg. vg is not installed on this machine or not on PATH, so nothing is checked. Install it with: curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh\"}'"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v vg >/dev/null 2>&1 && vg hook prompt || true"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v vg >/dev/null 2>&1 && vg hook pre-tool || true"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v vg >/dev/null 2>&1 && vg hook stop || true"
+          }
+        ]
+      }
+    ]
+  }
+}

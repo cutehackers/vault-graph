@@ -7,7 +7,8 @@ use vg_store::{ConceptMap, IntentEntry, IntentLayer};
 use crate::code_facts::{CodeReader, FileFacts, LanguageSupport};
 use crate::invariant_check::check_invariants;
 use crate::query::normalize_place;
-use crate::relation_check::{DesignRelation, check_design_relations};
+use crate::relation_check::{DesignRelation, check_design_relations_with_scip};
+use crate::scip::ScipIndex;
 use crate::test_report::{TestReportError, read_junit_report};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -363,15 +364,43 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
+    check_intent_with_scip(
+        layer,
+        map,
+        project_files,
+        reader,
+        read_file,
+        report_text,
+        commit,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn check_intent_with_scip<R, F>(
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    project_files: Option<&[String]>,
+    reader: &R,
+    read_file: F,
+    report_text: Option<&str>,
+    commit: &str,
+    scip: Option<&ScipIndex>,
+) -> Result<Vec<IntentFinding>, TestReportError>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
     let report = report_text.map(read_junit_report).transpose()?;
     let mut findings = check_intent_items(layer, reader, &read_file, commit);
-    findings.extend(check_design_relations(
+    findings.extend(check_design_relations_with_scip(
         &list_design_relations(layer),
         map,
         project_files,
         reader,
         &read_file,
         commit,
+        scip,
     ));
     findings.extend(check_invariants(
         layer,

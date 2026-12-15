@@ -7,8 +7,8 @@ use vg_build::{NewLinkAnswer, Recorded};
 use vg_model::{Approver, BlockKind, Judgment, SettledLinks, SpecBlock, SpecExport, SpecField};
 use vg_store::{Ontology, Store, format_date, read_clock};
 use vg_verify::{
-    FrameFit, NewLink, NewLinkReview, ProjectState, check_relations,
-    list_new_link_review_with_files, list_new_link_review_with_scope, scan_new_links_with_scope,
+    FrameFit, NewLink, NewLinkReview, ProjectState, ScipIndex, check_relations,
+    list_new_link_review_with_files, list_new_link_review_with_scope, scan_new_links_with_scip,
 };
 
 use crate::NewLinksAction;
@@ -242,6 +242,7 @@ fn compute_links(
     base: Option<&str>,
     project_files: Option<&[String]>,
     remembered: Option<&ShownNewLinks>,
+    scip: Option<&ScipIndex>,
 ) -> anyhow::Result<Result<NewLinkScan, String>> {
     let base = match find_base_commit(dir, base) {
         Ok(base) => base,
@@ -273,7 +274,7 @@ fn compute_links(
     let reader = load_code_reader()?;
     let reader = reader.as_ref();
     let blobs = BlobReader::open(dir);
-    let scan = scan_new_links_with_scope(
+    let scan = scan_new_links_with_scip(
         &layer,
         &map,
         Some(&ontology),
@@ -287,6 +288,7 @@ fn compute_links(
             read_file: |path: &Path| read_base_file(&blobs, &base, path),
         },
         reader,
+        scip,
     );
     Ok(Ok(NewLinkScan {
         fingerprint,
@@ -295,12 +297,13 @@ fn compute_links(
     }))
 }
 
-pub(crate) fn find_new_links_since(
+pub(crate) fn find_new_links_since_with_scip(
     dir: &Path,
     base: Option<&str>,
     project_files: Option<&[String]>,
+    scip: Option<&ScipIndex>,
 ) -> anyhow::Result<Result<NewLinkScan, String>> {
-    compute_links(dir, &Store::open(dir), base, project_files, None)
+    compute_links(dir, &Store::open(dir), base, project_files, None, scip)
 }
 
 pub(crate) fn scan_new_links(
@@ -315,6 +318,7 @@ pub(crate) fn scan_new_links(
         base,
         list_project_files(dir).as_deref(),
         Some(&remembered),
+        None,
     )
 }
 

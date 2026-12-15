@@ -1,35 +1,5 @@
-[model]
-base_url = "http://127.0.0.1:10240"
-chat_model = "mlx-community/Qwen2.5-14B-Instruct-4bit"
-embed_model = "mlx-community/bge-m3-mlx-fp16"
-timeout_secs = 600
-
-[models]
-dir = "~/llm/models"
-server_command = "mlx-omni-server"
-server_args = [
-    "--port",
-    "10240",
-]
-
-[build]
-chunk_max_chars = 1500
-chunk_min_chars = 300
-chunk_threshold = 0.45
-merge_threshold = 0.86
-ask_for_missed = false
-
-[frame]
-cluster_threshold = 0.2
-min_terms = 2
-candidates = 3
-attach_threshold = 0.45
-definition_min_count = 2
-untyped_notice = 10
-small_set = 30
-
-[vault_pages]
-describe_threshold = 0.22
-
 [hooks]
 remind_to_record = true
+
+[trace]
+branch = "main"

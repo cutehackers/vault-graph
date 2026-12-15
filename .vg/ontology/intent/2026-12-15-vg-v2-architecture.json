@@ -1,0 +1,413 @@
+{
+  "format": 1,
+  "spec": "2026-12-15-vg-v2-architecture",
+  "file": "engine/ARCHITECTURE.md",
+  "blocks": [
+    {
+      "id": "D1",
+      "kind": "D",
+      "title": "Format 2 Entity core and 4-section VGX2 binary graph index",
+      "text": "Persist originals in format 2 text files and compile a 4-section VGX2 cache/graph.idx snapshot via pure Rust pre-reasoning.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "d12e76e7",
+      "fields": [
+        {
+          "name": "by",
+          "value": "ADR 0078 / ADR 0079",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-store/src/graph_index.rs#BinaryGraphIndex",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "kind": "D",
+      "title": "Single unified query(QueryContext) memory route",
+      "text": "Serve prompt hooks, file hooks, vg why, and MCP vg_query through one unified query route over cache/graph.idx.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "f6c529c5",
+      "fields": [
+        {
+          "name": "by",
+          "value": "ADR 0079",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/query.rs#query_graph",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "D3",
+      "kind": "D",
+      "title": "Tier 2 optional pure-Rust SCIP adapter augmenting FileArrows",
+      "text": "Decode index.scip in pure Rust with zero external crates and augment Tier 1 FileArrows for method calls, trait implementations, and forbidden layer checks.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "21bf495f",
+      "fields": [
+        {
+          "name": "by",
+          "value": "ADR 0081",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/scip.rs#ScipIndex",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "I1",
+      "kind": "I",
+      "title": "Gate evaluates ParamIsKind over Bash AST and ignores quoted strings",
+      "text": "PreToolUse rule evaluation parses Bash commands with tree-sitter-bash and resolves parameters against pre-reasoned Entity kind hierarchies without matching quoted strings.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "4621657f",
+      "fields": [
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/gate.rs#Gate",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "I2",
+      "kind": "I",
+      "title": "Unified query serves prompt, entity, file, and line contexts consistently",
+      "text": "All four QueryContext variants read from the same compiled index and return consistent entities, rules, intents, and facts.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "ee8b3920",
+      "fields": [
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/query.rs#query_graph",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "I3",
+      "kind": "I",
+      "title": "ScipIndex promotes method calls and trait implementations to Convergence",
+      "text": "Optional SCIP semantic arrows promote Tier 1 Unchecked method calls and trait implementations to Convergence and catch forbidden indirect calls.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "3f807ce7",
+      "fields": [
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/scip.rs#ScipIndex",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "kind": "A",
+      "title": "ParamIsKind blocks two-hop descendant and ignores quoted strings",
+      "text": "Verify Gate blocks two-hop ParamIsKind descendants and merged aliases while allowing quoted strings.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "bcfca809",
+      "fields": [
+        {
+          "name": "covers",
+          "value": "I1",
+          "line": 0
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/tests/gate.rs",
+          "line": 0
+        },
+        {
+          "name": "evidence",
+          "value": "engine/crates/vg-verify/tests/gate.rs: param_is_kind_blocks_two_hop_descendant_and_merged_alias_while_ignoring_quoted_strings",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "A2",
+      "kind": "A",
+      "title": "Unified query consistency across contexts",
+      "text": "Verify PromptText, EntityName, FilePath, and FileLine return consistent results.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "09d23a27",
+      "fields": [
+        {
+          "name": "covers",
+          "value": "I2",
+          "line": 0
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/tests/query.rs",
+          "line": 0
+        },
+        {
+          "name": "evidence",
+          "value": "engine/crates/vg-verify/tests/query.rs: unified_query_serves_prompt_entity_file_and_line_contexts_consistently",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "A3",
+      "kind": "A",
+      "title": "SCIP method call and trait implementation convergence tests",
+      "text": "Verify SCIP decoder promotes method calls and trait implementation relationships to Convergence.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "e6f0b737",
+      "fields": [
+        {
+          "name": "covers",
+          "value": "I3",
+          "line": 0
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/tests/scip.rs",
+          "line": 0
+        },
+        {
+          "name": "evidence",
+          "value": "engine/crates/vg-verify/tests/scip.rs: method_call_converges_with_scip_and_stays_unchecked_without_it, trait_implementation_relationship_converges_with_scip",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "M1",
+      "kind": "M",
+      "title": "gate uses bash_ast",
+      "text": "gate delegates Bash command extraction to bash_ast.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "c3c5e435",
+      "fields": [
+        {
+          "name": "from",
+          "value": "gate",
+          "line": 0
+        },
+        {
+          "name": "rel",
+          "value": "uses",
+          "line": 0
+        },
+        {
+          "name": "to",
+          "value": "bash_ast",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/gate.rs",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "M2",
+      "kind": "M",
+      "title": "bash_ast owns Bash AST extraction",
+      "text": "bash_ast defines extract_bash_commands.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "cac0a43e",
+      "fields": [
+        {
+          "name": "from",
+          "value": "bash_ast",
+          "line": 0
+        },
+        {
+          "name": "rel",
+          "value": "uses",
+          "line": 0
+        },
+        {
+          "name": "to",
+          "value": "bash_ast",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/bash_ast.rs#extract_bash_commands",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "M3",
+      "kind": "M",
+      "title": "relation_check uses scip",
+      "text": "relation_check augments FileArrows with ScipIndex when available.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "8b8e2c91",
+      "fields": [
+        {
+          "name": "from",
+          "value": "relation_check",
+          "line": 0
+        },
+        {
+          "name": "rel",
+          "value": "uses",
+          "line": 0
+        },
+        {
+          "name": "to",
+          "value": "scip",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/relation_check.rs",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "M4",
+      "kind": "M",
+      "title": "new_links uses scip",
+      "text": "new_links augments working-tree FileArrows with ScipIndex when available.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "836331ee",
+      "fields": [
+        {
+          "name": "from",
+          "value": "new_links",
+          "line": 0
+        },
+        {
+          "name": "rel",
+          "value": "uses",
+          "line": 0
+        },
+        {
+          "name": "to",
+          "value": "scip",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/new_links.rs",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "M5",
+      "kind": "M",
+      "title": "scip uses query",
+      "text": "scip normalizes document paths via query::normalize_place.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "a29889f7",
+      "fields": [
+        {
+          "name": "from",
+          "value": "scip",
+          "line": 0
+        },
+        {
+          "name": "rel",
+          "value": "uses",
+          "line": 0
+        },
+        {
+          "name": "to",
+          "value": "query",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/scip.rs",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "M6",
+      "kind": "M",
+      "title": "query uses graph_index",
+      "text": "query reads RouteSection and bundles from BinaryGraphIndex.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "93dad608",
+      "fields": [
+        {
+          "name": "from",
+          "value": "query",
+          "line": 0
+        },
+        {
+          "name": "rel",
+          "value": "uses",
+          "line": 0
+        },
+        {
+          "name": "to",
+          "value": "graph_index",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/query.rs",
+          "line": 0
+        }
+      ]
+    },
+    {
+      "id": "M7",
+      "kind": "M",
+      "title": "graph_index owns VGX2 binary index",
+      "text": "graph_index implements GraphIndex and BinaryGraphIndex.",
+      "file": "engine/ARCHITECTURE.md",
+      "line": 0,
+      "hash": "13e34bc3",
+      "fields": [
+        {
+          "name": "from",
+          "value": "graph_index",
+          "line": 0
+        },
+        {
+          "name": "rel",
+          "value": "uses",
+          "line": 0
+        },
+        {
+          "name": "to",
+          "value": "graph_index",
+          "line": 0
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-store/src/graph_index.rs#BinaryGraphIndex",
+          "line": 0
+        }
+      ]
+    }
+  ]
+}
