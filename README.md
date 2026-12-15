@@ -8,15 +8,17 @@ English | [한국어](README-kr.md)
 - **Only rules block.** Facts and specs inform. Agent-proposed items block nothing until a person approves them.
 - **Git-native text originals.** Rules, entities, facts, schemas, and specs live in `.vg/ontology/` (`frame.toml`, `*.jsonl`, `intent/*.json`) and are reviewed and merged like code.
 
-## Install
+## One-shot install
 
-On a Mac with Apple Silicon:
+Run one command to install `vg` into `~/.local/bin`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh
 ```
 
-The script downloads the newest `engine-v` release, verifies its SHA-256, and installs `vg` in `~/.local/bin`. Run it again to update. To build from source instead, run `cargo xtask install` inside `engine/`.
+- On Apple Silicon Macs with a published `engine-v*` release, the script downloads the prebuilt binary and verifies its SHA-256 checksum.
+- Before a prebuilt release is published (or on Linux / Intel Mac, or with `VG_FROM_SOURCE=1`), the same command automatically falls back to building from source with `cargo` and installing `vg` in one step.
+- Run the same command again to update. If you already cloned this repository, run `cd engine && cargo xtask install`.
 
 ## Start in 5 minutes
 
@@ -57,6 +59,7 @@ vg doctor                # diagnose installation, rules, hooks, and MCP setup
 
 | Document | For |
 | --- | --- |
+| [docs/guide/index.html](docs/guide/index.html) | Interactive 4-stage visual guide (offline HTML, Korean) |
 | [engine/docs/team.md](engine/docs/team.md) | A teammate working in a repository that uses `vg` |
 | [engine/docs/adopting.md](engine/docs/adopting.md) | The person who adds `vg` to a repository and maintains its ontology and rules |
 | [engine/ARCHITECTURE.md](engine/ARCHITECTURE.md) | How the engine is built |

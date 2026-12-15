@@ -8,15 +8,17 @@
 - **막는 것은 규칙뿐입니다.** 사실과 스펙은 정보를 줄 뿐 차단하지 않습니다. 에이전트가 제안한 항목은 사람이 승인하기 전까지 아무것도 막지 않습니다.
 - **Git 친화적 텍스트 원본.** 규칙, 개체, 사실, 스키마, 스펙이 `.vg/ontology/`(`frame.toml`, `*.jsonl`, `intent/*.json`)에 저장되어 코드처럼 리뷰하고 병합합니다.
 
-## 설치
+## 원샷 설치 (One-shot install)
 
-Apple Silicon Mac에서 실행합니다.
+아래 한 줄로 `~/.local/bin/vg`를 바로 설치합니다:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh
 ```
 
-스크립트는 최신 `engine-v` 릴리즈를 내려받아 SHA-256을 확인하고 `~/.local/bin/vg`에 설치합니다. 다시 실행하면 업데이트됩니다. 소스에서 직접 빌드하려면 `engine/` 폴더에서 `cargo xtask install`을 실행하세요.
+- Apple Silicon Mac에서는 최신 `engine-v*` 릴리즈 바이너리를 내려받아 SHA-256 검증 후 설치합니다.
+- 아직 프리빌드 릴리즈가 없거나 Linux·Intel Mac 환경(또는 `VG_FROM_SOURCE=1`)에서는 같은 명령이 자동으로 `cargo` 소스 빌드·설치까지 한 번에 이어서 완료합니다.
+- 업데이트할 때도 같은 명령을 다시 실행하면 됩니다. 저장소를 이미 클론했다면 `cd engine && cargo xtask install`로 바로 설치할 수 있습니다.
 
 ## 5분 만에 시작하기
 
@@ -59,6 +61,7 @@ vg doctor                # 설치·규칙·훅·MCP 설정 진단
 
 | 문서 | 읽는 사람 |
 | --- | --- |
+| [docs/guide/index.html](docs/guide/index.html) | 실전 개발 여정 · 4단계 인터랙티브 시각화 가이드 (오프라인 HTML) |
 | [engine/docs/team.md](engine/docs/team.md) | `vg`를 쓰는 저장소에서 일하는 팀원 |
 | [engine/docs/adopting.md](engine/docs/adopting.md) | 저장소에 `vg`를 도입하고 온톨로지와 규칙을 관리하는 사람 |
 | [engine/ARCHITECTURE.md](engine/ARCHITECTURE.md) | 엔진 아키텍처와 동작 원리 |
