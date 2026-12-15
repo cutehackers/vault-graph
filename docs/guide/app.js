@@ -467,7 +467,9 @@ const GLOSSARY_ITEMS = [
   { term: "Trace Link (추적 연결)", cat: "verify", stage: "#stage-4", desc: "메인 브랜치 커밋에서 스펙 약속이 실제로 지켜진 파일·근거 줄·커밋을 묶어 둔 이력입니다. 나중에 약속이 사라지면 Drift로 알려줍니다.", meta: ".vg/ontology/trace/<spec>.jsonl · vg trace show" },
   { term: "New Link / Divergence (새 연결)", cat: "verify", stage: "#stage-4", desc: "작업 중 스펙(M)에 없던 두 개념 사이에 새로 생긴 코드 연결입니다. 내부 헬퍼와 utility/shared 저우선순위 대상은 기본 자동 접고, 금지 관계 위반은 실패 처리하며, 나머지는 뷰어 그룹 일괄 버튼이나 한 문장으로 정리합니다.", meta: "vg new-links · vg review open · config.toml" },
   { term: "SCIP (Tier 2 정밀 검증)", cat: "verify", stage: "#stage-4", desc: "프로젝트에 index.scip 파일이 있으면 vg verify가 자동으로 읽어 메서드 호출·타입 참조·인터페이스 구현까지 의미 수준으로 검증합니다.", meta: "vg verify --scip · index.scip" },
-  { term: "AST Drift (약속 이탈 감지)", cat: "verify", stage: "#stage-4", desc: "Trace에 기록된 근거가 코드에서 정말 사라졌는지 문법 구조(AST)로 확인합니다. 단순 포맷팅이나 줄바꿈 정리에는 가짜 경고를 띄우지 않습니다.", meta: "vg verify · vg doctor" }
+  { term: "AST Drift (약속 이탈 감지)", cat: "verify", stage: "#stage-4", desc: "Trace에 기록된 근거가 코드에서 정말 사라졌는지 문법 구조(AST)로 확인합니다. 단순 포맷팅이나 줄바꿈 정리에는 가짜 경고를 띄우지 않습니다.", meta: "vg verify · vg doctor" },
+  { term: "위험도 기반 자동 반영 ([review])", cat: "gate", stage: "#stage-1", desc: "config.toml에서 auto_publish_grounded_entities / auto_publish_fitting_facts를 켜면 원문 인용과 스키마에 정확히 맞는 개체·사실만 미확인(confirmed=false)으로 즉시 반영해 사후 검수할 수 있습니다. 차단 규칙(Rule)·금지 관계·타입 변경·병합은 어떤 설정에서도 반드시 사람 승인을 거칩니다.", meta: ".vg/config.toml · vg diff · vg review open" },
+  { term: "pre-push 자동 검증 (--git-hooks)", cat: "verify", stage: "#stage-4", desc: "vg setup --git-hooks를 실행하면 기존 훅을 보존한 채 .git/hooks/pre-push에 vg verify 블록을 추가해, 원격 푸시 전에 스펙·금지 관계 위반을 자동으로 막아 줍니다(1회 우회: git push --no-verify).", meta: "vg setup --git-hooks · .git/hooks/pre-push" }
 ];
 
 function createEl(tag, attrs, ...children) {
