@@ -939,7 +939,11 @@ fn a4_test_name_starting_with_the_id_converges() {
     assert_eq!(finding.spec, REFUND_SPEC);
     assert_eq!(finding.block, "I3");
     assert_eq!(finding.file, CHECK_FILE);
-    assert_eq!(finding.evidence, "fn i3_refund_never_exceeds_payment() {");
+    assert_eq!(
+        finding.evidence,
+        "fn i3_refund_never_exceeds_payment() { (이름만 확인; --test-report 없음)"
+    );
+    assert_eq!(finding.line, "fn i3_refund_never_exceeds_payment() {");
     assert_eq!(finding.commit, COMMIT);
 }
 
@@ -989,7 +993,11 @@ fn a4_id_in_a_helper_function_is_absence_and_in_a_test_converges() {
     let test = run_parsed_invariant(&reader, "#[test]\nfn i3_refund_caps() {}\n");
     assert_eq!(test.verdict, IntentVerdict::Convergence, "{test:?}");
     assert_eq!(test.file, CHECK_FILE);
-    assert_eq!(test.evidence, "fn i3_refund_caps() {}");
+    assert_eq!(
+        test.evidence,
+        "fn i3_refund_caps() {} (이름만 확인; --test-report 없음)"
+    );
+    assert_eq!(test.line, "fn i3_refund_caps() {}");
 }
 
 #[test]
@@ -1031,7 +1039,7 @@ func TestRefund(t *testing.T) {
     assert_eq!(finding.file, check);
     assert_eq!(
         finding.evidence,
-        "t.Run(\"I-3 refund never exceeds\", func(t *testing.T) {"
+        "t.Run(\"I-3 refund never exceeds\", func(t *testing.T) { (이름만 확인; --test-report 없음)"
     );
 }
 
@@ -1173,7 +1181,11 @@ fn d22_names_of_each_language_shape_converge() {
     ] {
         let finding = run_one_invariant(&format!("{line}\n"), &[(0, name)], None);
         assert_eq!(finding.verdict, IntentVerdict::Convergence, "{line}");
-        assert_eq!(finding.evidence, line);
+        assert_eq!(
+            finding.evidence,
+            format!("{line} (이름만 확인; --test-report 없음)")
+        );
+        assert_eq!(finding.line, line);
     }
 }
 
@@ -1223,7 +1235,10 @@ fn d22_findings_keep_the_first_line_and_count_the_rest() {
         None,
     );
     assert_eq!(finding.verdict, IntentVerdict::Convergence);
-    assert_eq!(finding.evidence, "fn i3_refund_caps() {} 외 2개");
+    assert_eq!(
+        finding.evidence,
+        "fn i3_refund_caps() {} 외 2개 (이름만 확인; --test-report 없음)"
+    );
 }
 
 #[test]
@@ -1340,7 +1355,10 @@ fn a13_slug_before_the_id_settles_the_overlap() {
     assert_eq!(findings.len(), 2, "{findings:?}");
     let refund = find_spec(&findings, REFUND_SPEC);
     assert_eq!(refund.verdict, IntentVerdict::Convergence);
-    assert_eq!(refund.evidence, "fn refund_i3_caps() {}");
+    assert_eq!(
+        refund.evidence,
+        "fn refund_i3_caps() {} (이름만 확인; --test-report 없음)"
+    );
     let ledger = find_spec(&findings, LEDGER_SPEC);
     assert_eq!(ledger.verdict, IntentVerdict::Absence);
     assert!(!ledger.evidence.contains("후보"), "{}", ledger.evidence);

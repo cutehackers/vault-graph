@@ -154,27 +154,39 @@ pub(crate) fn fold_name(text: &str) -> String {
         .collect()
 }
 
-fn strip_report_suffix(name: &str) -> &str {
-    let name = name.trim_end();
-    for (open, close) in [('[', ']'), ('(', ')')] {
-        if name.ends_with(close)
-            && let Some(at) = name.rfind(open)
-        {
-            return &name[..at];
+fn strip_report_suffix(mut name: &str) -> &str {
+    loop {
+        name = name.trim_end();
+        let mut stripped = false;
+        for (open, close) in [('[', ']'), ('(', ')')] {
+            if name.ends_with(close)
+                && let Some(at) = name.rfind(open)
+            {
+                name = &name[..at];
+                stripped = true;
+                break;
+            }
         }
-    }
-    if let Some(at) = name.rfind('#') {
-        let tail = &name[at + 1..];
-        if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) {
-            return &name[..at];
+        if stripped {
+            continue;
         }
+        if let Some(at) = name.rfind('#') {
+            let tail = &name[at + 1..];
+            if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) {
+                name = &name[..at];
+                continue;
+            }
+        }
+        return name;
     }
-    name
 }
 
 fn is_same_test(case_name: &str, code_name: &str) -> bool {
+    let case = fold_name(strip_report_suffix(case_name));
     let code = fold_name(code_name);
-    !code.is_empty() && fold_name(strip_report_suffix(case_name)).ends_with(&code)
+    let stripped = fold_name(strip_report_suffix(code_name));
+    (!code.is_empty() && case.ends_with(&code))
+        || (!stripped.is_empty() && case.ends_with(&stripped))
 }
 
 fn strip_test_prefix(name: &str) -> &str {
@@ -953,7 +965,13 @@ fn judge(
     } else if let Some(first) = invariant.lines.first() {
         let (verdict, evidence) = match report {
             Some(report) => judge_with_report(invariant, report),
-            None => (IntentVerdict::Convergence, describe_first_line(invariant)),
+            None => (
+                IntentVerdict::Convergence,
+                format!(
+                    "{} (이름만 확인; --test-report 없음)",
+                    describe_first_line(invariant)
+                ),
+            ),
         };
         (verdict, first.path.clone(), evidence)
     } else if let Some((path, _)) = invariant.unparsed.first() {

@@ -684,7 +684,7 @@ fn doctor_tells_drift_in_one_warning_with_the_first_three_and_fails_nothing_more
     for name in ["one", "two", "three", "four"] {
         std::fs::write(
             dir.path().join(format!("src/{name}.rs")),
-            format!("pub fn {name}(amount: u64) {{}}\n"),
+            format!("pub fn {name}_v2() {{}}\n"),
         )
         .unwrap();
     }

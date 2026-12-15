@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use vg_model::{
     ActionDefinition, ActionId, Basis, CompiledGraph, Constraint, Contradiction, Entity,
     EntityBundle, EntityId, EntitySpan, Evidence, Fact, FileIntentBundle, FileIntentSpan,
-    GateSection, IndexedIntentItem, IndexedIntentShown, InferredTriple, KindId, MemorySection,
-    RouteSection, Rule, RuleId, Source, Triple, VaultPage,
+    GateSection, IndexedAcceptanceCriterion, IndexedCoveredInvariant, IndexedIntentItem,
+    IndexedIntentShown, InferredTriple, KindId, MemorySection, RouteSection, Rule, RuleId, Source,
+    Triple, VaultPage,
 };
 use vg_store::{BinaryGraphIndex, GRAPH_INDEX_FILE, GraphIndex as _};
 use vg_verify::{QueryContext, query_file_bundles, query_graph};
@@ -114,6 +115,7 @@ fn make_compiled_fixture() -> CompiledGraph {
         title: "Invoices are idempotent".into(),
         by: "person".into(),
         source: "docs/specs/billing.html".into(),
+        place: String::new(),
         evidence_line: "pub fn charge() {}".into(),
         commit: "a".repeat(40),
         other_files: Vec::new(),
@@ -187,6 +189,7 @@ fn make_compiled_fixture() -> CompiledGraph {
     };
     let intent_bundle = FileIntentBundle {
         items: vec![shown_intent.clone()],
+        acceptance: Vec::new(),
     };
 
     let mut blob = Vec::new();
@@ -316,4 +319,102 @@ fn unified_query_serves_prompt_entity_file_and_line_contexts_consistently() {
     assert_eq!(fast_file.pages, by_file.pages);
     assert_eq!(fast_file.intents.len(), 1);
     assert_eq!(fast_file.intents[0].block, "I1");
+    assert!(fast_file.acceptance.is_empty());
+}
+
+#[test]
+fn query_file_bundles_and_query_graph_return_acceptance_for_test_files_only() {
+    let criterion = IndexedAcceptanceCriterion {
+        iri: "urn:vg:intent:2026-12-10-billing-a4".into(),
+        spec: "2026-12-10-billing".into(),
+        block: "A4".into(),
+        title: "Verify invoice idempotency".into(),
+        prefix: "a4_".into(),
+        invariants: vec![IndexedCoveredInvariant {
+            block: "I1".into(),
+            title: "Invoices are idempotent".into(),
+            prefix: "i1_".into(),
+        }],
+    };
+    let test_bundle = FileIntentBundle {
+        items: Vec::new(),
+        acceptance: vec![criterion.clone()],
+    };
+    let bytes = postcard::to_allocvec(&test_bundle).unwrap();
+    let len = u32::try_from(bytes.len()).unwrap();
+
+    let route = RouteSection {
+        entity_names: Vec::new(),
+        entity_spans: Vec::new(),
+        file_entities: Vec::new(),
+        file_intents: vec![FileIntentSpan {
+            path: "tests/billing_test.rs".into(),
+            offset: 0,
+            len,
+        }],
+    };
+    let mut file_acceptance = BTreeMap::new();
+    file_acceptance.insert("tests/billing_test.rs".into(), vec![criterion.clone()]);
+    let memory = MemorySection {
+        file_acceptance,
+        ..MemorySection::default()
+    };
+    let compiled = CompiledGraph {
+        fingerprint: 101,
+        gate: GateSection::default(),
+        route,
+        bundles: bytes,
+        memory,
+        report: vg_model::InferenceReport::default(),
+    };
+
+    let by_file = query_graph(
+        &compiled.gate,
+        &compiled.memory,
+        &QueryContext::FilePath {
+            path: "tests/billing_test.rs".into(),
+            is_write: true,
+        },
+    );
+    assert!(!by_file.is_empty());
+    assert!(by_file.has_memory_items());
+    assert_eq!(by_file.acceptance, vec![criterion.clone()]);
+
+    let by_line = query_graph(
+        &compiled.gate,
+        &compiled.memory,
+        &QueryContext::FileLine {
+            path: "tests/billing_test.rs".into(),
+            line: 1,
+            definitions: Vec::new(),
+            commit: None,
+        },
+    );
+    assert_eq!(by_line.acceptance, vec![criterion.clone()]);
+
+    let other_file = query_graph(
+        &compiled.gate,
+        &compiled.memory,
+        &QueryContext::FilePath {
+            path: "src/billing.rs".into(),
+            is_write: false,
+        },
+    );
+    assert!(other_file.acceptance.is_empty());
+
+    let dir = tempfile::tempdir().unwrap();
+    let index = BinaryGraphIndex::make(dir.path().join(GRAPH_INDEX_FILE));
+    index.write_compiled(&compiled).unwrap();
+    let mut reader = index.open_bundle_reader_if_current(101).unwrap().unwrap();
+    let fast_test = query_file_bundles(
+        &mut reader,
+        "tests/billing_test.rs",
+        "tests/billing_test.rs",
+        |_| true,
+    )
+    .unwrap();
+    assert_eq!(fast_test.acceptance, vec![criterion]);
+    let fast_other =
+        query_file_bundles(&mut reader, "src/other.rs", "src/other.rs", |_| true).unwrap();
+    assert!(fast_other.acceptance.is_empty());
 }

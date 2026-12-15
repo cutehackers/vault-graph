@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use vg_model::{KindId, SettledLinks};
+use vg_model::{Entity, KindId, SettledLinks};
 use vg_store::{ConceptMap, IntentLayer, Ontology};
 
 use crate::intent::find_entity;
@@ -17,6 +17,7 @@ pub enum FrameFit {
     Outside,
     Unchecked,
     Inside,
+    LowPriority,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,7 +48,37 @@ pub struct NewLinkReview {
     pub groups: Vec<ReviewGroup>,
     pub waiting: Vec<SettledPair>,
     pub hidden: usize,
+    pub internal: usize,
+    pub forbidden: Vec<NewLink>,
     pub unmapped: Vec<SettledPair>,
+}
+
+pub(crate) fn resolve_link_entity<'a>(ontology: &'a Ontology, target: &str) -> Option<&'a Entity> {
+    find_entity(ontology, target).or_else(|| ontology.find_anchored_entity(target))
+}
+
+pub(crate) fn is_forbidden_link(ontology: &Ontology, from: &str, to: &str) -> bool {
+    let (Some(from_entity), Some(to_entity)) = (
+        resolve_link_entity(ontology, from),
+        resolve_link_entity(ontology, to),
+    ) else {
+        return false;
+    };
+    let from_kinds = ontology.list_expanded_kinds_of(&from_entity.id);
+    let to_kinds = ontology.list_expanded_kinds_of(&to_entity.id);
+    ontology.relation_schemas.iter().any(|schema| {
+        schema.forbidden && from_kinds.contains(&schema.from) && to_kinds.contains(&schema.to)
+    })
+}
+
+fn is_low_priority_target(ontology: &Ontology, to: &str) -> bool {
+    let Some(entity) = resolve_link_entity(ontology, to) else {
+        return false;
+    };
+    ontology
+        .list_expanded_kinds_of(&entity.id)
+        .iter()
+        .any(|kind| matches!(kind.read_text(), "utility" | "shared"))
 }
 
 fn find_kinds(ontology: &Ontology, concept: &str) -> Result<Vec<KindId>, String> {
@@ -62,6 +93,9 @@ fn find_kinds(ontology: &Ontology, concept: &str) -> Result<Vec<KindId>, String>
 }
 
 fn judge_frame(ontology: &Ontology, link: &NewLink) -> (FrameFit, Vec<String>) {
+    if is_low_priority_target(ontology, &link.to) {
+        return (FrameFit::LowPriority, Vec::new());
+    }
     match (
         find_kinds(ontology, &link.from),
         find_kinds(ontology, &link.to),
@@ -148,7 +182,7 @@ pub fn list_new_link_review(
     layer: &IntentLayer,
     map: &ConceptMap,
 ) -> NewLinkReview {
-    list_new_link_review_with_files(links, ontology, settled, layer, map, &|_| false)
+    list_new_link_review_with_scope(links, ontology, settled, layer, map, &|_| false, 0)
 }
 
 #[must_use]
@@ -160,12 +194,36 @@ pub fn list_new_link_review_with_files(
     map: &ConceptMap,
     is_file: &dyn Fn(&str) -> bool,
 ) -> NewLinkReview {
+    list_new_link_review_with_scope(links, ontology, settled, layer, map, is_file, 0)
+}
+
+#[must_use]
+pub fn list_new_link_review_with_scope(
+    links: &[NewLink],
+    ontology: &Ontology,
+    settled: &SettledLinks,
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    is_file: &dyn Fn(&str) -> bool,
+    internal: usize,
+) -> NewLinkReview {
+    let mut forbidden = Vec::new();
+    let mut allowed_links = Vec::new();
+    for link in links {
+        if is_forbidden_link(ontology, &link.from, &link.to) {
+            forbidden.push(link.clone());
+        } else {
+            allowed_links.push(link.clone());
+        }
+    }
+    forbidden.sort();
+    forbidden.dedup();
     let approved = list_spec_pairs(layer);
     let detail = order_settled(&settled.detail);
     let waiting = order_settled(&settled.waiting);
     let mut hidden = 0;
     let mut judged = Vec::new();
-    for (key, link) in list_unique_links(links) {
+    for (key, link) in list_unique_links(&allowed_links) {
         if approved.contains(&key) || waiting.contains_key(&key) {
             continue;
         }
@@ -201,6 +259,8 @@ pub fn list_new_link_review_with_files(
         groups: number_groups(judged),
         waiting: waiting_lines,
         hidden,
+        internal,
+        forbidden,
         unmapped,
     }
 }

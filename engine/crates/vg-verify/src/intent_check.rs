@@ -14,6 +14,7 @@ use crate::test_report::{TestReportError, read_junit_report};
 pub enum IntentVerdict {
     Absence,
     InvariantViolation,
+    ForbiddenLink,
     Convergence,
     Unchecked,
 }
@@ -24,6 +25,7 @@ impl IntentVerdict {
         match self {
             Self::Absence => "Absence",
             Self::InvariantViolation => "Invariant violation",
+            Self::ForbiddenLink => "Forbidden link",
             Self::Convergence => "Convergence",
             Self::Unchecked => "Unchecked",
         }
@@ -31,7 +33,10 @@ impl IntentVerdict {
 
     #[must_use]
     pub fn is_failure(self) -> bool {
-        matches!(self, Self::Absence | Self::InvariantViolation)
+        matches!(
+            self,
+            Self::Absence | Self::InvariantViolation | Self::ForbiddenLink
+        )
     }
 }
 

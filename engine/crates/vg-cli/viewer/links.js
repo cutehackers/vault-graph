@@ -2,6 +2,7 @@ const FRAME_NAMES = {
   outside: "틀에 없음",
   unchecked: "틀 확인 못 함",
   inside: "틀에 있음",
+  low_priority: "유틸리티 / 공유 (저우선순위)",
 };
 
 async function settleNewLink(line, answer) {
@@ -97,6 +98,10 @@ function renderNewLinks() {
   const groups = found.groups || [];
   if (!groups.length) parts.push(buildElement("h4", { class: "frameTitle" }, "새 연결"), buildElement("div", { class: "more" }, "정리할 새 연결이 없습니다."));
   for (const group of groups) parts.push(...buildFrameGroup(group, withActions(["연결", "파일", "근거 줄", "까닭"]), editable));
+  const forbidden = found.forbidden || [];
+  if (forbidden.length) {
+    parts.push(...buildPlainTable("금지된 연결 (프레임 위반)", ["연결", "파일", "근거 줄"], forbidden.map((link) => [link.pair, link.file, link.evidence]), ""));
+  }
   const pairRows = (pairs) => pairs.map((pair) => [pair.pair, editable && buildReopenAction(pair)]);
   const reopenColumns = (columns) => (editable ? [...columns, "되돌리기"] : columns);
   parts.push(

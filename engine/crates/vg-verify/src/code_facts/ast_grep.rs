@@ -19,8 +19,9 @@ use ast_grep_outline::options::{
 use super::kinds;
 use super::targets;
 use super::{
-    CodeReadError, CodeReader, Definition, DefinitionScope, FileFacts, LANGUAGE_TABLES,
-    LanguageSupport, LanguageTable, Link, LinkKind, NameAt, OutlineRulesError, TestNameRule,
+    CodeReadError, CodeReader, Definition, DefinitionScope, FileFacts, ImportSyntax,
+    LANGUAGE_TABLES, LanguageSupport, LanguageTable, Link, LinkKind, NameAt, OutlineRulesError,
+    ReExport, TestNameRule,
 };
 
 type SyntaxNode<'tree> = Node<'tree, StrDoc<SupportLang>>;
@@ -37,8 +38,9 @@ struct ParserLanguage {
 }
 
 const PARSED_LIMIT: usize = 4096;
+const PACKAGE_INIT_FILE: &str = "__init__.py";
 
-type ParsedKey = (&'static str, usize, u64);
+type ParsedKey = (&'static str, bool, usize, u64);
 
 pub struct AstGrepReader {
     languages: Vec<ParserLanguage>,
@@ -170,8 +172,12 @@ impl CodeReader for AstGrepReader {
 
     fn read_facts(&self, path: &Path, source: &str) -> Result<FileFacts, CodeReadError> {
         let parser_language = self.find_parser_language(path)?;
+        let is_package_init = path
+            .file_name()
+            .is_some_and(|name| name == PACKAGE_INIT_FILE);
         let key = (
             parser_language.table.name,
+            is_package_init,
             source.len(),
             hash_source(source),
         );
@@ -189,7 +195,8 @@ impl CodeReader for AstGrepReader {
             has_syntax_error: top.get_inner_node().has_error(),
             ..FileFacts::default()
         };
-        let name_lines = collect_tree_facts(&top, parser_language.table, &mut facts);
+        let name_lines =
+            collect_tree_facts(&top, parser_language.table, is_package_init, &mut facts);
         for item in parser_language.outline.extract(top.clone()) {
             if item.is_import {
                 continue;
@@ -287,9 +294,90 @@ fn read_text_without_comments(node: &SyntaxNode<'_>) -> String {
     kinds::join_words(&kept)
 }
 
+fn collect_script_reexports(
+    node: &SyntaxNode<'_>,
+    line: usize,
+    end_line: usize,
+    reexports: &mut Vec<ReExport>,
+) {
+    let Some(source_node) = node.field(kinds::SOURCE_FIELD) else {
+        return;
+    };
+    let target = trim_title(&source_node);
+    if target.is_empty() {
+        return;
+    }
+    if let Some(namespace) = node
+        .children()
+        .find(|child| child.kind() == "namespace_export")
+        && let Some(name) = namespace
+            .children()
+            .find(|child| child.kind() == "identifier")
+            .map(|child| child.text().to_string())
+    {
+        reexports.push(ReExport {
+            line,
+            end_line,
+            exported_name: name,
+            source_name: "*".to_owned(),
+            target,
+            is_wildcard: true,
+        });
+        return;
+    }
+    if let Some(clause) = node
+        .children()
+        .find(|child| child.kind() == "export_clause")
+    {
+        for specifier in clause
+            .children()
+            .filter(|child| child.kind() == "export_specifier")
+        {
+            let name = specifier
+                .field("name")
+                .or_else(|| {
+                    specifier
+                        .children()
+                        .find(|child| !matches!(child.kind().as_ref(), "type" | "as"))
+                })
+                .map(|child| child.text().to_string());
+            let Some(source_name) = name else {
+                continue;
+            };
+            let alias = specifier
+                .field("alias")
+                .map(|child| child.text().to_string());
+            let exported_name = alias.unwrap_or_else(|| source_name.clone());
+            reexports.push(ReExport {
+                line,
+                end_line,
+                exported_name,
+                source_name,
+                target: target.clone(),
+                is_wildcard: false,
+            });
+        }
+        return;
+    }
+    if node
+        .children()
+        .any(|child| child.kind() == "*" || child.text() == "*")
+    {
+        reexports.push(ReExport {
+            line,
+            end_line,
+            exported_name: "*".to_owned(),
+            source_name: "*".to_owned(),
+            target,
+            is_wildcard: true,
+        });
+    }
+}
+
 fn collect_tree_facts(
     top: &SyntaxNode<'_>,
     table: &LanguageTable,
+    is_package_init: bool,
     facts: &mut FileFacts,
 ) -> NameLines {
     let mut name_lines = NameLines::new();
@@ -324,8 +412,35 @@ fn collect_tree_facts(
                 end_line,
                 kind: LinkKind::Import,
                 targets: targets::read_import_targets(table.import_syntax, &text, depth),
-                text,
+                text: text.clone(),
             });
+            match table.import_syntax {
+                ImportSyntax::RustUse
+                    if kind == "use_declaration"
+                        && node
+                            .children()
+                            .any(|child| child.kind() == "visibility_modifier") =>
+                {
+                    facts
+                        .reexports
+                        .extend(targets::read_rust_reexports(&text, depth, line, end_line));
+                }
+                ImportSyntax::Quoted if kind == "export_statement" => {
+                    collect_script_reexports(&node, line, end_line, &mut facts.reexports);
+                }
+                ImportSyntax::PythonImport
+                    if is_package_init
+                        && matches!(
+                            kind.as_ref(),
+                            "import_from_statement" | "import_statement"
+                        ) =>
+                {
+                    facts
+                        .reexports
+                        .extend(targets::read_python_reexports(&text, line, end_line));
+                }
+                _ => {}
+            }
         }
         if table.definition_kinds.contains(&kind.as_ref())
             && let Some(name) = node.field("name")

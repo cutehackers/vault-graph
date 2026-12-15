@@ -29,7 +29,7 @@ fn read_needles(target: &str) -> Vec<String> {
     needles
 }
 
-fn find_evidence(lines: &[&str], link: &Link, target: &str) -> String {
+pub(crate) fn find_evidence(lines: &[&str], link: &Link, target: &str) -> String {
     let span: Vec<&str> = lines
         .iter()
         .take(link.end_line.max(link.line) + 1)

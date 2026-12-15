@@ -616,6 +616,7 @@ impl GraphReasoner {
         };
 
         let file_intent_shown = bundles::build_file_intent_shown(intents, observed_links, traces);
+        let file_acceptance = bundles::build_file_acceptance(intents);
         let (route, blob) = bundles::build_route_and_bundles(&bundles::BundleInputs {
             ontology,
             redirects: &redirects,
@@ -625,6 +626,7 @@ impl GraphReasoner {
             contradictions: &contradictions,
             vault_pages,
             file_intent_shown: &file_intent_shown,
+            file_acceptance: &file_acceptance,
         });
 
         for edges in entity_relations.values_mut() {
@@ -666,6 +668,7 @@ impl GraphReasoner {
             file_entities,
             file_intents,
             file_intent_shown,
+            file_acceptance,
         };
 
         Ok(CompiledGraph {
@@ -1241,5 +1244,118 @@ mod tests {
                 .iter()
                 .any(|c| c.kind == "conflicting_facts")
         );
+    }
+
+    #[test]
+    fn builds_file_acceptance_and_route_spans_for_live_check_files_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path());
+        store.init(Sharing::Team).unwrap();
+
+        let mut layer = IntentLayer::default();
+        layer.items.push(vg_store::IntentEntry {
+            iri: "urn:vg:intent:2026-12-10-refund-i1".into(),
+            spec: "2026-12-10-refund".into(),
+            block: "I1".into(),
+            kind: "I".into(),
+            title: "Old invariant".into(),
+            ..vg_store::IntentEntry::default()
+        });
+        layer.items.push(vg_store::IntentEntry {
+            iri: "urn:vg:intent:2026-12-10-refund-i3".into(),
+            spec: "2026-12-10-refund".into(),
+            block: "I3".into(),
+            kind: "I".into(),
+            title: "Refund never exceeds payment".into(),
+            supersedes: vec!["urn:vg:intent:2026-12-10-refund-i1".into()],
+            ..vg_store::IntentEntry::default()
+        });
+        layer.items.push(vg_store::IntentEntry {
+            iri: "urn:vg:intent:2026-12-10-refund-a4".into(),
+            spec: "2026-12-10-refund".into(),
+            block: "A4".into(),
+            kind: "A".into(),
+            title: "Verify refund caps".into(),
+            covers: vec![
+                "urn:vg:intent:2026-12-10-refund-i1".into(),
+                "urn:vg:intent:2026-12-10-refund-i3".into(),
+            ],
+            checks: vec![
+                "./tests/refund_test.rs#i3_refund_caps".into(),
+                "cargo test --test refund".into(),
+                "../outside/test.rs".into(),
+            ],
+            ..vg_store::IntentEntry::default()
+        });
+        layer.items.push(vg_store::IntentEntry {
+            iri: "urn:vg:intent:2026-12-10-refund-a5".into(),
+            spec: "2026-12-10-refund".into(),
+            block: "A5".into(),
+            kind: "A".into(),
+            title: "Manual check".into(),
+            covers: vec!["urn:vg:intent:2026-12-10-refund-i3".into()],
+            checks: vec!["수동: inspect UI".into(), "tests/manual.rs".into()],
+            ..vg_store::IntentEntry::default()
+        });
+        layer.items.push(vg_store::IntentEntry {
+            iri: "urn:vg:intent:2026-12-10-refund-a1".into(),
+            spec: "2026-12-10-refund".into(),
+            block: "A1".into(),
+            kind: "A".into(),
+            title: "Superseded check".into(),
+            covers: vec!["urn:vg:intent:2026-12-10-refund-i3".into()],
+            checks: vec!["tests/old.rs".into()],
+            ..vg_store::IntentEntry::default()
+        });
+        layer.items.push(vg_store::IntentEntry {
+            iri: "urn:vg:intent:2026-12-10-refund-a2".into(),
+            spec: "2026-12-10-refund".into(),
+            block: "A2".into(),
+            kind: "A".into(),
+            title: "Replacement check".into(),
+            supersedes: vec!["urn:vg:intent:2026-12-10-refund-a1".into()],
+            checks: vec!["tests/new_check.rs".into()],
+            ..vg_store::IntentEntry::default()
+        });
+
+        let compiled = GraphReasoner
+            .compile(&Ontology::default(), &layer, &[], &[], 77)
+            .unwrap();
+        assert_eq!(compiled.memory.file_acceptance.len(), 2);
+        assert!(
+            compiled
+                .memory
+                .file_acceptance
+                .contains_key("tests/refund_test.rs")
+        );
+        assert!(
+            compiled
+                .memory
+                .file_acceptance
+                .contains_key("tests/new_check.rs")
+        );
+        assert!(!compiled.memory.file_acceptance.contains_key("tests/old.rs"));
+        assert!(
+            !compiled
+                .memory
+                .file_acceptance
+                .contains_key("tests/manual.rs")
+        );
+
+        let criteria = &compiled.memory.file_acceptance["tests/refund_test.rs"];
+        assert_eq!(criteria.len(), 1);
+        assert_eq!(criteria[0].block, "A4");
+        assert_eq!(criteria[0].prefix, "a4_");
+        assert_eq!(criteria[0].invariants.len(), 1);
+        assert_eq!(criteria[0].invariants[0].block, "I3");
+        assert_eq!(criteria[0].invariants[0].prefix, "i3_");
+
+        let route_paths: Vec<&str> = compiled
+            .route
+            .file_intents
+            .iter()
+            .map(|span| span.path.as_str())
+            .collect();
+        assert_eq!(route_paths, ["tests/new_check.rs", "tests/refund_test.rs"]);
     }
 }

@@ -1,12 +1,12 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::Path;
 use std::rc::Rc;
 
 use vg_store::{ConceptLine, ConceptMap, is_pattern_match};
 
-use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, Link, LinkKind};
-use crate::code_graph::{FileArrows, draw_arrows};
+use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, Link, LinkKind, ReExport};
+use crate::code_graph::{FileArrows, draw_arrows, find_evidence};
 use crate::import_resolve::{ImportResolver, Resolution};
 use crate::intent_check::{
     FileText, IntentFinding, IntentVerdict, ProjectReading, describe_intent_file,
@@ -23,6 +23,12 @@ const PATH_SEPARATOR: &str = "::";
 const SHORTEST_REACHED_NAME: usize = 4;
 
 const EXTENSION_KIND: &str = "impl";
+
+const MAX_REEXPORT_HOPS: usize = 32;
+
+const MAX_REEXPORT_VISITS: usize = 256;
+
+const SCRIPT_EXTENSIONS: &[&str] = &["ts", "tsx", "cts", "mts", "js", "jsx", "mjs", "cjs"];
 
 const NOT_LISTED: &str = "git cannot list the project files here, so the concept map and design relations are not checked";
 
@@ -227,15 +233,34 @@ impl FileView {
             .map(|arrow| arrow.to.clone())
     }
 
-    fn has_arrow_naming(&self, files: &[String], name: &str) -> bool {
-        self.drawn.arrows.iter().any(|arrow| {
-            let last = arrow
-                .target
-                .rsplit(|c: char| !(c.is_alphanumeric() || c == '_' || c == '*'))
-                .next()
-                .unwrap_or_default();
-            files.contains(&arrow.to) && (last == name || last == "*")
+    fn has_definition(&self, name: &str) -> bool {
+        self.facts.definitions.iter().any(|definition| {
+            definition.scope == DefinitionScope::TopLevel
+                && definition.kind != EXTENSION_KIND
+                && definition.name == name
         })
+    }
+
+    fn can_supply_symbol(
+        &self,
+        symbol: &str,
+        to: &ConceptPlaces,
+        own_names: &BTreeSet<&str>,
+    ) -> bool {
+        if symbol == "*" || to.symbols.contains(symbol) {
+            return true;
+        }
+        if symbol == "default"
+            && self
+                .lines
+                .iter()
+                .any(|line| line.contains("export default") || line.contains("as default"))
+        {
+            return true;
+        }
+        symbol.chars().count() >= SHORTEST_REACHED_NAME
+            && !own_names.contains(symbol)
+            && self.has_definition(symbol)
     }
 
     fn find_import<'s>(&'s self, files: &BTreeSet<String>) -> Option<&'s str> {
@@ -370,11 +395,85 @@ where
             .collect()
     }
 
+    fn trace_reexports(
+        &mut self,
+        start_file: &str,
+        start_symbol: &str,
+        from: &ConceptPlaces,
+        to: &ConceptPlaces,
+        own_names: &BTreeSet<&str>,
+    ) -> Option<Vec<String>> {
+        let mut visited: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut queue: VecDeque<(String, String, Vec<String>)> = VecDeque::new();
+        let start_key = (start_file.to_owned(), start_symbol.to_owned());
+        if visited.insert(start_key) {
+            queue.push_back((
+                start_file.to_owned(),
+                start_symbol.to_owned(),
+                vec![start_file.to_owned()],
+            ));
+        }
+        while let Some((file, symbol, hops)) = queue.pop_front() {
+            if hops.len() > MAX_REEXPORT_HOPS {
+                continue;
+            }
+            let Ok(barrel) = self.read_view(&file) else {
+                continue;
+            };
+            for reexport in &barrel.facts.reexports {
+                let Some(forwarded) = match_reexport_symbol(reexport, &symbol) else {
+                    continue;
+                };
+                let link = Link {
+                    line: reexport.line,
+                    end_line: reexport.end_line,
+                    kind: LinkKind::Import,
+                    text: String::new(),
+                    targets: vec![reexport.target.clone()],
+                };
+                for (_, resolution) in self.resolver.resolve(&file, &link) {
+                    let Resolution::Files(next_files) = resolution else {
+                        continue;
+                    };
+                    for next_file in next_files {
+                        if next_file == file || from.files.contains(&next_file) {
+                            continue;
+                        }
+                        let next_symbol =
+                            if forwarded != "*" && is_module_alias(reexport, &next_file) {
+                                "*".to_owned()
+                            } else {
+                                forwarded.clone()
+                            };
+                        if to.files.contains(&next_file) {
+                            let Ok(target_view) = self.read_view(&next_file) else {
+                                continue;
+                            };
+                            if target_view.can_supply_symbol(&next_symbol, to, own_names) {
+                                return Some(hops);
+                            }
+                        }
+                        if visited.len() < MAX_REEXPORT_VISITS
+                            && visited.insert((next_file.clone(), next_symbol.clone()))
+                        {
+                            let mut next_hops = hops.clone();
+                            next_hops.push(next_file.clone());
+                            queue.push_back((next_file, next_symbol, next_hops));
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
     fn find_reached_name(
         &mut self,
         path: &str,
         view: &FileView,
         from: &ConceptPlaces,
+        to: &ConceptPlaces,
+        own_names: &BTreeSet<&str>,
         owners: &BTreeMap<String, Vec<String>>,
     ) -> Option<RelationJudgment> {
         let mut uses: Vec<(bool, usize, &str)> = view
@@ -404,15 +503,51 @@ where
                 if from.files.contains(&file) {
                     continue;
                 }
-                let Ok(bridge) = self.read_view(&file) else {
-                    continue;
-                };
-                if bridge.has_arrow_naming(targets, name) {
+                if let Some(hops) = self.trace_reexports(&file, name, from, to, own_names) {
                     return Some(RelationJudgment::converge(
                         path,
                         line,
-                        format!("{line} via {file}"),
+                        format!("{line} via {}", hops.join(" -> ")),
                     ));
+                }
+            }
+        }
+        None
+    }
+
+    fn find_reexport_chain(
+        &mut self,
+        path: &str,
+        view: &FileView,
+        from: &ConceptPlaces,
+        to: &ConceptPlaces,
+        own_names: &BTreeSet<&str>,
+    ) -> Option<RelationJudgment> {
+        let line_refs: Vec<&str> = view.lines.iter().map(String::as_str).collect();
+        for link in &view.facts.links {
+            if link.kind != LinkKind::Import {
+                continue;
+            }
+            for (target, resolution) in self.resolver.resolve(path, link) {
+                let Resolution::Files(files) = resolution else {
+                    continue;
+                };
+                for file in files {
+                    if file == path || from.files.contains(&file) || to.files.contains(&file) {
+                        continue;
+                    }
+                    for symbol in list_imported_symbols(path, link, &target, &file) {
+                        if let Some(hops) =
+                            self.trace_reexports(&file, &symbol, from, to, own_names)
+                        {
+                            let evidence = find_evidence(&line_refs, link, &target);
+                            return Some(RelationJudgment::converge(
+                                path,
+                                &evidence,
+                                format!("{evidence} via {}", hops.join(" -> ")),
+                            ));
+                        }
+                    }
                 }
             }
         }
@@ -475,7 +610,14 @@ where
             .collect();
         let owners = self.list_reached_names(from, &own_names, to);
         for (path, view) in &views {
-            if let Some(judgment) = self.find_reached_name(path, view, from, &owners) {
+            if let Some(judgment) =
+                self.find_reached_name(path, view, from, to, &own_names, &owners)
+            {
+                return judgment;
+            }
+        }
+        for (path, view) in &views {
+            if let Some(judgment) = self.find_reexport_chain(path, view, from, to, &own_names) {
                 return judgment;
             }
         }
@@ -637,4 +779,148 @@ where
     }
     sort_findings(&mut findings);
     findings
+}
+
+fn match_reexport_symbol(reexport: &ReExport, symbol: &str) -> Option<String> {
+    if symbol == "*" {
+        return Some(if reexport.is_wildcard || reexport.source_name == "self" {
+            "*".to_owned()
+        } else {
+            reexport.source_name.clone()
+        });
+    }
+    if reexport.is_wildcard && reexport.exported_name == "*" {
+        return Some(symbol.to_owned());
+    }
+    if reexport.exported_name == symbol {
+        return Some(if reexport.is_wildcard || reexport.source_name == "self" {
+            "*".to_owned()
+        } else {
+            reexport.source_name.clone()
+        });
+    }
+    None
+}
+
+fn is_module_alias(reexport: &ReExport, next_file: &str) -> bool {
+    if reexport.source_name == "self" {
+        return true;
+    }
+    if reexport.exported_name == reexport.source_name {
+        return false;
+    }
+    let module = reexport.source_name.as_str();
+    [
+        format!("{module}.rs"),
+        format!("{module}/mod.rs"),
+        format!("{module}.py"),
+        format!("{module}/__init__.py"),
+    ]
+    .iter()
+    .any(|suffix| next_file == suffix || next_file.ends_with(&format!("/{suffix}")))
+}
+
+fn read_file_extension(path: &str) -> &str {
+    path.rsplit('/')
+        .next()
+        .and_then(|name| name.rsplit_once('.'))
+        .map_or("", |(_, extension)| extension)
+}
+
+fn list_script_imported_symbols(text: &str) -> Vec<String> {
+    let trimmed = text.trim().trim_end_matches(';').trim();
+    let Some((before_from, _)) = trimmed.rsplit_once(" from ") else {
+        return if trimmed.contains("require(") || trimmed.contains("import(") {
+            vec!["*".to_owned()]
+        } else {
+            Vec::new()
+        };
+    };
+    let before_from = before_from.trim();
+    if before_from.starts_with("export *") || before_from.contains("* as ") {
+        return vec!["*".to_owned()];
+    }
+    let mut symbols = Vec::new();
+    if let (Some(open), Some(close)) = (before_from.find('{'), before_from.rfind('}'))
+        && open < close
+    {
+        for part in before_from[open + 1..close].split(',') {
+            let part = part.trim();
+            let part = part.strip_prefix("type ").unwrap_or(part).trim();
+            let name = part
+                .split_once(" as ")
+                .map_or(part, |(original, _)| original.trim());
+            if !name.is_empty() {
+                symbols.push(name.to_owned());
+            }
+        }
+        let before_brace = before_from[..open].trim();
+        if let Some(rest) = before_brace.strip_prefix("import ") {
+            let rest = rest.trim();
+            let rest = rest.strip_prefix("type ").unwrap_or(rest).trim();
+            let rest = rest.trim_end_matches(',').trim();
+            if !rest.is_empty() && !rest.starts_with('*') {
+                symbols.push("default".to_owned());
+            }
+        }
+        return symbols;
+    }
+    if let Some(rest) = before_from.strip_prefix("import ") {
+        let rest = rest.trim();
+        let rest = rest.strip_prefix("type ").unwrap_or(rest).trim();
+        if !rest.is_empty() {
+            symbols.push("default".to_owned());
+        }
+    }
+    symbols
+}
+
+fn list_imported_symbols(
+    path: &str,
+    link: &Link,
+    target: &str,
+    resolved_file: &str,
+) -> Vec<String> {
+    match read_file_extension(path) {
+        "rs" => {
+            let last = target.rsplit("::").next().unwrap_or_default();
+            if last.is_empty() {
+                Vec::new()
+            } else {
+                vec![last.to_owned()]
+            }
+        }
+        extension if SCRIPT_EXTENSIONS.contains(&extension) => {
+            list_script_imported_symbols(&link.text)
+        }
+        "py" | "pyi" => {
+            let flat = link.text.replace(['(', ')', '\\'], " ");
+            let flat = flat.trim();
+            if let Some(rest) = flat.strip_prefix("from ") {
+                if rest
+                    .split_once(" import ")
+                    .is_some_and(|(_, names)| names.split(',').any(|part| part.trim() == "*"))
+                {
+                    return vec!["*".to_owned()];
+                }
+                let last = target.rsplit('.').next().unwrap_or_default();
+                if last.is_empty() {
+                    return Vec::new();
+                }
+                let is_package = resolved_file
+                    .strip_suffix("/__init__.py")
+                    .and_then(|dir| dir.rsplit('/').next())
+                    == Some(last);
+                if is_package {
+                    return vec![last.to_owned(), "*".to_owned()];
+                }
+                return vec![last.to_owned()];
+            }
+            if flat.starts_with("import ") && resolved_file.ends_with("/__init__.py") {
+                return vec!["*".to_owned()];
+            }
+            Vec::new()
+        }
+        _ => Vec::new(),
+    }
 }

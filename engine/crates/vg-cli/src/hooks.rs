@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::json;
-use vg_model::{ToolCall, Verdict};
+use vg_model::{IndexedAcceptanceCriterion, ToolCall, Verdict};
 use vg_store::{ChangeRecord, PromptRecord, Store, read_clock};
 use vg_verify::{QueryContext, QueryIntentItem, QueryResult, query_file_bundles, query_graph};
 
@@ -599,6 +599,8 @@ const READ_TOOL: &str = "Read";
 const INVARIANT_KIND: &str = "I";
 const INTENT_HEADING_START: &str = "[vg] Approved spec items that ";
 const INTENT_HEADING_END: &str = " implements. Keep them true when you change it:";
+const ACCEPT_HEADING_START: &str = "[vg] Acceptance criteria checked by ";
+const ACCEPT_HEADING_END: &str = ". Name tests so `vg verify` recognizes them:";
 const GONE_LINE: &str = "\n  recorded line is no longer in this file: ";
 const PATCH_FILE_LINES: [&str; 3] = ["*** Update File: ", "*** Add File: ", "*** Delete File: "];
 
@@ -681,16 +683,28 @@ fn tell_about_the_file(
         }
     };
     let facts = format_the_file_context(&found);
-    let intent = relative.as_deref().and_then(|rel| {
-        tell_the_intent(
-            store,
-            session_id,
-            &found.intents,
-            rel,
-            call.tool != READ_TOOL,
-        )
+    let is_edit = call.tool != READ_TOOL;
+    let needs_first_edit = is_edit
+        && (found.intents.iter().any(|item| item.kind == INVARIANT_KIND)
+            || !found.acceptance.is_empty());
+    let first_edit = relative.as_deref().and_then(|rel| {
+        if needs_first_edit {
+            mark_the_first_edit(store, session_id, rel)
+        } else {
+            Some(false)
+        }
     });
-    let parts: Vec<String> = [facts, intent].into_iter().flatten().collect();
+    let intent = relative.as_deref().and_then(|rel| {
+        first_edit.and_then(|is_first_edit| {
+            tell_the_intent(store, session_id, &found.intents, rel, is_first_edit)
+        })
+    });
+    let acceptance = relative.as_deref().and_then(|rel| {
+        first_edit.and_then(|is_first_edit| {
+            tell_the_acceptance(store, session_id, &found.acceptance, rel, is_first_edit)
+        })
+    });
+    let parts: Vec<String> = [facts, intent, acceptance].into_iter().flatten().collect();
     (!parts.is_empty()).then(|| parts.join("\n"))
 }
 
@@ -720,6 +734,7 @@ fn make_project_relative(store: &Store, cwd: Option<&str>, path: &str) -> Option
     let relative = resolved.strip_prefix(&root).ok()?;
     let parts: Vec<String> = relative
         .components()
+        .filter(|part| !matches!(part, std::path::Component::CurDir))
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
         .collect();
     (!parts.is_empty()).then(|| parts.join("/"))
@@ -739,18 +754,20 @@ fn describe_kind(kind: &str) -> &'static str {
     }
 }
 
-fn read_the_opened_lines(opened: &Path) -> Option<BTreeSet<String>> {
+struct OpenedFile {
+    source: String,
+    lines: BTreeSet<String>,
+}
+
+fn read_the_opened_file(opened: &Path) -> Option<OpenedFile> {
     let size = std::fs::metadata(opened).ok()?.len();
     if size > MAX_OPENED_BYTES {
         return None;
     }
     let bytes = std::fs::read(opened).ok()?;
-    Some(
-        String::from_utf8_lossy(&bytes)
-            .lines()
-            .map(|line| line.trim().to_owned())
-            .collect(),
-    )
+    let source = String::from_utf8_lossy(&bytes).into_owned();
+    let lines = source.lines().map(|line| line.trim().to_owned()).collect();
+    Some(OpenedFile { source, lines })
 }
 
 fn has_received_the_commit(project: &Path, commit: &str) -> bool {
@@ -777,18 +794,38 @@ fn is_kept_in_another_file(project: &Path, item: &QueryIntentItem) -> bool {
             return false;
         }
         let full = project.join(path);
-        match read_the_opened_lines(&full) {
-            Some(lines) => lines.contains(&other.evidence_line),
+        match read_the_opened_file(&full) {
+            Some(file) => file.lines.contains(&other.evidence_line),
             None => full.exists(),
         }
     })
 }
 
-fn is_line_gone(store: &Store, item: &QueryIntentItem, lines: Option<&BTreeSet<String>>) -> bool {
-    let Some(lines) = lines else {
+fn is_line_gone(
+    store: &Store,
+    relative: &str,
+    item: &QueryIntentItem,
+    opened: Option<&OpenedFile>,
+    reader: &mut Option<Option<std::rc::Rc<vg_verify::AstGrepReader>>>,
+) -> bool {
+    let Some(opened) = opened else {
         return false;
     };
-    if lines.contains(&item.evidence_line) {
+    if opened.lines.contains(&item.evidence_line) {
+        return false;
+    }
+    let loaded = reader.get_or_insert_with(|| crate::code_reader::load_code_reader().ok());
+    if let Some(code_reader) = loaded.as_deref()
+        && vg_verify::is_trace_evidence_alive(
+            code_reader,
+            relative,
+            &opened.source,
+            &item.kind,
+            &item.place,
+            &item.evidence_line,
+            None,
+        )
+    {
         return false;
     }
     let Some(project) = store.locate_root().parent() else {
@@ -829,15 +866,17 @@ fn shorten_to_fit(item: &QueryIntentItem, note: &str, room: usize) -> Option<Str
 
 fn describe_a_gone_line(
     store: &Store,
+    relative: &str,
     item: &QueryIntentItem,
-    lines: &mut Option<Option<BTreeSet<String>>>,
+    opened_file: &mut Option<Option<OpenedFile>>,
     opened: &Path,
+    reader: &mut Option<Option<std::rc::Rc<vg_verify::AstGrepReader>>>,
 ) -> String {
     if item.evidence_line.is_empty() {
         return String::new();
     }
-    let lines = lines.get_or_insert_with(|| read_the_opened_lines(opened));
-    if !is_line_gone(store, item, lines.as_ref()) {
+    let file = opened_file.get_or_insert_with(|| read_the_opened_file(opened));
+    if !is_line_gone(store, relative, item, file.as_ref(), reader) {
         return String::new();
     }
     format!("{GONE_LINE}{}", shorten_line(&item.evidence_line))
@@ -853,15 +892,13 @@ fn tell_the_intent(
     session_id: &str,
     items: &[QueryIntentItem],
     relative: &str,
-    is_edit: bool,
+    is_first_edit: bool,
 ) -> Option<String> {
     if items.is_empty() {
         return None;
     }
     let opened = store.locate_root().parent()?.join(relative);
-    let retells = is_edit
-        && items.iter().any(|item| item.kind == INVARIANT_KIND)
-        && mark_the_first_edit(store, session_id, relative)?;
+    let retells = is_first_edit && items.iter().any(|item| item.kind == INVARIANT_KIND);
     let heading = format!("{INTENT_HEADING_START}{relative}{INTENT_HEADING_END}");
     let reserved = heading.chars().count() + format_the_rest(items.len(), relative).chars().count();
     let room = MAX_CHARS.checked_sub(reserved)?;
@@ -870,7 +907,8 @@ fn tell_the_intent(
     let mut shown = 0;
     let mut left = 0;
     let mut is_full = false;
-    let mut lines = None;
+    let mut opened_file = None;
+    let mut reader = None;
     for item in items {
         let key = format!("intent-{}", vg_model::shorten_hash(&item.iri));
         let is_retold = retells && item.kind == INVARIANT_KIND;
@@ -881,7 +919,14 @@ fn tell_the_intent(
             left += 1;
             continue;
         }
-        let note = describe_a_gone_line(store, item, &mut lines, &opened);
+        let note = describe_a_gone_line(
+            store,
+            relative,
+            item,
+            &mut opened_file,
+            &opened,
+            &mut reader,
+        );
         let mut text = format!("{}{note}", format_the_item(item, &item.title));
         if used + text.chars().count() > room {
             let shortened = (shown == 0)
@@ -901,6 +946,124 @@ fn tell_the_intent(
             Ok(_) => continue,
             Err(err) => {
                 eprintln!("vg hook: a spec item was not marked as told: {err}");
+                return None;
+            }
+        }
+        used += text.chars().count();
+        body.push_str(&text);
+        shown += 1;
+    }
+    if shown == 0 {
+        return None;
+    }
+    let mut out = format!("{heading}{body}");
+    if left > 0 {
+        out.push_str(&format_the_rest(left, relative));
+    }
+    Some(out)
+}
+
+fn format_acceptance_item(criterion: &IndexedAcceptanceCriterion, title: &str) -> String {
+    let mut out = if title.is_empty() {
+        format!(
+            "\n- acceptance criterion {} ({})",
+            criterion.block, criterion.spec
+        )
+    } else {
+        format!(
+            "\n- acceptance criterion {} ({}): {}",
+            criterion.block, criterion.spec, title
+        )
+    };
+    let mut prefixes: Vec<&str> = criterion
+        .invariants
+        .iter()
+        .map(|invariant| invariant.prefix.as_str())
+        .filter(|prefix| !prefix.is_empty())
+        .collect();
+    if !criterion.prefix.is_empty() && !prefixes.contains(&criterion.prefix.as_str()) {
+        prefixes.push(criterion.prefix.as_str());
+    }
+    for invariant in &criterion.invariants {
+        if invariant.title.is_empty() {
+            out.push_str(&format!("\n  covers: {}", invariant.block));
+        } else {
+            out.push_str(&format!(
+                "\n  covers: {} {}",
+                invariant.block, invariant.title
+            ));
+        }
+    }
+    if !prefixes.is_empty() {
+        let patterns: Vec<String> = prefixes
+            .iter()
+            .map(|prefix| format!("{prefix}..."))
+            .collect();
+        out.push_str(&format!("\n  test names: {}", patterns.join(", ")));
+    }
+    out
+}
+
+fn shorten_acceptance_to_fit(
+    criterion: &IndexedAcceptanceCriterion,
+    room: usize,
+) -> Option<String> {
+    let fixed = format_acceptance_item(criterion, "").chars().count() + 1;
+    if let Some(kept) = room.checked_sub(fixed) {
+        let title: String = criterion.title.chars().take(kept).collect();
+        return Some(format_acceptance_item(criterion, &format!("{title}…")));
+    }
+    let keep = room.checked_sub(1)?;
+    let full = format_acceptance_item(criterion, &criterion.title);
+    let cut: String = full.chars().take(keep).collect();
+    Some(format!("{cut}…"))
+}
+
+fn tell_the_acceptance(
+    store: &Store,
+    session_id: &str,
+    criteria: &[IndexedAcceptanceCriterion],
+    relative: &str,
+    is_first_edit: bool,
+) -> Option<String> {
+    if criteria.is_empty() {
+        return None;
+    }
+    let heading = format!("{ACCEPT_HEADING_START}{relative}{ACCEPT_HEADING_END}");
+    let reserved =
+        heading.chars().count() + format_the_rest(criteria.len(), relative).chars().count();
+    let room = MAX_CHARS.checked_sub(reserved)?;
+    let mut body = String::new();
+    let mut used = 0;
+    let mut shown = 0;
+    let mut left = 0;
+    let mut is_full = false;
+    for criterion in criteria {
+        let key = format!("accept-{}", vg_model::shorten_hash(&criterion.iri));
+        if !is_first_edit && store.has_mark(session_id, &key) {
+            continue;
+        }
+        if is_full || shown == MAX_ITEMS {
+            left += 1;
+            continue;
+        }
+        let mut text = format_acceptance_item(criterion, &criterion.title);
+        if used + text.chars().count() > room {
+            let shortened = (shown == 0)
+                .then(|| shorten_acceptance_to_fit(criterion, room))
+                .flatten();
+            let Some(shortened) = shortened else {
+                is_full = true;
+                left += 1;
+                continue;
+            };
+            text = shortened;
+        }
+        match store.mark_once(session_id, &key) {
+            Ok(is_fresh) if is_fresh || is_first_edit => {}
+            Ok(_) => continue,
+            Err(err) => {
+                eprintln!("vg hook: an acceptance criterion was not marked as told: {err}");
                 return None;
             }
         }

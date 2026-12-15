@@ -695,3 +695,127 @@ fn multi_line_import_link_keeps_its_last_line() {
         .collect();
     assert_eq!(ranges, vec![(0, 3), (4, 4)]);
 }
+
+#[test]
+fn rust_reexports_extract_visibility_aliases_wildcards_and_self() {
+    let reader = load_reader();
+    let facts = reader
+        .read_facts(
+            Path::new("src/lib.rs"),
+            "use crate::private::Hidden;\npub use crate::refund::{RefundRequest, Item as Aliased, *};\npub(crate) use inner::{self};\npub(in crate::api) use outer as outer_alias;\n",
+        )
+        .expect("the Rust file is read");
+    let shown: Vec<(&str, &str, &str, bool)> = facts
+        .reexports
+        .iter()
+        .map(|entry| {
+            (
+                entry.exported_name.as_str(),
+                entry.source_name.as_str(),
+                entry.target.as_str(),
+                entry.is_wildcard,
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            ("*", "*", "crate::refund::*", true),
+            ("Aliased", "Item", "crate::refund::Item", false),
+            (
+                "RefundRequest",
+                "RefundRequest",
+                "crate::refund::RefundRequest",
+                false
+            ),
+            ("inner", "self", "inner", false),
+            ("outer_alias", "self", "outer", false),
+        ]
+    );
+}
+
+#[test]
+fn script_reexports_extract_named_type_default_and_wildcard_exports() {
+    let reader = load_reader();
+    let source = "export { Foo, Bar as Baz, default as Qux } from \"./mod\";\nexport type { Money, type Rate as FxRate } from \"./types\";\nexport * from \"./all\";\nexport * as ns from \"./ns\";\nexport const local = 1;\n";
+    for path in ["src/index.ts", "src/index.tsx", "src/index.js"] {
+        let facts = reader
+            .read_facts(Path::new(path), source)
+            .expect("the script file is read");
+        let shown: Vec<(&str, &str, &str, bool)> = facts
+            .reexports
+            .iter()
+            .map(|entry| {
+                (
+                    entry.exported_name.as_str(),
+                    entry.source_name.as_str(),
+                    entry.target.as_str(),
+                    entry.is_wildcard,
+                )
+            })
+            .collect();
+        if path.ends_with(".js") {
+            assert!(
+                shown.contains(&("Foo", "Foo", "./mod", false))
+                    && shown.contains(&("Baz", "Bar", "./mod", false))
+                    && shown.contains(&("Qux", "default", "./mod", false))
+                    && shown.contains(&("*", "*", "./all", true))
+                    && shown.contains(&("ns", "*", "./ns", true)),
+                "{path}: {shown:?}"
+            );
+        } else {
+            assert_eq!(
+                shown,
+                vec![
+                    ("Baz", "Bar", "./mod", false),
+                    ("Foo", "Foo", "./mod", false),
+                    ("Qux", "default", "./mod", false),
+                    ("FxRate", "Rate", "./types", false),
+                    ("Money", "Money", "./types", false),
+                    ("*", "*", "./all", true),
+                    ("ns", "*", "./ns", true),
+                ],
+                "{path}"
+            );
+        }
+    }
+}
+
+#[test]
+fn python_package_init_emits_reexports_and_does_not_collide_in_cache() {
+    let reader = load_reader();
+    let source =
+        "from .sub import Foo, Bar as Baz\nfrom .star import *\nimport pkg.mod as mod_alias\n";
+    let plain = reader
+        .read_facts(Path::new("pkg/other.py"), source)
+        .expect("the Python file is read");
+    assert!(plain.reexports.is_empty(), "{:?}", plain.reexports);
+    let init = reader
+        .read_facts(Path::new("pkg/__init__.py"), source)
+        .expect("the package init file is read");
+    let shown: Vec<(&str, &str, &str, bool)> = init
+        .reexports
+        .iter()
+        .map(|entry| {
+            (
+                entry.exported_name.as_str(),
+                entry.source_name.as_str(),
+                entry.target.as_str(),
+                entry.is_wildcard,
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            ("Baz", "Bar", ".sub.Bar", false),
+            ("Foo", "Foo", ".sub.Foo", false),
+            ("*", "*", ".star", true),
+            ("mod_alias", "self", "pkg.mod", false),
+        ]
+    );
+    let plain_again = reader
+        .read_facts(Path::new("pkg/other.py"), source)
+        .expect("the cached Python file is read");
+    assert!(plain_again.reexports.is_empty());
+}

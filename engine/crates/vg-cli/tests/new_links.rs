@@ -1331,3 +1331,88 @@ fn spec_places_without_a_concept_map_give_new_links() {
     assert!(list_numbered(&again).is_empty(), "{again}");
     assert!(!again.contains("concept map"), "{again}");
 }
+
+#[test]
+fn internal_count_is_cached_and_low_priority_and_forbidden_show_in_new_links_diff_and_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q", "-b", "main"]);
+    let store = Store::open(root);
+    store.init(Sharing::Team).unwrap();
+    let service = publish_kind(&store, "service");
+    let ui = publish_kind(&store, "ui");
+    let db = publish_kind(&store, "db");
+    let utility = publish_kind(&store, "utility");
+    publish_definition(&store, "uses", &service, &service);
+    let mut forbidden = RelationSchema::make("calls", &ui, &db).unwrap();
+    forbidden.forbidden = true;
+    store
+        .publish_relation_schema(&Published::wrap_original(forbidden))
+        .unwrap();
+    publish_term(&store, "환불", &service);
+    publish_term(&store, "화면", &ui);
+    publish_term(&store, "저장소", &db);
+    publish_term(&store, "도구", &utility);
+    write_file(
+        root,
+        ".vg/ontology/concepts",
+        "환불: src/refund/api.rs\n화면: src/ui/\n저장소: src/db/\n도구: src/util/\n",
+    );
+    write_file(
+        root,
+        "src/lib.rs",
+        "pub mod db;\npub mod refund;\npub mod ui;\npub mod util;\n",
+    );
+    write_file(root, "src/refund/mod.rs", "pub mod api;\npub mod part;\n");
+    write_file(root, "src/ui/mod.rs", "pub mod page;\n");
+    write_file(root, "src/db/mod.rs", "pub mod pool;\n");
+    write_file(root, "src/util/mod.rs", "pub mod fmt;\n");
+    write_file(root, "src/refund/api.rs", "pub fn refund() {}\n");
+    write_file(root, "src/refund/part.rs", "pub fn part() {}\n");
+    write_file(root, "src/ui/page.rs", "pub fn render() {}\n");
+    write_file(root, "src/db/pool.rs", "pub fn query() {}\n");
+    write_file(root, "src/util/fmt.rs", "pub fn format_money() {}\n");
+    commit_all(root);
+
+    run_git(root, &["checkout", "-q", "-b", "feature"]);
+    write_file(
+        root,
+        "src/refund/api.rs",
+        "use crate::refund::part::part;\nuse crate::util::fmt::format_money;\npub fn refund() {}\n",
+    );
+    write_file(
+        root,
+        "src/ui/page.rs",
+        "use crate::db::pool::query;\npub fn render() {}\n",
+    );
+    commit_all(root);
+
+    let first = run_ok(root, &["new-links"]);
+    assert!(first.contains("Low priority (utility/shared):"), "{first}");
+    assert!(first.contains("1. 환불 -> 도구"), "{first}");
+    assert!(first.contains("Forbidden by the frame (1):"), "{first}");
+    assert!(
+        first.contains("화면 -> 저장소 in src/ui/page.rs"),
+        "{first}"
+    );
+    assert!(first.contains("Internal (hidden): 1"), "{first}");
+
+    let shown: Value =
+        serde_json::from_str(&fs::read_to_string(root.join(SHOWN)).unwrap()).unwrap();
+    assert_eq!(shown["internal"], 1, "{shown}");
+
+    let second = run_ok(root, &["new-links"]);
+    assert!(second.contains("Internal (hidden): 1"), "{second}");
+
+    let diff = run_ok(root, &["diff"]);
+    assert!(diff.contains("Forbidden by the frame:"), "{diff}");
+    assert!(diff.contains("화면 -> 저장소 in src/ui/page.rs"), "{diff}");
+    assert!(diff.contains("Low priority (utility/shared):"), "{diff}");
+    assert!(diff.contains("Internal (hidden): 1."), "{diff}");
+
+    let view = read_view_new_links(root);
+    assert_eq!(view["groups"][0]["frame"], "low_priority", "{view}");
+    assert_eq!(view["internal"], 1, "{view}");
+    let forbidden_pairs = list_view_pairs(view["forbidden"].as_array().unwrap());
+    assert_eq!(forbidden_pairs, vec!["화면 -> 저장소"], "{view}");
+}

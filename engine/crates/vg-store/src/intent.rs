@@ -1,7 +1,11 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use vg_model::{IntentId, SpecBlock, SpecExport, is_spec_id, read_spec_export};
+use vg_model::{
+    BlockKind, CodeVerified, Entity, EntityId, Evidence, IntentId, Published, Source, SpecBlock,
+    SpecExport, fold_name, is_spec_id, normalize_anchor, read_spec_export, split_anchor_file,
+};
 
 use crate::{Store, StoreError};
 
@@ -19,6 +23,12 @@ pub struct IntentImport {
     pub missing_replaced: Vec<IntentLink>,
     pub removed: Vec<String>,
     pub broken_links: Vec<IntentLink>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IntentEntitySync {
+    pub created: Vec<EntityId>,
+    pub enriched: Vec<EntityId>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -192,6 +202,158 @@ fn name_reference(spec: &str, reference: &str) -> String {
     }
 }
 
+fn is_outside_project(path: &str) -> bool {
+    let trimmed = path.trim();
+    let parsed = Path::new(trimmed);
+    parsed.is_absolute()
+        || trimmed.starts_with('/')
+        || parsed
+            .components()
+            .any(|part| matches!(part, Component::ParentDir | Component::Prefix(_)))
+}
+
+fn read_block_field<'a>(block: &'a SpecBlock, wanted: &str) -> &'a str {
+    block
+        .fields
+        .iter()
+        .find(|field| field.name == wanted)
+        .map_or("", |field| field.value.trim())
+}
+
+fn collect_block_anchors(block: &SpecBlock) -> Vec<String> {
+    let mut anchors = Vec::new();
+    for field in block.fields.iter().filter(|field| field.name == "at") {
+        for raw in field.value.split(',') {
+            let normalized = normalize_anchor(raw);
+            let file_part = split_anchor_file(&normalized);
+            if normalized.is_empty() || file_part.is_empty() || is_outside_project(&file_part) {
+                continue;
+            }
+            if !anchors.contains(&normalized) {
+                anchors.push(normalized);
+            }
+        }
+    }
+    anchors
+}
+
+fn build_block_quote(block: &SpecBlock, from: &str, rel: &str, to: &str) -> String {
+    let title = block.title.trim();
+    if !title.is_empty() {
+        return title.to_owned();
+    }
+    let joined = [from, rel, to]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if joined.is_empty() {
+        block.id.clone()
+    } else {
+        joined
+    }
+}
+
+struct WorkingEntities {
+    project: BTreeMap<EntityId, Entity>,
+    personal_only: BTreeMap<EntityId, Entity>,
+}
+
+impl WorkingEntities {
+    fn find_raw(&self, id: &EntityId) -> Option<&Entity> {
+        self.project.get(id).or_else(|| self.personal_only.get(id))
+    }
+
+    fn resolve_id(&self, id: &EntityId) -> EntityId {
+        let mut current = id;
+        let mut visited: BTreeSet<&EntityId> = BTreeSet::new();
+        while visited.insert(current) {
+            let Some(entity) = self.find_raw(current) else {
+                return current.clone();
+            };
+            match &entity.merged_into {
+                Some(target) => current = target,
+                None => return current.clone(),
+            }
+        }
+        id.clone()
+    }
+
+    fn iter_entities(&self) -> impl Iterator<Item = &Entity> {
+        self.project.values().chain(self.personal_only.values())
+    }
+
+    fn find_named(&self, name: &str) -> Option<EntityId> {
+        let wanted = fold_name(name);
+        if wanted.is_empty() {
+            return None;
+        }
+        let matches_name = |entity: &&Entity| {
+            fold_name(entity.id.read_text()) == wanted
+                || entity.list_names().any(|known| fold_name(known) == wanted)
+        };
+        let matched = self
+            .iter_entities()
+            .filter(|entity| !entity.is_merged())
+            .find(matches_name)
+            .or_else(|| self.iter_entities().find(matches_name))?;
+        let canonical = self.resolve_id(&matched.id);
+        self.find_raw(&canonical).map(|entity| entity.id.clone())
+    }
+
+    fn find_anchored(&self, anchor: &str) -> Option<EntityId> {
+        let wanted = normalize_anchor(anchor);
+        if wanted.is_empty() {
+            return None;
+        }
+        let matches_exact = |entity: &&Entity| {
+            entity
+                .anchors
+                .iter()
+                .any(|known| normalize_anchor(known) == wanted)
+        };
+        let matched = self
+            .iter_entities()
+            .filter(|entity| !entity.is_merged())
+            .find(matches_exact)
+            .or_else(|| self.iter_entities().find(matches_exact))
+            .or_else(|| {
+                (split_anchor_file(&wanted) == wanted).then(|| {
+                    let matches_file = |entity: &&Entity| {
+                        entity
+                            .anchors
+                            .iter()
+                            .any(|known| normalize_anchor(&split_anchor_file(known)) == wanted)
+                    };
+                    self.iter_entities()
+                        .filter(|entity| !entity.is_merged())
+                        .find(matches_file)
+                        .or_else(|| self.iter_entities().find(matches_file))
+                })?
+            })?;
+        let canonical = self.resolve_id(&matched.id);
+        self.find_raw(&canonical).map(|entity| entity.id.clone())
+    }
+
+    fn add_anchors(&mut self, id: &EntityId, anchors: &[String]) -> bool {
+        let Some(entity) = self.project.get_mut(id) else {
+            return false;
+        };
+        let mut added = false;
+        for anchor in anchors {
+            if !entity
+                .anchors
+                .iter()
+                .any(|known| normalize_anchor(known) == *anchor)
+            {
+                entity.anchors.push(anchor.clone());
+                added = true;
+            }
+        }
+        added
+    }
+}
+
 impl Store {
     #[must_use]
     pub fn locate_intent_folder(&self) -> PathBuf {
@@ -318,6 +480,145 @@ impl Store {
             }
         }
         Ok(broken)
+    }
+
+    pub fn read_intent_export(&self, spec: &str) -> Result<Option<SpecExport>, StoreError> {
+        if !is_spec_id(spec) {
+            return Ok(None);
+        }
+        read_export_file(&self.locate_intent_file(spec))
+    }
+
+    pub fn sync_entities_from_intent(
+        &self,
+        export: &SpecExport,
+    ) -> Result<IntentEntitySync, StoreError> {
+        self.run_locked(|| {
+            self.check_format()?;
+            let original_project = self.read_project_entities()?;
+            let mut personal_only = BTreeMap::new();
+            for entity in self.read_personal_entities()? {
+                if !original_project.contains_key(&entity.id) {
+                    personal_only.insert(entity.id.clone(), entity);
+                }
+            }
+            let mut working = WorkingEntities {
+                project: original_project.clone(),
+                personal_only,
+            };
+            let mut sync = IntentEntitySync::default();
+            let mut created_set: BTreeSet<EntityId> = BTreeSet::new();
+            let mut enriched_set: BTreeSet<EntityId> = BTreeSet::new();
+
+            for block in export
+                .blocks
+                .iter()
+                .filter(|block| block.kind == BlockKind::M)
+            {
+                let from = read_block_field(block, "from");
+                let rel = read_block_field(block, "rel");
+                let to = read_block_field(block, "to");
+                let anchors = collect_block_anchors(block);
+                let quote = build_block_quote(block, from, rel, to);
+
+                if !from.is_empty() {
+                    let resolved = working
+                        .find_named(from)
+                        .or_else(|| anchors.iter().find_map(|at| working.find_anchored(at)));
+                    if let Some(canonical_id) = resolved {
+                        if working.add_anchors(&canonical_id, &anchors)
+                            && !created_set.contains(&canonical_id)
+                            && enriched_set.insert(canonical_id.clone())
+                        {
+                            sync.enriched.push(canonical_id);
+                        }
+                    } else if let Ok(new_id) = EntityId::make(from) {
+                        if working.personal_only.contains_key(&new_id) {
+                        } else if working.project.contains_key(&new_id) {
+                            let canonical_id = working.resolve_id(&new_id);
+                            if working.add_anchors(&canonical_id, &anchors)
+                                && !created_set.contains(&canonical_id)
+                                && enriched_set.insert(canonical_id.clone())
+                            {
+                                sync.enriched.push(canonical_id);
+                            }
+                        } else {
+                            let entity = Published::wrap_verified(
+                                Entity {
+                                    id: new_id.clone(),
+                                    label: from.to_owned(),
+                                    aliases: Vec::new(),
+                                    kinds: Vec::new(),
+                                    anchors: anchors.clone(),
+                                    evidence: Evidence {
+                                        source: Source::Intent {
+                                            spec_id: export.spec.clone(),
+                                        },
+                                        quote: quote.clone(),
+                                    },
+                                    merged_into: None,
+                                },
+                                CodeVerified::make_by_filter(),
+                            )
+                            .take_inner();
+                            working.project.insert(new_id.clone(), entity);
+                            created_set.insert(new_id.clone());
+                            sync.created.push(new_id);
+                        }
+                    }
+                }
+
+                if !to.is_empty() {
+                    let looks_like_path = to.contains('/') || to.contains('#');
+                    let resolved = working
+                        .find_named(to)
+                        .or_else(|| looks_like_path.then(|| working.find_anchored(to)).flatten());
+                    if resolved.is_none()
+                        && let Ok(new_id) = EntityId::make(to)
+                        && !working.personal_only.contains_key(&new_id)
+                        && !working.project.contains_key(&new_id)
+                    {
+                        let normalized_to = normalize_anchor(to);
+                        let file_part = split_anchor_file(&normalized_to);
+                        let to_anchors = if looks_like_path
+                            && !normalized_to.is_empty()
+                            && !file_part.is_empty()
+                            && !is_outside_project(&file_part)
+                        {
+                            vec![normalized_to]
+                        } else {
+                            Vec::new()
+                        };
+                        let entity = Published::wrap_verified(
+                            Entity {
+                                id: new_id.clone(),
+                                label: to.to_owned(),
+                                aliases: Vec::new(),
+                                kinds: Vec::new(),
+                                anchors: to_anchors,
+                                evidence: Evidence {
+                                    source: Source::Intent {
+                                        spec_id: export.spec.clone(),
+                                    },
+                                    quote,
+                                },
+                                merged_into: None,
+                            },
+                            CodeVerified::make_by_filter(),
+                        )
+                        .take_inner();
+                        working.project.insert(new_id.clone(), entity);
+                        created_set.insert(new_id.clone());
+                        sync.created.push(new_id);
+                    }
+                }
+            }
+
+            if working.project != original_project {
+                self.write_project_entities(&working.project)?;
+            }
+            Ok(sync)
+        })
     }
 
     pub fn import_intent(&self, export: &SpecExport) -> Result<IntentImport, StoreError> {
@@ -595,6 +896,180 @@ mod tests {
                     files: vec!["src/queue.rs".into()],
                 },
             ]
+        );
+    }
+
+    fn make_doc_evidence(quote: &str) -> vg_model::Evidence {
+        vg_model::Evidence {
+            source: vg_model::Source::Document {
+                path: "docs/a.md".into(),
+            },
+            quote: quote.into(),
+        }
+    }
+
+    #[test]
+    fn sync_entities_creates_enriches_resolves_aliases_and_skips_personal_and_outside_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let personal_dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).add_personal(Some(personal_dir.path().to_path_buf()));
+        store.init(Sharing::Team).unwrap();
+
+        let personal_entity = Entity {
+            id: EntityId::make("personal-vault").unwrap(),
+            label: "Personal Vault".into(),
+            aliases: Vec::new(),
+            kinds: Vec::new(),
+            anchors: Vec::new(),
+            evidence: make_doc_evidence("personal"),
+            merged_into: None,
+        };
+        let personal_path = personal_dir.path().join(crate::ENTITIES_FILE);
+        fs::write(
+            &personal_path,
+            format!("{}\n", serde_json::to_string(&personal_entity).unwrap()),
+        )
+        .unwrap();
+        let personal_before = fs::read_to_string(&personal_path).unwrap();
+
+        let canonical_pay = Entity {
+            id: EntityId::make("payment-service").unwrap(),
+            label: "payment service".into(),
+            aliases: vec!["pay-svc".into()],
+            kinds: Vec::new(),
+            anchors: vec!["./src/pay.rs#pay".into()],
+            evidence: make_doc_evidence("payment service"),
+            merged_into: None,
+        };
+        let merged_pay = Entity {
+            id: EntityId::make("legacy-pay").unwrap(),
+            label: "legacy pay".into(),
+            aliases: Vec::new(),
+            kinds: Vec::new(),
+            anchors: Vec::new(),
+            evidence: make_doc_evidence("legacy pay"),
+            merged_into: Some(canonical_pay.id.clone()),
+        };
+        let ledger = Entity {
+            id: EntityId::make("ledger").unwrap(),
+            label: "Ledger".into(),
+            aliases: Vec::new(),
+            kinds: Vec::new(),
+            anchors: vec!["src/ledger.ts#Ledger".into()],
+            evidence: make_doc_evidence("ledger"),
+            merged_into: None,
+        };
+        for entity in [canonical_pay.clone(), merged_pay, ledger.clone()] {
+            store
+                .publish_entity(&Published::wrap_original(entity))
+                .unwrap();
+        }
+
+        let export = make_export(
+            "2026-12-14-refund",
+            vec![
+                make_block(
+                    "M1",
+                    &[
+                        ("from", "legacy_pay"),
+                        ("rel", "calls"),
+                        ("to", "refund queue"),
+                        (
+                            "at",
+                            "src/pay.rs#pay, src/refund.rs#refund, ../outside.rs, /abs/bad.rs",
+                        ),
+                    ],
+                ),
+                make_block(
+                    "M2",
+                    &[
+                        ("from", "refund queue"),
+                        ("rel", "writesTo"),
+                        ("to", "src/store.ts#Store"),
+                        ("at", "src/queue.rs"),
+                    ],
+                ),
+                make_block(
+                    "M3",
+                    &[
+                        ("from", "Ledger Service"),
+                        ("rel", "uses"),
+                        ("to", "Personal Vault"),
+                        ("at", "src/ledger.ts"),
+                    ],
+                ),
+                make_block(
+                    "M4",
+                    &[
+                        ("from", "Personal Vault"),
+                        ("rel", "reads"),
+                        ("to", "src/ledger.ts"),
+                        ("at", "src/personal_call.rs"),
+                    ],
+                ),
+            ],
+        );
+
+        let sync = store.sync_entities_from_intent(&export).unwrap();
+        assert_eq!(
+            sync.created,
+            vec![
+                EntityId::make("refund queue").unwrap(),
+                EntityId::make("src/store.ts#Store").unwrap(),
+            ]
+        );
+        assert_eq!(
+            sync.enriched,
+            vec![canonical_pay.id.clone(), ledger.id.clone()]
+        );
+
+        let ontology = store.load().unwrap();
+        let pay_loaded = ontology.find_entity(&canonical_pay.id).unwrap();
+        assert_eq!(
+            pay_loaded.anchors,
+            vec!["./src/pay.rs#pay", "src/refund.rs#refund"]
+        );
+
+        let queue_loaded = ontology.find_named_entity("refund queue").unwrap();
+        assert_eq!(queue_loaded.anchors, vec!["src/queue.rs"]);
+        assert_eq!(
+            queue_loaded.evidence.source,
+            Source::Intent {
+                spec_id: "2026-12-14-refund".into(),
+            }
+        );
+
+        let store_loaded = ontology.find_anchored_entity("src/store.ts").unwrap();
+        assert_eq!(store_loaded.anchors, vec!["src/store.ts#Store"]);
+
+        let ledger_loaded = ontology.find_entity(&ledger.id).unwrap();
+        assert_eq!(
+            ledger_loaded.anchors,
+            vec!["src/ledger.ts#Ledger", "src/ledger.ts"]
+        );
+
+        let project_entities_text =
+            fs::read_to_string(store.locate_root().join("ontology/entities.jsonl")).unwrap();
+        assert!(!project_entities_text.contains("personal-vault"));
+        assert_eq!(fs::read_to_string(&personal_path).unwrap(), personal_before);
+
+        let entities_path = store.locate_root().join("ontology/entities.jsonl");
+        let before_bytes = fs::read(&entities_path).unwrap();
+        let second = store.sync_entities_from_intent(&export).unwrap();
+        assert!(second.created.is_empty());
+        assert!(second.enriched.is_empty());
+        assert_eq!(fs::read(&entities_path).unwrap(), before_bytes);
+
+        assert!(
+            store
+                .read_intent_export("2026-12-14-refund")
+                .unwrap()
+                .is_none()
+        );
+        store.import_intent(&export).unwrap();
+        assert_eq!(
+            store.read_intent_export("2026-12-14-refund").unwrap(),
+            Some(export)
         );
     }
 }

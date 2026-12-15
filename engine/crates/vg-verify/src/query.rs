@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use vg_model::{
-    Contradiction, Entity, EntityId, Fact, FactId, GateSection, IndexedIntentItem,
-    IndexedIntentShown, InferredTriple, IntentId, MemorySection, OtherEvidence, RouteSection, Rule,
-    SchemaViolation, TraceLink, VaultPage, fold_name, normalize_anchor, split_anchor_file,
+    Contradiction, Entity, EntityId, Fact, FactId, GateSection, IndexedAcceptanceCriterion,
+    IndexedIntentItem, IndexedIntentShown, InferredTriple, IntentId, MemorySection, OtherEvidence,
+    RouteSection, Rule, SchemaViolation, TraceLink, VaultPage, fold_name, normalize_anchor,
+    split_anchor_file,
 };
 use vg_store::{BundleReader, StoreError};
 
@@ -61,6 +62,7 @@ pub struct QueryIntentItem {
     pub title: String,
     pub by: String,
     pub source: String,
+    pub place: String,
     pub evidence_line: String,
     pub commit: String,
     pub other_files: Vec<OtherEvidence>,
@@ -78,6 +80,7 @@ impl QueryIntentItem {
             title: shown.title.clone(),
             by: shown.by.clone(),
             source: shown.source.clone(),
+            place: shown.place.clone(),
             evidence_line: shown.evidence_line.clone(),
             commit: shown.commit.clone(),
             other_files: shown.other_files.clone(),
@@ -92,6 +95,7 @@ pub struct QueryResult {
     pub rules: Vec<Rule>,
     pub near_intents: Vec<QueryIntentItem>,
     pub intents: Vec<QueryIntentItem>,
+    pub acceptance: Vec<IndexedAcceptanceCriterion>,
     pub facts: Vec<Fact>,
     pub inferred_triples: Vec<InferredTriple>,
     pub violations: Vec<SchemaViolation>,
@@ -107,6 +111,7 @@ impl QueryResult {
             && self.rules.is_empty()
             && self.near_intents.is_empty()
             && self.intents.is_empty()
+            && self.acceptance.is_empty()
             && self.facts.is_empty()
             && self.inferred_triples.is_empty()
             && self.violations.is_empty()
@@ -119,6 +124,7 @@ impl QueryResult {
         !self.rules.is_empty()
             || !self.near_intents.is_empty()
             || !self.intents.is_empty()
+            || !self.acceptance.is_empty()
             || !self.facts.is_empty()
             || !self.inferred_triples.is_empty()
             || !self.violations.is_empty()
@@ -566,6 +572,9 @@ pub fn query_graph(
                     })
                     .collect();
             }
+            if let Some(acceptance) = memory.file_acceptance.get(&normalized) {
+                result.acceptance = acceptance.clone();
+            }
             result
         }
         QueryContext::FileLine {
@@ -610,6 +619,9 @@ pub fn query_graph(
                         result.intents.push(item);
                     }
                 }
+            }
+            if let Some(acceptance) = memory.file_acceptance.get(&normalized) {
+                result.acceptance = acceptance.clone();
             }
             result
         }
@@ -785,6 +797,7 @@ pub fn query_file_bundles(
                 .iter()
                 .map(|shown| QueryIntentItem::from_shown(shown, Vec::new()))
                 .collect();
+            result.acceptance = bundle.acceptance;
         }
     }
 

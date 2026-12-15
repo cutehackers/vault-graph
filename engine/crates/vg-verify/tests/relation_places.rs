@@ -725,3 +725,194 @@ fn a20_name_exported_by_a_glob_of_the_to_file_converges() {
     assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
     assert_eq!(finding.evidence, "pub entry: Entry, via src/lib.rs");
 }
+
+#[test]
+fn multi_hop_rust_reexports_track_aliases_and_list_intermediate_hops() {
+    let files = Files::default()
+        .with(
+            "src/lib.rs",
+            "pub mod api;\npub mod mid;\npub mod order;\npub mod refund;\n",
+        )
+        .with(
+            "src/order.rs",
+            "use crate::api::PayReq;\n\npub struct Order {\n    pub req: PayReq,\n}\n",
+        )
+        .with("src/api.rs", "pub use crate::mid::MiddleReq as PayReq;\n")
+        .with(
+            "src/mid.rs",
+            "pub use crate::refund::RefundRequest as MiddleReq;\n",
+        )
+        .with("src/refund.rs", REFUND);
+    let findings = run(
+        &make_order_and_refund(&["src/order.rs#Order"]),
+        BOTH_MAPPED,
+        &files,
+    );
+    let finding = find_block(&findings, "M1");
+    assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
+    assert_eq!(
+        finding.evidence,
+        "use crate::api::PayReq; via src/api.rs -> src/mid.rs"
+    );
+    assert_eq!(finding.line, "use crate::api::PayReq;");
+}
+
+#[test]
+fn multi_hop_typescript_barrel_reexports_converge_across_wildcards_and_aliases() {
+    let files = Files::default()
+        .with(
+            "src/order.ts",
+            "import { PayReq } from \"./barrel\";\n\nexport class Order {\n  req!: PayReq;\n}\n",
+        )
+        .with(
+            "src/barrel.ts",
+            "export { MiddleReq as PayReq } from \"./mid\";\n",
+        )
+        .with(
+            "src/mid.ts",
+            "export type { RefundRequest as MiddleReq } from \"./deep\";\n",
+        )
+        .with("src/deep.ts", "export * from \"./refund\";\n")
+        .with(
+            "src/refund.ts",
+            "export interface RefundRequest {\n  amount: number;\n}\n",
+        );
+    let relations = [
+        make_relation("M1", "주문", "환불 요청", &["src/order.ts#Order"]),
+        make_relation("M2", "환불 요청", "결제", &["src/refund.ts#RefundRequest"]),
+    ];
+    let findings = run(
+        &relations,
+        "주문: src/order.ts\n환불 요청: src/refund.ts\n",
+        &files,
+    );
+    let finding = find_block(&findings, "M1");
+    assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
+    assert_eq!(
+        finding.evidence,
+        "import { PayReq } from \"./barrel\"; via src/barrel.ts -> src/mid.ts -> src/deep.ts"
+    );
+}
+
+#[test]
+fn multi_hop_python_package_init_reexports_converge() {
+    let files = Files::default()
+        .with("pyproject.toml", "[project]\nname = \"shop\"\n")
+        .with(
+            "src/shop/order.py",
+            "from shop.api import PayReq\n\nclass Order:\n    pass\n",
+        )
+        .with(
+            "src/shop/api/__init__.py",
+            "from .mid import MiddleReq as PayReq\n",
+        )
+        .with(
+            "src/shop/api/mid/__init__.py",
+            "from shop.refund import RefundRequest as MiddleReq\n",
+        )
+        .with("src/shop/refund.py", "class RefundRequest:\n    pass\n");
+    let relations = [
+        make_relation("M1", "주문", "환불 요청", &["src/shop/order.py#Order"]),
+        make_relation(
+            "M2",
+            "환불 요청",
+            "결제",
+            &["src/shop/refund.py#RefundRequest"],
+        ),
+    ];
+    let findings = run(
+        &relations,
+        "주문: src/shop/order.py\n환불 요청: src/shop/refund.py\n",
+        &files,
+    );
+    let finding = find_block(&findings, "M1");
+    assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
+    assert_eq!(
+        finding.evidence,
+        "from shop.api import PayReq via src/shop/api/__init__.py -> src/shop/api/mid/__init__.py"
+    );
+}
+
+#[test]
+fn circular_reexports_in_rust_typescript_and_python_terminate_cleanly() {
+    let rust_files = Files::default()
+        .with(
+            "src/lib.rs",
+            "pub mod a;\npub mod b;\npub mod order;\npub mod refund;\n",
+        )
+        .with(
+            "src/order.rs",
+            "use crate::a::Entry;\n\npub struct Order;\n",
+        )
+        .with("src/a.rs", "pub use crate::b::*;\n")
+        .with("src/b.rs", "pub use crate::a::*;\n")
+        .with(
+            "src/refund.rs",
+            "pub struct RefundRequest;\n\npub struct Entry;\n",
+        );
+    let rust_findings = run(
+        &make_order_and_refund(&["src/order.rs#Order"]),
+        BOTH_MAPPED,
+        &rust_files,
+    );
+    assert_eq!(
+        find_block(&rust_findings, "M1").verdict,
+        IntentVerdict::Absence
+    );
+
+    let ts_files = Files::default()
+        .with(
+            "src/order.ts",
+            "import { Entry } from \"./a\";\n\nexport class Order {}\n",
+        )
+        .with("src/a.ts", "export * from \"./b\";\n")
+        .with("src/b.ts", "export * from \"./a\";\n")
+        .with(
+            "src/refund.ts",
+            "export interface RefundRequest {}\nexport interface Entry {}\n",
+        );
+    let ts_relations = [
+        make_relation("M1", "주문", "환불 요청", &["src/order.ts#Order"]),
+        make_relation("M2", "환불 요청", "결제", &["src/refund.ts#RefundRequest"]),
+    ];
+    let ts_findings = run(
+        &ts_relations,
+        "주문: src/order.ts\n환불 요청: src/refund.ts\n",
+        &ts_files,
+    );
+    assert_eq!(
+        find_block(&ts_findings, "M1").verdict,
+        IntentVerdict::Absence
+    );
+
+    let py_files = Files::default()
+        .with("src/shop/__init__.py", "")
+        .with(
+            "src/shop/order.py",
+            "from .a import Entry\n\nclass Order:\n    pass\n",
+        )
+        .with("src/shop/a/__init__.py", "from ..b import *\n")
+        .with("src/shop/b/__init__.py", "from ..a import *\n")
+        .with(
+            "src/shop/refund.py",
+            "class RefundRequest:\n    pass\n\nclass Entry:\n    pass\n",
+        );
+    let py_relations = [
+        make_relation("M1", "주문", "환불 요청", &["src/shop/order.py#Order"]),
+        make_relation(
+            "M2",
+            "환불 요청",
+            "결제",
+            &["src/shop/refund.py#RefundRequest"],
+        ),
+    ];
+    let py_findings = run(
+        &py_relations,
+        "주문: src/shop/order.py\n환불 요청: src/shop/refund.py\n",
+        &py_files,
+    );
+    assert_eq!(
+        find_block(&py_findings, "M1").verdict,
+        IntentVerdict::Absence
+    );
+}

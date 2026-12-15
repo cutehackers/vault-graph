@@ -162,7 +162,7 @@ enum Command {
         action: VaultAction,
     },
     #[command(
-        about = "Read the blocks of a bake spec as JSON and report the design relations that do not fit the frame. Import also writes them to the Intent layer"
+        about = "Check, import, or directly put spec blocks into the Intent layer and sync entities from M blocks"
     )]
     Intent {
         #[command(subcommand)]
@@ -322,12 +322,66 @@ enum IntentAction {
         input: String,
     },
     #[command(
-        about = "Print the same report, write `.vg/ontology/intent/<spec-id>.json` and print its path"
+        about = "Print the same report, write `.vg/ontology/intent/<spec-id>.json`, sync entities from M blocks, recompile `cache/graph.idx`, and print the written path"
     )]
     Import {
         #[arg(help = "Spec export JSON file, or - for standard input")]
         input: String,
     },
+    #[command(
+        about = "Create or upsert lightweight spec blocks via JSON (`<file|->`) or flags, sync entities from M blocks, and recompile `cache/graph.idx`"
+    )]
+    Put(Box<IntentPutArgs>),
+}
+
+#[derive(clap::Args)]
+pub(crate) struct IntentPutArgs {
+    #[arg(help = "Intent put JSON file (or SpecExport JSON), or - for standard input")]
+    pub(crate) input: Option<String>,
+    #[arg(long, help = "Spec id, for example `2026-12-09-refund`")]
+    pub(crate) spec: Option<String>,
+    #[arg(long, help = "Block kind letter: D, I, A, F, R, X, O, or M")]
+    pub(crate) kind: Option<String>,
+    #[arg(long, help = "Block id, for example `M1` or `I2`")]
+    pub(crate) id: Option<String>,
+    #[arg(long, help = "Block title (required unless M with --from/--rel/--to)")]
+    pub(crate) title: Option<String>,
+    #[arg(long, help = "Block body text")]
+    pub(crate) text: Option<String>,
+    #[arg(long, help = "Author or decider, for example `사람`")]
+    pub(crate) by: Option<String>,
+    #[arg(long, value_delimiter = ',', help = "Code places tied to this block")]
+    pub(crate) at: Vec<String>,
+    #[arg(long, value_delimiter = ',', help = "Block ids this block rests on")]
+    pub(crate) basis: Vec<String>,
+    #[arg(
+        long,
+        value_delimiter = ',',
+        help = "Invariant or decision ids covered by an A block"
+    )]
+    pub(crate) covers: Vec<String>,
+    #[arg(
+        long,
+        value_delimiter = ',',
+        help = "Test file paths checked for an A block"
+    )]
+    pub(crate) check: Vec<String>,
+    #[arg(long, help = "Evidence mapping test names for an A block")]
+    pub(crate) evidence: Option<String>,
+    #[arg(
+        long,
+        value_delimiter = ',',
+        help = "Older block ids replaced by this block"
+    )]
+    pub(crate) replaces: Vec<String>,
+    #[arg(long, help = "Source concept or file for an M block")]
+    pub(crate) from: Option<String>,
+    #[arg(long, help = "Relation predicate for an M block")]
+    pub(crate) rel: Option<String>,
+    #[arg(long, help = "Target concept or file for an M block")]
+    pub(crate) to: Option<String>,
+    #[arg(long, help = "Optional spec file path")]
+    pub(crate) file: Option<String>,
 }
 
 #[derive(Subcommand)]

@@ -720,7 +720,9 @@ fn a4_test_name_with_the_id_converges_without_starting_a_test_process() {
     assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
     assert_eq!(
         find_invariant_line(&run.out),
-        format!("Convergence\t{SPEC}:I3\ttests/refund.rs\tfn i3_refund_caps() {{}}")
+        format!(
+            "Convergence\t{SPEC}:I3\ttests/refund.rs\tfn i3_refund_caps() {{}} (이름만 확인; --test-report 없음)"
+        )
     );
     assert!(!marker.exists());
 }
@@ -1401,6 +1403,25 @@ fn a1_three_changed_lines_of_five_links_are_three_drift_lines_and_exit_zero() {
             &format!("pub fn {name}(amount: u64) {{}}\n"),
         );
     }
+    let ast_alive = run_vg(dir.path(), &["verify"]);
+    assert_eq!(
+        ast_alive.code,
+        Some(0),
+        "{}{}",
+        ast_alive.out,
+        ast_alive.err
+    );
+    assert_eq!(
+        find_last_line(&ast_alive.out),
+        "Trace layer: 5 links, 0 drift, 0 past, 0 unchecked"
+    );
+    for name in ["five", "one", "three"] {
+        write_file(
+            dir.path(),
+            &format!("src/{name}.rs"),
+            &format!("pub fn {name}(amount: u64) {{}}\nfn broken( {{\n"),
+        );
+    }
     let run = run_vg(dir.path(), &["verify"]);
     assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
     let lines = read_trace_section(&run.out);
@@ -1466,6 +1487,24 @@ fn a4_a_changed_signature_shows_the_current_line_and_a_removed_definition_does_n
     commit_all(dir.path());
     record_trace(dir.path());
     write_file(dir.path(), "src/refund.rs", "fn refund(a: u8, b: u8) {}\n");
+    let ast_alive = run_vg(dir.path(), &["verify"]);
+    assert_eq!(
+        ast_alive.code,
+        Some(0),
+        "{}{}",
+        ast_alive.out,
+        ast_alive.err
+    );
+    assert!(
+        read_trace_section(&ast_alive.out).is_empty(),
+        "{}",
+        ast_alive.out
+    );
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "fn refund(a: u8, b: u8) {}\nfn broken( {\n",
+    );
     let run = run_vg(dir.path(), &["verify"]);
     assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
     let lines = read_trace_section(&run.out);
@@ -1516,8 +1555,16 @@ fn a5_replaced_removed_and_moved_links_are_past_and_the_old_place_drifts_until_a
     let before = read_trace_folder(dir.path());
     assert_eq!(before.len(), 2);
 
-    write_file(dir.path(), "src/one.rs", "pub fn one(amount: u64) {}\n");
-    write_file(dir.path(), "src/other.rs", "pub fn other(amount: u64) {}\n");
+    write_file(
+        dir.path(),
+        "src/one.rs",
+        "pub fn one(amount: u64) {}\nfn broken( {\n",
+    );
+    write_file(
+        dir.path(),
+        "src/other.rs",
+        "pub fn other(amount: u64) {}\nfn broken( {\n",
+    );
     fs::rename(dir.path().join("src/a.rs"), dir.path().join("src/b.rs")).unwrap();
     let run = run_vg(dir.path(), &["verify"]);
     let lines = read_trace_section(&run.out);
@@ -1597,7 +1644,11 @@ fn a7_a_link_of_a_commit_not_yet_received_is_unchecked_until_main_is_merged() {
         find_last_line(&run.out),
         "Trace layer: 1 links, 0 drift, 0 past, 0 unchecked"
     );
-    write_file(dir.path(), "src/refund.rs", "pub fn refund() {}\n");
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn refund() {}\nfn broken( {\n",
+    );
     let run = run_vg(dir.path(), &["verify"]);
     assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
     assert_eq!(read_trace_section(&run.out).len(), 1, "{}", run.out);
@@ -1674,7 +1725,11 @@ fn a7_a_trace_with_many_commits_is_judged_like_one_with_few() {
         find_last_line(&run.out),
         "Trace layer: 41 links, 0 drift, 40 past, 0 unchecked"
     );
-    write_file(dir.path(), "src/refund.rs", "pub fn refund() {}\n");
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn refund() {}\nfn broken( {\n",
+    );
     let run = run_vg(dir.path(), &["verify"]);
     assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
     assert_eq!(
@@ -1706,9 +1761,9 @@ fn f4_outside_git_every_link_is_judged_by_its_line() {
         find_last_line(&run.out),
         "Trace layer: 1 links, 0 drift, 0 past, 0 unchecked"
     );
-    write_file(dir.path(), "src/refund.rs", "pub fn refund(a: u16) {}\n");
+    write_file(dir.path(), "src/refund.rs", "pub fn other(a: u16) {}\n");
     let run = run_vg(dir.path(), &["verify"]);
-    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    assert_eq!(run.code, Some(1), "{}{}", run.out, run.err);
     let lines = read_trace_section(&run.out);
     assert_eq!(lines.len(), 1, "{}", run.out);
     assert!(
@@ -1769,8 +1824,16 @@ fn a8_one_broken_trace_file_leaves_the_drift_of_the_other_spec() {
     );
     commit_all(dir.path());
     record_trace(dir.path());
-    write_file(dir.path(), "src/refund.rs", "pub fn validate(a: u8) {}\n");
-    write_file(dir.path(), "src/ledger.rs", "pub fn post(a: u8) {}\n");
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn validate(a: u8) {}\nfn broken( {\n",
+    );
+    write_file(
+        dir.path(),
+        "src/ledger.rs",
+        "pub fn post(a: u8) {}\nfn broken( {\n",
+    );
     write_file(
         dir.path(),
         &format!(".vg/ontology/trace/{OTHER_SPEC}.jsonl"),
@@ -1812,8 +1875,16 @@ fn a8_links_of_a_spec_with_a_broken_intent_file_are_unchecked_not_past() {
     );
     commit_all(dir.path());
     record_trace(dir.path());
-    write_file(dir.path(), "src/refund.rs", "pub fn validate(a: u8) {}\n");
-    write_file(dir.path(), "src/ledger.rs", "pub fn post(a: u8) {}\n");
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn validate(a: u8) {}\nfn broken( {\n",
+    );
+    write_file(
+        dir.path(),
+        "src/ledger.rs",
+        "pub fn post(a: u8) {}\nfn broken( {\n",
+    );
     write_file(
         dir.path(),
         &format!(".vg/ontology/intent/{SPEC}.json"),

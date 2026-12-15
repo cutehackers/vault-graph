@@ -1,0 +1,294 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::{Value, json};
+use vg_store::{Sharing, Store};
+
+const VG: &str = env!("CARGO_BIN_EXE_vg");
+const SPEC: &str = "2026-12-09-refund";
+
+struct Run {
+    out: String,
+    err: String,
+    code: Option<i32>,
+}
+
+fn run_vg(project: &Path, args: &[&str]) -> Run {
+    let output = Command::new(VG)
+        .args(args)
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .env("VG_NO_UPDATE_CHECK", "1")
+        .output()
+        .unwrap();
+    Run {
+        out: String::from_utf8(output.stdout).unwrap(),
+        err: String::from_utf8(output.stderr).unwrap(),
+        code: output.status.code(),
+    }
+}
+
+fn run_git(project: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(project)
+        .args(["-c", "user.name=vg", "-c", "user.email=vg@example.com"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn write_file(project: &Path, path: &str, text: &str) {
+    let path = project.join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn commit_all(project: &Path) {
+    run_git(project, &["add", "-A"]);
+    run_git(project, &["commit", "-q", "--allow-empty", "-m", "commit"]);
+}
+
+fn make_project(check_path: &str, test_source: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(dir.path(), check_path, test_source);
+    let blocks = vec![
+        make_block("I3", "Refund never exceeds payment", &[]),
+        make_block(
+            "A4",
+            "Refund cap tests",
+            &[("covers", "I3"), ("check", check_path)],
+        ),
+    ];
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": blocks,
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let run = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(run.code, Some(0), "{}{}", run.out, run.err);
+    commit_all(dir.path());
+    dir
+}
+
+fn make_block(id: &str, title: &str, fields: &[(&str, &str)]) -> Value {
+    json!({
+        "id": id,
+        "kind": &id[..1],
+        "title": title,
+        "text": format!("body of {id}"),
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "line": 5,
+        "hash": "0a1b2c3d",
+        "fields": fields
+            .iter()
+            .map(|(name, value)| json!({ "name": name, "value": value, "line": 6 }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+fn find_invariant_line(out: &str) -> String {
+    out.lines()
+        .find(|line| line.contains(&format!("{SPEC}:I3")))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn verify_with_report(project: &Path, report_xml: &str) -> Run {
+    let report = project.join("junit.xml");
+    fs::write(&report, report_xml).unwrap();
+    run_vg(
+        project,
+        &["verify", "--test-report", report.to_str().unwrap()],
+    )
+}
+
+struct DialectCase {
+    name: &'static str,
+    check_path: &'static str,
+    test_source: &'static str,
+    pass_xml: &'static str,
+    fail_xml: &'static str,
+    skip_xml: &'static str,
+    missing_xml: &'static str,
+}
+
+#[test]
+fn verifies_five_junit_xml_dialects_and_flags_missing_test_report() {
+    let dialects = [
+        DialectCase {
+            name: "rust_nextest",
+            check_path: "tests/refund.rs",
+            test_source: "#[test]\nfn i3_refund_caps() {}\n",
+            pass_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"nextest-run\">\n  <testsuite name=\"shop::tests\" tests=\"1\">\n    <testcase name=\"tests::i3_refund_caps\" classname=\"shop::tests\" time=\"0.002\"/>\n  </testsuite>\n</testsuites>\n",
+            fail_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"nextest-run\">\n  <testsuite name=\"shop::tests\" tests=\"1\" failures=\"1\">\n    <testcase name=\"tests::i3_refund_caps\" classname=\"shop::tests\" time=\"0.002\"><failure message=\"assert_eq failed\">left != right</failure></testcase>\n  </testsuite>\n</testsuites>\n",
+            skip_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"nextest-run\">\n  <testsuite name=\"shop::tests\" tests=\"1\" skipped=\"1\">\n    <testcase name=\"tests::i3_refund_caps\" classname=\"shop::tests\"><skipped message=\"ignored\"/></testcase>\n  </testsuite>\n</testsuites>\n",
+            missing_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"nextest-run\">\n  <testsuite name=\"shop::tests\" tests=\"1\">\n    <testcase name=\"tests::other_test\" classname=\"shop::tests\"/>\n  </testsuite>\n</testsuites>\n",
+        },
+        DialectCase {
+            name: "ts_vitest_jest",
+            check_path: "tests/refund.test.ts",
+            test_source: "test('I-3 refund never exceeds payment', () => {\n});\n",
+            pass_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"vitest tests\" tests=\"1\">\n  <testsuite name=\"tests/refund.test.ts\" tests=\"1\">\n    <testcase classname=\"tests/refund.test.ts\" name=\"refund &gt; I-3 refund never exceeds payment\" time=\"0.01\"/>\n  </testsuite>\n</testsuites>\n",
+            fail_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"vitest tests\" tests=\"1\">\n  <testsuite name=\"tests/refund.test.ts\" tests=\"1\" failures=\"1\">\n    <testcase classname=\"tests/refund.test.ts\" name=\"refund &gt; I-3 refund never exceeds payment\" time=\"0.01\"><failure message=\"expected 150 to be &lt;= 100\"/></testcase>\n  </testsuite>\n</testsuites>\n",
+            skip_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"vitest tests\" tests=\"1\">\n  <testsuite name=\"tests/refund.test.ts\" tests=\"1\" skipped=\"1\">\n    <testcase classname=\"tests/refund.test.ts\" name=\"refund &gt; I-3 refund never exceeds payment\"><skipped/></testcase>\n  </testsuite>\n</testsuites>\n",
+            missing_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"vitest tests\" tests=\"1\">\n  <testsuite name=\"tests/refund.test.ts\" tests=\"1\">\n    <testcase classname=\"tests/refund.test.ts\" name=\"refund &gt; unrelated\"/>\n  </testsuite>\n</testsuites>\n",
+        },
+        DialectCase {
+            name: "python_pytest",
+            check_path: "tests/test_refund.py",
+            test_source: "def test_i3_refund_caps(limit):\n    assert limit >= 0\n",
+            pass_xml: "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<testsuites><testsuite name=\"pytest\" tests=\"2\">\n  <testcase classname=\"tests.test_refund\" name=\"test_i3_refund_caps[100]\" time=\"0.001\"/>\n  <testcase classname=\"tests.test_refund\" name=\"test_i3_refund_caps[200]\" time=\"0.001\"/>\n</testsuite></testsuites>\n",
+            fail_xml: "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<testsuites><testsuite name=\"pytest\" tests=\"2\" failures=\"1\">\n  <testcase classname=\"tests.test_refund\" name=\"test_i3_refund_caps[100]\" time=\"0.001\"/>\n  <testcase classname=\"tests.test_refund\" name=\"test_i3_refund_caps[200]\" time=\"0.001\"><failure message=\"AssertionError\">assert 200 &lt;= 100</failure></testcase>\n</testsuite></testsuites>\n",
+            skip_xml: "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<testsuites><testsuite name=\"pytest\" tests=\"1\" skipped=\"1\">\n  <testcase classname=\"tests.test_refund\" name=\"test_i3_refund_caps[100]\"><skipped type=\"pytest.skip\"/></testcase>\n</testsuite></testsuites>\n",
+            missing_xml: "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<testsuites><testsuite name=\"pytest\" tests=\"1\">\n  <testcase classname=\"tests.test_refund\" name=\"test_other\"/>\n</testsuite></testsuites>\n",
+        },
+        DialectCase {
+            name: "go_gotestsum",
+            check_path: "refund_test.go",
+            test_source: "package refund\n\nimport \"testing\"\n\nfunc TestRefund(t *testing.T) {\n\tt.Run(\"I-3 refund caps\", func(t *testing.T) {\n\t})\n}\n",
+            pass_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"1\">\n  <testsuite name=\"shop/refund\" tests=\"1\">\n    <testcase classname=\"shop/refund\" name=\"TestRefund/I-3_refund_caps\" time=\"0.00\"/>\n  </testsuite>\n</testsuites>\n",
+            fail_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"1\" failures=\"1\">\n  <testsuite name=\"shop/refund\" tests=\"1\" failures=\"1\">\n    <testcase classname=\"shop/refund\" name=\"TestRefund/I-3_refund_caps\" time=\"0.00\"><failure message=\"Failed\">refund exceeded</failure></testcase>\n  </testsuite>\n</testsuites>\n",
+            skip_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"1\">\n  <testsuite name=\"shop/refund\" tests=\"1\" skipped=\"1\">\n    <testcase classname=\"shop/refund\" name=\"TestRefund/I-3_refund_caps\"><skipped/></testcase>\n  </testsuite>\n</testsuites>\n",
+            missing_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"1\">\n  <testsuite name=\"shop/refund\" tests=\"1\">\n    <testcase classname=\"shop/refund\" name=\"TestRefund/Other\"/>\n  </testsuite>\n</testsuites>\n",
+        },
+        DialectCase {
+            name: "java_junit5_parameterized",
+            check_path: "src/test/java/RefundTest.java",
+            test_source: "import org.junit.jupiter.params.ParameterizedTest;\nclass RefundTest {\n    @ParameterizedTest\n    void i3_refund_caps(int amount) {}\n}\n",
+            pass_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"RefundTest\" tests=\"2\" failures=\"0\" errors=\"0\" skipped=\"0\">\n  <testcase name=\"i3_refund_caps(int)[1]\" classname=\"RefundTest\" time=\"0.004\"/>\n  <testcase name=\"i3_refund_caps(int)[2]\" classname=\"RefundTest\" time=\"0.003\"/>\n</testsuite>\n",
+            fail_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"RefundTest\" tests=\"2\" failures=\"1\" errors=\"0\" skipped=\"0\">\n  <testcase name=\"i3_refund_caps(int)[1]\" classname=\"RefundTest\" time=\"0.004\"/>\n  <testcase name=\"i3_refund_caps(int)[2]\" classname=\"RefundTest\" time=\"0.003\"><failure message=\"expected: &lt;true&gt; but was: &lt;false&gt;\"/></testcase>\n</testsuite>\n",
+            skip_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"RefundTest\" tests=\"1\" skipped=\"1\">\n  <testcase name=\"i3_refund_caps(int)[1]\" classname=\"RefundTest\"><skipped message=\"disabled\"/></testcase>\n</testsuite>\n",
+            missing_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"RefundTest\" tests=\"1\">\n  <testcase name=\"unrelated()\" classname=\"RefundTest\"/>\n</testsuite>\n",
+        },
+    ];
+
+    for dialect in dialects {
+        let dir = make_project(dialect.check_path, dialect.test_source);
+
+        let no_report = run_vg(dir.path(), &["verify"]);
+        assert_eq!(
+            no_report.code,
+            Some(0),
+            "{}: {}{}",
+            dialect.name,
+            no_report.out,
+            no_report.err
+        );
+        let no_report_line = find_invariant_line(&no_report.out);
+        assert!(
+            no_report_line.starts_with(&format!("Convergence\t{SPEC}:I3\t")),
+            "{}: {no_report_line}",
+            dialect.name
+        );
+        assert!(
+            no_report_line.contains("(이름만 확인; --test-report 없음)"),
+            "{}: {no_report_line}",
+            dialect.name
+        );
+
+        let passed = verify_with_report(dir.path(), dialect.pass_xml);
+        assert_eq!(
+            passed.code,
+            Some(0),
+            "{}: {}{}",
+            dialect.name,
+            passed.out,
+            passed.err
+        );
+        let pass_line = find_invariant_line(&passed.out);
+        assert!(
+            pass_line.starts_with(&format!("Convergence\t{SPEC}:I3\t"))
+                && pass_line.contains("(보고서 통과)"),
+            "{}: {pass_line}",
+            dialect.name
+        );
+
+        let failed = verify_with_report(dir.path(), dialect.fail_xml);
+        assert_eq!(
+            failed.code,
+            Some(1),
+            "{}: {}{}",
+            dialect.name,
+            failed.out,
+            failed.err
+        );
+        let fail_line = find_invariant_line(&failed.out);
+        assert!(
+            fail_line.starts_with(&format!("Invariant violation\t{SPEC}:I3\t")),
+            "{}: {fail_line}",
+            dialect.name
+        );
+
+        let skipped = verify_with_report(dir.path(), dialect.skip_xml);
+        assert_eq!(
+            skipped.code,
+            Some(1),
+            "{}: {}{}",
+            dialect.name,
+            skipped.out,
+            skipped.err
+        );
+        let skip_line = find_invariant_line(&skipped.out);
+        assert!(
+            skip_line.starts_with(&format!("Absence\t{SPEC}:I3\t")) && skip_line.contains("건너뜀"),
+            "{}: {skip_line}",
+            dialect.name
+        );
+
+        let missing = verify_with_report(dir.path(), dialect.missing_xml);
+        assert_eq!(
+            missing.code,
+            Some(1),
+            "{}: {}{}",
+            dialect.name,
+            missing.out,
+            missing.err
+        );
+        let missing_line = find_invariant_line(&missing.out);
+        assert!(
+            missing_line.starts_with(&format!("Absence\t{SPEC}:I3\t"))
+                && missing_line.contains("보고서에 없음"),
+            "{}: {missing_line}",
+            dialect.name
+        );
+    }
+}
+
+#[test]
+fn fails_before_checks_when_test_report_is_missing_or_invalid() {
+    let dir = make_project("tests/refund.rs", "#[test]\nfn i3_refund_caps() {}\n");
+
+    let missing = run_vg(
+        dir.path(),
+        &["verify", "--test-report", "does-not-exist.xml"],
+    );
+    assert_eq!(missing.code, Some(1), "{}{}", missing.out, missing.err);
+    assert!(!missing.out.contains("## Intent layer"), "{}", missing.out);
+
+    let invalid = dir.path().join("invalid.xml");
+    fs::write(&invalid, "<html>not junit</html>").unwrap();
+    let bad = run_vg(
+        dir.path(),
+        &["verify", "--test-report", invalid.to_str().unwrap()],
+    );
+    assert_eq!(bad.code, Some(1), "{}{}", bad.out, bad.err);
+    assert!(!bad.out.contains("## Intent layer"), "{}", bad.out);
+}

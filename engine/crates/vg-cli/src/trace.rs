@@ -9,7 +9,7 @@ use vg_store::read_trace_text;
 use vg_store::{ConceptMap, IntentLayer, Sharing, Store, read_concept_text, read_intent_text};
 use vg_verify::{
     IntentFinding, IntentVerdict, ShapeViolation, TraceJudgment, TraceState, check_intent,
-    check_trace_shape, find_broken_links, judge_trace_links, split_item_name,
+    check_trace_shape, find_broken_links, judge_trace_links_with_reader, split_item_name,
 };
 
 use crate::TraceAction;
@@ -637,10 +637,14 @@ pub(crate) fn judge_trace_folder(
     let head_commits = has_head
         .then(|| list_head_commits(dir, &folder.links))
         .flatten();
-    Ok(judge_trace_links(
+    let reader = (!folder.links.is_empty())
+        .then(|| load_code_reader().ok())
+        .flatten();
+    Ok(judge_trace_links_with_reader(
         &folder.links,
         layer,
         &unreadable,
+        reader.as_deref(),
         |path: &Path| std::fs::read(dir.join(path)),
         |commit: &str| match &head_commits {
             _ if !has_head => true,

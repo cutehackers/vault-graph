@@ -204,6 +204,7 @@ fn read_frame_key(frame: FrameFit) -> &'static str {
         FrameFit::Outside => "outside",
         FrameFit::Unchecked => "unchecked",
         FrameFit::Inside => "inside",
+        FrameFit::LowPriority => "low_priority",
     }
 }
 
@@ -224,6 +225,7 @@ fn describe_new_links(
                 "checked": false,
                 "reason": reason,
                 "groups": [],
+                "forbidden": [],
                 "waiting": [],
                 "hidden": [],
                 "unmapped": [],
@@ -257,12 +259,24 @@ fn describe_new_links(
             })
         })
         .collect();
+    let forbidden: Vec<Value> = review
+        .forbidden
+        .iter()
+        .map(|link| {
+            let mut shown = describe_pair(&link.from, &link.to);
+            shown["file"] = json!(link.file);
+            shown["evidence"] = json!(link.evidence);
+            shown
+        })
+        .collect();
     let describe_all = |pairs: &mut dyn Iterator<Item = (&String, &String)>| -> Vec<Value> {
         pairs.map(|(from, to)| describe_pair(from, to)).collect()
     };
     json!({
         "checked": true,
         "groups": groups,
+        "forbidden": forbidden,
+        "internal": review.internal,
         "waiting": describe_all(&mut review.waiting.iter().map(|pair| (&pair.from, &pair.to))),
         "hidden": describe_all(&mut settled.detail.iter().map(|(from, to)| (from, to))),
         "unmapped": describe_all(&mut review.unmapped.iter().map(|pair| (&pair.from, &pair.to))),
@@ -271,7 +285,7 @@ fn describe_new_links(
 
 fn find_new_links_to_view(dir: &Path, store: &Store) -> Value {
     let found = scan_new_links(dir, store, None).and_then(|scan| match scan {
-        Ok(scan) => review_new_links(store, &scan.links).map(Ok),
+        Ok(scan) => review_new_links(store, &scan.links, scan.internal).map(Ok),
         Err(reason) => Ok(Err(reason)),
     });
     describe_new_links(store, found)
@@ -515,7 +529,7 @@ impl Session<'_> {
             }
         };
         let listed = match scan_new_links(&self.dir, self.store, None)? {
-            Ok(scan) => review_new_links(self.store, &scan.links)?,
+            Ok(scan) => review_new_links(self.store, &scan.links, scan.internal)?,
             Err(reason) => return Ok(Response::make_error(409, &reason)),
         };
         let Some(link) = listed

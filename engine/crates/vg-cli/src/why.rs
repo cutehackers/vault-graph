@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use vg_model::{GateSection, MemorySection};
+use vg_model::{GateSection, IndexedAcceptanceCriterion, MemorySection};
 use vg_store::Store;
 use vg_verify::{
     AstGrepReader, CodeReader, QueryContext, QueryIntentItem, QueryResult,
@@ -266,9 +266,48 @@ fn format_memory_sections(found: &QueryResult, out: &mut Vec<String>) {
     }
 }
 
+fn format_acceptance_section(acceptance: &[IndexedAcceptanceCriterion], out: &mut Vec<String>) {
+    if acceptance.is_empty() {
+        return;
+    }
+    if !out.is_empty() {
+        out.push(String::new());
+    }
+    out.push("Acceptance criteria".to_owned());
+    for criterion in acceptance {
+        let title = join_words(&criterion.title);
+        if title.is_empty() {
+            out.push(format!("- {} ({})", criterion.block, criterion.spec));
+        } else {
+            out.push(format!(
+                "- {} ({}): {title}",
+                criterion.block, criterion.spec
+            ));
+        }
+        for invariant in &criterion.invariants {
+            let invariant_title = join_words(&invariant.title);
+            if invariant_title.is_empty() {
+                out.push(format!(
+                    "  covers: {} ({})",
+                    invariant.block, invariant.prefix
+                ));
+            } else {
+                out.push(format!(
+                    "  covers: {} {invariant_title} ({})",
+                    invariant.block, invariant.prefix
+                ));
+            }
+        }
+        if !criterion.prefix.is_empty() {
+            out.push(format!("  test prefix: {}", criterion.prefix));
+        }
+    }
+}
+
 fn format_why(path: &str, line: Option<Result<LineFacts, String>>, found: &QueryResult) -> String {
     let mut out = Vec::new();
-    let has_intents = !found.near_intents.is_empty() || !found.intents.is_empty();
+    let has_intents =
+        !found.near_intents.is_empty() || !found.intents.is_empty() || !found.acceptance.is_empty();
     let has_memory = !found.rules.is_empty()
         || !found.facts.is_empty()
         || !found.contradictions.is_empty()
@@ -290,6 +329,7 @@ fn format_why(path: &str, line: Option<Result<LineFacts, String>>, found: &Query
         }
         None => format_sections(&found.intents, &mut out),
     }
+    format_acceptance_section(&found.acceptance, &mut out);
     format_memory_sections(found, &mut out);
     if !has_intents && !has_memory {
         out.push(format!("No approved spec item is tied to {path}"));

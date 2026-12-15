@@ -265,6 +265,7 @@ fn review_new_links_since(
     Ok(Ok(new_links::review_new_links(
         &Store::open(dir),
         &scan.links,
+        scan.internal,
     )?))
 }
 
@@ -274,24 +275,43 @@ fn count_open(review: &NewLinkReview) -> usize {
 
 fn list_new_link_lines(review: &NewLinkReview) -> Vec<String> {
     let mut lines: Vec<String> = review
-        .groups
+        .forbidden
         .iter()
-        .flat_map(|group| &group.lines)
-        .map(|line| {
+        .map(|link| {
             format!(
-                "Divergence\tconcepts:{} -> {}\t{}\t{}",
-                clean_field(&line.link.from),
-                clean_field(&line.link.to),
-                clean_field(&line.link.file),
-                clean_field(&line.link.evidence)
+                "Forbidden link\tconcepts:{} -> {}\t{}\t{}",
+                clean_field(&link.from),
+                clean_field(&link.to),
+                clean_field(&link.file),
+                clean_field(&link.evidence)
             )
         })
         .collect();
+    lines.extend(
+        review
+            .groups
+            .iter()
+            .flat_map(|group| &group.lines)
+            .map(|line| {
+                format!(
+                    "Divergence\tconcepts:{} -> {}\t{}\t{}",
+                    clean_field(&line.link.from),
+                    clean_field(&line.link.to),
+                    clean_field(&line.link.file),
+                    clean_field(&line.link.evidence)
+                )
+            }),
+    );
     lines.extend(new_links::format_unmapped(review));
     let open = count_open(review);
-    if open + review.waiting.len() + review.hidden > 0 {
+    if open + review.waiting.len() + review.hidden + review.internal > 0 {
+        let internal = if review.internal > 0 {
+            format!(", {} internal", review.internal)
+        } else {
+            String::new()
+        };
         lines.push(format!(
-            "New links: {open} to settle, {} waiting for a spec change, {} hidden as implementation detail. Settle them with vg new-links",
+            "New links: {open} to settle, {} waiting for a spec change, {} hidden as implementation detail{internal}. Settle them with vg new-links",
             review.waiting.len(),
             review.hidden
         ));
@@ -301,10 +321,21 @@ fn list_new_link_lines(review: &NewLinkReview) -> Vec<String> {
 
 fn write_new_link_section(out: &mut String, review: &NewLinkReview) {
     let open = count_open(review);
-    if open + review.waiting.len() + review.hidden == 0 {
+    if open + review.waiting.len() + review.hidden + review.forbidden.len() + review.internal == 0 {
         return;
     }
     out.push_str(&format!("\n### New links outside the specs ({open})\n"));
+    if !review.forbidden.is_empty() {
+        out.push_str("\nForbidden by the frame:\n\n");
+        for link in &review.forbidden {
+            out.push_str(&format!(
+                "- {} in {}: {}\n",
+                new_links::format_pair(&clean_field(&link.from), &clean_field(&link.to)),
+                clean_field(&link.file),
+                clean_field(&link.evidence)
+            ));
+        }
+    }
     for group in &review.groups {
         out.push_str(&format!("\n{}\n", new_links::read_frame_name(group.frame)));
         for (from, lines) in group.list_concepts() {
@@ -326,8 +357,13 @@ fn write_new_link_section(out: &mut String, review: &NewLinkReview) {
             }
         }
     }
+    let internal = if review.internal > 0 {
+        format!(" Internal (hidden): {}.", review.internal)
+    } else {
+        String::new()
+    };
     out.push_str(&format!(
-        "\nWaiting for a spec change: {}. Hidden as implementation detail: {}.\n",
+        "\nWaiting for a spec change: {}. Hidden as implementation detail: {}.{internal}\n",
         review.waiting.len(),
         review.hidden
     ));
@@ -422,6 +458,7 @@ fn print_intent_section(
                 for line in list_new_link_lines(&review) {
                     println!("{line}");
                 }
+                failed += review.forbidden.len();
             }
             Err(reason) => println!("\nNew links not checked: {reason}"),
         }
