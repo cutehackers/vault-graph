@@ -10,7 +10,8 @@ use rmcp::{RoleServer, ServerHandler, ServiceExt as _, schemars, tool, tool_hand
 use serde::Deserialize;
 use vg_build::{RuleEdit, StateOutcome, Stated};
 use vg_model::{
-    Approval, Approver, ConstraintKind, ProposalItem, ProposalSubmission, RuleDraft, Verdict,
+    Approval, Approver, ConstraintKind, IntentPutSubmission, ProposalItem, ProposalSubmission,
+    RuleDraft, Verdict,
 };
 use vg_store::{Store, read_clock};
 use vg_verify::{QueryContext, query_graph};
@@ -477,6 +478,12 @@ impl VgServer {
         Ok(crate::commands::format_proposal_report(&report))
     }
 
+    fn put_intent(&self, submission: IntentPutSubmission) -> anyhow::Result<String> {
+        let store = self.open_store()?;
+        let lines = crate::intent::put_submission(&store, &submission)?;
+        Ok(lines.join("\n"))
+    }
+
     fn state(&self, params: StateParams) -> anyhow::Result<String> {
         anyhow::ensure!(
             params.rule.is_none() || params.entity.is_none(),
@@ -915,11 +922,22 @@ impl VgServer {
     ) -> String {
         format_result(self.handle_rule(params, &context).await)
     }
+
+    #[tool(
+        name = "vg_intent_put",
+        description = "Create or upsert lightweight spec blocks (D, I, A, M, etc.) directly in `.vg/ontology/intent/<spec>.json` without running bake, report M-block frame checks, auto-create or anchor-enrich entities from M blocks, and recompile `.vg/cache/graph.idx`."
+    )]
+    async fn serve_intent_put(
+        &self,
+        Parameters(submission): Parameters<IntentPutSubmission>,
+    ) -> String {
+        format_result(self.put_intent(submission))
+    }
 }
 
 #[tool_handler(
     name = "vg",
-    instructions = "vg checks Claude's tool calls against the rules of this project. When reading project docs or code to extract entities, kinds, relations, facts, rules or merges, submit them with vg_propose for mechanical checks and review. When the user states a project rule, fact or entity (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When the user says a fact vg showed is wrong or out of date, record what the user says with vg_state and name the old fact in replaces. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some entities are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service or file, call vg_query with `text`, `entity`, or `file`: it returns the rules, spec promises, facts, conflicts and past decisions about it."
+    instructions = "vg checks Claude's tool calls against the rules of this project. When reading project docs or code to extract entities, kinds, relations, facts, rules or merges, submit them with vg_propose for mechanical checks and review. When registering or updating lightweight design specs or invariants directly without bake, call vg_intent_put. When the user states a project rule, fact or entity (\"never ...\", \"always ...\", \"우리 팀 규칙\"), record it with vg_state: do not write it to CLAUDE.md or a memory file instead. When the user says a fact vg showed is wrong or out of date, record what the user says with vg_state and name the old fact in replaces. When a call was blocked and the user says the rule is wrong, fix it with vg_rule. When the user says to allow the blocked call once, use vg_rule with action allow_once. When the user wants to see or decide what waits for review, use vg_review. When the user says what kind of thing some entities are, use vg_review with action propose_kind. Before changing code that belongs to a named part of the project, such as a service or file, call vg_query with `text`, `entity`, or `file`: it returns the rules, spec promises, facts, conflicts and past decisions about it."
 )]
 impl ServerHandler for VgServer {
     fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {

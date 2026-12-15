@@ -54,10 +54,21 @@ pub struct NameAt {
     pub name: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ReExport {
+    pub line: usize,
+    pub end_line: usize,
+    pub exported_name: String,
+    pub source_name: String,
+    pub target: String,
+    pub is_wildcard: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileFacts {
     pub definitions: Vec<Definition>,
     pub links: Vec<Link>,
+    pub reexports: Vec<ReExport>,
     pub code_names: Vec<NameAt>,
     pub tests: Vec<NameAt>,
     pub has_syntax_error: bool,
@@ -69,6 +80,8 @@ impl FileFacts {
         self.definitions.dedup();
         self.links.sort();
         self.links.dedup();
+        self.reexports.sort();
+        self.reexports.dedup();
         self.code_names.sort();
         self.code_names.dedup();
         self.tests.sort();

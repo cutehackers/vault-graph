@@ -16,8 +16,8 @@ pub use graph_index::{
     GraphIndex, HEADER_BYTES, IndexHeader,
 };
 pub use intent::{
-    IntentEntry, IntentImport, IntentLayer, IntentLink, WorkEntry, read_intent_text,
-    resolve_intent_reference, write_intent_file,
+    IntentEntitySync, IntentEntry, IntentImport, IntentLayer, IntentLink, WorkEntry,
+    read_intent_text, resolve_intent_reference, write_intent_file,
 };
 pub use ontology::{FrameVerdict, Ontology, StoredRule, Texts};
 pub use records::{ChangeRecord, PromptRecord, VerdictRecord, format_date, read_clock};

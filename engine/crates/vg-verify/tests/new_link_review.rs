@@ -5,13 +5,13 @@ use std::fs;
 use std::path::Path;
 
 use vg_model::{
-    Entity, EntityId, Evidence, KindId, RelationSchema, Source, SpecExport, read_spec_export,
+    Entity, EntityId, Evidence, Kind, KindId, RelationSchema, Source, SpecExport, read_spec_export,
 };
 use vg_store::{ConceptLine, ConceptMap, IntentEntry, IntentLayer, Ontology};
 use vg_verify::{
-    FrameFit, NewLink, NewLinkReview, RelationVerdict, ReviewGroup, ReviewLine, SettledLinks,
-    SettledPair, Unresolved, check_relations, list_new_link_review,
-    list_new_link_review_with_files,
+    FrameFit, IntentVerdict, NewLink, NewLinkReview, RelationVerdict, ReviewGroup, ReviewLine,
+    SettledLinks, SettledPair, Unresolved, check_relations, list_new_link_review,
+    list_new_link_review_with_files, list_new_link_review_with_scope,
 };
 
 fn make_entity(name: &str, kind: Option<&str>) -> Entity {
@@ -628,4 +628,157 @@ fn a22_review_drops_a_waiting_pair_once_a_spec_places_a_concept_on_its_file() {
     );
     assert!(review.waiting.is_empty(), "{:?}", review.waiting);
     assert!(review.unmapped.is_empty(), "{:?}", review.unmapped);
+}
+
+#[test]
+fn review_places_utility_and_shared_targets_in_low_priority_at_the_bottom() {
+    let utility = KindId::make("utility").unwrap();
+    let shared = KindId::make("shared").unwrap();
+    let child_utility = KindId::make("formatting").unwrap();
+    let mut ontology = make_ontology();
+    ontology.kinds.extend([
+        Kind {
+            id: utility.clone(),
+            label: "utility".to_owned(),
+            description: String::new(),
+            parent: None,
+        },
+        Kind {
+            id: shared.clone(),
+            label: "shared".to_owned(),
+            description: String::new(),
+            parent: None,
+        },
+        Kind {
+            id: child_utility.clone(),
+            label: "formatting".to_owned(),
+            description: String::new(),
+            parent: Some(utility),
+        },
+    ]);
+    let mut shared_entity = make_entity("공통", Some("shared"));
+    shared_entity
+        .anchors
+        .push("src/shared/ids.rs#new_id".to_owned());
+    ontology
+        .entities
+        .push(make_entity("포맷", Some("formatting")));
+    ontology.entities.push(shared_entity);
+
+    let mut links = list_three_links();
+    links.push(make_link("환불", "포맷", "src/환불/fmt.rs"));
+    links.push(make_link("주문", "src/shared/ids.rs", "src/주문/id.rs"));
+
+    let review = list_new_link_review_with_scope(
+        &links,
+        &ontology,
+        &SettledLinks::default(),
+        &IntentLayer::default(),
+        &make_map(&["환불", "결제", "주문", "알림", "Main_Store", "포맷"]),
+        &|name| name == "src/shared/ids.rs",
+        4,
+    );
+    assert_eq!(review.internal, 4);
+    assert_eq!(
+        review
+            .groups
+            .iter()
+            .map(|group| group.frame)
+            .collect::<Vec<_>>(),
+        vec![
+            FrameFit::Outside,
+            FrameFit::Unchecked,
+            FrameFit::Inside,
+            FrameFit::LowPriority,
+        ]
+    );
+    let low_lines = &review.groups[3].lines;
+    assert_eq!(
+        low_lines
+            .iter()
+            .map(|line| (line.number, line.link.from.as_str(), line.link.to.as_str()))
+            .collect::<Vec<_>>(),
+        vec![(4, "주문", "src/shared/ids.rs"), (5, "환불", "포맷")]
+    );
+}
+
+#[test]
+fn review_emits_forbidden_links_before_pair_dedup_detail_hiding_and_low_priority() {
+    let ui = KindId::make("ui").unwrap();
+    let db = KindId::make("db").unwrap();
+    let shared = KindId::make("shared").unwrap();
+    let mut forbidden = RelationSchema::make("calls", &ui, &db).unwrap();
+    forbidden.forbidden = true;
+    let mut ontology = Ontology {
+        kinds: vec![
+            Kind {
+                id: ui.clone(),
+                label: "ui".to_owned(),
+                description: String::new(),
+                parent: None,
+            },
+            Kind {
+                id: db.clone(),
+                label: "db".to_owned(),
+                description: String::new(),
+                parent: None,
+            },
+            Kind {
+                id: shared.clone(),
+                label: "shared".to_owned(),
+                description: String::new(),
+                parent: None,
+            },
+        ],
+        relation_schemas: vec![forbidden],
+        entities: vec![
+            make_entity("화면", Some("ui")),
+            Entity {
+                id: EntityId::make("저장소").unwrap(),
+                label: "저장소".to_owned(),
+                aliases: Vec::new(),
+                kinds: vec![db, shared],
+                anchors: vec!["src/db/conn.rs#Pool".to_owned()],
+                evidence: Evidence {
+                    source: Source::Document {
+                        path: String::new(),
+                    },
+                    quote: String::new(),
+                },
+                merged_into: None,
+            },
+        ],
+        ..Ontology::default()
+    };
+    ontology.entities[1].kinds.truncate(2);
+
+    let settled = SettledLinks {
+        detail: make_pairs(&[("화면", "src/db/conn.rs")]),
+        waiting: BTreeSet::new(),
+    };
+    let links = vec![
+        make_link("저장소", "화면", "src/db/conn.rs"),
+        make_link("화면", "저장소", "src/ui/view.rs"),
+        make_link("화면", "src/db/conn.rs", "src/ui/page.rs"),
+    ];
+    let review = list_new_link_review_with_files(
+        &links,
+        &ontology,
+        &settled,
+        &IntentLayer::default(),
+        &make_map(&["화면", "저장소"]),
+        &|name| name == "src/db/conn.rs",
+    );
+    assert_eq!(review.hidden, 0);
+    assert_eq!(review.forbidden.len(), 2, "{review:?}");
+    assert_eq!(review.forbidden[0].from, "화면");
+    assert_eq!(review.forbidden[0].to, "src/db/conn.rs");
+    assert_eq!(review.forbidden[1].from, "화면");
+    assert_eq!(review.forbidden[1].to, "저장소");
+    assert_eq!(review.groups.len(), 1);
+    assert_eq!(review.groups[0].lines[0].number, 1);
+    assert_eq!(review.groups[0].lines[0].link.from, "저장소");
+    assert_eq!(review.groups[0].lines[0].link.to, "화면");
+    assert_eq!(IntentVerdict::ForbiddenLink.read_name(), "Forbidden link");
+    assert!(IntentVerdict::ForbiddenLink.is_failure());
 }

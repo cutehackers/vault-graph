@@ -205,6 +205,35 @@ pub(crate) fn format_query_result(found: &QueryResult, gate: &GateSection) -> St
             out.push_str(&format!("  evidence: {}\n", item.evidence_line));
         }
     }
+    for criterion in &found.acceptance {
+        if criterion.title.is_empty() {
+            out.push_str(&format!(
+                "acceptance criterion {} ({})\n",
+                criterion.block, criterion.spec
+            ));
+        } else {
+            out.push_str(&format!(
+                "acceptance criterion {} ({}): {}\n",
+                criterion.block, criterion.spec, criterion.title
+            ));
+        }
+        for invariant in &criterion.invariants {
+            if invariant.title.is_empty() {
+                out.push_str(&format!(
+                    "  covers: {} ({})\n",
+                    invariant.block, invariant.prefix
+                ));
+            } else {
+                out.push_str(&format!(
+                    "  covers: {} {} ({})\n",
+                    invariant.block, invariant.title, invariant.prefix
+                ));
+            }
+        }
+        if !criterion.prefix.is_empty() {
+            out.push_str(&format!("  test prefix: {}\n", criterion.prefix));
+        }
+    }
     for fact in &found.facts {
         out.push_str(&format!("fact: {}", fact.statement));
         if let Some(date) = &fact.valid_from {

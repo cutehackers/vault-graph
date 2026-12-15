@@ -7,7 +7,10 @@ use std::path::Path;
 
 use vg_model::{IntentId, TraceLink};
 use vg_store::{IntentEntry, IntentLayer, read_concept_text};
-use vg_verify::{AstGrepReader, TraceState, check_intent, judge_trace_links, list_promised_places};
+use vg_verify::{
+    AstGrepReader, TraceState, check_intent, is_trace_evidence_alive, judge_trace_links,
+    judge_trace_links_with_reader, list_promised_places,
+};
 
 const SPEC: &str = "2026-12-10-refund";
 const OLD_SPEC: &str = "2026-11-01-refund";
@@ -121,9 +124,15 @@ fn keeps_a_link_alive_when_only_the_indent_changed() {
 
 #[test]
 fn reports_drift_when_one_character_changed() {
-    let files = HandFiles::default().with("src/refund.rs", "pub fn refund(amount: u32) {\n}\n");
+    let alive = HandFiles::default().with("src/refund.rs", "pub fn refund(amount: u32) {\n}\n");
     assert_eq!(
-        judge(&[make_refund_link()], &make_refund_layer(), &files),
+        judge(&[make_refund_link()], &make_refund_layer(), &alive),
+        [TraceState::Alive]
+    );
+    let renamed =
+        HandFiles::default().with("src/refund.rs", "pub fn refund_v2(amount: u32) {\n}\n");
+    assert_eq!(
+        judge(&[make_refund_link()], &make_refund_layer(), &renamed),
         [TraceState::Drift]
     );
 }
@@ -350,4 +359,193 @@ fn promises_the_places_the_checks_report() {
         .collect();
     assert_eq!(promised, reported);
     assert_eq!(promised.len(), 5);
+}
+
+#[test]
+fn ast_drift_keeps_formatted_symbols_imports_and_tests_alive_and_detects_real_drift() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut invariant = make_item(SPEC, "I3", &[]);
+    invariant.title = "refund caps".to_owned();
+    let mut acceptance = make_item(SPEC, "A1", &[]);
+    acceptance.covers = vec![invariant.iri.clone()];
+    acceptance.checks = vec!["src/refund_test.ts".to_owned()];
+
+    let mut relation = make_relation(SPEC, "M1", "order", "uses", "refund");
+    relation.places = vec!["src/order.rs#Order".to_owned()];
+    let mut to_item = make_relation(SPEC, "M2", "refund", "owns", "ledger");
+    to_item.places = vec!["src/refund.rs#RefundRequest".to_owned()];
+
+    let layer = make_layer(vec![
+        make_item(SPEC, "D1", &["src/refund.rs#refund"]),
+        invariant,
+        acceptance,
+        relation,
+        to_item,
+    ]);
+
+    let links = vec![
+        make_link(
+            SPEC,
+            "D1",
+            "src/refund.rs#refund",
+            "src/refund.rs",
+            "pub fn refund(a: u64) {",
+        ),
+        make_link(
+            SPEC,
+            "I3",
+            "I3 refund caps",
+            "src/refund_test.ts",
+            "it(\"I-3 refund caps\", () => {",
+        ),
+        make_link(
+            SPEC,
+            "M1",
+            "order uses refund",
+            "src/order.rs",
+            "pub fn take(r: RefundRequest) {",
+        ),
+        make_link(
+            SPEC,
+            "M1",
+            "src/order.rs#Order",
+            "src/order.rs",
+            "pub struct Order {",
+        ),
+    ];
+
+    let refactored = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "pub fn refund(\n    amount: u32,\n    currency: &str,\n) {\n}\n",
+        )
+        .with(
+            "src/refund_test.ts",
+            "it(\"I-3 refund caps\", async () => {\n  await Promise.resolve();\n});\n",
+        )
+        .with(
+            "src/order.rs",
+            "pub struct Order {\n    pub id: u64,\n}\n\npub fn take(\n    req: RefundRequest,\n) {\n}\n",
+        );
+    let alive_states: Vec<TraceState> = judge_trace_links_with_reader(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| refactored.read(path),
+        |_| true,
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(alive_states, [TraceState::Alive; 4]);
+
+    let drifted = HandFiles::default()
+        .with("src/refund.rs", "pub fn renamed_refund(amount: u32) {}\n")
+        .with(
+            "src/refund_test.ts",
+            "it(\"refund\", () => {});\nit.skip(\"I-3 refund caps\", () => {});\n",
+        )
+        .with(
+            "src/order.rs",
+            "pub struct Order {}\npub struct RefundRequest;\npub fn take(req: OtherType) {}\n",
+        );
+    let drift_states: Vec<TraceState> = judge_trace_links_with_reader(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| drifted.read(path),
+        |_| true,
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(
+        drift_states,
+        [
+            TraceState::Drift,
+            TraceState::Drift,
+            TraceState::Drift,
+            TraceState::Alive
+        ]
+    );
+}
+
+#[test]
+fn is_trace_evidence_alive_handles_hook_mode_imports_and_unsupported_fallback() {
+    let reader = AstGrepReader::load().unwrap();
+
+    assert!(is_trace_evidence_alive(
+        &reader,
+        "src/order.rs",
+        "pub fn first(\n    req: RefundRequest,\n) {}\n",
+        "M",
+        "order uses refund",
+        "pub fn first(r: RefundRequest) {",
+        None,
+    ));
+    assert!(!is_trace_evidence_alive(
+        &reader,
+        "src/order.rs",
+        "pub fn first(req: OtherType) {}\n",
+        "M",
+        "order uses refund",
+        "pub fn first(r: RefundRequest) {",
+        None,
+    ));
+    assert!(is_trace_evidence_alive(
+        &reader,
+        "src/order.ts",
+        "import {\n  Order,\n  RefundRequest as Req,\n} from \"./refund\";\n",
+        "M",
+        "order uses refund",
+        "import { RefundRequest } from \"./refund\";",
+        None,
+    ));
+    assert!(!is_trace_evidence_alive(
+        &reader,
+        "src/order.ts",
+        "import { Order } from \"./refund\";\n",
+        "M",
+        "order uses refund",
+        "import { RefundRequest } from \"./refund\";",
+        None,
+    ));
+    assert!(!is_trace_evidence_alive(
+        &reader,
+        "src/refund.kt",
+        "fun refund(amount: Int) {}\n",
+        "D",
+        "src/refund.kt#refund",
+        "fun refund(amount: Long) {",
+        None,
+    ));
+    assert!(is_trace_evidence_alive(
+        &reader,
+        "src/refund.kt",
+        "fun refund(amount: Long) {\n}\n",
+        "D",
+        "src/refund.kt#refund",
+        "fun refund(amount: Long) {",
+        None,
+    ));
+    assert!(!is_trace_evidence_alive(
+        &reader,
+        "src/refund.rs",
+        "pub fn refund(amount: u32) {\nfn broken( {\n",
+        "D",
+        "src/refund.rs#refund",
+        "pub fn refund(amount: u64) {",
+        None,
+    ));
+    assert!(!is_trace_evidence_alive(
+        &reader,
+        "src/refund.rs",
+        "pub fn refund() {}\n",
+        "D",
+        "src/refund.rs",
+        "",
+        None,
+    ));
 }

@@ -9,9 +9,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use vg_model::{
-    ActionDefinition, Entity, EntityId, Fact, FactId, Frame, HeldFact, Judgment, Kind, KindId,
-    Proposal, ProposalId, Published, RelationId, RelationSchema, Rule, RuleId, RuleRecord,
-    VaultCache, VaultPage, VerifiedQuote,
+    ActionDefinition, Entity, EntityId, Fact, FactId, Frame, GRAPH_INDEX_LAYOUT, HeldFact,
+    Judgment, Kind, KindId, Proposal, ProposalId, Published, RelationId, RelationSchema, Rule,
+    RuleId, RuleRecord, VaultCache, VaultPage, VerifiedQuote,
 };
 
 use crate::{
@@ -347,6 +347,7 @@ impl Store {
     pub fn compute_graph_fingerprint(&self) -> Result<u64, StoreError> {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         hash = mix_hash(hash, &Self::FORMAT.to_le_bytes());
+        hash = mix_hash(hash, &GRAPH_INDEX_LAYOUT.to_le_bytes());
         let dirs = [Some(self.locate_ontology()), self.personal.clone()];
         for dir in dirs.into_iter().flatten() {
             for file in [
@@ -818,7 +819,19 @@ impl Store {
         write_atomic(&path, &render_frame_toml(frame)?)
     }
 
-    fn read_project_entities(&self) -> Result<BTreeMap<EntityId, Entity>, StoreError> {
+    pub(crate) fn read_personal_entities(&self) -> Result<Vec<Entity>, StoreError> {
+        let Some(dir) = &self.personal else {
+            return Ok(Vec::new());
+        };
+        let path = dir.join(ENTITIES_FILE);
+        match fs::read_to_string(&path) {
+            Ok(text) => parse_strict_jsonl::<Entity>(ENTITIES_FILE, &text),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(err) => Err(StoreError::wrap_io(&path)(err)),
+        }
+    }
+
+    pub(crate) fn read_project_entities(&self) -> Result<BTreeMap<EntityId, Entity>, StoreError> {
         let mut map = BTreeMap::new();
         for entity in
             parse_strict_jsonl::<Entity>(ENTITIES_FILE, &self.read_project_text(ENTITIES_FILE)?)?
@@ -828,7 +841,10 @@ impl Store {
         Ok(map)
     }
 
-    fn write_project_entities(&self, map: &BTreeMap<EntityId, Entity>) -> Result<(), StoreError> {
+    pub(crate) fn write_project_entities(
+        &self,
+        map: &BTreeMap<EntityId, Entity>,
+    ) -> Result<(), StoreError> {
         let path = self.locate_ontology().join(ENTITIES_FILE);
         let items: Vec<&Entity> = map.values().collect();
         write_atomic(&path, &render_jsonl(&path, &items)?)

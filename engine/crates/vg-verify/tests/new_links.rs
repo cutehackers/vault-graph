@@ -4,8 +4,11 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 
-use vg_store::{ConceptMap, IntentEntry, IntentLayer, read_concept_text};
-use vg_verify::{AstGrepReader, NewLink, ProjectState, find_new_links};
+use vg_model::{Entity, EntityId, Evidence, Kind, KindId, RelationSchema, Source};
+use vg_store::{ConceptMap, IntentEntry, IntentLayer, Ontology, read_concept_text};
+use vg_verify::{
+    AstGrepReader, NewLink, NewLinkScan, ProjectState, find_new_links, scan_new_links_with_scope,
+};
 
 const ORDER_FILE: &str = "src/order.rs";
 const REFUND_FILE: &str = "src/refund.rs";
@@ -347,4 +350,243 @@ fn a_map_alone_works_as_before() {
     assert!(find_links(&make_layer(Vec::new()), &map, &now, &now).is_empty());
     let same = read_concept_text("주문: src/order.rs, src/refund.rs\n");
     assert!(find_links(&make_layer(Vec::new()), &same, &now, &make_base()).is_empty());
+}
+
+fn scan_with_scope(
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    ontology: Option<&Ontology>,
+    changed: &[&str],
+    now: &Files,
+    base: &Files,
+) -> NewLinkScan {
+    let reader = AstGrepReader::load().expect("the outline rules of every built language load");
+    let now_paths: Vec<String> = now.keys().cloned().collect();
+    let base_paths: Vec<String> = base.keys().cloned().collect();
+    let changed: Vec<String> = changed.iter().map(|path| (*path).to_owned()).collect();
+    scan_new_links_with_scope(
+        layer,
+        map,
+        ontology,
+        &changed,
+        ProjectState {
+            files: &now_paths,
+            read_file: |path: &Path| read_from(now, path),
+        },
+        ProjectState {
+            files: &base_paths,
+            read_file: |path: &Path| read_from(base, path),
+        },
+        &reader,
+    )
+}
+
+fn make_entity_with_anchors(name: &str, kind: Option<&str>, anchors: &[&str]) -> Entity {
+    Entity {
+        id: EntityId::make(name).unwrap(),
+        label: name.to_owned(),
+        aliases: Vec::new(),
+        kinds: kind
+            .map(|kind| KindId::make(kind).unwrap())
+            .into_iter()
+            .collect(),
+        anchors: anchors.iter().map(|anchor| (*anchor).to_owned()).collect(),
+        evidence: Evidence {
+            source: Source::Document {
+                path: "docs/design.md".to_owned(),
+            },
+            quote: name.to_owned(),
+        },
+        merged_into: None,
+    }
+}
+
+#[test]
+fn concept_level_baseline_suppresses_duplicate_divergence_across_files() {
+    let map = read_concept_text("환불: src/refund/\n결제: src/payment/\n");
+    let base = make_files(&[
+        ("src/refund/a.rs", "use crate::payment::p::charge;\n"),
+        ("src/payment/p.rs", "pub fn charge() {}\n"),
+    ]);
+    let now = make_files(&[
+        ("src/refund/a.rs", "use crate::payment::p::charge;\n"),
+        ("src/refund/b.rs", "use crate::payment::p::charge;\n"),
+        ("src/payment/p.rs", "pub fn charge() {}\n"),
+    ]);
+    let scan = scan_with_scope(
+        &IntentLayer::default(),
+        &map,
+        None,
+        &["src/refund/b.rs"],
+        &now,
+        &base,
+    );
+    assert!(scan.links.is_empty(), "{scan:?}");
+    assert_eq!(scan.internal, 0);
+}
+
+#[test]
+fn concept_level_baseline_uses_ontology_anchors_without_changing_now_pick() {
+    let map = read_concept_text("결제: src/payment.rs\n");
+    let layer = make_layer(vec![make_m_item("M1", "환불", "", &["src/refund/b.rs"])]);
+    let ontology = Ontology {
+        entities: vec![
+            make_entity_with_anchors("환불", None, &["src/refund/a.rs#old_refund"]),
+            make_entity_with_anchors("미매핑", None, &["src/unmapped.rs#Hidden"]),
+        ],
+        ..Ontology::default()
+    };
+    let base = make_files(&[
+        ("src/refund/a.rs", "use crate::payment::Payment;\n"),
+        ("src/payment.rs", "pub struct Payment;\n"),
+        ("src/unmapped.rs", "use crate::payment::Payment;\n"),
+    ]);
+    let now = make_files(&[
+        ("src/refund/a.rs", "use crate::payment::Payment;\n"),
+        ("src/refund/b.rs", "use crate::payment::Payment;\n"),
+        ("src/payment.rs", "pub struct Payment;\n"),
+        ("src/unmapped.rs", "use crate::payment::Payment;\n"),
+    ]);
+    let scan = scan_with_scope(
+        &layer,
+        &map,
+        Some(&ontology),
+        &["src/refund/b.rs", "src/unmapped.rs"],
+        &now,
+        &base,
+    );
+    assert!(scan.links.is_empty(), "{scan:?}");
+}
+
+#[test]
+fn internal_boundary_filter_collapses_submodules_and_nested_siblings_only() {
+    let map = read_concept_text(
+        "환불: src/refund.rs src/refund/mod.rs src/refund/index.ts pkg/mod/__init__.py apps/web/src/refund/api.ts apps/web/src/refund.ts\n",
+    );
+    let now = make_files(&[
+        ("Cargo.toml", "[package]\nname = \"root\"\n"),
+        ("src/lib.rs", "pub mod refund;\n"),
+        ("apps/web/package.json", "{ \"name\": \"web\" }\n"),
+        ("packages/shared/package.json", "{ \"name\": \"shared\" }\n"),
+        (
+            "src/refund.rs",
+            "mod detail;\nuse crate::refund::detail::step;\n",
+        ),
+        ("src/refund/detail.rs", "pub fn step() {}\n"),
+        (
+            "src/refund/mod.rs",
+            "mod detail;\nuse crate::refund::detail::step;\n",
+        ),
+        ("src/refund/index.ts", "import { run } from './detail';\n"),
+        ("src/refund/detail.ts", "export function run() {}\n"),
+        ("pkg/mod/__init__.py", "from .detail import calc\n"),
+        ("pkg/mod/detail.py", "def calc():\n    pass\n"),
+        (
+            "apps/web/src/refund/api.ts",
+            "import { run } from './detail';\nimport { cross } from '../../../../packages/shared/src/part';\n",
+        ),
+        (
+            "apps/web/src/refund/detail.ts",
+            "export function run() {}\n",
+        ),
+        (
+            "packages/shared/src/part.ts",
+            "export function cross() {}\n",
+        ),
+        (
+            "apps/web/src/refund.ts",
+            "import { book } from './ledger';\n",
+        ),
+        ("apps/web/src/ledger.ts", "export function book() {}\n"),
+    ]);
+    let base = make_files(&[
+        ("Cargo.toml", "[package]\nname = \"root\"\n"),
+        ("apps/web/package.json", "{ \"name\": \"web\" }\n"),
+        ("packages/shared/package.json", "{ \"name\": \"shared\" }\n"),
+    ]);
+    let scan = scan_with_scope(
+        &IntentLayer::default(),
+        &map,
+        None,
+        &[
+            "src/refund.rs",
+            "src/refund/mod.rs",
+            "src/refund/index.ts",
+            "pkg/mod/__init__.py",
+            "apps/web/src/refund/api.ts",
+            "apps/web/src/refund.ts",
+        ],
+        &now,
+        &base,
+    );
+    assert_eq!(scan.internal, 4, "{scan:?}");
+    let targets: Vec<&str> = scan.links.iter().map(|link| link.to.as_str()).collect();
+    assert_eq!(
+        targets,
+        vec!["apps/web/src/ledger.ts", "packages/shared/src/part.ts",],
+        "{scan:?}"
+    );
+}
+
+#[test]
+fn forbidden_check_precedes_internal_boundary_collapse() {
+    let ui = KindId::make("ui").unwrap();
+    let db = KindId::make("db").unwrap();
+    let mut forbidden = RelationSchema::make("calls", &ui, &db).unwrap();
+    forbidden.forbidden = true;
+    let ontology = Ontology {
+        kinds: vec![
+            Kind {
+                id: ui.clone(),
+                label: "ui".to_owned(),
+                description: String::new(),
+                parent: None,
+            },
+            Kind {
+                id: db.clone(),
+                label: "db".to_owned(),
+                description: String::new(),
+                parent: None,
+            },
+        ],
+        relation_schemas: vec![forbidden],
+        entities: vec![
+            make_entity_with_anchors("화면", Some("ui"), &["src/ui/page.rs#render"]),
+            make_entity_with_anchors("디비", Some("db"), &["src/ui/db_part.rs#query"]),
+        ],
+        ..Ontology::default()
+    };
+    let map = read_concept_text("화면: src/ui/page.rs\n");
+    let base = make_files(&[
+        ("src/lib.rs", "pub mod ui;\n"),
+        ("src/ui/mod.rs", "pub mod db_part;\npub mod page;\n"),
+        ("src/ui/db_part.rs", "pub fn query() {}\n"),
+    ]);
+    let now = make_files(&[
+        ("src/lib.rs", "pub mod ui;\n"),
+        ("src/ui/mod.rs", "pub mod db_part;\npub mod page;\n"),
+        (
+            "src/ui/page.rs",
+            "use crate::ui::db_part::query;\npub fn render() {}\n",
+        ),
+        ("src/ui/db_part.rs", "pub fn query() {}\n"),
+    ]);
+    let scan = scan_with_scope(
+        &IntentLayer::default(),
+        &map,
+        Some(&ontology),
+        &["src/ui/page.rs"],
+        &now,
+        &base,
+    );
+    assert_eq!(scan.internal, 0, "{scan:?}");
+    assert_eq!(
+        scan.links,
+        vec![NewLink {
+            from: "화면".to_owned(),
+            to: "src/ui/db_part.rs".to_owned(),
+            file: "src/ui/page.rs".to_owned(),
+            evidence: "use crate::ui::db_part::query;".to_owned(),
+        }]
+    );
 }

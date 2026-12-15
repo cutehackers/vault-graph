@@ -775,7 +775,7 @@ fn trace_drift_long_memory_i5_trace_items_keep_the_limits_and_a_long_gone_line_i
     let dir = make_project();
     std::fs::create_dir_all(dir.path().join("src")).unwrap();
     let long_line = format!("fn decide() {{ {} }}", "a".repeat(400));
-    std::fs::write(dir.path().join("src/pay.rs"), "fn decide() {}\n").unwrap();
+    std::fs::write(dir.path().join("src/pay.rs"), "fn other() {}\n").unwrap();
     let mut blocks = Vec::new();
     let mut links = Vec::new();
     for n in 1..=7 {
@@ -1435,4 +1435,166 @@ fn a23_a_running_recorder_is_not_told() {
         &json!({ "session_id": "r1", "prompt": "hello", "cwd": dir.path() }),
     );
     assert!(!out.contains("trace recording"), "{out}");
+}
+
+#[test]
+fn opening_and_editing_a_test_file_injects_acceptance_criteria_and_naming_rules() {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join("tests")).unwrap();
+    std::fs::write(dir.path().join("tests/refund.rs"), "").unwrap();
+    import_spec(
+        dir.path(),
+        vec![
+            make_spec_block(
+                "I3",
+                "Refund never exceeds payment",
+                &[("at", "tests/refund.rs")],
+            ),
+            make_spec_block(
+                "A4",
+                "Verify refund cap boundaries",
+                &[("covers", "I3"), ("check", "tests/refund.rs")],
+            ),
+        ],
+        json!([]),
+    );
+
+    let read_out = find_additional_context(&read_file(dir.path(), "acc1", "tests/refund.rs"));
+    assert!(
+        read_out.contains("Acceptance criteria checked by tests/refund.rs"),
+        "{read_out}"
+    );
+    assert!(
+        read_out
+            .contains("acceptance criterion A4 (2026-12-10-refund): Verify refund cap boundaries"),
+        "{read_out}"
+    );
+    assert!(
+        read_out.contains("covers: I3 Refund never exceeds payment"),
+        "{read_out}"
+    );
+    assert!(read_out.contains("i3_"), "{read_out}");
+    assert!(read_out.contains("a4_"), "{read_out}");
+    assert!(read_out.contains("invariant I3"), "{read_out}");
+
+    assert_eq!(read_file(dir.path(), "acc1", "tests/refund.rs"), "");
+
+    let first_edit = find_additional_context(&open_file(dir.path(), "acc1", "tests/refund.rs"));
+    assert!(
+        first_edit
+            .contains("acceptance criterion A4 (2026-12-10-refund): Verify refund cap boundaries"),
+        "{first_edit}"
+    );
+    assert!(
+        first_edit.contains("covers: I3 Refund never exceeds payment"),
+        "{first_edit}"
+    );
+    assert!(first_edit.contains("invariant I3"), "{first_edit}");
+
+    assert_eq!(open_file(dir.path(), "acc1", "tests/refund.rs"), "");
+
+    let (why_out, ok) = run_vg(dir.path(), &["why", "tests/refund.rs"], "");
+    assert!(ok);
+    assert!(why_out.contains("Acceptance criteria"), "{why_out}");
+    assert!(
+        why_out.contains("- A4 (2026-12-10-refund): Verify refund cap boundaries"),
+        "{why_out}"
+    );
+    assert!(
+        why_out.contains("covers: I3 Refund never exceeds payment (i3_)"),
+        "{why_out}"
+    );
+    assert!(why_out.contains("test prefix: a4_"), "{why_out}");
+}
+
+#[test]
+fn writing_a_brand_new_test_file_resolves_acceptance_criteria_and_respects_budget() {
+    let dir = make_project();
+    let mut blocks = vec![make_spec_block("I3", "Refund never exceeds payment", &[])];
+    for n in 1..=6 {
+        blocks.push(make_spec_block(
+            &format!("A{n}"),
+            &format!("Verify refund case {n}"),
+            &[("covers", "I3"), ("check", "tests/new_dir/refund_test.rs")],
+        ));
+    }
+    import_spec(dir.path(), blocks, json!([]));
+
+    let write_input = json!({
+        "file_path": "./tests/new_dir/refund_test.rs",
+        "content": "#[test]\nfn i3_refund_caps() {}\n",
+    });
+    let first = find_additional_context(&use_tool(dir.path(), "new1", "Write", &write_input));
+    assert!(
+        first.contains("Acceptance criteria checked by tests/new_dir/refund_test.rs"),
+        "{first}"
+    );
+    assert!(first.chars().count() <= 1200, "{first}");
+    assert_eq!(
+        first.matches("- acceptance criterion A").count(),
+        5,
+        "{first}"
+    );
+    assert!(
+        first.contains("covers: I3 Refund never exceeds payment"),
+        "{first}"
+    );
+    assert!(first.contains("i3_"), "{first}");
+    assert!(first.contains("a1_"), "{first}");
+    assert!(
+        first.ends_with("\n- 1 more: vg why tests/new_dir/refund_test.rs"),
+        "{first}"
+    );
+
+    let second = find_additional_context(&use_tool(dir.path(), "new1", "Write", &write_input));
+    assert!(
+        second.contains("- acceptance criterion A6 (2026-12-10-refund): Verify refund case 6"),
+        "{second}"
+    );
+    assert!(!second.contains("acceptance criterion A1"), "{second}");
+    assert_eq!(use_tool(dir.path(), "new1", "Write", &write_input), "");
+
+    let (why_out, ok) = run_vg(dir.path(), &["why", "tests/new_dir/refund_test.rs"], "");
+    assert!(ok);
+    assert!(
+        !why_out.contains("No approved spec item is tied to"),
+        "{why_out}"
+    );
+    assert!(why_out.contains("Acceptance criteria"), "{why_out}");
+    assert!(
+        why_out.contains("- A1 (2026-12-10-refund): Verify refund case 1"),
+        "{why_out}"
+    );
+}
+
+#[test]
+fn formatting_a_traced_symbol_keeps_pre_tool_hook_free_of_false_drift() {
+    let dir = make_project();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(
+        dir.path().join("src/pay.rs"),
+        "pub fn decide(\n    amount: u64,\n) -> bool {\n    amount > 0\n}\n",
+    )
+    .unwrap();
+    import_spec(
+        dir.path(),
+        vec![make_spec_block(
+            "D1",
+            "Pay decision",
+            &[("at", "src/pay.rs#decide")],
+        )],
+        json!([]),
+    );
+    write_trace(
+        dir.path(),
+        &[make_trace_link(
+            "D1",
+            "src/pay.rs#decide",
+            "src/pay.rs",
+            "pub fn decide(limit: u64) -> bool {",
+        )],
+    );
+    let out = find_additional_context(&open_file(dir.path(), "ast1", "src/pay.rs"));
+    assert!(out.contains("decision D1"), "{out}");
+    assert!(!out.contains(RECORDED_LINE), "{out}");
 }

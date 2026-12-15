@@ -210,6 +210,295 @@ impl fmt::Display for IntentId {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "One extra field line of a lightweight spec block.")]
+pub struct LightSpecField {
+    #[schemars(description = "Field name, for example `depends` or `status`.")]
+    pub name: String,
+    #[schemars(description = "Field value as written.")]
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(description = "A lightweight spec block that an agent or user submits directly.")]
+pub struct LightSpecBlock {
+    #[schemars(description = "Block ID: the kind letter and a number, for example `M1` or `I2`.")]
+    pub id: String,
+    #[schemars(description = "Kind letter of the block: D, I, A, F, R, X, O, or M.")]
+    pub kind: BlockKind,
+    #[serde(default)]
+    #[schemars(
+        description = "Title of the block. Optional for M blocks when from, rel, and to are given."
+    )]
+    pub title: String,
+    #[serde(default)]
+    #[schemars(description = "Body text of the block.")]
+    pub text: String,
+    #[serde(default)]
+    #[schemars(description = "Who decided or authored the block, for example `사람`.")]
+    pub by: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "Code places tied to this block, for example `src/pay.rs#pay`.")]
+    pub at: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Block IDs that this block depends on or rests on.")]
+    pub basis: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Invariant or decision IDs covered by an A block.")]
+    pub covers: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Test file paths checked for an A block.")]
+    pub check: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Evidence mapping test names for an A block.")]
+    pub evidence: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "Older block IDs replaced by this block.")]
+    pub replaces: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "Source concept or file for an M block.")]
+    pub from: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "Relation predicate for an M block, for example `runsOn`.")]
+    pub rel: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "Target concept or file for an M block.")]
+    pub to: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "Any extra field lines not covered by the typed fields.")]
+    pub fields: Vec<LightSpecField>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(
+    description = "Lightweight spec submission for creating or upserting spec blocks in `.vg/ontology/intent/<spec>.json`."
+)]
+pub struct IntentPutSubmission {
+    #[schemars(description = "Spec id: a date and a slug, for example `2026-12-09-refund`.")]
+    pub spec: String,
+    #[serde(default)]
+    #[schemars(
+        description = "Optional spec file path. Defaults to `.vg/ontology/intent/<spec>.json` on create or preserves the existing file on update."
+    )]
+    pub file: Option<String>,
+    #[schemars(description = "Blocks to create or replace by block id.")]
+    pub blocks: Vec<LightSpecBlock>,
+    #[serde(default)]
+    #[schemars(description = "Optional work records linking blocks to changed files.")]
+    pub work: Vec<WorkRecord>,
+}
+
+fn validate_block_id(id: &str, kind: BlockKind, path: &str) -> Result<(), SpecExportError> {
+    let digits = id.strip_prefix(kind.read_letter()).unwrap_or("");
+    if digits.is_empty()
+        || !digits.chars().all(|ch| ch.is_ascii_digit())
+        || digits.parse::<u32>().is_err()
+    {
+        return Err(report(
+            path,
+            format!("{id:?} is not the kind letter {kind} and a number"),
+        ));
+    }
+    Ok(())
+}
+
+fn push_optional_field(fields: &mut Vec<SpecField>, name: &str, value: Option<&str>) {
+    if let Some(trimmed) = value.map(str::trim).filter(|text| !text.is_empty()) {
+        fields.push(SpecField {
+            name: name.to_owned(),
+            value: trimmed.to_owned(),
+            line: 0,
+        });
+    }
+}
+
+fn push_joined_field(fields: &mut Vec<SpecField>, name: &str, values: &[String]) {
+    let joined: Vec<&str> = values
+        .iter()
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .collect();
+    if !joined.is_empty() {
+        fields.push(SpecField {
+            name: name.to_owned(),
+            value: joined.join(", "),
+            line: 0,
+        });
+    }
+}
+
+fn build_spec_fields(block: &LightSpecBlock) -> Vec<SpecField> {
+    let mut fields = Vec::new();
+    push_optional_field(&mut fields, "by", block.by.as_deref());
+    push_optional_field(&mut fields, "from", block.from.as_deref());
+    push_optional_field(&mut fields, "rel", block.rel.as_deref());
+    push_optional_field(&mut fields, "to", block.to.as_deref());
+    push_joined_field(&mut fields, "at", &block.at);
+    push_joined_field(&mut fields, "basis", &block.basis);
+    push_joined_field(&mut fields, "covers", &block.covers);
+    push_joined_field(&mut fields, "check", &block.check);
+    push_optional_field(&mut fields, "evidence", block.evidence.as_deref());
+    push_joined_field(&mut fields, "replaces", &block.replaces);
+    for extra in &block.fields {
+        let name = extra.name.trim();
+        let value = extra.value.trim();
+        if name.is_empty()
+            || value.is_empty()
+            || fields.iter().any(|existing| existing.name == name)
+        {
+            continue;
+        }
+        fields.push(SpecField {
+            name: name.to_owned(),
+            value: value.to_owned(),
+            line: 0,
+        });
+    }
+    fields
+}
+
+fn synthesize_m_title(block: &LightSpecBlock) -> String {
+    if block.kind == BlockKind::M && block.title.trim().is_empty() {
+        let from = block.from.as_deref().unwrap_or("").trim();
+        let rel = block.rel.as_deref().unwrap_or("").trim();
+        let to = block.to.as_deref().unwrap_or("").trim();
+        format!("{from} {rel} {to}")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    } else {
+        block.title.clone()
+    }
+}
+
+fn hash_spec_block(
+    id: &str,
+    kind: BlockKind,
+    title: &str,
+    text: &str,
+    fields: &[SpecField],
+) -> String {
+    let mut canonical = format!("{id}\n{kind}\n{title}\n{text}");
+    for field in fields {
+        canonical.push('\n');
+        canonical.push_str(&field.name);
+        canonical.push('=');
+        canonical.push_str(&field.value);
+    }
+    crate::shorten_hash(&canonical)
+}
+
+fn convert_light_block(block: &LightSpecBlock, spec_file: &str) -> SpecBlock {
+    let title = synthesize_m_title(block);
+    let fields = build_spec_fields(block);
+    let hash = hash_spec_block(&block.id, block.kind, &title, &block.text, &fields);
+    SpecBlock {
+        id: block.id.clone(),
+        kind: block.kind,
+        title,
+        text: block.text.clone(),
+        file: spec_file.to_owned(),
+        line: 0,
+        hash,
+        fields,
+    }
+}
+
+pub fn build_put_export(
+    existing: Option<&SpecExport>,
+    submission: &IntentPutSubmission,
+) -> Result<SpecExport, SpecExportError> {
+    if !is_spec_id(&submission.spec) {
+        return Err(report(
+            "spec",
+            format!(
+                "{:?} is not a spec id: a date, a dash and lowercase letters, digits and dashes, at most {MAX_SPEC_ID_CHARS} characters",
+                submission.spec
+            ),
+        ));
+    }
+    if let Some(existing_export) = existing
+        && existing_export.spec != submission.spec
+    {
+        return Err(report(
+            "spec",
+            format!(
+                "existing spec {:?} does not match {:?}",
+                existing_export.spec, submission.spec
+            ),
+        ));
+    }
+    if submission.blocks.is_empty() {
+        return Err(report("blocks", "missing or empty"));
+    }
+    let mut seen = HashSet::new();
+    for (at, block) in submission.blocks.iter().enumerate() {
+        validate_block_id(&block.id, block.kind, &format!("blocks[{at}].id"))?;
+        if !seen.insert(block.id.as_str()) {
+            return Err(report(
+                format!("blocks[{at}].id"),
+                format!("{:?} appears twice", block.id),
+            ));
+        }
+    }
+    let spec_file = submission
+        .file
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+        .or_else(|| existing.map(|export| export.file.clone()))
+        .unwrap_or_else(|| format!(".vg/ontology/intent/{}.json", submission.spec));
+
+    let mut blocks = existing
+        .map(|export| export.blocks.clone())
+        .unwrap_or_default();
+    for block in &submission.blocks {
+        let converted = convert_light_block(block, &spec_file);
+        if let Some(slot) = blocks.iter_mut().find(|have| have.id == converted.id) {
+            *slot = converted;
+        } else {
+            blocks.push(converted);
+        }
+    }
+
+    let mut work = existing
+        .map(|export| export.work.clone())
+        .unwrap_or_default();
+    for record in &submission.work {
+        if record.items.is_empty() && record.files.is_empty() {
+            continue;
+        }
+        if !work.contains(record) {
+            work.push(record.clone());
+        }
+    }
+
+    let merged_ids: HashSet<&str> = blocks.iter().map(|block| block.id.as_str()).collect();
+    for (work_at, record) in work.iter().enumerate() {
+        for (item_at, item) in record.items.iter().enumerate() {
+            if !merged_ids.contains(item.as_str()) {
+                return Err(report(
+                    format!("work[{work_at}].items[{item_at}]"),
+                    format!("{item:?} is not a block of this spec"),
+                ));
+            }
+        }
+    }
+
+    let export = SpecExport {
+        format: SPEC_EXPORT_FORMAT,
+        spec: submission.spec.clone(),
+        file: spec_file,
+        blocks,
+        work,
+    };
+    let json = serde_json::to_string(&export)
+        .map_err(|error| SpecExportError::Syntax(error.to_string()))?;
+    read_spec_export(&json)
+}
+
 #[must_use]
 pub fn make_spec_export_schema() -> Value {
     Value::from(schemars::schema_for!(SpecExport))
@@ -662,5 +951,157 @@ mod tests {
         let schema = make_spec_export_schema().to_string();
         assert!(schema.contains("\"work\""));
         assert!(schema.contains("WorkRecord"));
+    }
+
+    fn make_light_block(id: &str, kind: BlockKind) -> LightSpecBlock {
+        LightSpecBlock {
+            id: id.into(),
+            kind,
+            title: String::new(),
+            text: String::new(),
+            by: None,
+            at: Vec::new(),
+            basis: Vec::new(),
+            covers: Vec::new(),
+            check: Vec::new(),
+            evidence: None,
+            replaces: Vec::new(),
+            from: None,
+            rel: None,
+            to: None,
+            fields: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn put_submission_synthesizes_m_title_defaults_file_and_upserts_idempotently() {
+        let mut m1 = make_light_block("M1", BlockKind::M);
+        m1.from = Some(" payment service ".into());
+        m1.rel = Some("runsOn".into());
+        m1.to = Some("main host".into());
+        m1.at = vec!["src/pay.rs#pay".into(), "src/pay.rs".into()];
+        m1.by = Some("사람".into());
+        m1.fields = vec![
+            LightSpecField {
+                name: "by".into(),
+                value: "ignored".into(),
+            },
+            LightSpecField {
+                name: "status".into(),
+                value: "decided".into(),
+            },
+        ];
+
+        let mut d1 = make_light_block("D1", BlockKind::D);
+        d1.title = "Keep ledger".into();
+        d1.text = "Ledger stores immutable entries.".into();
+
+        let submission = IntentPutSubmission {
+            spec: "2026-12-14-ledger".into(),
+            file: Some("   ".into()),
+            blocks: vec![d1, m1],
+            work: vec![WorkRecord {
+                items: vec!["D1".into()],
+                files: vec!["src/pay.rs".into()],
+            }],
+        };
+
+        let first = build_put_export(None, &submission).unwrap();
+        assert_eq!(first.file, ".vg/ontology/intent/2026-12-14-ledger.json");
+        assert_eq!(first.blocks[0].file, first.file);
+        assert_eq!(first.blocks[0].line, 0);
+        assert_eq!(first.blocks[1].title, "payment service runsOn main host");
+        let field_pairs: Vec<(&str, &str)> = first.blocks[1]
+            .fields
+            .iter()
+            .map(|field| (field.name.as_str(), field.value.as_str()))
+            .collect();
+        assert_eq!(
+            field_pairs,
+            [
+                ("by", "사람"),
+                ("from", "payment service"),
+                ("rel", "runsOn"),
+                ("to", "main host"),
+                ("at", "src/pay.rs#pay, src/pay.rs"),
+                ("status", "decided"),
+            ]
+        );
+
+        let second = build_put_export(Some(&first), &submission).unwrap();
+        assert_eq!(first, second);
+
+        let mut i1 = make_light_block("I1", BlockKind::I);
+        i1.title = "No negative balance".into();
+        let update = IntentPutSubmission {
+            spec: "2026-12-14-ledger".into(),
+            file: None,
+            blocks: vec![i1],
+            work: Vec::new(),
+        };
+        let merged = build_put_export(Some(&first), &update).unwrap();
+        assert_eq!(merged.blocks.len(), 3);
+        assert_eq!(merged.file, first.file);
+        assert_eq!(merged.work, first.work);
+    }
+
+    #[test]
+    fn put_submission_preserves_existing_file_unless_non_empty_and_rejects_bad_inputs() {
+        let mut d1 = make_light_block("D1", BlockKind::D);
+        d1.title = "Decision one".into();
+        let created = build_put_export(
+            None,
+            &IntentPutSubmission {
+                spec: "2026-12-14-ledger".into(),
+                file: Some("docs/specs/ledger.md".into()),
+                blocks: vec![d1.clone()],
+                work: Vec::new(),
+            },
+        )
+        .unwrap();
+        assert_eq!(created.file, "docs/specs/ledger.md");
+
+        let updated = build_put_export(
+            Some(&created),
+            &IntentPutSubmission {
+                spec: "2026-12-14-ledger".into(),
+                file: Some(" ".into()),
+                blocks: vec![d1.clone()],
+                work: Vec::new(),
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.file, "docs/specs/ledger.md");
+
+        let empty_blocks = build_put_export(
+            None,
+            &IntentPutSubmission {
+                spec: "2026-12-14-ledger".into(),
+                file: None,
+                blocks: Vec::new(),
+                work: Vec::new(),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(empty_blocks.to_string(), "blocks: missing or empty");
+
+        let bad_work = build_put_export(
+            None,
+            &IntentPutSubmission {
+                spec: "2026-12-14-ledger".into(),
+                file: None,
+                blocks: vec![d1],
+                work: vec![WorkRecord {
+                    items: vec!["I99".into()],
+                    files: vec!["src/a.rs".into()],
+                }],
+            },
+        )
+        .unwrap_err();
+        assert!(
+            bad_work
+                .to_string()
+                .contains("\"I99\" is not a block of this spec")
+        );
     }
 }

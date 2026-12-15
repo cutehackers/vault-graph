@@ -181,7 +181,10 @@ fn a8_test_named_in_the_evidence_converges_with_its_line() {
     assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
     assert_eq!(finding.block, "I3");
     assert_eq!(finding.file, CHECK_FILE);
-    assert_eq!(finding.evidence, "fn keeps_the_order() {}");
+    assert_eq!(
+        finding.evidence,
+        "fn keeps_the_order() {} (이름만 확인; --test-report 없음)"
+    );
     assert_eq!(finding.line, "fn keeps_the_order() {}");
     assert_eq!(finding.commit, COMMIT);
 }
@@ -196,7 +199,10 @@ fn a8_evidence_with_several_files_and_names_counts_each_named_test() {
         None,
     );
     assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
-    assert_eq!(finding.evidence, "fn rounds_down() {} 외 1개");
+    assert_eq!(
+        finding.evidence,
+        "fn rounds_down() {} 외 1개 (이름만 확인; --test-report 없음)"
+    );
 }
 
 #[test]
@@ -230,14 +236,21 @@ fn a8_name_at_the_edges_of_the_evidence_is_whole() {
 fn a8_test_name_starting_with_the_invariant_id_converges_as_before() {
     let without = run_refund(None, &["i3_refund_caps"], None);
     assert_eq!(without.verdict, IntentVerdict::Convergence, "{without:?}");
-    assert_eq!(without.evidence, "fn i3_refund_caps() {}");
+    assert_eq!(
+        without.evidence,
+        "fn i3_refund_caps() {} (이름만 확인; --test-report 없음)"
+    );
+    assert_eq!(without.line, "fn i3_refund_caps() {}");
     let with = run_refund(
         Some("tests/refund.rs: keeps_the_order"),
         &["i3_refund_caps", "keeps_the_order"],
         None,
     );
     assert_eq!(with.verdict, IntentVerdict::Convergence, "{with:?}");
-    assert_eq!(with.evidence, "fn i3_refund_caps() {} 외 1개");
+    assert_eq!(
+        with.evidence,
+        "fn i3_refund_caps() {} 외 1개 (이름만 확인; --test-report 없음)"
+    );
 }
 
 #[test]
@@ -350,7 +363,10 @@ fn a9_empty_shortened_and_manual_evidence_fall_back_to_the_acceptance_id() {
         let finding = run_refund(evidence, &["rounds_down", "a4_keeps_the_order"], None);
         assert_eq!(finding.verdict, IntentVerdict::Convergence, "{evidence:?}");
         assert_eq!(finding.file, CHECK_FILE);
-        assert_eq!(finding.evidence, "fn a4_keeps_the_order() {}");
+        assert_eq!(
+            finding.evidence,
+            "fn a4_keeps_the_order() {} (이름만 확인; --test-report 없음)"
+        );
     }
 }
 
@@ -389,7 +405,10 @@ fn a9_acceptance_id_is_not_used_when_the_evidence_names_a_test() {
         None,
     );
     assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
-    assert_eq!(finding.evidence, "fn keeps_the_order() {}");
+    assert_eq!(
+        finding.evidence,
+        "fn keeps_the_order() {} (이름만 확인; --test-report 없음)"
+    );
 }
 
 #[test]
@@ -421,7 +440,10 @@ fn a9_each_covering_acceptance_block_is_settled_on_its_own() {
         IntentVerdict::Convergence,
         "{findings:?}"
     );
-    assert_eq!(findings[0].evidence, "fn keeps_the_order() {} 외 1개");
+    assert_eq!(
+        findings[0].evidence,
+        "fn keeps_the_order() {} 외 1개 (이름만 확인; --test-report 없음)"
+    );
     let report = make_report(
         "<testcase name=\"keeps_the_order\"/>\n<testcase name=\"a6_posts_once\"><failure/></testcase>\n",
     );
@@ -486,7 +508,10 @@ fn a9_slug_before_the_acceptance_id_gives_the_test_to_that_spec() {
     assert_eq!(findings.len(), 2, "{findings:?}");
     let refund = find_spec(&findings, REFUND_SPEC);
     assert_eq!(refund.verdict, IntentVerdict::Convergence, "{refund:?}");
-    assert_eq!(refund.evidence, "fn refund_a4_keeps_the_order() {}");
+    assert_eq!(
+        refund.evidence,
+        "fn refund_a4_keeps_the_order() {} (이름만 확인; --test-report 없음)"
+    );
     let ledger = find_spec(&findings, LEDGER_SPEC);
     assert_eq!(ledger.verdict, IntentVerdict::Absence, "{ledger:?}");
 }
@@ -516,7 +541,10 @@ fn a9_test_named_in_the_evidence_is_not_an_overlap() {
     assert_eq!(findings.len(), 2, "{findings:?}");
     for finding in &findings {
         assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
-        assert_eq!(finding.evidence, "fn i3_keeps_the_order() {}");
+        assert_eq!(
+            finding.evidence,
+            "fn i3_keeps_the_order() {} (이름만 확인; --test-report 없음)"
+        );
     }
     let report = make_report("<testcase name=\"i3_keeps_the_order\"/>\n");
     let reported = run_invariants(&layer, &reader, &files, Some(&report));
@@ -533,7 +561,10 @@ fn a9_spec_naming_the_shared_test_in_its_evidence_stays_convergence() {
     assert_eq!(findings.len(), 2, "{findings:?}");
     let refund = find_spec(&findings, REFUND_SPEC);
     assert_eq!(refund.verdict, IntentVerdict::Convergence, "{refund:?}");
-    assert_eq!(refund.evidence, "fn a4_keeps_the_order() {}");
+    assert_eq!(
+        refund.evidence,
+        "fn a4_keeps_the_order() {} (이름만 확인; --test-report 없음)"
+    );
 }
 
 #[test]
@@ -597,4 +628,43 @@ fn a9_findings_carry_no_line_number() {
     let finding = run_refund(None, &["rounds_down", "a4_keeps_the_order"], None);
     assert!(!finding.evidence.contains(":1"), "{}", finding.evidence);
     assert!(!finding.line.contains(":1"), "{}", finding.line);
+}
+
+#[test]
+fn junit_parameterized_nested_suffix_and_parenthesized_source_names_match() {
+    let nested_pass = make_report(
+        "<testcase name=\"i3_refund_caps(int)[1]\" classname=\"RefundTest\"/>\n<testcase name=\"i3_refund_caps(int)[2]\" classname=\"RefundTest\"/>\n",
+    );
+    let pass_finding = run_refund(None, &["i3_refund_caps"], Some(&nested_pass));
+    assert_eq!(
+        pass_finding.verdict,
+        IntentVerdict::Convergence,
+        "{pass_finding:?}"
+    );
+    assert!(pass_finding.evidence.contains("보고서 통과"));
+
+    let nested_fail = make_report(
+        "<testcase name=\"i3_refund_caps(int)[1]\" classname=\"RefundTest\"/>\n<testcase name=\"i3_refund_caps(int)[2]\" classname=\"RefundTest\"><failure message=\"boom\"/></testcase>\n",
+    );
+    let fail_finding = run_refund(None, &["i3_refund_caps"], Some(&nested_fail));
+    assert_eq!(
+        fail_finding.verdict,
+        IntentVerdict::InvariantViolation,
+        "{fail_finding:?}"
+    );
+    assert!(fail_finding.evidence.contains("i3_refund_caps(int)[2]"));
+
+    let paren_source =
+        make_report("<testcase name=\"I-3 refund (v1)\" classname=\"refund.spec.ts\"/>\n");
+    let paren_files =
+        HandFiles::default().with("tests/refund.rs", "test(\"I-3 refund (v1)\", () => {});\n");
+    let paren_reader =
+        HandFacts::default().with_tests("tests/refund.rs", &[(0, "I-3 refund (v1)")]);
+    let paren_findings = run_invariants(
+        &make_refund_layer(None),
+        &paren_reader,
+        &paren_files,
+        Some(&paren_source),
+    );
+    assert_eq!(paren_findings[0].verdict, IntentVerdict::Convergence);
 }

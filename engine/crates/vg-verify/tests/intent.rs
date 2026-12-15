@@ -220,3 +220,64 @@ fn relation_names_are_split_before_capital_letters() {
     assert_eq!(split_relation_name("callsHTTPClient"), "calls http client");
     assert_eq!(split_relation_name("runs on"), "runs on");
 }
+
+#[test]
+fn forbidden_schemas_report_forbidden_including_via_kind_hierarchy_and_leave_non_matching_unchecked()
+ {
+    let (_dir, store) = make_store();
+    let ui = publish_kind(&store, "ui");
+    let db = publish_kind(&store, "db");
+    let web_ui = KindId::make("web-ui").unwrap();
+    let sql_db = KindId::make("sql-db").unwrap();
+    store
+        .publish_kind(&Published::wrap_original(Kind {
+            id: web_ui.clone(),
+            label: "web-ui".into(),
+            description: "Browser UI".into(),
+            parent: Some(ui.clone()),
+        }))
+        .unwrap();
+    store
+        .publish_kind(&Published::wrap_original(Kind {
+            id: sql_db.clone(),
+            label: "sql-db".into(),
+            description: "Relational DB".into(),
+            parent: Some(db.clone()),
+        }))
+        .unwrap();
+
+    let mut forbidden = RelationSchema::make("calls", &ui, &db).unwrap();
+    forbidden.forbidden = true;
+    store
+        .publish_relation_schema(&Published::wrap_original(forbidden))
+        .unwrap();
+
+    publish_entity(&store, "checkout page", &[], Some(&web_ui));
+    publish_entity(&store, "billing db", &[], Some(&sql_db));
+    publish_entity(
+        &store,
+        "auth service",
+        &[],
+        Some(&KindId::make("service").unwrap()),
+    );
+
+    let export = make_export(vec![
+        make_relation("M1", "checkout page", "calls", "billing db"),
+        make_relation("M2", "auth service", "calls", "billing db"),
+    ]);
+    let report = check_relations(&load(&store), &export);
+    assert_eq!(report.fitting, 0);
+    assert_eq!(
+        report.findings[0].verdict,
+        RelationVerdict::Forbidden { from: ui, to: db }
+    );
+    assert_eq!(report.findings[1].verdict, RelationVerdict::NoDefinition);
+    assert_eq!(
+        report.format_lines(),
+        [
+            "forbidden: M1 checkout page calls billing db: the frame forbids calls from ui to db",
+            "no relation schema: M2 auth service calls billing db: the frame has no relation named calls",
+            "fits: 0",
+        ]
+    );
+}

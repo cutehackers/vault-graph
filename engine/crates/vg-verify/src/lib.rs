@@ -18,7 +18,7 @@ mod trace_shape;
 pub use bash_ast::{BashCommand, extract_bash_commands};
 pub use code_facts::{
     AstGrepReader, CodeReadError, CodeReader, Definition, FileFacts, LanguageSupport, Link,
-    LinkKind, NameAt, OutlineRulesError,
+    LinkKind, NameAt, OutlineRulesError, ReExport,
 };
 pub use error::VerifyError;
 pub use gate::{Gate, is_blocking, is_blocking_with_gate};
@@ -30,9 +30,11 @@ pub use intent_check::{IntentFinding, IntentVerdict, check_intent, check_intent_
 pub use invariant_check::check_invariants;
 pub use new_link_review::{
     FrameFit, NewLinkReview, ReviewGroup, ReviewLine, SettledPair, list_new_link_review,
-    list_new_link_review_with_files,
+    list_new_link_review_with_files, list_new_link_review_with_scope,
 };
-pub use new_links::{NewLink, ProjectState, find_new_links};
+pub use new_links::{
+    NewLink, NewLinkScan, ProjectState, find_new_links, scan_new_links_with_scope,
+};
 pub use query::{
     INTENT_LINKS, QueryContext, QueryIntentItem, QueryResult, ReplacedItem, has_mention,
     is_current_vault_page, list_enclosing_definitions, normalize_place, query_file_bundles,
@@ -41,8 +43,8 @@ pub use query::{
 pub use relation_check::{CONCEPT_MAP_FILE, DesignRelation, check_design_relations};
 pub use test_report::{TestCase, TestOutcome, TestReport, TestReportError, read_junit_report};
 pub use trace_drift::{
-    PromisedPlace, TraceJudgment, TraceState, judge_trace_links, list_promised_places,
-    split_item_name,
+    PromisedPlace, TraceJudgment, TraceState, is_trace_evidence_alive, judge_trace_links,
+    judge_trace_links_with_reader, list_promised_places, split_item_name,
 };
 pub use trace_shape::{ShapeViolation, check_trace_links, check_trace_shape, find_broken_links};
 pub use vg_model::SettledLinks;

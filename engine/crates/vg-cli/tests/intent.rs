@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
-use std::io::Write as _;
+use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -11,7 +11,7 @@ use vg_model::{
     ActionDefinition, ActionId, Approver, Basis, Constraint, Entity, EntityId, Evidence, Fact,
     FactId, Judgment, Kind, KindId, Published, RelationSchema, Rule, RuleId, Source, Triple,
 };
-use vg_store::{Sharing, Store};
+use vg_store::{GraphIndex as _, Sharing, Store};
 
 const VG: &str = env!("CARGO_BIN_EXE_vg");
 const SPEC: &str = "2026-12-09-refund";
@@ -427,7 +427,32 @@ fn import_changes_no_file_outside_the_intent_folder() {
     import(dir.path(), &read_fixture_value());
     let mut after = read_folder(&dir.path().join(".vg"));
     assert!(after.remove(&dir.path().join(INTENT_FILE)).is_some());
-    assert_eq!(after, before);
+    assert!(
+        after
+            .remove(&dir.path().join(".vg/cache/graph.idx"))
+            .is_some()
+    );
+    assert!(
+        after
+            .remove(&dir.path().join(".vg/ontology/entities.jsonl"))
+            .is_some()
+    );
+    let mut expected_before = before;
+    expected_before.remove(&dir.path().join(".vg/ontology/entities.jsonl"));
+    assert_eq!(after, expected_before);
+
+    let ontology = store.load().unwrap();
+    let payment = ontology.find_named_entity("payment service").unwrap();
+    assert_eq!(
+        payment.anchors,
+        vec!["src/refund.rs#refund", "no/such/file.rs"]
+    );
+    assert!(dir.path().join(".vg/cache/graph.idx").is_file());
+    let gate = store.open_graph_index().read_gate().unwrap().unwrap();
+    assert!(
+        gate.resolve_anchor("src/refund.rs#refund")
+            .is_some_and(|id| *id == payment.id)
+    );
 }
 
 #[test]
@@ -494,4 +519,410 @@ fn without_vg_both_commands_end_with_one_and_point_to_vg_init() {
         assert!(run.err.contains("vg init"), "{action}: {}", run.err);
         assert!(!dir.path().join(".vg").exists());
     }
+}
+
+fn call_mcp(project: &Path, tool: &str, arguments: &Value) -> String {
+    let mut child = Command::new(VG)
+        .arg("mcp")
+        .current_dir(project)
+        .env("VG_PERSONAL_DIR", project.join("no-personal"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut send = |message: Value| writeln!(stdin, "{message}").unwrap();
+    send(json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": { "name": "test", "version": "0" }
+        },
+    }));
+    let _ = lines.next().unwrap().unwrap();
+    send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+    send(json!({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": { "name": tool, "arguments": arguments },
+    }));
+    let answer = loop {
+        let line: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+        if line["id"] == 2 {
+            break line;
+        }
+    };
+    drop(stdin);
+    let _ = child.wait();
+    answer["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no text in {answer}"))
+        .to_owned()
+}
+
+#[test]
+fn put_cli_flags_auto_assign_ids_upsert_sync_entities_and_reject_mismatches() {
+    let dir = make_project();
+    let spec = "2026-12-14-ledger";
+
+    let first_d = run_vg(
+        dir.path(),
+        &[
+            "intent",
+            "put",
+            "--spec",
+            spec,
+            "--kind",
+            "D",
+            "--title",
+            "Append-only ledger",
+            "--text",
+            "Entries are immutable.",
+            "--by",
+            "사람",
+        ],
+        "",
+    );
+    assert_eq!(first_d.code, Some(0), "{}", first_d.err);
+    assert!(
+        first_d
+            .out
+            .contains("wrote .vg/ontology/intent/2026-12-14-ledger.json")
+    );
+    assert!(first_d.out.contains("compiled .vg/cache/graph.idx:"));
+
+    let first_m = run_vg(
+        dir.path(),
+        &[
+            "intent",
+            "put",
+            "--spec",
+            spec,
+            "--kind",
+            "M",
+            "--from",
+            "payment service",
+            "--rel",
+            "runsOn",
+            "--to",
+            "main host",
+            "--at",
+            "src/pay.rs#charge",
+        ],
+        "",
+    );
+    assert_eq!(first_m.code, Some(0), "{}", first_m.err);
+    assert!(first_m.out.contains("fits: 1"), "{}", first_m.out);
+    assert!(
+        first_m
+            .out
+            .contains("entities: 0 created (-), 1 enriched (payment-service)"),
+        "{}",
+        first_m.out
+    );
+
+    let second_m = run_vg(
+        dir.path(),
+        &[
+            "intent",
+            "put",
+            "--spec",
+            spec,
+            "--kind",
+            "M",
+            "--from",
+            "ledger writer",
+            "--rel",
+            "writesTo",
+            "--to",
+            "audit log",
+            "--at",
+            "src/ledger.rs#append,src/ledger.rs",
+        ],
+        "",
+    );
+    assert_eq!(second_m.code, Some(0), "{}", second_m.err);
+    assert!(
+        second_m
+            .out
+            .contains("entities: 2 created (ledger-writer, audit-log)"),
+        "{}",
+        second_m.out
+    );
+
+    let parsed: Value = serde_json::from_str(&read_intent(dir.path(), spec)).unwrap();
+    let ids: Vec<&str> = parsed["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|block| block["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["D1", "M1", "M2"]);
+
+    let upsert_d1 = run_vg(
+        dir.path(),
+        &[
+            "intent",
+            "put",
+            "--spec",
+            spec,
+            "--id",
+            "D1",
+            "--title",
+            "Append-only ledger v2",
+        ],
+        "",
+    );
+    assert_eq!(upsert_d1.code, Some(0), "{}", upsert_d1.err);
+    let parsed_after: Value = serde_json::from_str(&read_intent(dir.path(), spec)).unwrap();
+    let d1 = parsed_after["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|block| block["id"] == "D1")
+        .unwrap();
+    assert_eq!(d1["title"], "Append-only ledger v2");
+    assert_eq!(parsed_after["blocks"].as_array().unwrap().len(), 3);
+
+    let before_invalid = read_intent(dir.path(), spec);
+    let mismatch = run_vg(
+        dir.path(),
+        &[
+            "intent",
+            "put",
+            "--spec",
+            spec,
+            "--kind",
+            "M",
+            "--id",
+            "I1",
+            "--title",
+            "Wrong prefix",
+        ],
+        "",
+    );
+    assert_eq!(mismatch.code, Some(1));
+    assert!(
+        mismatch.err.contains("does not match --kind M"),
+        "{}",
+        mismatch.err
+    );
+    assert_eq!(read_intent(dir.path(), spec), before_invalid);
+
+    let missing_title = run_vg(
+        dir.path(),
+        &["intent", "put", "--spec", spec, "--kind", "I"],
+        "",
+    );
+    assert_eq!(missing_title.code, Some(1));
+    assert!(
+        missing_title.err.contains("--title is required"),
+        "{}",
+        missing_title.err
+    );
+}
+
+#[test]
+fn put_json_stdin_and_file_upserts_and_accepts_full_spec_export() {
+    let dir = make_project();
+    let spec = "2026-12-14-billing";
+
+    let initial = json!({
+        "spec": spec,
+        "blocks": [
+            {
+                "id": "I1",
+                "kind": "I",
+                "title": "Never double bill",
+                "text": "Charge at most once.",
+                "at": ["src/bill.rs#charge"]
+            },
+            {
+                "id": "M1",
+                "kind": "M",
+                "from": "billing service",
+                "rel": "runsOn",
+                "to": "main host",
+                "at": ["src/bill.rs#charge"]
+            }
+        ],
+        "work": [
+            { "items": ["I1"], "files": ["src/bill.rs"] }
+        ]
+    });
+    let put_stdin = run_vg(dir.path(), &["intent", "put", "-"], &initial.to_string());
+    assert_eq!(put_stdin.code, Some(0), "{}", put_stdin.err);
+    assert!(put_stdin.out.contains("fits: 0"), "{}", put_stdin.out);
+
+    let update = json!({
+        "spec": spec,
+        "blocks": [
+            {
+                "id": "A1",
+                "kind": "A",
+                "title": "Duplicate charge rejected",
+                "covers": ["I1"],
+                "check": ["tests/bill.rs"]
+            }
+        ]
+    });
+    let put_update = run_vg(dir.path(), &["intent", "put", "-"], &update.to_string());
+    assert_eq!(put_update.code, Some(0), "{}", put_update.err);
+
+    let parsed: Value = serde_json::from_str(&read_intent(dir.path(), spec)).unwrap();
+    let ids: Vec<&str> = parsed["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|block| block["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["I1", "A1", "M1"]);
+    assert_eq!(parsed["work"][0]["items"], json!(["I1"]));
+
+    let fixture = write_input(dir.path(), "export.json", &read_fixture_value());
+    let put_export = run_vg(dir.path(), &["intent", "put", &fixture], "");
+    assert_eq!(put_export.code, Some(0), "{}", put_export.err);
+    assert!(put_export.out.contains(REVERSED_LINE), "{}", put_export.out);
+    assert!(dir.path().join(INTENT_FILE).is_file());
+}
+
+#[test]
+fn mcp_vg_intent_put_creates_entities_enriches_anchors_and_compiles_graph_for_vg_query() {
+    let dir = make_project();
+    let submission = json!({
+        "spec": "2026-12-14-payout",
+        "blocks": [
+            {
+                "id": "D1",
+                "kind": "D",
+                "title": "Payouts settle in batches",
+                "by": "사람",
+                "at": ["src/payout.rs#settle"]
+            },
+            {
+                "id": "M1",
+                "kind": "M",
+                "from": "payout worker",
+                "rel": "runsOn",
+                "to": "main host",
+                "at": ["src/payout.rs#settle"]
+            },
+            {
+                "id": "M2",
+                "kind": "M",
+                "from": "payment service",
+                "rel": "triggers",
+                "to": "payout worker",
+                "at": ["src/pay.rs#trigger_payout"]
+            }
+        ]
+    });
+    let answer = call_mcp(dir.path(), "vg_intent_put", &submission);
+    assert!(
+        answer.contains("wrote .vg/ontology/intent/2026-12-14-payout.json"),
+        "{answer}"
+    );
+    assert!(answer.contains("payout-worker"), "{answer}");
+    assert!(answer.contains("payment-service"), "{answer}");
+    assert!(answer.contains("compiled .vg/cache/graph.idx:"), "{answer}");
+
+    let queried = call_mcp(dir.path(), "vg_query", &json!({ "file": "src/payout.rs" }));
+    assert!(queried.contains("payout worker"), "{queried}");
+    assert!(queried.contains("Payouts settle in batches"), "{queried}");
+
+    let store = Store::open(dir.path());
+    let ontology = store.load().unwrap();
+    let payment = ontology.find_named_entity("payment service").unwrap();
+    assert!(
+        payment
+            .anchors
+            .contains(&"src/pay.rs#trigger_payout".to_owned())
+    );
+    let worker = ontology.find_named_entity("payout worker").unwrap();
+    assert_eq!(worker.anchors, vec!["src/payout.rs#settle"]);
+}
+
+#[test]
+fn check_import_and_put_report_forbidden_relations_clearly() {
+    let dir = make_project();
+    let store = Store::open(dir.path());
+    let ui = publish_kind(&store, "ui");
+    let db = publish_kind(&store, "db");
+    let web_ui = KindId::make("web-ui").unwrap();
+    store
+        .publish_kind(&Published::wrap_original(Kind {
+            id: web_ui.clone(),
+            label: "web-ui".into(),
+            description: "Frontend".into(),
+            parent: Some(ui),
+        }))
+        .unwrap();
+    let mut forbidden = RelationSchema::make("calls", &KindId::make("ui").unwrap(), &db).unwrap();
+    forbidden.forbidden = true;
+    store
+        .publish_relation_schema(&Published::wrap_original(forbidden))
+        .unwrap();
+    publish_entity(&store, "checkout ui", &web_ui);
+    publish_entity(&store, "ledger db", &db);
+
+    let export = make_export(
+        "2026-12-14-boundary",
+        vec![make_block(
+            "M1",
+            &[
+                ("from", "checkout ui"),
+                ("rel", "calls"),
+                ("to", "ledger db"),
+                ("at", "src/ui.ts"),
+            ],
+        )],
+    );
+    let checked = run_vg(dir.path(), &["intent", "check", "-"], &export.to_string());
+    assert_eq!(checked.code, Some(0), "{}", checked.err);
+    assert!(
+        checked.out.contains(
+            "forbidden: M1 checkout ui calls ledger db: the frame forbids calls from ui to db"
+        ),
+        "{}",
+        checked.out
+    );
+
+    let imported = run_vg(dir.path(), &["intent", "import", "-"], &export.to_string());
+    assert_eq!(imported.code, Some(0), "{}", imported.err);
+    assert!(
+        imported.out.contains(
+            "forbidden: M1 checkout ui calls ledger db: the frame forbids calls from ui to db"
+        ),
+        "{}",
+        imported.out
+    );
+
+    let put = run_vg(
+        dir.path(),
+        &[
+            "intent",
+            "put",
+            "--spec",
+            "2026-12-14-boundary-put",
+            "--kind",
+            "M",
+            "--from",
+            "checkout ui",
+            "--rel",
+            "calls",
+            "--to",
+            "ledger db",
+        ],
+        "",
+    );
+    assert_eq!(put.code, Some(0), "{}", put.err);
+    assert!(
+        put.out.contains(
+            "forbidden: M1 checkout ui calls ledger db: the frame forbids calls from ui to db"
+        ),
+        "{}",
+        put.out
+    );
 }

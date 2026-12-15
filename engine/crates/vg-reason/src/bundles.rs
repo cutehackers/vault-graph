@@ -4,13 +4,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use aho_corasick::AhoCorasick;
 use vg_model::{
     Contradiction, EntityBundle, EntityId, EntitySpan, FactId, FileIntentBundle, FileIntentSpan,
-    IndexedIntentShown, InferredTriple, OtherEvidence, RouteSection, SchemaViolation, TraceLink,
-    VaultPage, fold_name, normalize_anchor, split_anchor_file,
+    IndexedAcceptanceCriterion, IndexedCoveredInvariant, IndexedIntentShown, InferredTriple,
+    OtherEvidence, RouteSection, SchemaViolation, TraceLink, VaultPage, fold_name,
+    normalize_anchor, split_anchor_file,
 };
 use vg_store::{IntentEntry, IntentLayer, Ontology};
 
 const LINKED_KINDS: [&str; 2] = ["I", "D"];
 const MIN_NAME_CHARS: usize = 2;
+const MANUAL_CHECK: &str = "수동:";
 
 #[must_use]
 pub fn parse_observed_links(text: &str) -> Vec<(String, String)> {
@@ -32,11 +34,16 @@ fn normalize_place(place: &str) -> Option<String> {
 }
 
 fn is_outside_project(path: &str) -> bool {
-    let parsed = std::path::Path::new(path);
+    let trimmed = path.trim();
+    let parsed = std::path::Path::new(trimmed);
     parsed.is_absolute()
-        || parsed
-            .components()
-            .any(|part| matches!(part, std::path::Component::ParentDir))
+        || trimmed.starts_with('/')
+        || parsed.components().any(|part| {
+            matches!(
+                part,
+                std::path::Component::ParentDir | std::path::Component::Prefix(_)
+            )
+        })
 }
 
 fn read_block_number(block: &str) -> Option<u32> {
@@ -105,6 +112,7 @@ fn add_shown(
             have.evidence_line.clone_from(&shown.evidence_line);
             have.commit.clone_from(&shown.commit);
             have.other_files.clone_from(&shown.other_files);
+            have.place.clone_from(&shown.place);
         }
         Some(_) => {}
         None => list.push(shown.clone()),
@@ -135,6 +143,7 @@ pub(crate) fn build_file_intent_shown(
             title: item.title.clone(),
             by: read_field(item, "by").to_owned(),
             source: item.source.clone(),
+            place: String::new(),
             evidence_line: String::new(),
             commit: String::new(),
             other_files: Vec::new(),
@@ -222,6 +231,7 @@ pub(crate) fn build_file_intent_shown(
                 })
                 .collect();
             let enriched = IndexedIntentShown {
+                place: link.place.clone(),
                 evidence_line: link.evidence_line.clone(),
                 commit: link.commit.clone(),
                 other_files,
@@ -233,6 +243,113 @@ pub(crate) fn build_file_intent_shown(
 
     for list in table.values_mut() {
         list.sort_by(|left, right| rank_shown(left).cmp(&rank_shown(right)));
+    }
+    table
+}
+
+fn make_test_prefix(block: &str) -> String {
+    let trimmed = block.trim();
+    if trimmed.is_empty() {
+        String::new()
+    } else {
+        format!("{}_", trimmed.to_lowercase())
+    }
+}
+
+fn collect_acceptance_paths(item: &IntentEntry) -> Vec<String> {
+    let mut is_manual = false;
+    let mut paths = Vec::new();
+    for check in &item.checks {
+        if check.starts_with(MANUAL_CHECK) {
+            is_manual = true;
+        }
+        if is_manual || check.chars().any(char::is_whitespace) {
+            continue;
+        }
+        let Some(path) = normalize_place(check) else {
+            continue;
+        };
+        if !is_outside_project(check) && !paths.contains(&path) {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
+pub(crate) fn build_file_acceptance(
+    layer: &IntentLayer,
+) -> BTreeMap<String, Vec<IndexedAcceptanceCriterion>> {
+    let replaced: BTreeSet<&str> = layer
+        .items
+        .iter()
+        .flat_map(|item| item.supersedes.iter().map(String::as_str))
+        .collect();
+    let invariants_by_iri: BTreeMap<&str, &IntentEntry> = layer
+        .items
+        .iter()
+        .filter(|item| item.kind == "I" && !replaced.contains(item.iri.as_str()))
+        .map(|item| (item.iri.as_str(), item))
+        .collect();
+    let mut table: BTreeMap<String, Vec<IndexedAcceptanceCriterion>> = BTreeMap::new();
+    for item in &layer.items {
+        if item.kind != "A" || replaced.contains(item.iri.as_str()) {
+            continue;
+        }
+        let paths = collect_acceptance_paths(item);
+        if paths.is_empty() {
+            continue;
+        }
+        let mut seen_invariants = BTreeSet::new();
+        let mut invariants = Vec::new();
+        for covered_iri in &item.covers {
+            if let Some(invariant) = invariants_by_iri.get(covered_iri.as_str())
+                && seen_invariants.insert(invariant.iri.as_str())
+            {
+                invariants.push(IndexedCoveredInvariant {
+                    block: invariant.block.clone(),
+                    title: invariant.title.clone(),
+                    prefix: make_test_prefix(&invariant.block),
+                });
+            }
+        }
+        invariants.sort_by(|left, right| {
+            (
+                read_block_number(&left.block).unwrap_or(0),
+                left.block.as_str(),
+            )
+                .cmp(&(
+                    read_block_number(&right.block).unwrap_or(0),
+                    right.block.as_str(),
+                ))
+        });
+        let criterion = IndexedAcceptanceCriterion {
+            iri: item.iri.clone(),
+            spec: item.spec.clone(),
+            block: item.block.clone(),
+            title: item.title.clone(),
+            prefix: make_test_prefix(&item.block),
+            invariants,
+        };
+        for path in paths {
+            let list = table.entry(path).or_default();
+            if !list.iter().any(|existing| existing.iri == criterion.iri) {
+                list.push(criterion.clone());
+            }
+        }
+    }
+    for list in table.values_mut() {
+        list.sort_by(|left, right| {
+            (
+                Reverse(left.spec.as_str()),
+                read_block_number(&left.block).unwrap_or(0),
+                left.block.as_str(),
+            )
+                .cmp(&(
+                    Reverse(right.spec.as_str()),
+                    read_block_number(&right.block).unwrap_or(0),
+                    right.block.as_str(),
+                ))
+        });
     }
     table
 }
@@ -268,6 +385,7 @@ pub(crate) struct BundleInputs<'a> {
     pub contradictions: &'a [Contradiction],
     pub vault_pages: &'a [VaultPage],
     pub file_intent_shown: &'a BTreeMap<String, Vec<IndexedIntentShown>>,
+    pub file_acceptance: &'a BTreeMap<String, Vec<IndexedAcceptanceCriterion>>,
 }
 
 pub(crate) fn build_route_and_bundles(inputs: &BundleInputs<'_>) -> (RouteSection, Vec<u8>) {
@@ -508,17 +626,32 @@ pub(crate) fn build_route_and_bundles(inputs: &BundleInputs<'_>) -> (RouteSectio
         });
     }
 
-    let mut file_intents = Vec::with_capacity(inputs.file_intent_shown.len());
-    for (path, items) in inputs.file_intent_shown {
+    let all_intent_paths: BTreeSet<&str> = inputs
+        .file_intent_shown
+        .keys()
+        .chain(inputs.file_acceptance.keys())
+        .map(String::as_str)
+        .collect();
+    let mut file_intents = Vec::with_capacity(all_intent_paths.len());
+    for path in all_intent_paths {
         let intent_bundle = FileIntentBundle {
-            items: items.clone(),
+            items: inputs
+                .file_intent_shown
+                .get(path)
+                .cloned()
+                .unwrap_or_default(),
+            acceptance: inputs
+                .file_acceptance
+                .get(path)
+                .cloned()
+                .unwrap_or_default(),
         };
         let bytes = postcard::to_allocvec(&intent_bundle).unwrap_or_default();
         let offset = u64::try_from(blob.len()).unwrap_or(0);
         let len = u32::try_from(bytes.len()).unwrap_or(0);
         blob.extend_from_slice(&bytes);
         file_intents.push(FileIntentSpan {
-            path: path.clone(),
+            path: path.to_owned(),
             offset,
             len,
         });

@@ -33,6 +33,8 @@ pub fn split_anchor_file(anchor: &str) -> String {
         .to_owned()
 }
 
+pub const GRAPH_INDEX_LAYOUT: u32 = 3;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SchemaViolationKind {
@@ -80,6 +82,23 @@ pub struct OtherEvidence {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexedCoveredInvariant {
+    pub block: String,
+    pub title: String,
+    pub prefix: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexedAcceptanceCriterion {
+    pub iri: String,
+    pub spec: String,
+    pub block: String,
+    pub title: String,
+    pub prefix: String,
+    pub invariants: Vec<IndexedCoveredInvariant>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndexedIntentShown {
     pub iri: String,
     pub spec: String,
@@ -88,6 +107,7 @@ pub struct IndexedIntentShown {
     pub title: String,
     pub by: String,
     pub source: String,
+    pub place: String,
     pub evidence_line: String,
     pub commit: String,
     pub other_files: Vec<OtherEvidence>,
@@ -124,6 +144,7 @@ pub struct EntityBundle {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileIntentBundle {
     pub items: Vec<IndexedIntentShown>,
+    pub acceptance: Vec<IndexedAcceptanceCriterion>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -544,6 +565,7 @@ pub struct MemorySection {
     pub file_entities: BTreeMap<String, Vec<EntityId>>,
     pub file_intents: BTreeMap<String, Vec<usize>>,
     pub file_intent_shown: BTreeMap<String, Vec<IndexedIntentShown>>,
+    pub file_acceptance: BTreeMap<String, Vec<IndexedAcceptanceCriterion>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

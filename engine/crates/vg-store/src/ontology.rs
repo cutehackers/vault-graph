@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use vg_model::{
     ActionDefinition, ActionId, Entity, EntityId, Evidence, Fact, FactId, Frame, Kind, KindId,
     Published, RelationSchema, Rule, RuleId, RuleRecord, Triple, fold_name, normalize_anchor,
-    normalize_predicate,
+    normalize_predicate, split_anchor_file,
 };
 
 use crate::StoreError;
@@ -176,7 +176,7 @@ impl Ontology {
         if wanted.is_empty() {
             return None;
         }
-        let matches_anchor = |entity: &&Entity| {
+        let matches_exact = |entity: &&Entity| {
             entity
                 .anchors
                 .iter()
@@ -184,8 +184,21 @@ impl Ontology {
         };
         let matched = self
             .list_active_entities()
-            .find(matches_anchor)
-            .or_else(|| self.entities.iter().find(matches_anchor))?;
+            .find(matches_exact)
+            .or_else(|| self.entities.iter().find(matches_exact))
+            .or_else(|| {
+                (split_anchor_file(&wanted) == wanted).then(|| {
+                    let matches_file = |entity: &&Entity| {
+                        entity
+                            .anchors
+                            .iter()
+                            .any(|known| normalize_anchor(&split_anchor_file(known)) == wanted)
+                    };
+                    self.list_active_entities()
+                        .find(matches_file)
+                        .or_else(|| self.entities.iter().find(matches_file))
+                })?
+            })?;
         self.find_entity(&matched.id)
     }
 
@@ -293,7 +306,7 @@ impl Ontology {
             .filter(|schema| !schema.forbidden)
             .collect();
         if allowed.is_empty() {
-            return FrameVerdict::Fits;
+            return FrameVerdict::Unchecked;
         }
         if allowed
             .iter()
@@ -506,5 +519,156 @@ mod tests {
         assert_eq!(ontology.resolve_entity_id(&entry), entry);
         assert_eq!(ontology.resolve_entity_id(&loop_a), loop_a);
         assert_eq!(ontology.resolve_entity_id(&loop_b), loop_b);
+    }
+
+    #[test]
+    fn find_anchored_entity_falls_back_to_file_part_only_for_bare_file_targets() {
+        let target = EntityId::make("ledger").unwrap();
+        let exact = EntityId::make("ledger-file").unwrap();
+        let merged = EntityId::make("old-ledger").unwrap();
+        let ontology = Ontology {
+            entities: vec![
+                Entity {
+                    id: merged.clone(),
+                    label: "Old Ledger".into(),
+                    aliases: Vec::new(),
+                    kinds: Vec::new(),
+                    anchors: vec!["src/legacy.ts#OldLedger".into()],
+                    evidence: make_evidence(),
+                    merged_into: Some(target.clone()),
+                },
+                Entity {
+                    id: target.clone(),
+                    label: "Ledger".into(),
+                    aliases: Vec::new(),
+                    kinds: Vec::new(),
+                    anchors: vec!["src/ledger.ts#Ledger".into()],
+                    evidence: make_evidence(),
+                    merged_into: None,
+                },
+                Entity {
+                    id: exact.clone(),
+                    label: "Ledger File".into(),
+                    aliases: Vec::new(),
+                    kinds: Vec::new(),
+                    anchors: vec!["src/only_exact.ts".into(), "src/ledger.ts".into()],
+                    evidence: make_evidence(),
+                    merged_into: None,
+                },
+            ],
+            ..Ontology::default()
+        };
+        assert_eq!(
+            ontology.find_anchored_entity("./src/ledger.ts").unwrap().id,
+            exact
+        );
+        assert_eq!(
+            ontology
+                .find_anchored_entity("src/ledger.ts#Ledger")
+                .unwrap()
+                .id,
+            target
+        );
+        assert!(
+            ontology
+                .find_anchored_entity("src/ledger.ts#Other")
+                .is_none()
+        );
+        assert_eq!(
+            ontology.find_anchored_entity("src/legacy.ts").unwrap().id,
+            target
+        );
+        let without_exact = Ontology {
+            entities: vec![ontology.entities[1].clone()],
+            ..Ontology::default()
+        };
+        assert_eq!(
+            without_exact
+                .find_anchored_entity("./src/ledger.ts")
+                .unwrap()
+                .id,
+            target
+        );
+    }
+
+    #[test]
+    fn forbidden_only_predicate_returns_unchecked_when_kinds_do_not_match() {
+        let ui = KindId::make("ui").unwrap();
+        let service = KindId::make("service").unwrap();
+        let db = KindId::make("db").unwrap();
+        let mut forbidden = RelationSchema::make("calls", &ui, &db).unwrap();
+        forbidden.forbidden = true;
+        let ui_entity = EntityId::make("web-ui").unwrap();
+        let service_entity = EntityId::make("api-svc").unwrap();
+        let db_entity = EntityId::make("main-db").unwrap();
+        let ontology = Ontology {
+            kinds: vec![
+                Kind {
+                    id: ui.clone(),
+                    label: "ui".into(),
+                    description: String::new(),
+                    parent: None,
+                },
+                Kind {
+                    id: service.clone(),
+                    label: "service".into(),
+                    description: String::new(),
+                    parent: None,
+                },
+                Kind {
+                    id: db.clone(),
+                    label: "db".into(),
+                    description: String::new(),
+                    parent: None,
+                },
+            ],
+            relation_schemas: vec![forbidden.clone()],
+            entities: vec![
+                Entity {
+                    id: ui_entity.clone(),
+                    label: "web-ui".into(),
+                    aliases: Vec::new(),
+                    kinds: vec![ui],
+                    anchors: Vec::new(),
+                    evidence: make_evidence(),
+                    merged_into: None,
+                },
+                Entity {
+                    id: service_entity.clone(),
+                    label: "api-svc".into(),
+                    aliases: Vec::new(),
+                    kinds: vec![service],
+                    anchors: Vec::new(),
+                    evidence: make_evidence(),
+                    merged_into: None,
+                },
+                Entity {
+                    id: db_entity.clone(),
+                    label: "main-db".into(),
+                    aliases: Vec::new(),
+                    kinds: vec![db],
+                    anchors: Vec::new(),
+                    evidence: make_evidence(),
+                    merged_into: None,
+                },
+            ],
+            ..Ontology::default()
+        };
+        assert_eq!(
+            ontology.check_against_frame(&Triple {
+                subject: ui_entity,
+                predicate: "calls".into(),
+                object: db_entity.clone(),
+            }),
+            FrameVerdict::Forbidden { schema: forbidden }
+        );
+        assert_eq!(
+            ontology.check_against_frame(&Triple {
+                subject: service_entity,
+                predicate: "calls".into(),
+                object: db_entity,
+            }),
+            FrameVerdict::Unchecked
+        );
     }
 }

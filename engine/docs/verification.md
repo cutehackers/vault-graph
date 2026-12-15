@@ -774,3 +774,38 @@ Executed against `engine/target/release/vg` in a fresh temporary git repository:
 - `vg why src/billing.rs:2` returned `Definition: charge`, `Commit:`, `I1`, `D1`, and `checkout-service uses billing-db` without writing any file.
 - MCP `vg_query` over stdio JSON-RPC returned `entity: billing-db` with expanded kind `production-database`, inferred triple `billing-db used_by checkout-service`, and `I1` for both `{"entity": "결제 DB"}` and `{"file": "src/billing.rs", "line": 2}`.
 
+## Phase 3: Bidirectional intent feedback, Tier 1 static verification, divergence noise control, and test verification (decision 0080)
+
+Measured and checked on 2026-12-14 on the development Mac (Apple Silicon) with the release build (`engine/target/release/vg`).
+
+### `cargo xtask measure` (30 runs after warm-up, full process startup included)
+
+| Benchmark | Phase 3 (median) | Worst of 30 | Gate |
+| --- | --- | --- | --- |
+| 200 rules / 300 facts: deny (first run `405.3 ms`) | 2.6 ms | 4.8 ms | < 300 ms |
+| 200 rules / 300 facts: allow (action matched) | 2.2 ms | 2.5 ms | < 300 ms |
+| 200 rules / 300 facts: allow (no action) | 1.9 ms | 2.1 ms | < 300 ms |
+| 10,000 entities / 1,000 rules: `ParamIsKind` deny | **2.6 ms** | 3.2 ms | ≤ 7 ms |
+| 10,000 entities / 1,000 rules: `ParamIsKind` allow | **2.5 ms** | 2.8 ms | ≤ 7 ms |
+| 10,000 entities / 1,000 rules: quoted string allow | **2.6 ms** | 2.9 ms | ≤ 7 ms |
+| 10,000 entities / 1,000 rules: nested `bash -c` deny | **2.6 ms** | 2.8 ms | ≤ 7 ms |
+| File open (10k memories + 10k intents + 5k traces): nothing named | **3.2 ms** | 3.7 ms | ≤ 10 ms |
+| File open (10k memories + 10k intents + 5k traces): first told | **3.4 ms** | 3.9 ms | ≤ 10 ms |
+| File open (10k memories + 10k intents + 5k traces): already told | **3.2 ms** | 3.6 ms | ≤ 10 ms |
+| `session-start`, tip unchanged | **16.0 ms** | 17.5 ms | ≤ 50 ms |
+| `session-start`, tip moved | **20.9 ms** | 23.2 ms | ≤ 50 ms |
+| `session-start`, tip moved + spec links | **51.4 ms** | 58.6 ms | — |
+
+### Empty-project release-binary E2E
+
+Executed against `engine/target/release/vg` in a fresh temporary git repository:
+
+- `vg intent put -` (`D1`, `I1`, `A1`, `M1` with `work`) printed `entities: 1 created (refund-service), 0 enriched (-)` (`anchors: ["src/refund/api.rs#process_refund"]`, `Source::Intent`) and `compiled .vg/cache/graph.idx: 4 entities, 4 intent items`.
+- MCP `vg_intent_put` over stdio JSON-RPC (`D2`) printed `compiled .vg/cache/graph.idx: 4 entities, 5 intent items`, and `vg_query` for `refund-service` immediately returned `I1`, `D1`, `D2`, `M1`.
+- `vg hook pre-tool` on `Write src/refund/api.rs` injected `I1`, `D1`, `D2`, `M1` promises; `vg hook pre-tool` on `Write tests/refund_test.rs` injected `[vg] Acceptance criteria checked by tests/refund_test.rs...` with `A1`, covered `I1`, and `test names: i1_..., a1_...`.
+- `vg verify --test-report target/junit-fail.xml` emitted `Invariant violation	2026-12-14-refund:I1	tests/refund_test.rs	fn i1_refund_caps() {; 보고서 실패: i1_refund_caps` (exit 1); `vg verify` without `--test-report` emitted `Convergence	2026-12-14-refund:I1	tests/refund_test.rs	fn i1_refund_caps() { (이름만 확인; --test-report 없음)` (exit 0); `vg verify --test-report target/junit-pass.xml` emitted `Convergence ... (보고서 통과)` (exit 0).
+- After committing and running `vg trace record` (`recorded 1 commits of main: 3 links changed`), refactoring `process_refund` to a multi-line parameter signature (`amount` -> `order_amount`) yielded `Trace layer: 3 links, 0 drift, 0 past, 0 unchecked` in `vg verify` and zero false Drift in `vg hook pre-tool`; renaming `process_refund` to `process_refund_v2` detected `Drift` for `I1` and `M1` (`Trace layer: 3 links, 2 drift, 0 past, 0 unchecked`) and `Absence` (exit 1).
+- On branch `feat/refund-ext`, adding internal helper `src/refund/helper.rs` and cross-concept `src/billing/client.rs` collapsed the helper into `1 internal` (`Internal (hidden): 1`), exposed `Divergence	concepts:refund-service -> src/billing/client.rs`, and `vg new-links settle --detail 1` settled it in one sentence (`New links: 0 to settle, 0 waiting for a spec change, 1 hidden as implementation detail, 1 internal`).
+- Adding `use crate::secret::db::read_secret;` (`service calls secret-store` with `forbidden = true` in `frame.toml`) caused `vg verify` to emit `Forbidden link	concepts:refund-service -> src/secret/db.rs	src/refund/api.rs	use crate::secret::db::read_secret;` and fail with `Intent layer: 1 failed, 0 unchecked` (exit 1).
+
+

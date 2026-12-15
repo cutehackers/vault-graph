@@ -7,8 +7,8 @@ use vg_build::{NewLinkAnswer, Recorded};
 use vg_model::{Approver, BlockKind, Judgment, SettledLinks, SpecBlock, SpecExport, SpecField};
 use vg_store::{Ontology, Store, format_date, read_clock};
 use vg_verify::{
-    FrameFit, NewLink, NewLinkReview, ProjectState, check_relations, find_new_links,
-    list_new_link_review_with_files,
+    FrameFit, NewLink, NewLinkReview, ProjectState, check_relations,
+    list_new_link_review_with_files, list_new_link_review_with_scope, scan_new_links_with_scope,
 };
 
 use crate::NewLinksAction;
@@ -58,12 +58,15 @@ pub(crate) struct ShownNewLinks {
     pub(crate) fingerprint: String,
     #[serde(default)]
     pub(crate) links: Vec<ShownLink>,
+    #[serde(default)]
+    pub(crate) internal: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct NewLinkScan {
     pub(crate) fingerprint: String,
     pub(crate) links: Vec<NewLink>,
+    pub(crate) internal: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -217,6 +220,16 @@ pub(crate) fn compute_fingerprint(
     );
     let _ = writeln!(
         text,
+        "frame {}",
+        describe_file(&store.locate_root().join("ontology").join("frame.toml"))
+    );
+    let _ = writeln!(
+        text,
+        "entities {}",
+        describe_file(&store.locate_root().join("ontology").join("entities.jsonl"))
+    );
+    let _ = writeln!(
+        text,
         "judgments {}",
         describe_size(&store.locate_root().join("ontology").join("judgments.jsonl"))
     );
@@ -251,16 +264,19 @@ fn compute_links(
                 .iter()
                 .map(ShownLink::unwrap_link)
                 .collect(),
+            internal: remembered.internal,
         }));
     }
     let layer = store.read_intent_layer()?;
     let map = store.read_concept_map()?;
+    let ontology = store.load()?;
     let reader = load_code_reader()?;
     let reader = reader.as_ref();
     let blobs = BlobReader::open(dir);
-    let links = find_new_links(
+    let scan = scan_new_links_with_scope(
         &layer,
         &map,
+        Some(&ontology),
         &changed,
         ProjectState {
             files: project_files,
@@ -272,7 +288,11 @@ fn compute_links(
         },
         reader,
     );
-    Ok(Ok(NewLinkScan { fingerprint, links }))
+    Ok(Ok(NewLinkScan {
+        fingerprint,
+        links: scan.links,
+        internal: scan.internal,
+    }))
 }
 
 pub(crate) fn find_new_links_since(
@@ -324,18 +344,23 @@ fn split_pair(target: &str) -> Option<(String, String)> {
     (!from.is_empty() && !to.is_empty()).then(|| (from.to_owned(), to.to_owned()))
 }
 
-pub(crate) fn review_new_links(store: &Store, links: &[NewLink]) -> anyhow::Result<NewLinkReview> {
+pub(crate) fn review_new_links(
+    store: &Store,
+    links: &[NewLink],
+    internal: usize,
+) -> anyhow::Result<NewLinkReview> {
     let ontology = store.load()?;
     let settled = vg_build::read_settled_links(store)?;
     let layer = store.read_intent_layer()?;
     let map = store.read_concept_map()?;
-    Ok(list_new_link_review_with_files(
+    Ok(list_new_link_review_with_scope(
         links,
         &ontology,
         &settled,
         &layer,
         &map,
         &|name| is_project_file(store, name),
+        internal,
     ))
 }
 
@@ -364,7 +389,7 @@ pub(crate) fn show_new_links(
         Ok(scan) => scan,
         Err(reason) => return Ok(Err(reason)),
     };
-    let review = review_new_links(store, &scan.links)?;
+    let review = review_new_links(store, &scan.links, scan.internal)?;
     let earlier = read_shown_new_links(store)?;
     let shown = list_numbered_links(&review);
     let shown_at = if earlier.shown == shown && !shown.is_empty() {
@@ -379,6 +404,7 @@ pub(crate) fn show_new_links(
             shown,
             fingerprint: scan.fingerprint,
             links: scan.links.iter().map(ShownLink::wrap).collect(),
+            internal: scan.internal,
         },
     )?;
     Ok(Ok(review))
@@ -389,6 +415,7 @@ pub(crate) fn read_frame_name(frame: FrameFit) -> &'static str {
         FrameFit::Outside => "Not in the frame:",
         FrameFit::Unchecked => "Frame not checked:",
         FrameFit::Inside => "In the frame:",
+        FrameFit::LowPriority => "Low priority (utility/shared):",
     }
 }
 
@@ -441,6 +468,22 @@ pub(crate) fn format_review(review: &NewLinkReview) -> String {
             }
         }
     }
+    if !review.forbidden.is_empty() {
+        let _ = writeln!(
+            out,
+            "\nForbidden by the frame ({}):",
+            review.forbidden.len()
+        );
+        for link in &review.forbidden {
+            let _ = writeln!(
+                out,
+                "- {} in {}: {}",
+                format_pair(&link.from, &link.to),
+                link.file,
+                link.evidence
+            );
+        }
+    }
     if !review.waiting.is_empty() {
         out.push_str("\nWaiting for a spec change:\n");
         for pair in &review.waiting {
@@ -453,6 +496,9 @@ pub(crate) fn format_review(review: &NewLinkReview) -> String {
             "\nSettled as implementation detail and not shown: {}",
             review.hidden
         );
+    }
+    if review.internal > 0 {
+        let _ = writeln!(out, "\nInternal (hidden): {}", review.internal);
     }
     let unmapped = format_unmapped(review);
     if !unmapped.is_empty() {
@@ -646,13 +692,14 @@ fn list_current_pairs(
     let ontology = store.load()?;
     let layer = store.read_intent_layer()?;
     let map = store.read_concept_map()?;
-    let review = list_new_link_review_with_files(
+    let review = list_new_link_review_with_scope(
         &scan.links,
         &ontology,
         &SettledLinks::default(),
         &layer,
         &map,
         &|name| is_project_file(store, name),
+        scan.internal,
     );
     Ok(Some(
         review

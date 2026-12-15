@@ -5,8 +5,12 @@ use std::path::Path;
 use vg_model::TraceLink;
 use vg_store::IntentLayer;
 
-use crate::intent_check::{is_outside_project, list_design_relations, list_live_items};
+use crate::code_facts::{AstGrepReader, CodeReader, FileFacts, Link, LinkKind};
+use crate::intent_check::{
+    is_outside_project, list_design_relations, list_live_items, read_last_segment, split_place,
+};
 use crate::invariant_check::{describe_invariant_place, is_checked_invariant};
+use crate::query::normalize_place;
 use crate::relation_check::describe_relation;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -98,36 +102,626 @@ pub fn split_item_name(link: &TraceLink) -> (&str, &str) {
         .unwrap_or((link.item.read_text(), ""))
 }
 
-enum FileLines {
-    Read(BTreeSet<String>),
+const SCRIPT_EXTENSIONS: &[&str] = &["ts", "tsx", "cts", "mts", "js", "jsx", "mjs", "cjs"];
+
+const NON_TEST_KEYWORDS: &[&str] = &[
+    "fn", "pub", "async", "def", "func", "function", "void", "it", "test", "describe", "expect",
+    "assert", "class", "struct",
+];
+
+const SIGNATURE_KEYWORDS: &[&str] = &["fn ", "def ", "func ", "function "];
+
+const NON_REFERENCE_KEYWORDS: &[&str] = &[
+    "pub",
+    "fn",
+    "let",
+    "mut",
+    "const",
+    "type",
+    "struct",
+    "enum",
+    "trait",
+    "impl",
+    "use",
+    "mod",
+    "crate",
+    "self",
+    "super",
+    "async",
+    "await",
+    "return",
+    "function",
+    "export",
+    "import",
+    "from",
+    "as",
+    "default",
+    "class",
+    "interface",
+    "readonly",
+    "private",
+    "public",
+    "protected",
+    "def",
+    "None",
+    "True",
+    "False",
+    "cls",
+    "func",
+    "package",
+    "var",
+    "val",
+    "void",
+    "final",
+    "static",
+    "ref",
+    "in",
+    "where",
+    "for",
+    "if",
+    "else",
+    "match",
+    "new",
+    "this",
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "u8",
+    "u16",
+    "u32",
+    "u64",
+    "u128",
+    "usize",
+    "i8",
+    "i16",
+    "i32",
+    "i64",
+    "i128",
+    "isize",
+    "f32",
+    "f64",
+    "bool",
+    "char",
+    "str",
+    "String",
+    "number",
+    "boolean",
+    "string",
+    "int",
+    "float",
+    "Option",
+    "Result",
+    "Vec",
+    "Box",
+    "Arc",
+    "Rc",
+    "Some",
+    "Ok",
+    "Err",
+    "Promise",
+    "Array",
+    "List",
+    "Map",
+    "Set",
+    "Error",
+];
+
+enum ReadFile {
+    Text {
+        source: String,
+        lines: BTreeSet<String>,
+    },
     Unreadable,
     Missing,
 }
 
-fn read_lines<F>(read_file: &F, path: &str) -> FileLines
+fn read_source_lines<F>(read_file: &F, path: &str) -> ReadFile
 where
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
     match read_file(Path::new(path)) {
-        Ok(bytes) => FileLines::Read(
-            String::from_utf8_lossy(&bytes)
-                .lines()
-                .map(|line| line.trim().to_owned())
-                .collect(),
-        ),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => FileLines::Missing,
-        Err(_) => FileLines::Unreadable,
+        Ok(bytes) => {
+            let source = String::from_utf8_lossy(&bytes).into_owned();
+            let lines = source.lines().map(|line| line.trim().to_owned()).collect();
+            ReadFile::Text { source, lines }
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => ReadFile::Missing,
+        Err(_) => ReadFile::Unreadable,
     }
 }
 
-pub fn judge_trace_links<F, A>(
+fn is_ident_char(letter: char) -> bool {
+    letter.is_alphanumeric() || letter == '_'
+}
+
+fn read_file_extension(path: &str) -> &str {
+    path.rsplit('/')
+        .next()
+        .and_then(|name| name.rsplit_once('.'))
+        .map_or("", |(_, extension)| extension)
+}
+
+fn is_script_path(path: &str) -> bool {
+    SCRIPT_EXTENSIONS.contains(&read_file_extension(path))
+}
+
+fn extract_quoted_and_tokens(text: &str) -> (Vec<String>, Vec<String>) {
+    let mut quoted = Vec::new();
+    let mut tokens = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut index = 0;
+    while index < chars.len() {
+        let letter = chars[index];
+        if letter == '"' || letter == '\'' || letter == '`' {
+            let quote = letter;
+            index += 1;
+            let mut value = String::new();
+            while index < chars.len() && chars[index] != quote {
+                if chars[index] == '\\' && index + 1 < chars.len() {
+                    value.push(chars[index + 1]);
+                    index += 2;
+                } else {
+                    value.push(chars[index]);
+                    index += 1;
+                }
+            }
+            if !value.is_empty() {
+                quoted.push(value);
+            }
+            if index < chars.len() {
+                index += 1;
+            }
+            continue;
+        }
+        if is_ident_char(letter) {
+            let start = index;
+            while index < chars.len() && is_ident_char(chars[index]) {
+                index += 1;
+            }
+            tokens.push(chars[start..index].iter().collect());
+            continue;
+        }
+        index += 1;
+    }
+    (quoted, tokens)
+}
+
+fn is_invariant_evidence_alive(facts: &FileFacts, evidence_line: &str) -> bool {
+    let (quoted, tokens) = extract_quoted_and_tokens(evidence_line);
+    if quoted
+        .iter()
+        .any(|title| facts.tests.iter().any(|test| test.name == *title))
+    {
+        return true;
+    }
+    tokens
+        .iter()
+        .filter(|token| !NON_TEST_KEYWORDS.contains(&token.as_str()))
+        .any(|token| facts.tests.iter().any(|test| test.name == *token))
+}
+
+fn list_script_imported_symbols(text: &str) -> Vec<String> {
+    let trimmed = text.trim().trim_end_matches(';').trim();
+    let Some((before_from, _)) = trimmed.rsplit_once(" from ") else {
+        return if trimmed.contains("require(") || trimmed.contains("import(") {
+            vec!["*".to_owned()]
+        } else {
+            Vec::new()
+        };
+    };
+    let before_from = before_from.trim();
+    if before_from.starts_with("export *") || before_from.contains("* as ") {
+        return vec!["*".to_owned()];
+    }
+    let mut symbols = Vec::new();
+    if let (Some(open), Some(close)) = (before_from.find('{'), before_from.rfind('}'))
+        && open < close
+    {
+        for part in before_from[open + 1..close].split(',') {
+            let part = part.trim();
+            let part = part.strip_prefix("type ").unwrap_or(part).trim();
+            let name = part
+                .split_once(" as ")
+                .map_or(part, |(original, _)| original.trim());
+            if !name.is_empty() {
+                symbols.push(name.to_owned());
+            }
+        }
+        let before_brace = before_from[..open].trim();
+        if let Some(rest) = before_brace.strip_prefix("import ") {
+            let rest = rest.trim();
+            let rest = rest.strip_prefix("type ").unwrap_or(rest).trim();
+            let rest = rest.trim_end_matches(',').trim();
+            if !rest.is_empty() && !rest.starts_with('*') {
+                symbols.push("default".to_owned());
+            }
+        }
+        return symbols;
+    }
+    if let Some(rest) = before_from.strip_prefix("import ") {
+        let rest = rest.trim();
+        let rest = rest.strip_prefix("type ").unwrap_or(rest).trim();
+        if !rest.is_empty() {
+            symbols.push("default".to_owned());
+        }
+    }
+    symbols
+}
+
+fn is_import_target_match(actual: &str, expected: &str) -> bool {
+    if actual == expected {
+        return true;
+    }
+    if let Some(prefix) = actual.strip_suffix("::*") {
+        return expected.starts_with(prefix) && expected[prefix.len()..].starts_with("::");
+    }
+    false
+}
+
+fn has_matching_import(path: &str, facts: &FileFacts, expected: &Link) -> bool {
+    let expected_symbols = if is_script_path(path) {
+        list_script_imported_symbols(&expected.text)
+    } else {
+        Vec::new()
+    };
+    let checks_symbols = !expected_symbols.is_empty() && !expected_symbols.iter().any(|s| s == "*");
+    facts
+        .links
+        .iter()
+        .filter(|link| link.kind == LinkKind::Import)
+        .any(|actual| {
+            let matches_target = expected.targets.iter().any(|wanted| {
+                actual
+                    .targets
+                    .iter()
+                    .any(|candidate| is_import_target_match(candidate, wanted))
+            });
+            if !matches_target {
+                return false;
+            }
+            if !checks_symbols {
+                return true;
+            }
+            let actual_symbols = list_script_imported_symbols(&actual.text);
+            actual_symbols.iter().any(|symbol| symbol == "*")
+                || expected_symbols
+                    .iter()
+                    .any(|symbol| actual_symbols.contains(symbol))
+        })
+}
+
+fn is_signature_line(evidence_line: &str, def_names: &BTreeSet<&str>) -> bool {
+    let trimmed = evidence_line.trim();
+    if SIGNATURE_KEYWORDS
+        .iter()
+        .any(|keyword| trimmed.contains(keyword))
+    {
+        return true;
+    }
+    trimmed.contains('(')
+        && !trimmed.ends_with(';')
+        && (trimmed.contains(") ->")
+            || trimmed.contains("):")
+            || trimmed.contains(") {")
+            || def_names
+                .iter()
+                .any(|name| trimmed.contains(&format!("{name}("))))
+}
+
+fn find_signature_param_span(line: &str) -> Option<&str> {
+    let search_from = SIGNATURE_KEYWORDS
+        .iter()
+        .filter_map(|keyword| line.find(keyword).map(|at| at + keyword.len()))
+        .min()
+        .unwrap_or(0);
+    let open = line[search_from..].find('(').map(|at| search_from + at)?;
+    let mut depth = 0usize;
+    for (offset, letter) in line[open..].char_indices() {
+        match letter {
+            '(' => depth += 1,
+            ')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(&line[open + 1..open + offset]);
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(&line[open + 1..])
+}
+
+fn split_top_level_items(text: &str, separator: char) -> Vec<&str> {
+    let mut items = Vec::new();
+    let mut angle = 0usize;
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
+    let mut brace = 0usize;
+    let mut start = 0;
+    for (at, letter) in text.char_indices() {
+        match letter {
+            '<' => angle += 1,
+            '>' => angle = angle.saturating_sub(1),
+            '(' => paren += 1,
+            ')' => paren = paren.saturating_sub(1),
+            '[' => bracket += 1,
+            ']' => bracket = bracket.saturating_sub(1),
+            '{' => brace += 1,
+            '}' => brace = brace.saturating_sub(1),
+            _ if letter == separator && angle == 0 && paren == 0 && bracket == 0 && brace == 0 => {
+                items.push(&text[start..at]);
+                start = at + letter.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    items.push(&text[start..]);
+    items
+}
+
+fn extract_parameter_names(
+    path: &str,
+    evidence_line: &str,
+    def_names: &BTreeSet<&str>,
+) -> BTreeSet<String> {
+    let mut params = BTreeSet::new();
+    if !is_signature_line(evidence_line, def_names) {
+        return params;
+    }
+    let Some(span) = find_signature_param_span(evidence_line) else {
+        return params;
+    };
+    let is_go = evidence_line.contains("func ");
+    let is_typed_pair = matches!(read_file_extension(path), "java" | "dart");
+    for chunk in split_top_level_items(span, ',') {
+        let chunk = chunk.trim();
+        if chunk.is_empty() {
+            continue;
+        }
+        let colon_parts = split_top_level_items(chunk, ':');
+        if colon_parts.len() >= 2 {
+            let (_, tokens) = extract_quoted_and_tokens(colon_parts[0]);
+            for token in tokens {
+                if !NON_REFERENCE_KEYWORDS.contains(&token.as_str()) {
+                    params.insert(token);
+                }
+            }
+            continue;
+        }
+        let head = chunk.split('=').next().unwrap_or(chunk);
+        let (_, tokens) = extract_quoted_and_tokens(head);
+        let tokens: Vec<String> = tokens
+            .into_iter()
+            .filter(|token| !NON_REFERENCE_KEYWORDS.contains(&token.as_str()))
+            .collect();
+        if tokens.is_empty() {
+            continue;
+        }
+        if is_go && tokens.len() >= 2 {
+            for token in &tokens[..tokens.len() - 1] {
+                params.insert(token.clone());
+            }
+        } else if is_typed_pair && tokens.len() >= 2 {
+            if let Some(last) = tokens.last() {
+                params.insert(last.clone());
+            }
+        } else {
+            for token in tokens {
+                params.insert(token);
+            }
+        }
+    }
+    params
+}
+
+fn extract_reference_identifiers(
+    path: &str,
+    evidence_line: &str,
+    def_names: &BTreeSet<&str>,
+) -> Vec<String> {
+    let param_names = extract_parameter_names(path, evidence_line, def_names);
+    let (_, tokens) = extract_quoted_and_tokens(evidence_line);
+    let mut kept = Vec::new();
+    for token in tokens {
+        let is_single_lowercase = token.len() == 1 && token.chars().all(|c| c.is_ascii_lowercase());
+        if is_single_lowercase
+            || NON_REFERENCE_KEYWORDS.contains(&token.as_str())
+            || def_names.contains(token.as_str())
+            || param_names.contains(&token)
+        {
+            continue;
+        }
+        if !kept.contains(&token) {
+            kept.push(token);
+        }
+    }
+    kept
+}
+
+fn collect_to_targets(layer: &IntentLayer, place: &str) -> BTreeSet<String> {
+    let relations = list_design_relations(layer);
+    let to_concepts: BTreeSet<&str> = relations
+        .iter()
+        .filter(|relation| describe_relation(relation) == place)
+        .map(|relation| relation.to.as_str())
+        .collect();
+    let mut targets = BTreeSet::new();
+    for relation in &relations {
+        if !to_concepts.contains(relation.from.as_str()) {
+            continue;
+        }
+        for item_place in &relation.places {
+            let (path_part, symbol) = split_place(item_place);
+            if let Some(symbol) = symbol {
+                let last = read_last_segment(symbol);
+                if !last.is_empty() {
+                    targets.insert(last.to_owned());
+                }
+            }
+            if let Some(normalized) = normalize_place(path_part)
+                && let Some(stem) = Path::new(&normalized)
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                && !matches!(stem, "mod" | "index" | "__init__")
+            {
+                targets.insert(stem.to_owned());
+            }
+        }
+    }
+    for concept in to_concepts {
+        if !concept.is_empty() && concept.chars().all(is_ident_char) {
+            targets.insert(concept.to_owned());
+        }
+    }
+    targets
+}
+
+fn has_symbol_in_facts(
+    symbol: &str,
+    non_def_names: &BTreeSet<&str>,
+    import_targets: &[&str],
+) -> bool {
+    if non_def_names.contains(symbol) {
+        return true;
+    }
+    import_targets.iter().any(|target| {
+        *target == symbol
+            || target.ends_with(&format!("::{symbol}"))
+            || target.ends_with(&format!(".{symbol}"))
+            || target.ends_with(&format!("/{symbol}"))
+            || target.contains(&format!("/{symbol}."))
+            || target.contains(&format!("/{symbol}/"))
+    })
+}
+
+fn is_relation_evidence_alive<R: CodeReader>(
+    reader: &R,
+    path: &str,
+    facts: &FileFacts,
+    place: &str,
+    evidence_line: &str,
+    layer: Option<&IntentLayer>,
+) -> bool {
+    if let Ok(evidence_facts) = reader.read_facts(Path::new(path), evidence_line) {
+        let expected_imports: Vec<&Link> = evidence_facts
+            .links
+            .iter()
+            .filter(|link| link.kind == LinkKind::Import)
+            .collect();
+        if !expected_imports.is_empty() {
+            return expected_imports
+                .iter()
+                .all(|expected| has_matching_import(path, facts, expected));
+        }
+    }
+    let all_targets: Vec<&str> = facts
+        .links
+        .iter()
+        .flat_map(|link| link.targets.iter().map(String::as_str))
+        .collect();
+    let trimmed = evidence_line.trim();
+    if trimmed.starts_with('"') && trimmed.ends_with('"') && trimmed.len() >= 2 {
+        let inner = &trimmed[1..trimmed.len() - 1];
+        return all_targets.contains(&inner);
+    }
+    let (quoted, _) = extract_quoted_and_tokens(evidence_line);
+    if quoted
+        .iter()
+        .any(|item| all_targets.contains(&item.as_str()))
+    {
+        return true;
+    }
+    let def_names: BTreeSet<&str> = facts
+        .definitions
+        .iter()
+        .map(|definition| definition.name.as_str())
+        .collect();
+    let non_def_names: BTreeSet<&str> = facts
+        .code_names
+        .iter()
+        .filter(|used| {
+            !facts
+                .definitions
+                .iter()
+                .any(|definition| definition.name == used.name && definition.line == used.line)
+        })
+        .map(|used| used.name.as_str())
+        .collect();
+    let import_targets: Vec<&str> = facts
+        .links
+        .iter()
+        .filter(|link| link.kind == LinkKind::Import)
+        .flat_map(|link| link.targets.iter().map(String::as_str))
+        .collect();
+    let candidates = extract_reference_identifiers(path, evidence_line, &def_names);
+    if let Some(layer) = layer {
+        let to_targets = collect_to_targets(layer, place);
+        let targeted: Vec<&String> = candidates
+            .iter()
+            .filter(|candidate| to_targets.contains(candidate.as_str()))
+            .collect();
+        if !targeted.is_empty() {
+            return targeted
+                .iter()
+                .all(|symbol| has_symbol_in_facts(symbol, &non_def_names, &import_targets));
+        }
+    }
+    !candidates.is_empty()
+        && candidates
+            .iter()
+            .all(|symbol| has_symbol_in_facts(symbol, &non_def_names, &import_targets))
+}
+
+pub fn is_trace_evidence_alive<R: CodeReader>(
+    reader: &R,
+    path: &str,
+    source: &str,
+    kind: &str,
+    place: &str,
+    evidence_line: &str,
+    layer: Option<&IntentLayer>,
+) -> bool {
+    let trimmed = evidence_line.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if source.lines().any(|line| line.trim() == trimmed) {
+        return true;
+    }
+    let Ok(facts) = reader.read_facts(Path::new(path), source) else {
+        return false;
+    };
+    if facts.has_syntax_error {
+        return false;
+    }
+    if let (_, Some(symbol)) = split_place(place) {
+        let name = read_last_segment(symbol);
+        return !name.is_empty()
+            && facts
+                .definitions
+                .iter()
+                .any(|definition| definition.name == name);
+    }
+    if kind == "I" {
+        return is_invariant_evidence_alive(&facts, trimmed);
+    }
+    if kind == "M" {
+        return is_relation_evidence_alive(reader, path, &facts, place, trimmed, layer);
+    }
+    false
+}
+
+pub fn judge_trace_links_with_reader<R, F, A>(
     links: &[TraceLink],
     layer: &IntentLayer,
     unreadable_specs: &[String],
+    reader: Option<&R>,
     read_file: F,
     is_ancestor: A,
 ) -> Vec<TraceJudgment>
 where
+    R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
     A: Fn(&str) -> bool,
 {
@@ -135,11 +729,18 @@ where
         .into_iter()
         .map(|place| (place.iri, place.place))
         .collect();
+    let item_kinds: BTreeMap<String, &str> = layer
+        .items
+        .iter()
+        .map(|item| (item.iri.clone(), item.kind.as_str()))
+        .collect();
     let mut ancestors: BTreeMap<&str, bool> = BTreeMap::new();
-    let mut files: BTreeMap<&str, FileLines> = BTreeMap::new();
+    let mut files: BTreeMap<&str, ReadFile> = BTreeMap::new();
+    let mut lazy_reader: Option<Option<AstGrepReader>> = None;
     let mut judgments: Vec<TraceJudgment> = Vec::new();
     for link in links {
-        let key = (link.item.format_iri(), link.place.clone());
+        let iri = link.item.format_iri();
+        let key = (iri.clone(), link.place.clone());
         let (spec, _) = split_item_name(link);
         let mut is_file_missing = false;
         let state = if unreadable_specs.iter().any(|unreadable| unreadable == spec) {
@@ -153,13 +754,49 @@ where
         {
             TraceState::Unchecked
         } else {
-            let lines = files
+            let read = files
                 .entry(link.file.as_str())
-                .or_insert_with(|| read_lines(&read_file, &link.file));
-            match lines {
-                FileLines::Read(lines) if lines.contains(&link.evidence_line) => TraceState::Alive,
-                FileLines::Read(_) | FileLines::Unreadable => TraceState::Drift,
-                FileLines::Missing => {
+                .or_insert_with(|| read_source_lines(&read_file, &link.file));
+            match read {
+                ReadFile::Text { lines, .. } if lines.contains(&link.evidence_line) => {
+                    TraceState::Alive
+                }
+                ReadFile::Text { source, .. } => {
+                    let kind = item_kinds.get(&iri).copied().unwrap_or_default();
+                    let alive = match reader {
+                        Some(given) => is_trace_evidence_alive(
+                            given,
+                            &link.file,
+                            source,
+                            kind,
+                            &link.place,
+                            &link.evidence_line,
+                            Some(layer),
+                        ),
+                        None => {
+                            let loaded =
+                                lazy_reader.get_or_insert_with(|| AstGrepReader::load().ok());
+                            loaded.as_ref().is_some_and(|loaded| {
+                                is_trace_evidence_alive(
+                                    loaded,
+                                    &link.file,
+                                    source,
+                                    kind,
+                                    &link.place,
+                                    &link.evidence_line,
+                                    Some(layer),
+                                )
+                            })
+                        }
+                    };
+                    if alive {
+                        TraceState::Alive
+                    } else {
+                        TraceState::Drift
+                    }
+                }
+                ReadFile::Unreadable => TraceState::Drift,
+                ReadFile::Missing => {
                     is_file_missing = true;
                     TraceState::Drift
                 }
@@ -184,4 +821,25 @@ where
         }
     }
     judgments
+}
+
+pub fn judge_trace_links<F, A>(
+    links: &[TraceLink],
+    layer: &IntentLayer,
+    unreadable_specs: &[String],
+    read_file: F,
+    is_ancestor: A,
+) -> Vec<TraceJudgment>
+where
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+    A: Fn(&str) -> bool,
+{
+    judge_trace_links_with_reader::<AstGrepReader, F, A>(
+        links,
+        layer,
+        unreadable_specs,
+        None,
+        read_file,
+        is_ancestor,
+    )
 }
