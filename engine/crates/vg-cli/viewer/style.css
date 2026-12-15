@@ -1247,3 +1247,203 @@ select.kind, .field input, .field select {
   font: 12px ui-monospace, SFMono-Regular, Menlo, monospace;
   resize: vertical;
 }
+
+.schemaBox {
+  margin: 14px 16px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.schemaBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.schemaSummary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-right: auto;
+}
+
+.schemaSummary b {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.schemaSummary span {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.schemaStage {
+  position: relative;
+  padding: 20px 18px 24px;
+  overflow-x: auto;
+}
+
+.schemaTree {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.schemaCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--panel-2) 85%, transparent);
+  transition: border-color .15s ease, opacity .15s ease, box-shadow .15s ease;
+}
+
+.schemaParent {
+  background: color-mix(in srgb, var(--bg) 55%, var(--panel));
+}
+
+.schemaCard.focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.schemaCard.dim {
+  opacity: .24;
+}
+
+.schemaCardHead {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  text-align: left;
+  width: fit-content;
+}
+
+.schemaCardHead:hover {
+  background: var(--accent-soft);
+}
+
+.schemaCardName {
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.schemaBadge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--line-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.schemaBadge.bad {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 45%, transparent);
+}
+
+.schemaChildren {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding-left: 8px;
+  border-left: 2px solid var(--line-2);
+}
+
+.schemaEdges {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.schemaEdge path {
+  fill: none;
+  stroke-width: 1.6;
+  opacity: .72;
+  transition: opacity .15s ease, stroke-width .15s ease;
+}
+
+.schemaEdge.ok path {
+  stroke: var(--accent);
+}
+
+.schemaEdge.bad path {
+  stroke: var(--bad);
+  stroke-dasharray: 5 4;
+}
+
+.schemaEdge.lit path {
+  opacity: .98;
+  stroke-width: 2.2;
+}
+
+.schemaEdge.dim path {
+  opacity: .12;
+}
+
+.schemaEdge text {
+  font-size: 10.5px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.schemaEdge.ok text {
+  fill: var(--accent);
+}
+
+.schemaEdge.bad text {
+  fill: var(--bad);
+}
+
+.schemaLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.schemaLegend .ok {
+  color: var(--accent);
+}
+
+.schemaLegend .bad {
+  color: var(--bad);
+}
+
+.treeName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.treeBranch {
+  color: var(--faint);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}

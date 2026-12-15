@@ -26,11 +26,11 @@ function renderHeader() {
   document.title = title;
   findElement("title").textContent = title;
   findElement("stats").replaceChildren(
-    buildStat("용어", NODES.length),
+    buildStat("개체", NODES.length),
     buildStat("사실", EDGES.length),
     buildStat("게시", share),
     ...(DOCUMENTS.length ? [buildStat("문서", DOCUMENTS.length)] : []),
-    ...(isEditable() ? [buildStat("보정", (GRAPH_INPUT.corrections || []).length)] : []),
+    ...(isEditable() ? [buildStat("수정", (GRAPH_INPUT.corrections || []).length)] : []),
   );
 }
 
@@ -39,8 +39,8 @@ function renderLegend() {
   findElement("legend").replaceChildren(
     buildLine("", "게시된 사실"),
     buildLine("rv", "근거 문장이 문서에서 사라진 사실"),
-    buildLine("ng", "보관되었거나 충돌하는 사실"),
-    buildLine("ring", "사실이 없는 용어"),
+    buildLine("ng", "보류되었거나 충돌하는 사실"),
+    buildLine("ring", "사실이 없는 개체"),
   );
 }
 

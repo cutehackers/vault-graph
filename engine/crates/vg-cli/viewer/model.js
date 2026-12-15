@@ -24,8 +24,8 @@ function buildElement(tag, props, ...children) {
 const readCssVariable = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 const CHECK_TEXT = {
-  kinds_fit: ["양 끝의 종류가 관계 정의에 맞는다", "종류가 관계 정의와 맞지 않음"],
-  direction: ["방향이 관계 정의와 같다", "방향이 관계 정의와 반대"],
+  kinds_fit: ["양 끝의 타입이 관계 규칙에 맞는다", "타입이 관계 규칙과 맞지 않음"],
+  direction: ["방향이 관계 규칙과 같다", "방향이 관계 규칙과 반대"],
 };
 const describeCheck = (name, passed) => (CHECK_TEXT[name] || [name, name])[passed ? 0 : 1];
 
@@ -102,7 +102,7 @@ function buildEdges(facts) {
   return edges;
 }
 
-const NO_KIND = "미분류";
+const NO_KIND = "미지정";
 const findKindOf = (node) => node.kind || NO_KIND;
 
 let KINDS = [];
@@ -169,17 +169,17 @@ function addIssue(id, label, tone, kind, items, why) {
 function findIssues() {
   ISSUES = [];
   addIssue(
-    "isolated", "어떤 사실에도 없는 용어", "warn", "node",
+    "isolated", "어떤 사실에도 없는 개체", "warn", "node",
     NODES.filter((node) => node.degree === 0),
-    "등록은 됐지만 다른 용어와 이어지지 않았습니다. 사실을 놓쳤거나 용어가 아닐 수 있습니다.",
+    "등록은 됐지만 다른 개체와 이어지지 않았습니다. 사실을 놓쳤거나 개체가 아닐 수 있습니다.",
   );
   addIssue(
     "island", "본체와 떨어진 묶음", "info", "node",
     NODES.filter((node) => node.degree > 0 && node.group !== largestGroup),
-    "가장 큰 묶음과 이어지지 않는 작은 묶음입니다. 같은 것을 다른 이름으로 뽑았을 때 자주 생깁니다.",
+    "가장 큰 묶음과 이어지지 않는 작은 묶음입니다. 같은 대상을 다른 이름으로 뽑았을 때 자주 생깁니다.",
   );
   addIssue(
-    "conflict", "같은 두 용어에 다른 사실", "bad", "edge",
+    "conflict", "같은 두 개체에 다른 사실", "bad", "edge",
     EDGES.filter((edge) => edge.flags.has("conflict")),
     "같은 쌍에 관계 이름이나 방향이 다른 사실이 함께 있습니다. 둘 중 하나가 틀렸을 수 있습니다.",
   );
@@ -187,7 +187,7 @@ function findIssues() {
     addIssue(
       `fail:${check}`, describeCheck(check, false), "bad", "edge",
       EDGES.filter((edge) => edge.failed.includes(check)),
-      "틀에 어긋나 게시되지 않고 보관된 사실입니다.",
+      "스키마에 어긋나 게시되지 않고 보류된 사실입니다.",
     );
   }
   addIssue(
@@ -196,9 +196,9 @@ function findIssues() {
     "지금 문서에서 근거 문장을 찾지 못했습니다.",
   );
   addIssue(
-    "nokind", "종류가 없는 용어", "info", "node",
+    "nokind", "타입이 없는 개체", "info", "node",
     NODES.filter((node) => !node.kind),
-    "아직 어느 종류에도 붙지 않았습니다. 종류를 골라 주세요.",
+    "아직 어느 타입에도 속하지 않았습니다. 타입을 지정해 주세요.",
   );
 }
 
