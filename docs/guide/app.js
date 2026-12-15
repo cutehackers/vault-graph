@@ -22,7 +22,56 @@ const JOURNEY_STEPS = [
       "계층 관계(예: 운영 DB → DB)와 역관계를 미리 계산해 빠른 바이너리 파일(.vg/cache/graph.idx)로 묶어 둡니다."
     ],
     jumpHref: "#stage-1",
-    jumpLabel: "1단계에서 자세히 보기 →"
+    jumpLabel: "1단계에서 자세히 보기 →",
+    artifactFlow: {
+      inputTitle: "MCP / CLI 입력",
+      inputDesc: "vg_state · vg_propose · vg_intent_put JSON",
+      engineTitle: "vg-build → vg-reason",
+      engineDesc: "인용·스키마·예시 자가 테스트 후 계층 사전 계산",
+      outputs: [
+        {
+          kind: "git",
+          badge: "Git 커밋 (팀 공유)",
+          path: ".vg/ontology/frame.toml",
+          summary: "종류 계층(parent)과 허용/금지 관계 스키마",
+          snippet: `[[kinds]]
+id = "production-database"
+label = "Production Database"
+parent = "database"
+
+[[relations]]
+predicate = "depends on"
+from = "verify-crate"
+to = "build-crate"
+forbidden = true`
+        },
+        {
+          kind: "git",
+          badge: "Git 커밋 (팀 공유)",
+          path: ".vg/ontology/entities.jsonl · rules.jsonl · intent/*.json",
+          summary: "확정된 개체·차단 규칙·승인 스펙 원본 (줄 단위 병합)",
+          snippet: `{"id":"billing-db","label":"billing-db","aliases":["billing_db"],"kinds":["production-database"],"anchors":["src/billing.rs#BillingDb"],"merged_into":null}`
+        },
+        {
+          kind: "cache",
+          badge: "개인 대기열 (미커밋)",
+          path: ".vg/ontology/proposed/<id>.json",
+          summary: "에이전트 제안 보관 (승인 시 judgments.jsonl 기록)",
+          snippet: `{ "id": "never-dropdb", "item": { "type": "rule", "status": "waiting_human_approval" } }`
+        },
+        {
+          kind: "cache",
+          badge: "로컬 캐시 (자동 컴파일)",
+          path: ".vg/cache/graph.idx",
+          summary: "VGX2 80B 헤더 + gate/route/bundles/memory 4구역 바이너리",
+          snippet: `[Header: 80B LE "VGX2" + fingerprint + 4 offsets]
+ ├─ gate    : CompactGate (PreToolUse 2.8ms 전용)
+ ├─ route   : 파일 경로 → 번들 오프셋 색인
+ ├─ bundles : 파일·테스트별 Entity/Intent/Acceptance 묶음
+ └─ memory  : 전체 사실·충돌·Vault 페이지`
+        }
+      ]
+    }
   },
   {
     id: "code",
@@ -45,7 +94,49 @@ const JOURNEY_STEPS = [
       "파일을 처음 수정하는 순간에는 놓치기 쉬운 불변식을 한 번 더 상기시켜 줍니다."
     ],
     jumpHref: "#stage-2",
-    jumpLabel: "2·3단계 시뮬레이터 체험하기 →"
+    jumpLabel: "2·3단계 시뮬레이터 체험하기 →",
+    artifactFlow: {
+      inputTitle: "에이전트 훅 이벤트",
+      inputDesc: "UserPromptSubmit · PreToolUse (Bash / Read / Edit)",
+      engineTitle: "vg-verify (Gate & BundleReader)",
+      engineDesc: "gate/bundles 구역만 seek 읽기 + tree-sitter-bash AST 판정",
+      outputs: [
+        {
+          kind: "cache",
+          badge: "개인 세션 로그",
+          path: ".vg/sessions/<session_id>.jsonl",
+          summary: "사용자 발화 기록 (30일 보관 · vg_state 원문 검증 근거)",
+          snippet: `{"at":1765764000,"session_id":"s-01","prompt":"팀 규칙: database 종류에는 dropdb 금지"}`
+        },
+        {
+          kind: "cache",
+          badge: "개인 감사 로그",
+          path: ".vg/ontology/log/verdicts.jsonl",
+          summary: "모든 도구 호출의 Allow/Deny 판정 기록 (4MB 자동 회전)",
+          snippet: `{"at":1765764012,"tool":"Bash","verdict":"deny","rule":"never-dropdb","input":"dropdb billing-db"}`
+        },
+        {
+          kind: "cache",
+          badge: "1회 허용 토큰",
+          path: ".vg/sessions/allow-once.json",
+          summary: "사용자 확인 대화창 승인 시 10분 유효 · 1회 사용 후 즉시 소멸",
+          snippet: `[{"tool":"Bash","text":"dropdb billing-db","at":1765764050}]`
+        },
+        {
+          kind: "runtime",
+          badge: "런타임 출력 (에이전트 전달)",
+          path: "stdout JSON (PreToolUse 응답)",
+          summary: "차단 시 permissionDecision: deny / 파일 열기 시 additionalContext",
+          snippet: `{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "deny",
+    "permissionDecisionReason": "Rule: database 종류에는 dropdb 금지 ... Instead: 스테이징 스냅샷 사용"
+  }
+}`
+        }
+      ]
+    }
   },
   {
     id: "test",
@@ -66,7 +157,43 @@ const JOURNEY_STEPS = [
       "전체 메모리를 읽지 않기 때문에 프로젝트가 커져도 체감 지연이 없습니다."
     ],
     jumpHref: "#stage-3",
-    jumpLabel: "3단계 테스트 파일 훅 미리보기 →"
+    jumpLabel: "3단계 테스트 파일 훅 미리보기 →",
+    artifactFlow: {
+      inputTitle: "테스트 파일 열기 / 수정",
+      inputDesc: "PreToolUse Read / Edit (tests/billing.rs)",
+      engineTitle: "vg-verify (BundleReader)",
+      engineDesc: "route 색인에서 A 블록 check 경로 매칭 → 해당 번들만 3.6ms 로드",
+      outputs: [
+        {
+          kind: "cache",
+          badge: "읽기 대상 (초고속)",
+          path: ".vg/cache/graph.idx [route + bundles]",
+          summary: "memory 구역은 읽지 않고 FileIntentBundle.acceptance만 추출",
+          snippet: `FileIntentBundle {
+  path: "tests/billing.rs",
+  acceptance: [{ block: "A1", covers: ["I1"], prefixes: ["i1_", "a1_"] }]
+}`
+        },
+        {
+          kind: "cache",
+          badge: "중복·재강조 마커",
+          path: ".vg/sessions/<session_id> (accept / edit 마커)",
+          summary: "이미 안내한 항목은 숨기고, 첫 Edit 시에만 수용 기준 1회 재전달",
+          snippet: `accept-8a1f3c  # Read 시 1회 안내 완료
+edit-4b92e0    # 첫 Edit 시 불변식·수용 기준 1회 재강조`
+        },
+        {
+          kind: "runtime",
+          badge: "런타임 출력 (에이전트 전달)",
+          path: "stdout JSON (additionalContext)",
+          summary: "증명해야 할 불변식(I1)과 vg verify 인식용 이름 접두사 주입",
+          snippet: `[vg] Acceptance criteria checked by tests/billing.rs:
+- acceptance criterion A1 (2026-12-15-billing): 멱등성 테스트 통과
+  covers: I1 결제 처리는 항상 멱등해야 함
+  test names: i1_..., a1_...`
+        }
+      ]
+    }
   },
   {
     id: "verify",
@@ -89,7 +216,44 @@ const JOURNEY_STEPS = [
       "index.scip 파일이 있으면 자동으로 메서드 호출과 인터페이스 구현까지 정밀 검증으로 승격합니다."
     ],
     jumpHref: "#stage-4",
-    jumpLabel: "4단계 검증 시뮬레이터 보기 →"
+    jumpLabel: "4단계 검증 시뮬레이터 보기 →",
+    artifactFlow: {
+      inputTitle: "vg verify & Stop 훅",
+      inputDesc: "코드 + --test-report(JUnit) + 선택적 index.scip",
+      engineTitle: "vg-verify (ast-grep + SCIP)",
+      engineDesc: "re-export·불변식·금지 경계·새 연결 3중 소음 필터 계산",
+      outputs: [
+        {
+          kind: "cache",
+          badge: "검증 통과 증표",
+          path: ".vg/cache/verified-commit",
+          summary: "실패 0건 & 미커밋 코드 변경 없음일 때만 HEAD 해시 기록",
+          snippet: `6674ea1a63f0...  # 이 커밋에서 Stop 훅이 새 연결 정리 질문을 허용`
+        },
+        {
+          kind: "cache",
+          badge: "새 연결 캐시",
+          path: ".vg/cache/new-links.json",
+          summary: "번호 매긴 새 연결 목록과 지문(fingerprint) 보관",
+          snippet: `{"shown":["billing-service -> audit-log"],"internal":2,"fingerprint":"..."}`
+        },
+        {
+          kind: "git",
+          badge: "Git 커밋 (팀 공유)",
+          path: ".vg/ontology/judgments.jsonl",
+          summary: "사람이 한 문장으로 정한 new_link_detail / new_link_to_spec 기록",
+          snippet: `{"action":"new_link_detail","target":"billing-service -> helper","by":"conversation","words":"2번은 구현 세부"}`
+        },
+        {
+          kind: "runtime",
+          badge: "CI 리포트 & 스펙 초안",
+          path: "vg verify stdout · vg new-links draft",
+          summary: "Convergence/Absence/Forbidden link 표 + bake용 M 블록 JSON 초안",
+          snippet: `Convergence  2026-12-15-billing:I1  tests/billing.rs  fn i1_charge_is_idempotent() (보고서 통과)
+Intent layer: 0 failed, 0 unchecked`
+        }
+      ]
+    }
   },
   {
     id: "maintain",
@@ -111,7 +275,37 @@ const JOURNEY_STEPS = [
       "줄 문자열이 달라져도 AST(구문 트리)로 심볼과 임포트가 살아 있는지 확인해 오탐 경고를 없앴습니다."
     ],
     jumpHref: "#glossary",
-    jumpLabel: "관련 용어 한눈에 찾기 →"
+    jumpLabel: "관련 용어 한눈에 찾기 →",
+    artifactFlow: {
+      inputTitle: "SessionStart · vg why · vg view",
+      inputDesc: "메인 브랜치 새 커밋 감지 · 브라우저 열람/보정",
+      engineTitle: "vg trace record & viewer",
+      engineDesc: "백그라운드 커밋 추적 · AST Drift 판정 · 30건 되돌리기 스냅샷",
+      outputs: [
+        {
+          kind: "cache",
+          badge: "로컬 추적 이력 (Git 재구축)",
+          path: ".vg/ontology/trace/<spec-id>.jsonl",
+          summary: "커밋마다 스펙 약속이 지켜진 파일·근거 줄·커밋 해시(TraceLink)",
+          snippet: `{"item":"2026-12-15-billing:I1","place":"src/billing.rs#charge","file":"src/billing.rs","evidence_line":"pub fn charge(ledger: &Ledger) {","commit":"fbde574..."}`
+        },
+        {
+          kind: "cache",
+          badge: "추적 상태 캐시",
+          path: ".vg/cache/trace-tip · trace-status · intent-links",
+          summary: "마지막 기록 커밋, 백그라운드 진행 상태, Git 기반 스펙-파일 연결",
+          snippet: `trace record: done, last commit 245ff0e7..., 15 commits recorded`
+        },
+        {
+          kind: "cache",
+          badge: "브라우저 뷰어 & 되돌리기",
+          path: ".vg/cache/graph.html · .vg/cache/review.json",
+          summary: "vg view 정적 HTML 파일 및 vg review open 최근 30건 보정 스냅샷",
+          snippet: `graph.html  # 오프라인 단일 HTML 그래프 뷰어 (개체·앵커·틀·새 연결)
+review.json # 최근 30건 보정 전 스냅샷 (언제든 × 버튼으로 되돌리기)`
+        }
+      ]
+    }
   }
 ];
 
@@ -315,15 +509,99 @@ function renderIndexBar(containerId, activeKeys) {
   );
 }
 
+function buildArrowSvg() {
+  const wrap = createEl("div", { class: "artifact-arrow", "aria-hidden": "true" });
+  wrap.innerHTML =
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
+  return wrap;
+}
+
 function initJourney() {
   const board = document.getElementById("journey-board");
   const detail = document.getElementById("journey-detail");
-  if (!board || !detail) return;
+  const artifactsBox = document.getElementById("journey-artifacts");
+  if (!board || !detail || !artifactsBox) return;
   let activeId = JOURNEY_STEPS[0].id;
+  let activeArtifactIndex = 0;
 
   function selectStep(id) {
     activeId = id;
+    activeArtifactIndex = 0;
     render();
+  }
+
+  function renderArtifacts(current) {
+    const flow = current.artifactFlow;
+    if (!flow) return;
+    const selected = flow.outputs[activeArtifactIndex] || flow.outputs[0];
+
+    const header = createEl(
+      "div",
+      { class: "artifact-header" },
+      createEl("h4", {}, `${current.step} (${current.title}) — vg 엔진이 만들어 내는 기술적 중간 생성물`),
+      createEl(
+        "div",
+        { class: "artifact-legend" },
+        createEl("span", { class: "chip ok" }, "Git 커밋 (팀 공유)"),
+        createEl("span", { class: "chip accent" }, "로컬 캐시 · 로그 (미커밋)"),
+        createEl("span", { class: "chip purple" }, "런타임 출력 (에이전트 전달)")
+      )
+    );
+
+    const outputNodes = flow.outputs.map((out, idx) =>
+      createEl(
+        "button",
+        {
+          type: "button",
+          class: `artifact-node ${out.kind}${idx === activeArtifactIndex ? " active" : ""}`,
+          on: {
+            click: () => {
+              activeArtifactIndex = idx;
+              renderArtifacts(current);
+            }
+          }
+        },
+        createEl("span", { class: "artifact-path" }, out.path),
+        createEl("span", { class: "artifact-summary" }, out.summary)
+      )
+    );
+
+    const diagram = createEl(
+      "div",
+      { class: "artifact-flow" },
+      createEl(
+        "div",
+        { class: "artifact-box" },
+        createEl("div", { class: "a-role" }, "INPUT · 트리거"),
+        createEl("strong", {}, flow.inputTitle),
+        createEl("p", {}, flow.inputDesc)
+      ),
+      buildArrowSvg(),
+      createEl(
+        "div",
+        { class: "artifact-box" },
+        createEl("div", { class: "a-role" }, "ENGINE · 내부 처리"),
+        createEl("strong", {}, flow.engineTitle),
+        createEl("p", {}, flow.engineDesc)
+      ),
+      buildArrowSvg(),
+      createEl("div", { class: "artifact-outputs" }, ...outputNodes)
+    );
+
+    const badgeTone = selected.kind === "git" ? "ok" : selected.kind === "runtime" ? "purple" : "accent";
+    const preview = createEl(
+      "div",
+      { class: "artifact-preview" },
+      createEl(
+        "div",
+        { class: "artifact-preview-head" },
+        createEl("span", {}, createEl("strong", {}, "선택한 생성물 미리보기: "), createEl("code", {}, selected.path)),
+        createEl("span", { class: `chip ${badgeTone}` }, selected.badge)
+      ),
+      createEl("pre", { class: "code-block" }, selected.snippet)
+    );
+
+    artifactsBox.replaceChildren(header, diagram, preview);
   }
 
   function render() {
@@ -395,6 +673,7 @@ function initJourney() {
         createEl("a", { class: "journey-jump", href: current.jumpHref }, current.jumpLabel)
       )
     );
+    renderArtifacts(current);
   }
 
   render();

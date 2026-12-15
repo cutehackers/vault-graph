@@ -466,6 +466,147 @@ kbd {
   text-decoration: underline;
 }
 
+.artifact-stage {
+  margin-top: 18px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px;
+}
+
+.artifact-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.artifact-header h4 {
+  margin: 0;
+  font-size: 0.94rem;
+}
+
+.artifact-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.74rem;
+}
+
+.artifact-flow {
+  display: grid;
+  grid-template-columns: minmax(155px, 0.9fr) 28px minmax(155px, 0.9fr) 28px minmax(280px, 2.2fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.artifact-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.artifact-box .a-role {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.artifact-box strong {
+  display: block;
+  font-size: 0.86rem;
+  margin-bottom: 3px;
+}
+
+.artifact-box p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.artifact-arrow {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+.artifact-outputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.artifact-node {
+  text-align: left;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  cursor: pointer;
+  color: var(--text);
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+
+.artifact-node:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.artifact-node.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 60%, var(--bg-panel));
+}
+
+.artifact-node.git {
+  border-left: 3px solid var(--ok);
+}
+
+.artifact-node.cache {
+  border-left: 3px solid var(--accent);
+}
+
+.artifact-node.runtime {
+  border-left: 3px solid var(--purple);
+}
+
+.artifact-path {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.artifact-summary {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.artifact-preview {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.artifact-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+}
+
 .stage-section {
   scroll-margin-top: calc(var(--nav-height) + 20px);
   background: var(--bg-panel);
@@ -945,8 +1086,12 @@ kbd {
     grid-template-columns: repeat(2, 1fr);
   }
   .split-grid,
-  .journey-detail {
+  .journey-detail,
+  .artifact-flow {
     grid-template-columns: 1fr;
+  }
+  .artifact-arrow {
+    transform: rotate(90deg);
   }
   .bar-row {
     grid-template-columns: 150px 1fr 64px;
