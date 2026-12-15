@@ -11,6 +11,7 @@ mod new_link_review;
 mod new_links;
 pub mod query;
 mod relation_check;
+mod scip;
 mod test_report;
 mod trace_drift;
 mod trace_shape;
@@ -26,21 +27,27 @@ pub use intent::{
     IntentReport, RelationFinding, RelationVerdict, Unresolved, check_relations,
     split_relation_name,
 };
-pub use intent_check::{IntentFinding, IntentVerdict, check_intent, check_intent_items};
+pub use intent_check::{
+    IntentFinding, IntentVerdict, check_intent, check_intent_items, check_intent_with_scip,
+};
 pub use invariant_check::check_invariants;
 pub use new_link_review::{
     FrameFit, NewLinkReview, ReviewGroup, ReviewLine, SettledPair, list_new_link_review,
     list_new_link_review_with_files, list_new_link_review_with_scope,
 };
 pub use new_links::{
-    NewLink, NewLinkScan, ProjectState, find_new_links, scan_new_links_with_scope,
+    NewLink, NewLinkScan, ProjectState, find_new_links, scan_new_links_with_scip,
+    scan_new_links_with_scope,
 };
 pub use query::{
     INTENT_LINKS, QueryContext, QueryIntentItem, QueryResult, ReplacedItem, has_mention,
     is_current_vault_page, list_enclosing_definitions, normalize_place, query_file_bundles,
     query_graph,
 };
-pub use relation_check::{CONCEPT_MAP_FILE, DesignRelation, check_design_relations};
+pub use relation_check::{
+    CONCEPT_MAP_FILE, DesignRelation, check_design_relations, check_design_relations_with_scip,
+};
+pub use scip::{ScipArrow, ScipError, ScipIndex};
 pub use test_report::{TestCase, TestOutcome, TestReport, TestReportError, read_junit_report};
 pub use trace_drift::{
     PromisedPlace, TraceJudgment, TraceState, is_trace_evidence_alive, judge_trace_links,

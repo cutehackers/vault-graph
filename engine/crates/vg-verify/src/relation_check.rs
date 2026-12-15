@@ -13,6 +13,7 @@ use crate::intent_check::{
     describe_language, is_outside_project, read_last_segment, sort_findings, split_place,
 };
 use crate::query::normalize_place;
+use crate::scip::ScipIndex;
 
 pub const CONCEPT_MAP_FILE: &str = ".vg/ontology/concepts";
 
@@ -275,6 +276,7 @@ impl FileView {
 struct RelationContext<'r, 'a, R, F> {
     reading: &'r mut ProjectReading<'a, R, F>,
     resolver: &'r ImportResolver,
+    scip: Option<&'r ScipIndex>,
     views: BTreeMap<String, Result<Rc<FileView>, String>>,
 }
 
@@ -301,7 +303,10 @@ where
         }
         let source = self.read_source(path)?;
         let facts = self.reading.read_facts(path, &source).clone()?;
-        let drawn = draw_arrows(self.resolver, path, &source, &facts);
+        let mut drawn = draw_arrows(self.resolver, path, &source, &facts);
+        if let Some(scip) = self.scip {
+            scip.augment_arrows(path, &source, &mut drawn);
+        }
         Ok(Rc::new(FileView {
             lines: source.lines().map(|line| line.trim().to_owned()).collect(),
             facts,
@@ -717,6 +722,30 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
+    check_design_relations_with_scip(
+        relations,
+        map,
+        project_files,
+        reader,
+        read_file,
+        commit,
+        None,
+    )
+}
+
+pub fn check_design_relations_with_scip<R, F>(
+    relations: &[DesignRelation],
+    map: &ConceptMap,
+    project_files: Option<&[String]>,
+    reader: &R,
+    read_file: F,
+    commit: &str,
+    scip: Option<&ScipIndex>,
+) -> Vec<IntentFinding>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
     let places = list_concept_places(relations, map, project_files);
     let find_places = |concept: &str| places.get(concept).cloned().unwrap_or_default();
     let resolver = ImportResolver::load(project_files.unwrap_or_default(), |path: &str| {
@@ -726,6 +755,7 @@ where
     let mut context = RelationContext {
         reading: &mut reading,
         resolver: &resolver,
+        scip,
         views: BTreeMap::new(),
     };
     let mut findings = find_empty_lines(map, project_files, commit);

@@ -7,7 +7,10 @@ use vg_model::{
     build_put_export, read_spec_export,
 };
 use vg_store::{IntentEntitySync, IntentImport, IntentLayer, Store, read_intent_text};
-use vg_verify::{CONCEPT_MAP_FILE, IntentFinding, IntentVerdict, check_intent, check_relations};
+use vg_verify::{
+    CONCEPT_MAP_FILE, IntentFinding, IntentVerdict, ScipIndex, check_intent_with_scip,
+    check_relations,
+};
 
 use crate::code_reader::load_code_reader;
 use crate::project;
@@ -414,6 +417,7 @@ pub(crate) fn check_intent_section(
     dir: &Path,
     project_files: Option<&[String]>,
     report_text: Option<&str>,
+    scip: Option<&ScipIndex>,
     commit: &str,
 ) -> anyhow::Result<Option<IntentSection>> {
     let store = Store::open(dir);
@@ -424,7 +428,7 @@ pub(crate) fn check_intent_section(
     let map = store.read_concept_map()?;
     let reader = load_code_reader()?;
     let reader = reader.as_ref();
-    let findings = check_intent(
+    let findings = check_intent_with_scip(
         &layer,
         &map,
         project_files,
@@ -432,6 +436,7 @@ pub(crate) fn check_intent_section(
         |path: &Path| std::fs::read(dir.join(path)),
         report_text,
         commit,
+        scip,
     )?;
     let failed = broken.len()
         + map.broken.len()

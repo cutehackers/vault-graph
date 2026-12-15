@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "vg": {
+      "command": "vg",
+      "args": [
+        "mcp"
+      ]
+    }
+  }
+}
