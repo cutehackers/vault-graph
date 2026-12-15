@@ -1259,3 +1259,64 @@ fn a7_the_view_groups_each_frame_group_under_from_concepts_without_numbers() {
         "the page does not draw the headings"
     );
 }
+
+#[test]
+fn viewer_renders_developer_schema_labels_hierarchy_and_forbidden_relations() {
+    let (dir, store) = make_project();
+    store
+        .publish_kind(&Published::wrap_original(Kind {
+            id: KindId::make("core-service").unwrap(),
+            label: "core-service".into(),
+            description: "Internal service.".into(),
+            parent: Some(KindId::make("service").unwrap()),
+        }))
+        .unwrap();
+    let mut forbidden = RelationSchema::make(
+        "depends on",
+        &KindId::make("database").unwrap(),
+        &KindId::make("service").unwrap(),
+    )
+    .unwrap();
+    forbidden.forbidden = true;
+    forbidden.description = "Database must not depend on service.".into();
+    store
+        .publish_relation_schema(&Published::wrap_original(forbidden))
+        .unwrap();
+
+    run_vg(dir.path(), &["view"]);
+    let page = std::fs::read_to_string(dir.path().join(".vg/cache/graph.html")).unwrap();
+    assert!(
+        page.contains("<button data-v=\"terms\">개체</button>"),
+        "missing entity tab"
+    );
+    assert!(
+        page.contains("<button data-v=\"frame\">스키마</button>"),
+        "missing schema tab"
+    );
+    assert!(
+        page.contains("buildSchemaDiagram") && page.contains("drawSchemaArrows"),
+        "missing nested schema diagram renderer"
+    );
+    assert!(
+        !page.contains(">틀</button>"),
+        "legacy frame tab label should not appear"
+    );
+    let payload = read_page_json(&page);
+    let kinds = payload["kinds"].as_array().unwrap();
+    assert!(
+        kinds
+            .iter()
+            .any(|kind| kind["name"] == json!("core-service") && kind["parent"] == json!("service")),
+        "missing parent kind in payload: {kinds:?}"
+    );
+    let relations = payload["relation_definitions"].as_array().unwrap();
+    assert!(
+        relations.iter().any(|relation| {
+            relation["predicate"] == json!("depends on")
+                && relation["from"] == json!("database")
+                && relation["to"] == json!("service")
+                && relation["forbidden"] == json!(true)
+        }),
+        "missing forbidden relation in payload: {relations:?}"
+    );
+}

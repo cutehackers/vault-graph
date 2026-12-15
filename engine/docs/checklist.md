@@ -22,9 +22,9 @@ Headless sessions cannot show what Claude Code draws on screen. Run through thes
 | 16 | Press Enter in the terminal running `vg review open`, then reload the page. | The server stops and the page no longer loads. |
 | 17 | With a Vault linked (`vg vault add <folder>`), ask Claude about an entity named in a Vault decision note. | The answer uses the Vault note. `git status` inside the Vault folder stays clean. |
 | 18 | Tell Claude "postgres and mysql are databases". | Claude queues the kind via `vg_review` `propose_kind` and shows the numbered list. After you approve, `vg frame` lists `database`. |
-| 19 | In `vg review open`, pick "새 종류 제안…" on an entity and enter a name. | The kind queues for review (`vg review` lists it) while the entity remains untyped until approved. |
-| 20 | In `vg review open`, open the `틀` tab, rename a kind, describe a relation schema, then click `×` next to the first correction under `보정 기록`. | The kind reverts to its old name while the description stays. `vg frame` matches. |
-| 21 | In `vg review open`, open a fact, click `옛 사실 대신하기`, and pick an older fact. | The older fact shows `대체됨` and `vg facts list` marks it `replaced`. |
+| 19 | In `vg review open`, pick "새 타입 제안…" on an entity and enter a name. | The kind queues for review (`vg review` lists it) while the entity remains untyped until approved. |
+| 20 | In `vg review open`, open the `스키마` tab, rename a kind, describe a relation schema, then click `×` next to the first correction under `수정 기록`. | The kind reverts to its old name while the description stays, and the nested schema view updates immediately. `vg frame` matches. |
+| 21 | In `vg review open`, open a fact, click `이전 사실 대체`, and pick an older fact. | The older fact shows `대체됨` and `vg facts list` marks it `replaced`. |
 | 22 | Run `vg facts replace <old> --with <new>`, then mention an entity from the old fact in a prompt. | `vg facts list` marks the old fact `replaced`, and Claude no longer receives it. |
 
 Row 1 is the only step a teammate must do by hand.

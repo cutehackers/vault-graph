@@ -301,8 +301,8 @@ Intent layer: 0 failed, 0 unchecked`
           badge: "브라우저 뷰어 & 되돌리기",
           path: ".vg/cache/graph.html · .vg/cache/review.json",
           summary: "vg view 정적 HTML 파일 및 vg review open 최근 30건 보정 스냅샷",
-          snippet: `graph.html  # 오프라인 단일 HTML 그래프 뷰어 (개체·앵커·틀·새 연결)
-review.json # 최근 30건 보정 전 스냅샷 (언제든 × 버튼으로 되돌리기)`
+          snippet: `graph.html  # 오프라인 단일 HTML 그래프 뷰어 (개체·앵커·스키마·새 연결)
+review.json # 최근 30건 수정 전 스냅샷 (언제든 × 버튼으로 되돌리기)`
         }
       ]
     }
@@ -451,10 +451,10 @@ Facts
 
 const GLOSSARY_ITEMS = [
   { term: "Entity (개체)", cat: "core", stage: "#stage-1", desc: "문서의 용어, 스펙의 개념, 실제 코드 파일·심볼(anchors), 한글·영문 별칭(aliases)을 하나로 묶는 중심 단위입니다.", meta: ".vg/ontology/entities.jsonl" },
-  { term: "Kind (종류와 계층)", cat: "core", stage: "#stage-1", desc: "개체의 분류이며 상위-하위 계층을 가집니다. 예를 들어 production-database는 database의 하위 종류입니다.", meta: ".vg/ontology/frame.toml" },
-  { term: "Frame & RelationSchema (틀)", cat: "core", stage: "#stage-1", desc: "어떤 종류 사이에 어떤 관계가 허용되는지, 어떤 방향은 금지(forbidden)인지 정의하는 아키텍처 규칙표입니다.", meta: ".vg/ontology/frame.toml" },
+  { term: "Kind (타입과 계층)", cat: "core", stage: "#stage-1", desc: "개체의 타입 분류이며 상위-하위 계층(parent)을 가집니다. 예를 들어 production-database는 database의 하위 타입입니다.", meta: ".vg/ontology/frame.toml" },
+  { term: "Frame & RelationSchema (스키마 · 관계 규칙)", cat: "core", stage: "#stage-1", desc: "어떤 타입 사이에 어떤 관계가 허용되는지, 어떤 방향은 금지(forbidden)인지 정의하는 아키텍처 스키마 규칙표입니다.", meta: ".vg/ontology/frame.toml" },
   { term: "merged_into (병합 리다이렉트)", cat: "core", stage: "#stage-1", desc: "두 개체를 하나로 합칠 때 옛 개체를 삭제하지 않고 새 개체를 가리키게 남겨 두어 과거 기록이 깨지지 않게 합니다.", meta: "entities.jsonl · redirects" },
-  { term: "Fact / HeldFact (사실)", cat: "core", stage: "#stage-1", desc: "근거 문장(quote)을 가진 프로젝트 사실입니다. 명령을 막지는 않고 참고 정보만 제공하며, 틀에 어긋난 사실은 held/에 보류됩니다.", meta: "facts.jsonl · ontology/held/" },
+  { term: "Fact / HeldFact (사실 · 보류)", cat: "core", stage: "#stage-1", desc: "근거 문장(quote)을 가진 프로젝트 사실입니다. 명령을 막지는 않고 참고 정보만 제공하며, 스키마에 어긋난 사실은 held/에 보류됩니다.", meta: "facts.jsonl · ontology/held/" },
   { term: "cache/graph.idx (압축 인덱스)", cat: "storage", stage: "#stage-1", desc: "미리 계산한 계층·규칙·파일 번들을 4개 구역(gate·route·bundles·memory)으로 나눈 바이너리 파일입니다. 지워도 자동 복구됩니다.", meta: "VGX2 80B header + postcard" },
   { term: "Solo / Team 모드", cat: "storage", stage: "#stage-1", desc: "처음 vg setup은 git status를 건드리지 않는 개인(Solo) 모드로 시작하고, 팀과 나눌 때 vg share로 공유(Team) 모드로 전환합니다.", meta: ".vg/.gitignore · vg share" },
   { term: "Rule (차단 규칙)", cat: "gate", stage: "#stage-2", desc: "도구 호출을 실제로 막을 수 있는 유일한 항목입니다. 단순 문자열뿐 아니라 개체 종류(ParamIsKind)·관계(ParamHasRelation)로도 차단합니다.", meta: ".vg/ontology/rules.jsonl" },

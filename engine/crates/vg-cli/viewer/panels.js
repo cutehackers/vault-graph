@@ -1,6 +1,6 @@
 const buildToneDot = (tone) => buildElement("span", { class: "pip", style: `background:var(--${tone})` });
 const buildKindDot = (node) => buildElement("span", { class: "dot", style: `background:${pickKindColor(findKindOf(node))}` });
-const describeState = (edge) => (edge.superseded ? "대체됨" : edge.confirmed ? "사람이 확인함" : isHeld(edge) ? "보관" : "게시");
+const describeState = (edge) => (edge.superseded ? "대체됨" : edge.confirmed ? "확인됨" : isHeld(edge) ? "보류" : "게시");
 
 let toastTimer = 0;
 
@@ -112,10 +112,10 @@ function renderNodeDetail(node, head, body) {
   );
 
   if (node.flags.has("isolated")) {
-    add(body, buildElement("div", { class: "note" }, "어떤 사실에도 들어 있지 않습니다. 아래 근거 문장에서 이 용어가 다른 용어와 이어져야 하는지 확인하세요."));
+    add(body, buildElement("div", { class: "note" }, "어떤 사실에도 들어 있지 않습니다. 아래 근거 문장에서 이 개체가 다른 개체와 이어져야 하는지 확인하세요."));
   }
   if (node.flags.has("island")) {
-    add(body, buildElement("div", { class: "note" }, `가장 큰 묶음과 떨어진 ${groupSize.get(node.group)}개짜리 묶음에 있습니다. 같은 것을 가리키는 다른 이름의 용어가 본체에 있는지 확인하세요.`));
+    add(body, buildElement("div", { class: "note" }, `가장 큰 묶음과 떨어진 ${groupSize.get(node.group)}개짜리 묶음에 있습니다. 같은 대상을 가리키는 다른 이름의 개체가 본체에 있는지 확인하세요.`));
   }
   if (node.outgoing.length) {
     add(body, buildSection("나가는 사실", node.outgoing.length), node.outgoing.map((edge) => buildFactRow(edge, node)));
@@ -126,7 +126,7 @@ function renderNodeDetail(node, head, body) {
   add(body, buildSection("근거 문장", (node.evidence || []).length), buildQuoteBlocks(node, listNamesOf(node)));
   if (node.degree) {
     const open = state.neighbourhood?.centre === node;
-    const button = buildElement("button", { class: "pill", on: { click: () => toggleNeighbourhood(node) } }, open ? "전체 그래프로 돌아가기" : "이 용어 주변만 보기");
+    const button = buildElement("button", { class: "pill", on: { click: () => toggleNeighbourhood(node) } }, open ? "전체 그래프로 돌아가기" : "이 개체 주변만 보기");
     add(body, buildElement("div", { style: "margin-top:14px" }, button));
   }
 }
@@ -158,12 +158,12 @@ function renderEdgeDetail(edge, head, body) {
     add(body, buildElement("div", { class: "note bad" }, `게시되지 않았습니다. ${edge.reason}`));
   }
   if (edge.flags.has("conflict")) {
-    add(body, buildElement("div", { class: "note bad" }, "같은 두 용어 사이에 다른 사실이 함께 있습니다. 근거 문장을 비교해 보세요."));
+    add(body, buildElement("div", { class: "note bad" }, "같은 두 개체 사이에 다른 사실이 함께 있습니다. 근거 문장을 비교해 보세요."));
   }
   const checks = buildCheckRows(edge);
   if (checks.length) {
     const passed = Object.values(edge.checks).filter(Boolean).length;
-    add(body, buildSection("틀 검사", `${passed}/${checks.length} 통과`), checks);
+    add(body, buildSection("스키마 검사", `${passed}/${checks.length} 통과`), checks);
   }
   const quotes = buildQuoteBlocks(edge, [...listNamesOf(edge.source), ...listNamesOf(edge.target)]);
   add(body, buildSection("근거 문장", quotes.length), quotes.length ? quotes : buildElement("div", { class: "sub" }, "근거 문장이 없습니다."));
@@ -333,7 +333,7 @@ function renderPredicates() {
 }
 
 function renderFilters() {
-  renderChoices("fState", "factState", [["all", "전체"], ["published", "게시"], ["held", "보관"]]);
+  renderChoices("fState", "factState", [["all", "전체"], ["published", "게시"], ["held", "보류"]]);
 
   findElement("docWrap").hidden = DOCUMENTS.length < 2;
   findElement("fDoc").replaceChildren(
@@ -361,11 +361,11 @@ const buildIssueChips = (item, tone) =>
 const makeRowId = (item) => `${isEdge(item) ? "e" : "n"}${item.index}`;
 
 const TERM_COLUMNS = [
-  { key: "name", title: "용어", value: (node) => node.name, cell: (node) => [buildKindDot(node), node.name] },
-  { key: "kind", title: "종류", value: findKindOf },
+  { key: "name", title: "개체", value: (node) => node.name, cell: (node) => [buildKindDot(node), node.name] },
+  { key: "kind", title: "타입", value: findKindOf },
   { key: "degree", title: "사실", value: (node) => node.degree, css: "num" },
   { key: "issue", title: "점검", value: (node) => listIssueLabels(node).join(", "), cell: (node) => buildIssueChips(node, "warn") },
-  { key: "alias", title: "다른 표기", value: (node) => (node.aliases || []).join(", "), css: "q" },
+  { key: "alias", title: "별칭", value: (node) => (node.aliases || []).join(", "), css: "q" },
   { key: "doc", title: "문서", value: (node) => listDocumentsOf(node).join(", "), css: "q" },
 ];
 
@@ -432,36 +432,414 @@ function buildPlainTable(title, columns, rows, empty) {
   ];
 }
 
+const SCHEMA_DIAGRAM_KEY = "vg-schema-diagram";
+const SVG_NS = document.querySelector("svg").namespaceURI;
+const schemaState = { collapsed: null, filter: "all", focus: null };
+let schemaObserver = null;
+
+function buildSvgElement(tag, attrs, ...children) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value != null && value !== false) el.setAttribute(key, String(value));
+  }
+  for (const child of children.flat(2)) {
+    if (child != null && child !== false) el.append(child);
+  }
+  return el;
+}
+
+function readSchemaCollapsed(kindCount) {
+  if (schemaState.collapsed != null) return schemaState.collapsed;
+  try {
+    const saved = localStorage.getItem(SCHEMA_DIAGRAM_KEY);
+    if (saved === "closed") return true;
+    if (saved === "open") return false;
+  } catch (error) {
+  }
+  return kindCount > 24;
+}
+
+function toggleSchemaCollapsed(kindCount) {
+  schemaState.collapsed = !readSchemaCollapsed(kindCount);
+  try {
+    localStorage.setItem(SCHEMA_DIAGRAM_KEY, schemaState.collapsed ? "closed" : "open");
+  } catch (error) {
+  }
+  renderFrame();
+}
+
+function buildKindForest(kinds) {
+  const byName = new Map(kinds.map((kind) => [kind.name, { kind, children: [] }]));
+  const roots = [];
+  for (const kind of kinds) {
+    const node = byName.get(kind.name);
+    const parent = kind.parent && kind.parent !== kind.name ? byName.get(kind.parent) : null;
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+  const visited = new Set();
+  const ordered = [];
+  const walk = (node, depth) => {
+    if (visited.has(node.kind.name)) return;
+    visited.add(node.kind.name);
+    ordered.push({ kind: node.kind, depth });
+    for (const child of node.children) walk(child, depth + 1);
+  };
+  for (const root of roots) walk(root, 0);
+  for (const kind of kinds) {
+    if (!visited.has(kind.name)) walk(byName.get(kind.name), 0);
+  }
+  return { byName, roots, ordered };
+}
+
+function listAncestorNames(name, byName) {
+  const names = new Set();
+  let current = name;
+  while (current && !names.has(current)) {
+    names.add(current);
+    const entry = byName.get(current);
+    current = entry ? entry.kind.parent : null;
+  }
+  return names;
+}
+
+function listDescendantNames(name, byName) {
+  const names = new Set();
+  const walk = (target) => {
+    if (!target || names.has(target)) return;
+    names.add(target);
+    const entry = byName.get(target);
+    if (!entry) return;
+    for (const child of entry.children) walk(child.kind.name);
+  };
+  walk(name);
+  return names;
+}
+
+function filterSchemaDefinitions(definitions) {
+  if (schemaState.filter === "none") return [];
+  if (schemaState.filter === "allowed") return definitions.filter((definition) => !definition.forbidden);
+  if (schemaState.filter === "forbidden") return definitions.filter((definition) => definition.forbidden);
+  return definitions;
+}
+
+function isDefinitionRelevant(definition, focusAncestors) {
+  if (!focusAncestors) return true;
+  return focusAncestors.has(definition.from) || focusAncestors.has(definition.to);
+}
+
+function toggleSchemaFocus(name) {
+  schemaState.focus = schemaState.focus === name ? null : name;
+  renderFrame();
+}
+
+function buildSchemaCard(node, byName, definitions, relatedKinds) {
+  const name = node.kind.name;
+  const count = NODES.filter((entity) => entity.kind === name).length;
+  const forbiddenCount = definitions.filter((definition) => definition.forbidden && (definition.from === name || definition.to === name)).length;
+  const isFocused = schemaState.focus === name;
+  const isDimmed = Boolean(schemaState.focus) && !relatedKinds.has(name);
+  const classes = [
+    "schemaCard",
+    node.children.length ? "schemaParent" : "schemaLeaf",
+    isFocused ? "focused" : "",
+    isDimmed ? "dim" : "",
+  ].filter(Boolean).join(" ");
+  const selectKind = (event) => {
+    event.stopPropagation();
+    toggleSchemaFocus(name);
+  };
+  const head = buildElement(
+    "button",
+    { class: "schemaCardHead", "data-kind": name, title: node.kind.description || name, on: { click: selectKind } },
+    buildElement("span", { class: "dot", style: `background:${pickKindColor(name)}` }),
+    buildElement("span", { class: "schemaCardName" }, name),
+    count > 0 && buildElement("span", { class: "schemaBadge" }, String(count)),
+    forbiddenCount > 0 && buildElement("span", { class: "schemaBadge bad" }, `✕${forbiddenCount}`),
+  );
+  const children = node.children.length
+    ? buildElement("div", { class: "schemaChildren" }, node.children.map((child) => buildSchemaCard(child, byName, definitions, relatedKinds)))
+    : null;
+  return buildElement("div", { class: classes }, head, children);
+}
+
+function pickAnchorPair(fromRect, toRect) {
+  const fromX = fromRect.left + fromRect.width / 2;
+  const fromY = fromRect.top + fromRect.height / 2;
+  const toX = toRect.left + toRect.width / 2;
+  const toY = toRect.top + toRect.height / 2;
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0
+      ? [fromRect.right, fromY, toRect.left, toY]
+      : [fromRect.left, fromY, toRect.right, toY];
+  }
+  return dy >= 0
+    ? [fromX, fromRect.bottom, toX, toRect.top]
+    : [fromX, fromRect.top, toX, toRect.bottom];
+}
+
+function drawSchemaArrows(stage, definitions, focusAncestors) {
+  const svg = stage.querySelector("svg.schemaEdges");
+  if (!svg) return;
+  const stageRect = stage.getBoundingClientRect();
+  if (!stageRect.width || !stageRect.height) return;
+  svg.setAttribute("viewBox", `0 0 ${stageRect.width} ${stageRect.height}`);
+  svg.setAttribute("width", String(stageRect.width));
+  svg.setAttribute("height", String(stageRect.height));
+
+  const boxes = new Map();
+  for (const head of stage.querySelectorAll(".schemaCardHead[data-kind]")) {
+    const rect = head.getBoundingClientRect();
+    boxes.set(head.dataset.kind, {
+      left: rect.left - stageRect.left,
+      right: rect.right - stageRect.left,
+      top: rect.top - stageRect.top,
+      bottom: rect.bottom - stageRect.top,
+      width: rect.width,
+      height: rect.height,
+    });
+  }
+
+  const visible = filterSchemaDefinitions(definitions).filter((definition) => boxes.has(definition.from) && boxes.has(definition.to));
+  const defs = buildSvgElement(
+    "defs",
+    {},
+    buildSvgElement(
+      "marker",
+      { id: "schemaArrowOk", viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" },
+      buildSvgElement("path", { d: "M 0 1.5 L 8.5 5 L 0 8.5 z", fill: "var(--accent)" }),
+    ),
+    buildSvgElement(
+      "marker",
+      { id: "schemaArrowBad", viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" },
+      buildSvgElement("path", { d: "M 0 1.5 L 8.5 5 L 0 8.5 z", fill: "var(--bad)" }),
+    ),
+  );
+
+  const pairCounts = new Map();
+  const group = buildSvgElement("g", {});
+  const showLabels = Boolean(focusAncestors) || visible.length <= 10;
+
+  for (const definition of visible) {
+    const fromRect = boxes.get(definition.from);
+    const toRect = boxes.get(definition.to);
+    const pairKey = [definition.from, definition.to].sort().join("|");
+    const lane = pairCounts.get(pairKey) || 0;
+    pairCounts.set(pairKey, lane + 1);
+    const relevant = isDefinitionRelevant(definition, focusAncestors);
+    const edgeClass = `schemaEdge ${definition.forbidden ? "bad" : "ok"}${focusAncestors ? (relevant ? " lit" : " dim") : ""}`;
+    let pathText;
+    let labelX;
+    let labelY;
+    if (definition.from === definition.to) {
+      const sx = fromRect.right - 14;
+      const sy = fromRect.top;
+      const ex = fromRect.right - 2;
+      const ey = fromRect.top + 8;
+      const lift = 28 + lane * 14;
+      pathText = `M ${sx} ${sy} C ${sx - 6} ${sy - lift}, ${ex + lift} ${ey - lift}, ${ex} ${ey}`;
+      labelX = ex + 14;
+      labelY = sy - lift / 2;
+    } else {
+      const [x1, y1, x2, y2] = pickAnchorPair(fromRect, toRect);
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const dist = Math.hypot(dx, dy) || 1;
+      const bend = (lane % 2 === 0 ? 1 : -1) * (20 + Math.floor(lane / 2) * 18 + Math.min(dist * 0.12, 32));
+      const cx = midX - (dy / dist) * bend;
+      const cy = midY + (dx / dist) * bend;
+      pathText = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+      labelX = (x1 + 2 * cx + x2) / 4;
+      labelY = (y1 + 2 * cy + y2) / 4;
+    }
+
+    const labelText = definition.forbidden
+      ? `✕ ${definition.predicate}`
+      : definition.inverse
+        ? `${definition.predicate} ⇄ ${definition.inverse}`
+        : definition.predicate;
+    const summary = `${definition.from} ${labelText} ${definition.to}${definition.description ? ` — ${definition.description}` : ""}`;
+    const edgeNode = buildSvgElement(
+      "g",
+      { class: edgeClass },
+      buildSvgElement("title", {}, summary),
+      buildSvgElement("path", {
+        d: pathText,
+        "marker-end": `url(#${definition.forbidden ? "schemaArrowBad" : "schemaArrowOk"})`,
+      }),
+    );
+    if (showLabels && (!focusAncestors || relevant)) {
+      edgeNode.append(buildSvgElement("text", { x: labelX, y: labelY - 4, "text-anchor": "middle" }, labelText));
+    }
+    group.append(edgeNode);
+  }
+  svg.replaceChildren(defs, group);
+}
+
+function buildSchemaDiagram(kinds, definitions, forest) {
+  if (!kinds.length) return null;
+  const collapsed = readSchemaCollapsed(kinds.length);
+  const allowedCount = definitions.filter((definition) => !definition.forbidden).length;
+  const forbiddenCount = definitions.filter((definition) => definition.forbidden).length;
+  const maxDepth = forest.ordered.reduce((deepest, entry) => Math.max(deepest, entry.depth), 0) + 1;
+
+  const filterButtons = [
+    ["all", `전체 ${definitions.length}`],
+    ["allowed", `허용 ${allowedCount}`],
+    ["forbidden", `금지 ${forbiddenCount}`],
+    ["none", "화살표 숨김"],
+  ].map(([value, label]) =>
+    buildElement(
+      "button",
+      {
+        class: schemaState.filter === value ? "on" : "",
+        on: { click: () => ((schemaState.filter = value), renderFrame()) },
+      },
+      label,
+    ),
+  );
+
+  const toggleButton = buildElement(
+    "button",
+    { class: "pill", on: { click: () => toggleSchemaCollapsed(kinds.length) } },
+    collapsed ? "다이어그램 펼치기" : "접기",
+  );
+  const clearFocusButton = schemaState.focus
+    ? buildElement("button", { class: "pill", on: { click: () => ((schemaState.focus = null), renderFrame()) } }, `${schemaState.focus} 해제 ×`)
+    : null;
+
+  const bar = buildElement(
+    "div",
+    { class: "schemaBar" },
+    buildElement("div", { class: "schemaSummary" }, buildElement("b", {}, "스키마 아키텍처"), buildElement("span", {}, `타입 ${kinds.length} (${maxDepth}단계) · 허용 ${allowedCount} · 금지 ${forbiddenCount}`)),
+    !collapsed && buildElement("div", { class: "seg" }, filterButtons),
+    clearFocusButton,
+    toggleButton,
+  );
+  if (collapsed) return buildElement("section", { class: "schemaBox" }, bar);
+
+  const focusAncestors = schemaState.focus ? listAncestorNames(schemaState.focus, forest.byName) : null;
+  const relatedKinds = new Set();
+  if (schemaState.focus) {
+    for (const name of focusAncestors) relatedKinds.add(name);
+    for (const name of listDescendantNames(schemaState.focus, forest.byName)) relatedKinds.add(name);
+    for (const definition of filterSchemaDefinitions(definitions)) {
+      if (isDefinitionRelevant(definition, focusAncestors)) {
+        relatedKinds.add(definition.from);
+        relatedKinds.add(definition.to);
+      }
+    }
+  }
+
+  const stage = buildElement(
+    "div",
+    { class: "schemaStage", on: { click: () => schemaState.focus && ((schemaState.focus = null), renderFrame()) } },
+    buildElement("div", { class: "schemaTree" }, forest.roots.map((root) => buildSchemaCard(root, forest.byName, definitions, relatedKinds))),
+    buildSvgElement("svg", { class: "schemaEdges" }),
+  );
+  const legend = buildElement(
+    "div",
+    { class: "schemaLegend" },
+    buildElement("span", {}, "중첩 박스 = 상위·하위 계층"),
+    buildElement("span", { class: "ok" }, "──▶ 허용 관계"),
+    buildElement("span", { class: "bad" }, "- -▶ 금지 관계"),
+    buildElement("span", {}, "타입을 클릭하면 직접·상속 관계만 강조됩니다."),
+  );
+
+  const redraw = () => drawSchemaArrows(stage, definitions, focusAncestors);
+  requestAnimationFrame(redraw);
+  if (schemaObserver) schemaObserver.disconnect();
+  if (typeof ResizeObserver === "function") {
+    schemaObserver = new ResizeObserver(redraw);
+    schemaObserver.observe(stage);
+  }
+  return buildElement("section", { class: "schemaBox" }, bar, stage, legend);
+}
+
 function renderFrame() {
+  const rawKinds = GRAPH_INPUT.kinds || [];
+  const rawDefinitions = GRAPH_INPUT.relation_definitions || [];
+  const forest = buildKindForest(rawKinds);
+  if (schemaState.focus && !forest.byName.has(schemaState.focus)) schemaState.focus = null;
+  const focusAncestors = schemaState.focus ? listAncestorNames(schemaState.focus, forest.byName) : null;
+
   const listTermsOf = (kind) => NODES.filter((node) => node.kind === kind.name);
-  const kinds = (GRAPH_INPUT.kinds || []).map((kind) => [
-    [buildElement("span", { class: "dot", style: `background:${pickKindColor(kind.name)}` }), ` ${kind.name}`],
-    kind.parent || "",
-    kind.description,
-    String(listTermsOf(kind).length),
-    listTermsOf(kind).slice(0, 3).map((node) => node.name).join(", "),
-    isEditable() && buildKindActions(kind),
-  ]);
+  const kindColumns = isEditable() ? ["타입", "상위 타입", "설명", "개체", "예시", "편집"] : ["타입", "상위 타입", "설명", "개체", "예시"];
+  const kindRows = forest.ordered.map(({ kind, depth }) => {
+    const labelCell = buildElement(
+      "span",
+      { class: "treeName", style: `padding-left:${depth * 18}px` },
+      depth > 0 && buildElement("span", { class: "treeBranch" }, "└"),
+      buildElement("span", { class: "dot", style: `background:${pickKindColor(kind.name)}` }),
+      kind.name,
+    );
+    const cells = [
+      labelCell,
+      kind.parent || "",
+      kind.description,
+      String(listTermsOf(kind).length),
+      listTermsOf(kind).slice(0, 3).map((node) => node.name).join(", "),
+      isEditable() && buildKindActions(kind),
+    ].slice(0, kindColumns.length);
+    return buildElement(
+      "tr",
+      {
+        class: schemaState.focus === kind.name ? "sel" : "",
+        on: {
+          click: (event) => {
+            if (event.target instanceof Element && event.target.closest(".frameActs")) return;
+            toggleSchemaFocus(kind.name);
+          },
+        },
+      },
+      cells.map((cell) => buildElement("td", { class: "q" }, cell)),
+    );
+  });
+
+  const sortedDefinitions = [...rawDefinitions].sort((a, b) => Number(Boolean(a.forbidden)) - Number(Boolean(b.forbidden)));
   const countUses = (definition) =>
     EDGES.filter((edge) => edge.predicate === definition.predicate && edge.source.kind === definition.from && edge.target.kind === definition.to).length;
-  const definitions = (GRAPH_INPUT.relation_definitions || []).map((definition) => [
-    definition.from,
-    definition.forbidden
+  const relationColumns = isEditable() ? ["출발 타입", "관계", "도착 타입", "설명", "사실", "편집"] : ["출발 타입", "관계", "도착 타입", "설명", "사실"];
+  const relationRows = sortedDefinitions.map((definition) => {
+    const relationCell = definition.forbidden
       ? [buildElement("span", { class: "chip bad", style: "margin-right:6px" }, "금지"), definition.predicate]
       : definition.inverse
-        ? [definition.predicate, buildElement("span", { class: "sub", style: "margin-left:6px" }, `(역: ${definition.inverse})`)]
-        : definition.predicate,
-    definition.to,
-    definition.description || "",
-    String(countUses(definition)),
-    isEditable() && buildRelationActions(definition),
-  ]);
-  const withActions = (columns) => (isEditable() ? [...columns, "고치기"] : columns);
+        ? [definition.predicate, buildElement("span", { class: "chip", style: "margin-left:6px" }, `역: ${definition.inverse}`)]
+        : definition.predicate;
+    const cells = [
+      definition.from,
+      relationCell,
+      definition.to,
+      definition.description || "",
+      String(countUses(definition)),
+      isEditable() && buildRelationActions(definition),
+    ].slice(0, relationColumns.length);
+    const lit = focusAncestors && isDefinitionRelevant(definition, focusAncestors);
+    return buildElement(
+      "tr",
+      { class: lit ? "sel" : "" },
+      cells.map((cell) => buildElement("td", { class: "q" }, cell)),
+    );
+  });
+
+  const buildSectionTable = (title, columns, rows, empty) => [
+    buildElement("h4", { class: "frameTitle" }, title, buildElement("em", {}, rows.length)),
+    rows.length
+      ? buildElement("table", {}, buildElement("thead", {}, buildElement("tr", {}, columns.map((column) => buildElement("th", {}, column)))), buildElement("tbody", {}, rows))
+      : buildElement("div", { class: "more" }, empty),
+  ];
+
   const statements = (GRAPH_INPUT.statements || []).map((fact) => [fact.statement, fact.quote, fact.document]);
+  const diagram = buildSchemaDiagram(rawKinds, rawDefinitions, forest);
   findElement("tFrame").replaceChildren(
-    ...buildPlainTable("종류", withActions(["종류", "상위 종류", "설명", "용어", "예"]), kinds, "아직 종류가 없습니다. 에이전트가 제안하면 `vg review`에서 확인합니다."),
-    ...buildPlainTable("관계 정의", withActions(["어느 종류에서", "관계", "어느 종류로", "설명", "사실"]), definitions, "아직 관계 정의가 없습니다."),
-    ...buildPlainTable("문장으로 적힌 사실", ["사실", "근거 문장", "문서"], statements, "문장으로만 적힌 사실이 없습니다."),
+    ...(diagram ? [diagram] : []),
+    ...buildSectionTable("타입", kindColumns, kindRows, "아직 타입이 없습니다. 에이전트가 제안하면 `vg review`에서 확인합니다."),
+    ...buildSectionTable("관계 규칙", relationColumns, relationRows, "아직 관계 규칙이 없습니다."),
+    ...buildPlainTable("문장 사실", ["사실", "근거 문장", "문서"], statements, "문장으로만 적힌 사실이 없습니다."),
   );
 }
 

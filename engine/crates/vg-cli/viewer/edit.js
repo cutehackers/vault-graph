@@ -30,9 +30,9 @@ async function correct(body, nextKey) {
 
 function describeBlocker(error) {
   const later = (GRAPH_INPUT.corrections || []).find((made) => String(made.id) === String(error.blockedBy));
-  if (!later) return `뒤에 한 보정이 이 보정에 기대고 있습니다. 그것을 먼저 되돌리세요. (${error.message})`;
+  if (!later) return `뒤에 한 수정이 이 수정에 기대고 있습니다. 그것을 먼저 되돌리세요. (${error.message})`;
   const [what, text] = (CORRECTION_TEXT[later.action] || (() => [later.action, ""]))(later);
-  return `뒤에 한 보정 '${what} ${text}'이 이 보정에 기대고 있습니다. 그것을 먼저 되돌리세요.`;
+  return `뒤에 한 수정 '${what} ${text}'이 이 수정에 기대고 있습니다. 그것을 먼저 되돌리세요.`;
 }
 
 async function takeBack(id) {
@@ -83,7 +83,7 @@ function buildPredicateInput(selected) {
   return buildElement("span", {}, buildElement("input", { value: selected, list: "predicateNames" }), buildElement("datalist", { id: "predicateNames" }, buildOptions(used)));
 }
 
-const buildTermInput = () => buildElement("input", { list: "termNames", placeholder: "용어 이름", autocomplete: "off" });
+const buildTermInput = () => buildElement("input", { list: "termNames", placeholder: "개체 이름", autocomplete: "off" });
 const readValue = (control) => (control.querySelector("input") || control).value.trim();
 const findNodeNamed = (name) => NODES.find((node) => listNamesOf(node).includes(name));
 
@@ -117,12 +117,12 @@ function listFactsNear(edge) {
 
 function buildReplaceForm(edge) {
   const others = listFactsNear(edge);
-  if (!others.length) return [buildElement("div", { class: "sub" }, "이 사실과 같은 용어를 쓰는 다른 게시된 사실이 없습니다.")];
+  if (!others.length) return [buildElement("div", { class: "sub" }, "이 사실과 같은 개체를 쓰는 다른 게시된 사실이 없습니다.")];
   const old = buildElement("select", {}, others.map((other, i) => buildElement("option", { value: i }, describeTriple(nameTriple(other)))));
   const save = () => correct({ action: "replace_fact", fact: nameTriple(edge), replaces: nameTriple(others[old.value]) }, makeItemKey(edge));
   return [
-    buildField("옛 사실", old),
-    buildElement("div", { class: "sub" }, "지금 보는 사실이 고른 사실을 대신합니다. 옛 사실은 파일에 남고 Claude에게는 더 전달되지 않습니다."),
+    buildField("이전 사실", old),
+    buildElement("div", { class: "sub" }, "지금 보는 사실이 고른 사실을 대신합니다. 이전 사실은 파일에 남고 Claude에게는 더 전달되지 않습니다."),
     buildSaveButton(save),
   ];
 }
@@ -143,8 +143,8 @@ function buildEdgeActions(edge) {
       { class: "actions" },
       buildActionButton("맞음", "ok", () => confirmFact(edge), "Y"),
       buildActionButton("틀림", "bad", () => rejectFact(edge), "N"),
-      buildActionButton("고치기", "", toggle(buildFactForm)),
-      !isHeld(edge) && !edge.superseded && buildActionButton("옛 사실 대신하기", "", toggle(buildReplaceForm)),
+      buildActionButton("편집", "", toggle(buildFactForm)),
+      !isHeld(edge) && !edge.superseded && buildActionButton("이전 사실 대체", "", toggle(buildReplaceForm)),
     ),
     editor,
   ];
@@ -153,10 +153,10 @@ function buildEdgeActions(edge) {
 const confirmFact = (edge) => correct({ action: "confirm_fact", fact: nameTriple(edge) }, makeItemKey(edge));
 const rejectFact = (edge) => correct({ action: "reject_fact", fact: nameTriple(edge) }, null);
 
-const NEW_KIND = "새 종류 제안…";
+const NEW_KIND = "새 타입 제안…";
 
 function proposeKind(node, select) {
-  const value = (window.prompt(`'${node.name}'의 종류 이름을 적어 주세요. 검토 목록에 제안으로 들어가고, 승인하면 붙습니다.`) || "").trim();
+  const value = (window.prompt(`'${node.name}'의 타입 이름을 적어 주세요. 검토 목록에 제안으로 들어가고, 승인하면 붙습니다.`) || "").trim();
   if (!value) {
     select.value = findKindOf(node);
     return;
@@ -165,7 +165,7 @@ function proposeKind(node, select) {
 }
 
 function buildKindSelect(node) {
-  const select = buildElement("select", { class: "kind", title: "종류 바꾸기" }, buildOptions([NO_KIND, ...GRAPH_INPUT.edit.kinds, NEW_KIND], findKindOf(node)));
+  const select = buildElement("select", { class: "kind", title: "타입 바꾸기" }, buildOptions([NO_KIND, ...GRAPH_INPUT.edit.kinds, NEW_KIND], findKindOf(node)));
   select.onchange = () => {
     if (select.value === NEW_KIND) {
       proposeKind(node, select);
@@ -183,19 +183,19 @@ function buildRenameForm(node) {
     if (!value || value === node.name) return showToast("바뀐 것이 없습니다");
     correct({ action: "rename_term", term: node.name, value }, makeNodeKey(value));
   };
-  return [buildField("이름", name), buildElement("div", { class: "sub" }, "지금 이름은 다른 표기로 남습니다."), buildSaveButton(save)];
+  return [buildField("이름", name), buildElement("div", { class: "sub" }, "지금 이름은 별칭으로 남습니다."), buildSaveButton(save)];
 }
 
 function buildMergeForm(node) {
   const other = buildTermInput();
   const save = () => {
     const into = findNodeNamed(other.value.trim());
-    if (!into || into === node) return showToast("합칠 용어를 목록에서 골라 주세요");
+    if (!into || into === node) return showToast("합칠 개체를 목록에서 골라 주세요");
     correct({ action: "merge_terms", term: node.name, into: into.name }, makeNodeKey(into.name));
   };
   return [
     buildField("합칠 곳", other),
-    buildElement("div", { class: "sub" }, `'${node.name}'의 표기와 사실이 고른 용어로 옮겨 갑니다. 고른 용어의 이름이 남습니다.`),
+    buildElement("div", { class: "sub" }, `'${node.name}'의 별칭과 사실이 고른 개체로 옮겨 갑니다. 고른 개체의 이름이 남습니다.`),
     buildSaveButton(save),
   ];
 }
@@ -211,7 +211,7 @@ function listQuoteChoices(node, other) {
 }
 
 function buildAddFactForm(node) {
-  const direction = buildElement("select", {}, buildElement("option", { value: "out" }, "이 용어 → 상대"), buildElement("option", { value: "in" }, "상대 → 이 용어"));
+  const direction = buildElement("select", {}, buildElement("option", { value: "out" }, "이 개체 → 상대"), buildElement("option", { value: "in" }, "상대 → 이 개체"));
   const other = buildTermInput();
   const predicate = buildPredicateInput("");
   const quote = buildElement("select", {});
@@ -226,10 +226,10 @@ function buildAddFactForm(node) {
   other.addEventListener("input", listQuotes);
   const save = () => {
     const target = findNodeNamed(other.value.trim());
-    if (!target || target === node) return showToast("상대 용어를 목록에서 골라 주세요");
+    if (!target || target === node) return showToast("상대 개체를 목록에서 골라 주세요");
     if (!readValue(predicate)) return showToast("관계 이름을 넣어 주세요");
     const cited = quotes[quote.value];
-    if (!cited) return showToast("근거 문장이 있어야 합니다. 두 용어의 근거 문장 가운데 하나를 골라 주세요");
+    if (!cited) return showToast("근거 문장이 있어야 합니다. 두 개체의 근거 문장 가운데 하나를 골라 주세요");
     const [subject, object] = direction.value === "out" ? [node, target] : [target, node];
     const fact = { subject: subject.name, predicate: readValue(predicate), object: object.name };
     correct({ action: "add_fact", fact, quote: { document: cited.document, quote: cited.quote } }, makeTripleKey(fact));
@@ -264,8 +264,8 @@ function buildNodeActions(node) {
       buildKindSelect(node),
       buildActionButton("이름", "", toggle(buildRenameForm)),
       buildActionButton("합치기", "", toggle(buildMergeForm)),
-      buildActionButton("사실 더하기", "", toggle(buildAddFactForm)),
-      buildActionButton("용어 아님", "bad", reject),
+      buildActionButton("사실 추가", "", toggle(buildAddFactForm)),
+      buildActionButton("개체 아님", "bad", reject),
     ),
     editor,
   ];
@@ -290,8 +290,8 @@ function buildFrameActions(edits, remove) {
     input.focus();
     input.select();
   };
-  const askAgain = () => cell.replaceChildren(buildActionButton("정말 지우기", "bad", remove), buildActionButton("취소", "", showButtons));
-  const buttons = [...edits.map((edit) => buildActionButton(edit.label, "", openForm(edit))), buildActionButton("지우기", "bad", askAgain)];
+  const askAgain = () => cell.replaceChildren(buildActionButton("삭제 확인", "bad", remove), buildActionButton("취소", "", showButtons));
+  const buttons = [...edits.map((edit) => buildActionButton(edit.label, "", openForm(edit))), buildActionButton("삭제", "bad", askAgain)];
   showButtons();
   return cell;
 }
@@ -323,22 +323,22 @@ const CORRECTIONS_SHOWN = 40;
 const describeTriple = (triple) => `${triple.subject} ${triple.predicate} ${triple.object}`;
 const describeRelation = (relation) => `${relation.from} ${relation.predicate} ${relation.to}`;
 const CORRECTION_TEXT = {
-  set_kind: (made) => ["종류", `${made.term} → ${made.value || NO_KIND}`],
-  propose_kind: (made) => ["종류 제안", `${made.term} → ${made.value} (승인 대기)`],
+  set_kind: (made) => ["타입", `${made.term} → ${made.value || NO_KIND}`],
+  propose_kind: (made) => ["타입 제안", `${made.term} → ${made.value} (승인 대기)`],
   rename_term: (made) => ["이름", `${made.term} → ${made.value}`],
   merge_terms: (made) => ["합침", `${made.term} → ${made.into}`],
-  reject_term: (made) => ["용어 아님", made.term],
+  reject_term: (made) => ["개체 아님", made.term],
   confirm_fact: (made) => ["맞음", describeTriple(made.fact)],
   reject_fact: (made) => ["틀림", describeTriple(made.fact)],
-  change_fact: (made) => ["고침", `${describeTriple(made.fact)} → ${describeTriple(made.to)}`],
-  add_fact: (made) => ["더함", describeTriple(made.fact)],
-  replace_fact: (made) => ["대신함", `${describeTriple(made.fact)} ← ${describeTriple(made.replaces)}`],
-  rename_kind: (made) => ["종류 이름", `${made.kind} → ${made.value}`],
-  describe_kind: (made) => ["종류 설명", `${made.kind}: ${made.value || "(비움)"}`],
-  remove_kind: (made) => ["종류 지움", made.kind],
+  change_fact: (made) => ["편집", `${describeTriple(made.fact)} → ${describeTriple(made.to)}`],
+  add_fact: (made) => ["추가", describeTriple(made.fact)],
+  replace_fact: (made) => ["대체", `${describeTriple(made.fact)} ← ${describeTriple(made.replaces)}`],
+  rename_kind: (made) => ["타입 이름", `${made.kind} → ${made.value}`],
+  describe_kind: (made) => ["타입 설명", `${made.kind}: ${made.value || "(비움)"}`],
+  remove_kind: (made) => ["타입 삭제", made.kind],
   rename_relation: (made) => ["관계 이름", `${describeRelation(made.relation)} → ${made.value}`],
   describe_relation: (made) => ["관계 설명", `${describeRelation(made.relation)}: ${made.value || "(비움)"}`],
-  remove_relation: (made) => ["관계 지움", describeRelation(made.relation)],
+  remove_relation: (made) => ["관계 삭제", describeRelation(made.relation)],
 };
 
 function buildCorrectionRow(made) {
@@ -358,7 +358,7 @@ function renderCorrections() {
   const made = GRAPH_INPUT.corrections || [];
   findElement("fixTotal").textContent = made.length ? `${made.length}건` : "";
   const rows = made.slice(-CORRECTIONS_SHOWN).reverse().map(buildCorrectionRow);
-  const empty = buildElement("div", { class: "hint" }, "용어나 사실을 눌러 맞음, 틀림을 표시하거나 고치면 여기에 쌓입니다.");
+  const empty = buildElement("div", { class: "hint" }, "개체나 사실을 눌러 맞음, 틀림을 표시하거나 편집하면 여기에 쌓입니다.");
   findElement("fixes").replaceChildren(...(rows.length ? rows : [empty]));
   findElement("termNames").replaceChildren(...buildOptions(NODES.map((node) => node.name)));
 }
