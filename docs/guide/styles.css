@@ -315,6 +315,157 @@ kbd {
   color: var(--text-muted);
 }
 
+.journey-section {
+  scroll-margin-top: calc(var(--nav-height) + 20px);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 32px;
+  margin-bottom: 28px;
+  box-shadow: var(--shadow);
+}
+
+.journey-board {
+  display: grid;
+  grid-template-columns: 112px repeat(5, minmax(150px, 1fr));
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.journey-lane-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.journey-col-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s, transform 0.15s;
+}
+
+.journey-col-head:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.journey-col-head.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.journey-col-head .j-step {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.journey-col-head strong {
+  font-size: 0.9rem;
+}
+
+.journey-cell {
+  padding: 12px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  font-size: 0.81rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+}
+
+.journey-cell strong {
+  display: block;
+  color: var(--text);
+  font-size: 0.83rem;
+  margin-bottom: 3px;
+}
+
+.journey-cell.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-elevated));
+  color: var(--text);
+}
+
+.journey-cell.vg-cell.active {
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok-soft) 55%, var(--bg-elevated));
+}
+
+.journey-cell.dim {
+  opacity: 0.55;
+}
+
+.journey-detail {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.journey-detail-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px;
+}
+
+.journey-detail-card h4 {
+  margin: 0 0 8px;
+  font-size: 0.92rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.journey-detail-card ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.journey-detail-card li + li {
+  margin-top: 6px;
+}
+
+.journey-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.journey-jump:hover {
+  text-decoration: underline;
+}
+
 .stage-section {
   scroll-margin-top: calc(var(--nav-height) + 20px);
   background: var(--bg-panel);
@@ -793,7 +944,8 @@ kbd {
   .overview-flow {
     grid-template-columns: repeat(2, 1fr);
   }
-  .split-grid {
+  .split-grid,
+  .journey-detail {
     grid-template-columns: 1fr;
   }
   .bar-row {
