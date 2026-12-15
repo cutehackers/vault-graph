@@ -171,7 +171,7 @@ function findIssues() {
   addIssue(
     "isolated", "어떤 사실에도 없는 용어", "warn", "node",
     NODES.filter((node) => node.degree === 0),
-    "추출은 됐지만 다른 용어와 이어지지 않았습니다. 사실을 놓쳤거나 용어가 아닐 수 있습니다.",
+    "등록은 됐지만 다른 용어와 이어지지 않았습니다. 사실을 놓쳤거나 용어가 아닐 수 있습니다.",
   );
   addIssue(
     "island", "본체와 떨어진 묶음", "info", "node",

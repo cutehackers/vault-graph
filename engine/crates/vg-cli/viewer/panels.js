@@ -106,6 +106,7 @@ function renderNodeDetail(node, head, body) {
     buildElement("div", { class: "eyebrow" }, buildElement("span", { class: "chip" }, buildKindDot(node), findKindOf(node))),
     buildElement("div", { class: "title" }, node.name),
     node.aliases?.length > 0 && buildElement("div", { class: "aliases" }, node.aliases.map((alias) => buildElement("span", { class: "chip" }, alias))),
+    node.anchors?.length > 0 && buildElement("div", { class: "aliases" }, node.anchors.map((anchor) => buildElement("span", { class: "chip ok" }, anchor))),
     buildElement("div", { class: "sub" }, `사실 ${node.degree}줄 · 나가는 ${node.outgoing.length} · 들어오는 ${node.incoming.length}`),
     buildNodeActions(node),
   );
@@ -435,6 +436,7 @@ function renderFrame() {
   const listTermsOf = (kind) => NODES.filter((node) => node.kind === kind.name);
   const kinds = (GRAPH_INPUT.kinds || []).map((kind) => [
     [buildElement("span", { class: "dot", style: `background:${pickKindColor(kind.name)}` }), ` ${kind.name}`],
+    kind.parent || "",
     kind.description,
     String(listTermsOf(kind).length),
     listTermsOf(kind).slice(0, 3).map((node) => node.name).join(", "),
@@ -444,7 +446,11 @@ function renderFrame() {
     EDGES.filter((edge) => edge.predicate === definition.predicate && edge.source.kind === definition.from && edge.target.kind === definition.to).length;
   const definitions = (GRAPH_INPUT.relation_definitions || []).map((definition) => [
     definition.from,
-    definition.predicate,
+    definition.forbidden
+      ? [buildElement("span", { class: "chip bad", style: "margin-right:6px" }, "금지"), definition.predicate]
+      : definition.inverse
+        ? [definition.predicate, buildElement("span", { class: "sub", style: "margin-left:6px" }, `(역: ${definition.inverse})`)]
+        : definition.predicate,
     definition.to,
     definition.description || "",
     String(countUses(definition)),
@@ -453,7 +459,7 @@ function renderFrame() {
   const withActions = (columns) => (isEditable() ? [...columns, "고치기"] : columns);
   const statements = (GRAPH_INPUT.statements || []).map((fact) => [fact.statement, fact.quote, fact.document]);
   findElement("tFrame").replaceChildren(
-    ...buildPlainTable("종류", withActions(["종류", "설명", "용어", "예"]), kinds, "아직 종류가 없습니다. 엔진이 제안하면 `vg review`에서 확인합니다."),
+    ...buildPlainTable("종류", withActions(["종류", "상위 종류", "설명", "용어", "예"]), kinds, "아직 종류가 없습니다. 에이전트가 제안하면 `vg review`에서 확인합니다."),
     ...buildPlainTable("관계 정의", withActions(["어느 종류에서", "관계", "어느 종류로", "설명", "사실"]), definitions, "아직 관계 정의가 없습니다."),
     ...buildPlainTable("문장으로 적힌 사실", ["사실", "근거 문장", "문서"], statements, "문장으로만 적힌 사실이 없습니다."),
   );

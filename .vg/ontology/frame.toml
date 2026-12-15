@@ -24,7 +24,7 @@ parent = "core-crate"
 [[kinds]]
 id = "store-crate"
 label = "Store Crate"
-description = "Layer 2 format 2 file and binary index persistence crate"
+description = "Layer 2 ontology file and binary index persistence crate"
 parent = "core-crate"
 
 [[kinds]]

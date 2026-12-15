@@ -2,11 +2,11 @@
 
 English | [한국어](README-kr.md)
 
-`vg` keeps the rules and facts of a project as a knowledge graph and checks Claude Code against them. It stops a tool call that breaks a rule before the call runs, and it gives Claude the facts and past decisions that relate to the prompt.
+`vg` keeps a project's ontology (entities, kinds, relation schemas, facts), rules, and design specs in one deterministic knowledge graph and connects it to your coding agent (Claude Code, Codex CLI, or Cursor). It blocks tool calls that break a rule before they run, injects the right rules, facts, and spec promises when you prompt or open a file, and verifies code against approved specs.
 
-- A check calls no model. The same call always gets the same verdict, in about 0.005 seconds.
-- Only a rule blocks. A rule that a model extracted blocks nothing until a person approves it.
-- The rules are text files in `.vg/ontology/`. A team reviews and merges them like code.
+- **Zero model calls in the engine.** Your coding agent extracts and proposes knowledge; `vg` verifies, pre-reasons, and checks deterministically (~5 ms per tool call).
+- **Only rules block.** Facts and specs inform. Agent-proposed items block nothing until a person approves them.
+- **Git-native text originals.** Rules, entities, facts, schemas, and specs live in `.vg/ontology/` (`frame.toml`, `*.jsonl`, `intent/*.json`) and are reviewed and merged like code.
 
 ## Install
 
@@ -16,27 +16,52 @@ On a Mac with Apple Silicon:
 curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh
 ```
 
-The script downloads the newest `engine-v` release, checks its SHA-256 and installs `vg` in `~/.local/bin`. Run it again to update.
+The script downloads the newest `engine-v` release, verifies its SHA-256, and installs `vg` in `~/.local/bin`. Run it again to update. To build from source instead, run `cargo xtask install` inside `engine/`.
 
-## Start
+## Start in 5 minutes
 
-Run this at the top folder of a repository, then start Claude Code there and allow the `vg` MCP server.
+1. **Connect your repository** at the project root:
 
 ```sh
 vg setup
 ```
 
-Say a rule in your own words, for example "Team rule: never force push to main." Claude records it, and from then on Claude Code refuses the command.
+`vg setup` starts in solo mode (personal files only; `git status` stays clean). When you are ready to share with teammates, run `vg share` and commit `.vg`, `.claude/settings.json`, and `.mcp.json`.
+
+2. **Start Claude Code** in the repository and allow the `vg` MCP server. (For Codex CLI or Cursor, pass `--codex` or `--cursor` to `vg setup`.)
+
+3. **Delegate your initial ontology and rules** in conversation:
+
+```text
+Analyze this project's docs and code, then propose the initial vg ontology (entities, kinds, relation schemas) and team rules.
+```
+
+Or state a rule directly in your own words:
+
+```text
+Team rule: never force push to main. Open a pull request instead.
+```
+
+Rules you state directly take effect immediately. Agent proposals queue for your approval (`vg review` or in conversation). From then on, forbidden commands are blocked before they run, and opening files or test files automatically surfaces relevant rules, facts, invariants, and acceptance criteria.
+
+4. **Check and inspect anytime**:
+
+```sh
+vg verify                # verify rules, ontology, and specs against code
+vg why path/to/file:12   # show invariants, decisions, and facts for a file or line
+vg view --open           # inspect the knowledge graph in your browser
+vg doctor                # diagnose installation, rules, hooks, and MCP setup
+```
 
 ## Documents
 
 | Document | For |
 | --- | --- |
-| [engine/docs/team.md](engine/docs/team.md) | A teammate who works in a repository that uses `vg` |
-| [engine/docs/adopting.md](engine/docs/adopting.md) | The person who adds `vg` to a repository and maintains its rules |
+| [engine/docs/team.md](engine/docs/team.md) | A teammate working in a repository that uses `vg` |
+| [engine/docs/adopting.md](engine/docs/adopting.md) | The person who adds `vg` to a repository and maintains its ontology and rules |
 | [engine/ARCHITECTURE.md](engine/ARCHITECTURE.md) | How the engine is built |
-| [engine/docs/decisions/](engine/docs/decisions/) | Each decision, its reason and the rejected alternatives |
-| [engine/docs/backlogs/](engine/docs/backlogs/) | What is decided and not built |
+| [engine/docs/decisions/](engine/docs/decisions/) | Each decision, its reason, and the rejected alternatives |
+| [engine/docs/backlogs/](engine/docs/backlogs/) | What is decided and not built yet |
 | [engine/docs/verification.md](engine/docs/verification.md) | Measured times and what was checked in real sessions |
 | [docs/PUBLISH.md](docs/PUBLISH.md) | How a release is made |
 

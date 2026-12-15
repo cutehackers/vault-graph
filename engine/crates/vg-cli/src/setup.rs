@@ -710,7 +710,7 @@ pub(crate) fn check_ontology(report: &mut Report, store: &Store, dir: &Path) {
         Err(err @ vg_store::StoreError::UnsupportedFormat { .. }) => {
             report.fail(
                 &format!("{err}, so no rule blocks anything here"),
-                "use a format 2 ontology folder (run `vg init` in a fresh project, or convert `.vg/ontology` to format 2)",
+                "update vg (`curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh`), or reinitialize `.vg/ontology` with `vg init`",
             );
             return;
         }

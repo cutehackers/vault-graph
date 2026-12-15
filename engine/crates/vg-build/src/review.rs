@@ -64,7 +64,7 @@ fn upsert_entity(store: &Store, incoming: Entity) -> Result<EntityId, BuildError
             incoming
                 .anchors
                 .iter()
-                .find_map(|anchor| ontology.find_anchored_entity(anchor))
+                .find_map(|anchor| ontology.find_exact_anchored_entity(anchor))
         });
     let Some(existing) = existing else {
         let id = incoming.id.clone();

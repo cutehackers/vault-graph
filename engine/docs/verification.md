@@ -863,3 +863,34 @@ Executed against `engine/target/release/vg` on this repository's live `.vg/ontol
 | Repository `.vg/ontology/` core state | 5 empty `188 B` `.ttl` headers + stale v1 `.ttl` specs | Live `format 2`: 16 entities, 13 kinds, 17 schemas, 12 facts, 3 rules, 16 intent blocks | Hollow core eliminated; CI self-check active |
 | Repository `vg verify` results | `27` Convergence / `14` Unchecked / `12` Divergence (3× noise) | **`21` Convergence / `0` Unchecked / `0` Divergence / `0` Failed** | 100% convergence on live v2 architecture spec |
 | Semantic code verification depth | Tier 1 direct imports only | Tier 1 (multi-hop re-exports, AST Drift, 3-layer noise control, JUnit 5) + Tier 2 optional pure-Rust `.scip` | Method calls, trait impls, and indirect forbidden layer calls verified |
+
+
+## 2026-12-15: Intent Audit & Day-1 Usability Final Verification
+
+Completed final pre-release audit across user-facing docs (`README.md`, `README-kr.md`, `engine/docs/adopting.md`, `engine/docs/team.md`, `engine/docs/checklist.md`, `engine/ARCHITECTURE.md`), CLI `--help`, MCP instructions/descriptions, browser viewer (`vg view` / `vg review open`), and single-base intent pipeline.
+
+### Bugs found and fixed during audit & Cold-Start E2E
+
+1. **Exact anchor matching on proposal/approval (`vg-store`, `vg-build`)**: Added `Ontology::find_exact_anchored_entity` and switched `propose::merge_entity_into_preview` and `review::upsert_entity` to exact anchor matching so a file-anchored entity (`src/billing.rs`) and a symbol-anchored entity (`src/billing.rs#BillingDb`) in the same file remain distinct instead of silently merging.
+2. **Subdirectory `--project` path resolution (`vg-cli` `why.rs`)**: `make_project_relative` now prefers existing candidate paths before falling back to non-existing paths so `vg why --project .. <project-relative-path>` works from any subdirectory.
+3. **Browser viewer alignment (`vg-cli` `viewer.rs`, `viewer/panels.js`)**: Exposed kind `parent` hierarchy in `describe_graph`, displayed entity `anchors` chips in node detail, and rendered `상위 종류`, `금지` badges, and `(역: ...)` inverse labels in the `틀` tab.
+4. **User-facing surface hygiene**: Removed all internal transition terminology (`format 1/2`, `v1/v2`, `Phase`, `mlx-omni-server`, `vg build`, `vg models`, `.ttl`, SHACL) from user-facing docs, CLI help, error messages (`StoreError::UnsupportedFormat` / `vg doctor`), MCP instructions, and viewer UI. Grep audit across all user-facing surfaces returned **0 matches**.
+
+### Final Cold-Start E2E & Performance Verification (`engine/target/release/vg`)
+
+- **Repository self-check (`vg doctor`)**: `0 failed, 0 warning(s)` (16 entities, 13 kinds, 17 relation schemas, 12 facts, 3 rules).
+- **Fresh temp Git repository Cold-Start E2E**:
+  1. `vg setup` (solo mode) left `git status --porcelain` empty; `vg share` cleanly migrated to team mode.
+  2. `vg propose -` + `vg review` + `vg review approve --all` + single approvals queued 8/8 items (0 refused) with `database` ← `production-database` ← `billing-db`, `billing-service`, fact, and `ParamIsKind` rule.
+  3. `vg intent put -` registered `D1`/`I1`/`A1`/`M1`, auto-created `ledger`, and compiled `.vg/cache/graph.idx`.
+  4. `PreToolUse` blocked `dropdb billing-db` via 2-level `ParamIsKind`, allowed `echo "a; dropdb billing-db"`, allowed one-time bypass via `allow-once.json`, and blocked the second try.
+  5. `PreToolUse` `Read` on `src/billing.rs` delivered spec invariant + fact; `Read` on `tests/billing.rs` delivered acceptance criterion `A1` and `i1_` prefix.
+  6. `vg why src/billing.rs:3` returned `Definition: BillingDb`, blame commit, `I1`/`D1`/`M1`, and fact.
+  7. `vg verify --test-report junit-pass.xml` passed (`Intent layer: 0 failed, 0 unchecked`, `(보고서 통과)`); `--test-report junit-fail.xml` failed with exit code 1.
+  8. `vg view` generated `.vg/cache/graph.html` containing both `src/billing.rs#BillingDb` anchors and `"parent":"Database"`.
+- **`cargo xtask measure` (post-audit release build)**:
+  - `10k/1k ParamIsKind deny`: **2.8 ms** median (`≤ 7 ms`)
+  - `10k/1k quoted string allow`: **2.8 ms** median (`≤ 7 ms`)
+  - `10k/1k nested bash -c deny`: **2.8 ms** median (`≤ 7 ms`)
+  - `file open, first told`: **3.6 ms** median (`≤ 10 ms`)
+  - `session-start`, tip unchanged / moved: **16.8 ms / 21.9 ms** median (`≤ 50 ms`)
