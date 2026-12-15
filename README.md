@@ -8,31 +8,40 @@ English | [한국어](README-kr.md)
 - **Only rules block.** Facts and specs inform. Agent-proposed items block nothing until a person approves them.
 - **Git-native text originals.** Rules, entities, facts, schemas, and specs live in `.vg/ontology/` (`frame.toml`, `*.jsonl`, `intent/*.json`) and are reviewed and merged like code.
 
-## One-shot install
+## One-shot install (once per machine)
 
-Run one command to install `vg` into `~/.local/bin`:
+Install the single `vg` binary (CLI + built-in MCP server) into `~/.local/bin`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh
 ```
 
-- On Apple Silicon Macs with a published `engine-v*` release, the script downloads the prebuilt binary and verifies its SHA-256 checksum.
-- Before a prebuilt release is published (or on Linux / Intel Mac, or with `VG_FROM_SOURCE=1`), the same command automatically falls back to building from source with `cargo` and installing `vg` in one step.
-- Run the same command again to update. If you already cloned this repository, run `cd engine && cargo xtask install`.
+- **Apple Silicon Mac**: Downloads the latest `engine-v*` release binary and verifies its SHA-256 checksum.
+- **Linux / Intel Mac / pre-release** (or `VG_FROM_SOURCE=1`): Automatically falls back to building and installing from source with `cargo`.
+- Re-run the same command to update (or `cd engine && cargo xtask install` from a local clone).
 
 ## Start in 5 minutes
 
-1. **Connect your repository** at the project root:
+### 1. Connect each project
+
+Run `vg setup` at the root of any repository where you want to use `vg` (Claude Code is connected by default — no `--claude` flag needed):
 
 ```sh
-vg setup
+vg setup                         # Claude Code (default, solo mode)
+vg setup --cursor                # Claude Code + Cursor
+vg setup --codex                 # Claude Code + Codex CLI
+vg setup --git-hooks             # Also install a non-destructive pre-push `vg verify` hook
 ```
 
-`vg setup` starts in solo mode (personal files only; `git status` stays clean). When you are ready to share with teammates, run `vg share` and commit `.vg`, `.claude/settings.json`, and `.mcp.json`.
+`vg setup` starts in **solo mode** (personal files only; `git status` stays clean). When ready to share with your team, run `vg share` and commit `.vg/`, `.claude/settings.json`, and `.mcp.json`.
 
-2. **Start Claude Code** in the repository and allow the `vg` MCP server. (For Codex CLI or Cursor, pass `--codex` or `--cursor` to `vg setup`; pass `--git-hooks` to also install a non-destructive `pre-push` hook running `vg verify`.)
+### 2. Allow the `vg` MCP server
 
-3. **Delegate your initial ontology and rules** in conversation:
+Open Claude Code (or Cursor / Codex CLI) in the repository and allow the `vg` MCP server when prompted.
+
+### 3. Add rules, ontology, and specs
+
+Ask your agent to bootstrap the project graph from existing docs and code:
 
 ```text
 Analyze this project's docs and code, then propose the initial vg ontology (entities, kinds, relation schemas) and team rules.
@@ -44,14 +53,17 @@ Or state a rule directly in your own words:
 Team rule: never force push to main. Open a pull request instead.
 ```
 
-Rules you state directly take effect immediately. Agent proposals queue for your approval (`vg review` or in conversation). From then on, forbidden commands are blocked before they run, and opening files or test files automatically surfaces relevant rules, facts, invariants, and acceptance criteria.
+- **Direct user rules** take effect immediately.
+- **Agent proposals** wait for your approval without interrupting your coding turns (a quiet 1-line digest appears at turn end by default; review in bulk before a PR with `vg review open` or `vg review`).
+- From then on, forbidden commands are blocked before execution, and opening source or test files automatically surfaces relevant rules, facts, invariants, and acceptance criteria.
 
-4. **Check and inspect anytime**:
+### 4. Inspect, review, and verify anytime
 
 ```sh
+vg review open           # open editable browser viewer (nested schema, facts, bulk new-links, undo)
+vg view --open           # open read-only standalone HTML graph viewer
 vg verify                # verify rules, ontology, and specs against code
 vg why path/to/file:12   # show invariants, decisions, and facts for a file or line
-vg view --open           # inspect the knowledge graph in your browser
 vg doctor                # diagnose installation, rules, hooks, and MCP setup
 ```
 

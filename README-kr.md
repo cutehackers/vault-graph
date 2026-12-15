@@ -2,40 +2,49 @@
 
 [English](README.md) | 한국어
 
-`vg`는 프로젝트의 온톨로지(개체, 종류, 관계 스키마, 사실), 규칙, 설계 스펙을 하나의 결정론적 지식 그래프로 보관하고 코딩 에이전트(Claude Code, Codex CLI, Cursor)에 연결합니다. 규칙을 어기는 도구 호출은 실행 전에 차단하고, 프롬프트나 파일·테스트 열기 시점에 필요한 규칙·사실·스펙 약속을 적시에 전달하며, 코드가 스펙을 지키는지 정적으로 검증합니다.
+`vg`는 프로젝트의 온톨로지(개체, 타입, 관계 규칙, 사실), 규칙, 설계 스펙을 하나의 결정론적 지식 그래프로 보관하고 코딩 에이전트(Claude Code, Codex CLI, Cursor)에 연결합니다. 규칙을 어기는 도구 호출은 실행 전에 차단하고, 프롬프트나 파일·테스트 열기 시점에 필요한 규칙·사실·스펙 약속을 적시에 전달하며, 코드가 스펙을 지키는지 정적으로 검증합니다.
 
 - **엔진 내 모델 호출 0회.** 비정형 추출과 제안은 코딩 에이전트에게 위임하고, `vg`는 기계적 검증·사전 추론·실시간 검사만 결정론적으로 수행합니다(도구 호출당 약 5ms).
 - **막는 것은 규칙뿐입니다.** 사실과 스펙은 정보를 줄 뿐 차단하지 않습니다. 에이전트가 제안한 항목은 사람이 승인하기 전까지 아무것도 막지 않습니다.
 - **Git 친화적 텍스트 원본.** 규칙, 개체, 사실, 스키마, 스펙이 `.vg/ontology/`(`frame.toml`, `*.jsonl`, `intent/*.json`)에 저장되어 코드처럼 리뷰하고 병합합니다.
 
-## 원샷 설치 (One-shot install)
+## 원샷 설치 (컴퓨터당 1회)
 
-아래 한 줄로 `~/.local/bin/vg`를 바로 설치합니다:
+아래 한 줄로 `vg` 단일 바이너리(CLI + 내장 MCP 서버)를 `~/.local/bin/vg`에 설치합니다:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh
 ```
 
-- Apple Silicon Mac에서는 최신 `engine-v*` 릴리즈 바이너리를 내려받아 SHA-256 검증 후 설치합니다.
-- 아직 프리빌드 릴리즈가 없거나 Linux·Intel Mac 환경(또는 `VG_FROM_SOURCE=1`)에서는 같은 명령이 자동으로 `cargo` 소스 빌드·설치까지 한 번에 이어서 완료합니다.
-- 업데이트할 때도 같은 명령을 다시 실행하면 됩니다. 저장소를 이미 클론했다면 `cd engine && cargo xtask install`로 바로 설치할 수 있습니다.
+- **Apple Silicon Mac**: 최신 `engine-v*` 릴리즈 바이너리를 내려받아 SHA-256 검증 후 설치합니다.
+- **Linux · Intel Mac · 프리릴리즈** (또는 `VG_FROM_SOURCE=1`): 같은 명령이 자동으로 `cargo` 소스 빌드·설치까지 한 번에 완료합니다.
+- 업데이트할 때도 같은 명령을 다시 실행하면 됩니다(로컬 클론에서는 `cd engine && cargo xtask install`).
 
 ## 5분 만에 시작하기
 
-1. **저장소 연결** (프로젝트 맨 위 폴더에서 실행):
+### 1. 프로젝트 연결 (프로젝트마다 1회)
+
+`vg`를 쓰고 싶은 프로젝트 루트에서 `vg setup`을 실행합니다(Claude Code가 기본 연결되므로 `--claude` 옵션은 필요 없습니다):
 
 ```sh
-vg setup
+vg setup                         # Claude Code 연결 (기본, 개인 Solo 모드)
+vg setup --cursor                # Claude Code + Cursor 함께 연결
+vg setup --codex                 # Claude Code + Codex CLI 함께 연결
+vg setup --git-hooks             # push 전 자동 `vg verify` 훅(pre-push)도 함께 설치
 ```
 
-처음에는 솔로 모드로 동작해 개인 파일만 만들고 `git status`를 깨끗하게 유지합니다. 팀과 공유할 준비가 되면 `vg share`를 실행하고 `.vg`, `.claude/settings.json`, `.mcp.json`을 커밋하세요.
+처음에는 **Solo 모드**로 동작해 개인 파일만 만들고 `git status`를 깨끗하게 유지합니다. 팀과 공유할 준비가 되면 `vg share`를 실행하고 `.vg/`, `.claude/settings.json`, `.mcp.json`을 커밋하세요.
 
-2. **Claude Code 시작** 후 `vg` MCP 서버를 허용합니다. (Codex CLI는 `vg setup --codex`, Cursor는 `vg setup --cursor`를 사용합니다.)
+### 2. `vg` MCP 서버 허용
 
-3. **초기 온톨로지와 규칙을 에이전트에게 위임**합니다:
+프로젝트 폴더에서 Claude Code(또는 Cursor / Codex CLI)를 열고, 처음 뜨는 `vg` MCP 서버 허용 확인을 수락합니다.
+
+### 3. 온톨로지·규칙·스펙 등록
+
+에이전트에게 기존 문서와 코드 분석을 위임해 초기 온톨로지와 팀 규칙을 제안받습니다:
 
 ```text
-이 프로젝트의 문서와 코드를 분석해서 vg 초기 온톨로지(개체, 종류, 관계 스키마)와 팀 규칙을 제안해 줘.
+이 프로젝트의 문서와 코드를 분석해서 vg 초기 온톨로지(개체, 타입, 관계 규칙)와 팀 규칙을 제안해 줘.
 ```
 
 또는 평소 말로 규칙을 바로 등록합니다:
@@ -44,14 +53,17 @@ vg setup
 팀 규칙: main 브랜치에 force push 하지 않는다. 대신 pull request를 연다.
 ```
 
-사용자가 직접 말한 규칙은 즉시 적용되고, 에이전트가 제안한 항목은 승인 대기열(`vg review` 또는 대화 중 승인)을 거칩니다. 이후 금지된 명령은 실행 전에 차단되며, 코드나 테스트 파일을 열 때 관련된 규칙·사실·불변식·수용 기준이 자동으로 전달됩니다.
+- **직접 말한 규칙**은 즉시 적용됩니다.
+- **에이전트 제안**은 코딩 흐름을 끊지 않고 큐에 쌓입니다(턴 종료 시 비차단 1줄 요약 배너 표시 → PR 전 `vg review open` 또는 `vg review`에서 한 번에 승인·정리).
+- 이후 금지된 명령은 실행 전에 차단되며, 코드나 테스트 파일을 열 때 관련된 규칙·사실·불변식·수용 기준이 자동으로 전달됩니다.
 
-4. **언제든 검증하고 확인하기**:
+### 4. 언제든 열람·리뷰·검증하기
 
 ```sh
+vg review open           # 브라우저 편집 뷰어 열기 (중첩 스키마·사실·새 연결 그룹 일괄 정리·되돌리기)
+vg view --open           # 읽기 전용 단일 HTML 그래프 뷰어 열기
 vg verify                # 규칙·온톨로지·스펙을 코드와 대조해 검증
 vg why path/to/file:12   # 특정 파일이나 줄에 연결된 불변식·결정·사실 조회
-vg view --open           # 브라우저에서 지식 그래프 열람
 vg doctor                # 설치·규칙·훅·MCP 설정 진단
 ```
 
