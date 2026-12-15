@@ -171,6 +171,11 @@ fn prompt_records_the_prompt_and_reports_related_rules() {
 #[test]
 fn stop_announces_a_pending_proposal_once() {
     let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"block\"\n",
+    )
+    .unwrap();
     let proposal = json!({
         "id": "fridays", "created_at": 1, "announced": false,
         "item": { "kind": "fact", "fact": {
@@ -1597,4 +1602,38 @@ fn formatting_a_traced_symbol_keeps_pre_tool_hook_free_of_false_drift() {
     let out = find_additional_context(&open_file(dir.path(), "ast1", "src/pay.rs"));
     assert!(out.contains("decision D1"), "{out}");
     assert!(!out.contains(RECORDED_LINE), "{out}");
+}
+
+#[test]
+fn stop_mode_digest_is_default_non_blocking_and_off_stays_silent() {
+    let dir = make_project();
+    let proposal = json!({
+        "id": "fridays", "created_at": 1, "announced": false,
+        "item": { "kind": "fact", "fact": {
+            "id": "fridays", "statement": "No deploys on Fridays",
+            "evidence": { "source": { "kind": "document", "path": "ops.md" }, "quote": "no deploys on Fridays" }
+        } }
+    });
+    std::fs::write(
+        dir.path().join(".vg/ontology/proposed/fridays.json"),
+        proposal.to_string(),
+    )
+    .unwrap();
+
+    let input = json!({ "session_id": "s1", "stop_hook_active": false });
+    let digest: Value = serde_json::from_str(&run_hook(dir.path(), "stop", &input)).unwrap();
+    assert!(digest.get("decision").is_none(), "{digest}");
+    let notice = digest["systemMessage"].as_str().unwrap();
+    assert!(notice.contains("1 proposal(s)"), "{notice}");
+    assert!(notice.contains("vg review open"), "{notice}");
+
+    assert!(run_hook(dir.path(), "stop", &input).trim().is_empty());
+
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"off\"\n",
+    )
+    .unwrap();
+    let off_input = json!({ "session_id": "s2", "stop_hook_active": false });
+    assert!(run_hook(dir.path(), "stop", &off_input).trim().is_empty());
 }

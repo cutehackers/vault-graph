@@ -242,6 +242,11 @@ fn utility_and_shared_targets_appear_at_bottom_of_review() {
     run_git(root, &["init", "-q", "-b", "main"]);
     let store = Store::open(root);
     store.init(Sharing::Team).unwrap();
+    write_file(
+        root,
+        ".vg/config.toml",
+        "[new_links]\nauto_detail_low_priority = false\n",
+    );
     let service = publish_kind(&store, "service");
     let store_kind = publish_kind(&store, "store");
     let utility = publish_kind(&store, "utility");
@@ -374,5 +379,130 @@ fn forbidden_link_fails_verify_even_when_internal_utility_or_settled_as_detail()
         !root.join(".vg/cache/verified-commit").exists(),
         "{}",
         run.out
+    );
+}
+
+#[test]
+fn low_priority_auto_hides_by_default_and_inside_frame_folds_when_opted_in_while_forbidden_still_fails()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    run_git(root, &["init", "-q", "-b", "main"]);
+    let store = Store::open(root);
+    store.init(Sharing::Team).unwrap();
+    let service = publish_kind(&store, "service");
+    let store_kind = publish_kind(&store, "store");
+    let utility = publish_kind(&store, "utility");
+    store
+        .publish_relation_schema(&Published::wrap_original(
+            RelationSchema::make("reads", &service, &store_kind).unwrap(),
+        ))
+        .unwrap();
+    let mut forbidden = RelationSchema::make("calls", &store_kind, &service).unwrap();
+    forbidden.forbidden = true;
+    store
+        .publish_relation_schema(&Published::wrap_original(forbidden))
+        .unwrap();
+    publish_entity(&store, "환불", vec![service], Vec::new());
+    publish_entity(&store, "원장", vec![store_kind], Vec::new());
+    publish_entity(&store, "포맷", vec![utility], Vec::new());
+    write_file(
+        root,
+        ".vg/ontology/concepts",
+        "환불: src/refund.rs\n원장: src/ledger.rs\n포맷: src/fmt.rs\n",
+    );
+    write_file(
+        root,
+        "src/lib.rs",
+        "pub mod fmt;\npub mod ledger;\npub mod refund;\n",
+    );
+    write_file(root, "src/refund.rs", "pub fn run() {}\n");
+    write_file(root, "src/ledger.rs", "pub fn record() {}\n");
+    write_file(root, "src/fmt.rs", "pub fn format_money() {}\n");
+    let spec = json!({
+        "format": 1,
+        "spec": "2026-12-15-policy",
+        "file": "docs/specs/policy/spec.html",
+        "blocks": [{
+            "id": "D1",
+            "kind": "D",
+            "title": "refund entrypoint",
+            "text": "body",
+            "file": "docs/specs/policy/spec.html",
+            "line": 1,
+            "hash": "aa",
+            "fields": [{ "name": "at", "value": "src/refund.rs#run", "line": 2 }]
+        }]
+    });
+    write_file(root, "spec.json", &spec.to_string());
+    let imported = run_vg(root, &["intent", "import", "spec.json"]);
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    std::fs::remove_file(root.join("spec.json")).unwrap();
+    commit_all(root);
+
+    run_git(root, &["checkout", "-q", "-b", "feature"]);
+    write_file(
+        root,
+        "src/refund.rs",
+        "use crate::ledger::record;\nuse crate::fmt::format_money;\npub fn run() { record(); format_money(); }\n",
+    );
+    commit_all(root);
+
+    let default_run = run_vg(root, &["new-links"]);
+    assert_eq!(
+        default_run.code,
+        Some(0),
+        "{}{}",
+        default_run.out,
+        default_run.err
+    );
+    assert!(
+        default_run.out.contains("환불 -> 원장"),
+        "{}",
+        default_run.out
+    );
+    assert!(
+        !default_run.out.contains("환불 -> 포맷"),
+        "utility target should auto-hide by default: {}",
+        default_run.out
+    );
+
+    write_file(
+        root,
+        ".vg/config.toml",
+        "[new_links]\nauto_detail_inside_frame = true\nauto_detail_low_priority = true\n",
+    );
+    let folded_run = run_vg(root, &["new-links"]);
+    assert_eq!(
+        folded_run.code,
+        Some(0),
+        "{}{}",
+        folded_run.out,
+        folded_run.err
+    );
+    assert!(
+        !folded_run.out.contains("환불 -> 원장"),
+        "inside-frame link should fold when opted in: {}",
+        folded_run.out
+    );
+
+    write_file(
+        root,
+        "src/ledger.rs",
+        "use crate::refund::run;\npub fn record() { run(); }\n",
+    );
+    commit_all(root);
+    let verify_run = run_vg(root, &["verify"]);
+    assert_eq!(
+        verify_run.code,
+        Some(1),
+        "forbidden link must still fail verify: {}{}",
+        verify_run.out,
+        verify_run.err
+    );
+    assert!(
+        verify_run.out.contains("Forbidden link"),
+        "{}",
+        verify_run.out
     );
 }

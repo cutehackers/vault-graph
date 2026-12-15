@@ -716,3 +716,36 @@ fn doctor_tells_drift_in_one_warning_with_the_first_three_and_fails_nothing_more
     assert_ne!(warned, warned_before, "{}", run.out);
     assert_eq!(read_trace_folder(dir.path()), before);
 }
+
+#[test]
+fn setup_git_hooks_installs_idempotent_pre_push_hook_preserving_existing_hook() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let status = Command::new("git")
+        .args(["init", "-q", "-b", "main"])
+        .current_dir(root)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let hook = root.join(".git/hooks/pre-push");
+    std::fs::write(&hook, "#!/bin/sh\necho existing-hook\n").unwrap();
+
+    let first = run_vg(root, &["setup", "--git-hooks"], "");
+    assert!(first.ok, "{}{}", first.out, first.err);
+    assert!(first.out.contains("git hook:"), "{}", first.out);
+    let content_first = std::fs::read_to_string(&hook).unwrap();
+    assert!(
+        content_first.contains("echo existing-hook"),
+        "{content_first}"
+    );
+    assert!(
+        content_first.contains("vg verify || exit 1"),
+        "{content_first}"
+    );
+
+    let second = run_vg(root, &["setup", "--git-hooks"], "");
+    assert!(second.ok, "{}{}", second.out, second.err);
+    let content_second = std::fs::read_to_string(&hook).unwrap();
+    assert_eq!(content_second, content_first);
+}

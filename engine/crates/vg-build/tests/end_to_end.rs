@@ -5,9 +5,9 @@ use vg_build::{
     RuleEdit, RuleTester, StateOutcome, Stated, approve, edit_rule, propose, retire_rule, state,
 };
 use vg_model::{
-    ActionDefinition, Approval, Approver, ConstraintKind, EntityId, GateSection, KindId,
+    ActionDefinition, Approval, Approver, ConstraintKind, EntityId, GateSection, Kind, KindId,
     ProposalSubmission, ProposedEntity, ProposedFact, ProposedKind, ProposedMerge,
-    ProposedRelation, Rule, RuleDraft, ToolCall, export_turtle,
+    ProposedRelation, Published, RelationSchema, Rule, RuleDraft, ToolCall, export_turtle,
 };
 use vg_store::{GraphIndex as _, PromptRecord, Sharing, Store};
 use vg_verify::Gate;
@@ -862,4 +862,136 @@ fn propose_and_approve_keep_file_anchor_and_symbol_anchor_entities_distinct() {
     let ontology = store.load().unwrap();
     assert_eq!(ontology.list_active_entities().count(), 2);
     assert_eq!(ontology.facts.len(), 1);
+}
+
+#[test]
+fn risk_tiered_auto_publish_publishes_grounded_entities_and_fitting_facts_while_queuing_blocking_items()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path());
+    store.init(Sharing::Team).unwrap();
+    let service = KindId::make("service").unwrap();
+    let db = KindId::make("database").unwrap();
+    store
+        .publish_kind(&Published::wrap_original(Kind {
+            id: service.clone(),
+            label: "service".into(),
+            description: "Backend service".into(),
+            parent: None,
+        }))
+        .unwrap();
+    store
+        .publish_kind(&Published::wrap_original(Kind {
+            id: db.clone(),
+            label: "database".into(),
+            description: "Database".into(),
+            parent: None,
+        }))
+        .unwrap();
+    store
+        .publish_relation_schema(&Published::wrap_original(
+            RelationSchema::make("writes to", &service, &db).unwrap(),
+        ))
+        .unwrap();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[review]\nauto_publish_grounded_entities = true\nauto_publish_fitting_facts = true\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.path().join("docs")).unwrap();
+    std::fs::write(
+        dir.path().join("docs/ops.md"),
+        "billing-service writes to billing-db.\nNever run dropdb billing-db.\nA standalone sentence fact.\n",
+    )
+    .unwrap();
+
+    let submission = ProposalSubmission {
+        kinds: vec![ProposedKind {
+            label: "cache".into(),
+            description: "Cache store".into(),
+            parent: None,
+            members: Vec::new(),
+        }],
+        relations: vec![ProposedRelation {
+            predicate: "depends on".into(),
+            from: "database".into(),
+            to: "service".into(),
+            inverse: None,
+            forbidden: true,
+            description: "DB must not depend on service".into(),
+        }],
+        entities: vec![
+            ProposedEntity {
+                label: "billing-service".into(),
+                aliases: Vec::new(),
+                kinds: vec!["service".into()],
+                anchors: Vec::new(),
+                source_path: "docs/ops.md".into(),
+                quote: "billing-service writes to billing-db.".into(),
+            },
+            ProposedEntity {
+                label: "billing-db".into(),
+                aliases: Vec::new(),
+                kinds: vec!["database".into()],
+                anchors: Vec::new(),
+                source_path: "docs/ops.md".into(),
+                quote: "billing-service writes to billing-db.".into(),
+            },
+        ],
+        facts: vec![
+            ProposedFact {
+                statement: "billing-service writes to billing-db.".into(),
+                subject: Some("billing-service".into()),
+                predicate: Some("writes to".into()),
+                object: Some("billing-db".into()),
+                source_path: "docs/ops.md".into(),
+                quote: "billing-service writes to billing-db.".into(),
+            },
+            ProposedFact {
+                statement: "A standalone sentence fact.".into(),
+                subject: None,
+                predicate: None,
+                object: None,
+                source_path: "docs/ops.md".into(),
+                quote: "A standalone sentence fact.".into(),
+            },
+        ],
+        rules: vec![RuleDraft {
+            statement: "Never run dropdb billing-db.".into(),
+            quote: "Never run dropdb billing-db.".into(),
+            source_path: "docs/ops.md".into(),
+            action_name: "dropdb".into(),
+            tool: "Bash".into(),
+            field: "command".into(),
+            pattern: r"dropdb\s+(?P<target>\S+)".into(),
+            constraint: ConstraintKind::ParamNotIn,
+            param: "target".into(),
+            values: vec!["billing-db".into()],
+            predicate: String::new(),
+            target: String::new(),
+            blocked_example: "dropdb billing-db".into(),
+            allowed_example: "dropdb scratch-db".into(),
+            alternative: "Use migrations".into(),
+            anywhere: false,
+        }],
+        merges: Vec::new(),
+    };
+
+    let report = propose(&store, dir.path(), submission, &VerifyTester).unwrap();
+    assert!(report.rejected.is_empty(), "{:?}", report.rejected);
+    assert_eq!(
+        report.auto_published.len(),
+        3,
+        "{:?}",
+        report.auto_published
+    );
+    assert_eq!(report.queued.len(), 4, "{:?}", report.queued);
+
+    let ontology = store.load().unwrap();
+    assert_eq!(ontology.list_active_entities().count(), 2);
+    assert_eq!(ontology.facts.len(), 1);
+    assert!(!ontology.facts[0].confirmed);
+    assert!(ontology.rules.is_empty());
+    assert_eq!(ontology.relation_schemas.len(), 1);
+    assert_eq!(ontology.kinds.len(), 2);
 }

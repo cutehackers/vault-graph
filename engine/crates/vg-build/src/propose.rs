@@ -2,10 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
 
 use vg_model::{
-    Basis, Entity, EntityId, Evidence, Fact, Kind, KindId, Proposal, ProposalId, ProposalItem,
-    ProposalSubmission, RelationSchema, Source, Triple, fold_name, normalize_anchor,
+    Basis, CodeVerified, Entity, EntityId, Evidence, Fact, Kind, KindId, Proposal, ProposalId,
+    ProposalItem, ProposalSubmission, Published, RelationSchema, Source, Triple, fold_name,
+    normalize_anchor,
 };
-use vg_store::{Ontology, Store, format_date, read_clock};
+use vg_store::{FrameVerdict, Ontology, Store, format_date, read_clock};
 
 use crate::filter::{
     RuleTester, is_code_line, is_grounded, is_heading, test_rule_on_examples, validate_rule,
@@ -17,6 +18,7 @@ use crate::{BuildError, Rejected};
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ProposalReport {
     pub queued: Vec<(ProposalId, String)>,
+    pub auto_published: Vec<(String, String)>,
     pub rejected: Vec<Rejected>,
 }
 
@@ -156,11 +158,15 @@ pub fn propose(
     tester: &dyn RuleTester,
 ) -> Result<ProposalReport, BuildError> {
     let ontology = store.load()?;
+    let review_config = store.read_config()?.review;
     let rejected_history = replay_rejections(store)?;
     let mut report = ProposalReport::default();
 
-    let mut known_kinds: BTreeSet<KindId> =
+    let published_kinds: BTreeSet<KindId> =
         ontology.kinds.iter().map(|kind| kind.id.clone()).collect();
+    let mut published_ontology = ontology.clone();
+    let mut auto_published_any = false;
+    let mut known_kinds = published_kinds.clone();
     let mut parent_graph: BTreeMap<KindId, Option<KindId>> = ontology
         .kinds
         .iter()
@@ -437,6 +443,30 @@ pub fn propose(
     }
 
     for entity in accepted_entities {
+        let can_auto_publish = review_config.auto_publish_grounded_entities
+            && entity
+                .kinds
+                .iter()
+                .all(|kind| published_kinds.contains(kind));
+        if can_auto_publish {
+            store.publish_entity(&Published::wrap_verified(
+                entity.clone(),
+                CodeVerified::make_by_filter(),
+            ))?;
+            merge_entity_into_preview(&mut published_ontology, &entity);
+            log(
+                store,
+                "auto_published",
+                "entity",
+                entity.id.read_text(),
+                "review_policy",
+            )?;
+            report
+                .auto_published
+                .push((entity.id.to_string(), format!("entity: {}", entity.label)));
+            auto_published_any = true;
+            continue;
+        }
         let proposal_id = ProposalId::make(&format!("entity {}", entity.id))?;
         let proposal = Proposal {
             id: proposal_id.clone(),
@@ -563,6 +593,31 @@ pub fn propose(
             continue;
         }
         preview_ontology.facts.push(fact.clone());
+        let can_auto_publish = review_config.auto_publish_fitting_facts
+            && fact.triple.as_ref().is_some_and(|triple| {
+                published_ontology.find_entity(&triple.subject).is_some()
+                    && published_ontology.find_entity(&triple.object).is_some()
+                    && published_ontology.check_against_frame(triple) == FrameVerdict::Fits
+            });
+        if can_auto_publish {
+            store.publish_fact(&Published::wrap_verified(
+                fact.clone(),
+                CodeVerified::make_by_filter(),
+            ))?;
+            published_ontology.facts.push(fact.clone());
+            log(
+                store,
+                "auto_published",
+                "fact",
+                fact.id.read_text(),
+                "review_policy",
+            )?;
+            report
+                .auto_published
+                .push((fact.id.to_string(), format!("fact: {}", fact.statement)));
+            auto_published_any = true;
+            continue;
+        }
         let proposal_id = ProposalId::make(&format!("fact {}", fact.id))?;
         let proposal = Proposal {
             id: proposal_id.clone(),
@@ -691,6 +746,10 @@ pub fn propose(
             "agent_proposed",
         )?;
         report.queued.push((proposal_id, summary));
+    }
+
+    if auto_published_any {
+        vg_reason::compile_store(store)?;
     }
 
     Ok(report)

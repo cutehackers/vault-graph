@@ -7,8 +7,9 @@ use vg_build::{NewLinkAnswer, Recorded};
 use vg_model::{Approver, BlockKind, Judgment, SettledLinks, SpecBlock, SpecExport, SpecField};
 use vg_store::{Ontology, Store, format_date, read_clock};
 use vg_verify::{
-    FrameFit, NewLink, NewLinkReview, ProjectState, ScipIndex, check_relations,
-    list_new_link_review_with_files, list_new_link_review_with_scope, scan_new_links_with_scip,
+    FrameFit, NewLink, NewLinkPolicy, NewLinkReview, ProjectState, ScipIndex, check_relations,
+    list_new_link_review_with_files, list_new_link_review_with_policy,
+    list_new_link_review_with_scope, scan_new_links_with_scip,
 };
 
 use crate::NewLinksAction;
@@ -357,7 +358,12 @@ pub(crate) fn review_new_links(
     let settled = vg_build::read_settled_links(store)?;
     let layer = store.read_intent_layer()?;
     let map = store.read_concept_map()?;
-    Ok(list_new_link_review_with_scope(
+    let config = store.read_config()?.new_links;
+    let policy = NewLinkPolicy {
+        auto_detail_inside_frame: config.auto_detail_inside_frame,
+        auto_detail_low_priority: config.auto_detail_low_priority,
+    };
+    Ok(list_new_link_review_with_policy(
         links,
         &ontology,
         &settled,
@@ -365,6 +371,7 @@ pub(crate) fn review_new_links(
         &map,
         &|name| is_project_file(store, name),
         internal,
+        policy,
     ))
 }
 

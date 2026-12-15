@@ -4,17 +4,65 @@ use serde::{Deserialize, Serialize};
 
 use crate::StoreError;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopMode {
+    Block,
+    #[default]
+    Digest,
+    Off,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HooksConfig {
     pub remind_to_record: bool,
+    pub stop_mode: StopMode,
 }
 
 impl Default for HooksConfig {
     fn default() -> Self {
         Self {
             remind_to_record: true,
+            stop_mode: StopMode::Digest,
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReviewConfig {
+    pub auto_publish_grounded_entities: bool,
+    pub auto_publish_fitting_facts: bool,
+}
+
+impl ReviewConfig {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        !self.auto_publish_grounded_entities && !self.auto_publish_fitting_facts
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NewLinksConfig {
+    pub auto_detail_inside_frame: bool,
+    pub auto_detail_low_priority: bool,
+}
+
+impl Default for NewLinksConfig {
+    fn default() -> Self {
+        Self {
+            auto_detail_inside_frame: false,
+            auto_detail_low_priority: true,
+        }
+    }
+}
+
+impl NewLinksConfig {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        !self.auto_detail_inside_frame && self.auto_detail_low_priority
     }
 }
 
@@ -36,6 +84,10 @@ impl TraceConfig {
 #[serde(default)]
 pub struct Config {
     pub hooks: HooksConfig,
+    #[serde(skip_serializing_if = "ReviewConfig::is_default")]
+    pub review: ReviewConfig,
+    #[serde(skip_serializing_if = "NewLinksConfig::is_default")]
+    pub new_links: NewLinksConfig,
     #[serde(skip_serializing_if = "TraceConfig::is_unset")]
     pub trace: TraceConfig,
 }

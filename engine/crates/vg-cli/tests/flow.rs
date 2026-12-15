@@ -605,6 +605,11 @@ fn a_call_can_be_allowed_once_before_it_was_ever_tried() {
 #[test]
 fn the_stop_hook_asks_once_per_session_and_never_again() {
     let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"block\"\n",
+    )
+    .unwrap();
     let store = Store::open(dir.path());
     let action = ActionDefinition {
         id: ActionId::make("npm publish").unwrap(),
@@ -689,6 +694,11 @@ fn the_stop_hook_asks_once_per_session_and_never_again() {
 #[test]
 fn a_rule_keeps_blocking_while_a_list_of_kinds_waits_without_an_answer() {
     let dir = make_project();
+    std::fs::write(
+        dir.path().join(".vg/config.toml"),
+        "[hooks]\nstop_mode = \"block\"\n",
+    )
+    .unwrap();
     publish_rule(dir.path(), "main");
     Store::open(dir.path())
         .save_proposal(&Proposal {
