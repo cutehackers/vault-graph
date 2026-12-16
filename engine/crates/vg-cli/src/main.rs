@@ -56,6 +56,9 @@ enum Command {
         )]
         absolute: bool,
         #[arg(long)]
+        #[arg(help = "Connect this project to Claude Code (enabled by default)")]
+        claude: bool,
+        #[arg(long)]
         #[arg(
             help = "Also connect this project to Codex CLI: hooks in `.codex/hooks.json` and the MCP server in `.codex/config.toml`"
         )]
@@ -611,6 +614,7 @@ fn main() -> ExitCode {
         Command::Init => commands::init(cli.project.as_deref()),
         Command::Setup {
             absolute,
+            claude: _,
             codex,
             cursor,
             branch,

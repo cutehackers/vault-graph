@@ -749,3 +749,20 @@ fn setup_git_hooks_installs_idempotent_pre_push_hook_preserving_existing_hook() 
     let content_second = std::fs::read_to_string(&hook).unwrap();
     assert_eq!(content_second, content_first);
 }
+
+#[test]
+fn setup_accepts_explicit_claude_flag_with_git_hooks() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let status = Command::new("git")
+        .args(["init", "-q", "-b", "main"])
+        .current_dir(root)
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let result = run_vg(root, &["setup", "--claude", "--git-hooks"], "");
+    assert!(result.ok, "{}{}", result.out, result.err);
+    assert!(root.join(".claude/settings.local.json").exists());
+    assert!(root.join(".git/hooks/pre-push").exists());
+}

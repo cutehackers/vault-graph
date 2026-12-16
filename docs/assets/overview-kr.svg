@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 580" width="1120" height="580" role="img" aria-label="vault-graph 동작 구조">
+  <defs>
+    <linearGradient id="canvas-bg-kr" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b0f17"/>
+      <stop offset="60%" stop-color="#0e1523"/>
+      <stop offset="100%" stop-color="#0b101b"/>
+    </linearGradient>
+    <linearGradient id="core-stroke-kr" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <marker id="arrow-blue-kr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="arrow-green-kr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrow-red-kr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#f87171"/>
+    </marker>
+    <marker id="arrow-slate-kr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="1116" height="576" rx="18" fill="url(#canvas-bg-kr)" stroke="#25334a" stroke-width="1.5"/>
+
+  <g transform="translate(32, 26)">
+    <text x="0" y="22" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Segoe UI', sans-serif" font-size="18" font-weight="700" fill="#eef2f8">vault-graph (vg) 동작 구조</text>
+    <text x="0" y="42" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Segoe UI', sans-serif" font-size="12.5" fill="#9aa9c2">지식 추출은 코딩 에이전트에 위임하고, 순수 Rust 엔진이 사전 추론과 고속 검증을 결정론적으로 수행합니다.</text>
+
+    <g transform="translate(590, 4)">
+      <rect x="0" y="0" width="128" height="28" rx="14" fill="#0f2922" stroke="#1e5645" stroke-width="1"/>
+      <text x="64" y="18" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="11.5" font-weight="600" fill="#34d399">엔진 내 LLM 0회</text>
+
+      <rect x="138" y="0" width="114" height="28" rx="14" fill="#2a151b" stroke="#5b2530" stroke-width="1"/>
+      <text x="195" y="18" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="11.5" font-weight="600" fill="#f87171">~2.8 ms 차단</text>
+
+      <rect x="262" y="0" width="114" height="28" rx="14" fill="#13223b" stroke="#264575" stroke-width="1"/>
+      <text x="319" y="18" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="11.5" font-weight="600" fill="#60a5fa">~3.6 ms 주입</text>
+
+      <rect x="386" y="0" width="80" height="28" rx="14" fill="#1b1834" stroke="#3c3373" stroke-width="1"/>
+      <text x="426" y="18" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="11.5" font-weight="600" fill="#a78bfa">단일 바이너리</text>
+    </g>
+  </g>
+
+  <line x1="32" y1="84" x2="1088" y2="84" stroke="#1f2c40" stroke-width="1"/>
+
+  <g transform="translate(32, 102)">
+    <text x="4" y="14" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#6f809c">1. 지식 입력 (INPUT)</text>
+
+    <rect x="0" y="28" width="262" height="106" rx="12" fill="#111827" stroke="#25334a" stroke-width="1.2"/>
+    <rect x="14" y="42" width="72" height="20" rx="5" fill="#13223b" stroke="#264575" stroke-width="1"/>
+    <text x="50" y="56" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5" font-weight="600" fill="#60a5fa">vg_state</text>
+    <text x="96" y="56" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="13.5" font-weight="700" fill="#eef2f8">직접 말한 규칙·사실</text>
+    <text x="14" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#9aa9c2">대화 중 선언한 규칙과 사실을</text>
+    <text x="14" y="97" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#9aa9c2">프롬프트 원문 인용과 함께 기록</text>
+    <text x="14" y="120" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="10.5" font-weight="600" fill="#34d399">즉시 반영</text>
+
+    <rect x="0" y="150" width="262" height="114" rx="12" fill="#111827" stroke="#25334a" stroke-width="1.2"/>
+    <rect x="14" y="164" width="82" height="20" rx="5" fill="#2c2312" stroke="#5e471b" stroke-width="1"/>
+    <text x="55" y="178" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5" font-weight="600" fill="#fbbf24">vg_propose</text>
+    <text x="106" y="178" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="13.5" font-weight="700" fill="#eef2f8">에이전트 제안</text>
+    <text x="14" y="202" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#9aa9c2">코딩 에이전트가 문서·코드에서</text>
+    <text x="14" y="219" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#9aa9c2">개체·타입·사실·규칙을 구조화 제안</text>
+    <text x="14" y="244" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="10.5" font-weight="600" fill="#fbbf24">원문 검증 + 사람 승인 전엔 차단 불가</text>
+
+    <rect x="0" y="280" width="262" height="110" rx="12" fill="#111827" stroke="#25334a" stroke-width="1.2"/>
+    <rect x="14" y="294" width="80" height="20" rx="5" fill="#1b1834" stroke="#3c3373" stroke-width="1"/>
+    <text x="54" y="308" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5" font-weight="600" fill="#a78bfa">vg intent</text>
+    <text x="104" y="308" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="13.5" font-weight="700" fill="#eef2f8">설계 스펙 &amp; Vault</text>
+    <text x="14" y="332" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#9aa9c2">승인된 불변식·결정·테스트 수용 기준,</text>
+    <text x="14" y="349" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#9aa9c2">읽기 전용 Vault 의사결정 노트</text>
+    <text x="14" y="374" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="10.5" font-weight="600" fill="#a78bfa">파일·심볼 앵커 자동 연결</text>
+  </g>
+
+  <g stroke="#64748b" stroke-width="1.8" fill="none">
+    <path d="M 294 184 L 344 184" marker-end="url(#arrow-slate-kr)"/>
+    <path d="M 294 308 L 318 308 L 318 218 L 344 218" marker-end="url(#arrow-slate-kr)"/>
+    <path d="M 294 436 L 326 436 L 326 248 L 344 248" marker-end="url(#arrow-slate-kr)"/>
+  </g>
+
+  <g transform="translate(346, 102)">
+    <text x="4" y="14" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#6f809c">2. 결정론적 엔진 코어 (.vg/)</text>
+
+    <rect x="0" y="28" width="356" height="362" rx="14" fill="#101827" stroke="url(#core-stroke-kr)" stroke-width="1.6"/>
+
+    <rect x="16" y="44" width="324" height="128" rx="10" fill="#151e2e" stroke="#2b3d59" stroke-width="1"/>
+    <text x="30" y="66" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="13.5" font-weight="700" fill="#eef2f8">Git 친화적 텍스트 원본</text>
+    <text x="236" y="66" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11" fill="#60a5fa">.vg/ontology/</text>
+
+    <g font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11">
+      <rect x="30" y="78" width="142" height="24" rx="5" fill="#0d1421" stroke="#25334a"/>
+      <text x="40" y="94" fill="#a78bfa">frame.toml</text>
+      <text x="118" y="94" fill="#6f809c" font-size="10">스키마</text>
+
+      <rect x="182" y="78" width="144" height="24" rx="5" fill="#0d1421" stroke="#25334a"/>
+      <text x="192" y="94" fill="#f87171">rules.jsonl</text>
+      <text x="278" y="94" fill="#6f809c" font-size="10">규칙</text>
+
+      <rect x="30" y="108" width="142" height="24" rx="5" fill="#0d1421" stroke="#25334a"/>
+      <text x="40" y="124" fill="#60a5fa">entities · facts</text>
+
+      <rect x="182" y="108" width="144" height="24" rx="5" fill="#0d1421" stroke="#25334a"/>
+      <text x="192" y="124" fill="#34d399">intent/*.json</text>
+    </g>
+    <text x="30" y="156" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="11.5" fill="#9aa9c2">코드처럼 PR에서 diff 리뷰하고 충돌 없이 병합</text>
+
+    <line x1="178" y1="172" x2="178" y2="220" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green-kr)"/>
+    <rect x="44" y="182" width="268" height="26" rx="13" fill="#0f2922" stroke="#1e5645" stroke-width="1"/>
+    <text x="178" y="199" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="11.5" font-weight="600" fill="#34d399">순수 Rust 사전 추론기 (계층 · 역관계 계산)</text>
+
+    <rect x="16" y="230" width="324" height="144" rx="10" fill="#151e2e" stroke="#2b3d59" stroke-width="1"/>
+    <text x="30" y="252" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="13.5" font-weight="700" fill="#eef2f8">4구역 바이너리 인덱스</text>
+    <text x="218" y="252" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11" fill="#34d399">cache/graph.idx</text>
+
+    <g transform="translate(30, 266)">
+      <rect x="0" y="0" width="144" height="40" rx="7" fill="#23141a" stroke="#5b2530"/>
+      <text x="10" y="17" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11.5" font-weight="700" fill="#f87171">gate</text>
+      <text x="10" y="32" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#9aa9c2">규칙·타입 계층</text>
+
+      <rect x="152" y="0" width="144" height="40" rx="7" fill="#13223b" stroke="#264575"/>
+      <text x="162" y="17" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11.5" font-weight="700" fill="#60a5fa">route</text>
+      <text x="162" y="32" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#9aa9c2">파일·테스트 경로</text>
+
+      <rect x="0" y="48" width="144" height="40" rx="7" fill="#13223b" stroke="#264575"/>
+      <text x="10" y="65" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11.5" font-weight="700" fill="#60a5fa">bundles</text>
+      <text x="10" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#9aa9c2">필요 구역만 즉시 읽기</text>
+
+      <rect x="152" y="48" width="144" height="40" rx="7" fill="#1b1834" stroke="#3c3373"/>
+      <text x="162" y="65" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="11.5" font-weight="700" fill="#a78bfa">memory</text>
+      <text x="162" y="80" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#9aa9c2">전체 그래프·Vault</text>
+    </g>
+  </g>
+
+  <g stroke-width="2" fill="none">
+    <path d="M 702 384 L 732 384 L 732 184 L 768 184" stroke="#f87171" marker-end="url(#arrow-red-kr)"/>
+    <path d="M 702 412 L 742 412 L 742 308 L 768 308" stroke="#60a5fa" marker-end="url(#arrow-blue-kr)"/>
+    <path d="M 702 440 L 768 440" stroke="#34d399" marker-end="url(#arrow-green-kr)"/>
+  </g>
+
+  <g transform="translate(770, 102)">
+    <text x="4" y="14" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#6f809c">3. 실시간 차단 · 맥락 주입 · 정적 검증</text>
+
+    <rect x="0" y="28" width="318" height="106" rx="12" fill="#171219" stroke="#5b2530" stroke-width="1.3"/>
+    <text x="16" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="14" font-weight="700" fill="#f87171">실행 전 즉시 차단</text>
+    <rect x="228" y="37" width="76" height="20" rx="5" fill="#2a151b" stroke="#5b2530"/>
+    <text x="266" y="51" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5" font-weight="600" fill="#f87171">PreToolUse</text>
+    <text x="16" y="75" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#d0dae8">Bash AST + 개체 타입·관계 규칙으로</text>
+    <text x="16" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#d0dae8">금지된 명령을 실행 직전에 차단</text>
+    <text x="16" y="117" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="10.5" fill="#9aa9c2">gate 구역만 탐색 · 단순 문자열 언급은 안전 통과</text>
+
+    <rect x="0" y="150" width="318" height="114" rx="12" fill="#101a2c" stroke="#264575" stroke-width="1.3"/>
+    <text x="16" y="174" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="14" font-weight="700" fill="#60a5fa">적시 맥락 자동 주입</text>
+    <rect x="216" y="159" width="88" height="20" rx="5" fill="#13223b" stroke="#264575"/>
+    <text x="260" y="173" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5" font-weight="600" fill="#60a5fa">Hooks · MCP</text>
+    <text x="16" y="197" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#d0dae8">질문·파일·테스트를 열 때 관련된</text>
+    <text x="16" y="214" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#d0dae8">사실·불변식·결정·수용 기준을 자동 전달</text>
+    <text x="16" y="239" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5" fill="#9aa9c2">route + bundles · vg why · vg_query</text>
+
+    <rect x="0" y="280" width="318" height="110" rx="12" fill="#0f1e1b" stroke="#1e5645" stroke-width="1.3"/>
+    <text x="16" y="304" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="14" font-weight="700" fill="#34d399">정적 코드 검증 &amp; PR 리뷰</text>
+    <rect x="218" y="289" width="86" height="20" rx="5" fill="#0f2922" stroke="#1e5645"/>
+    <text x="261" y="303" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5" font-weight="600" fill="#34d399">CI · pre-push</text>
+    <text x="16" y="327" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#d0dae8">AST / 선택적 .scip + JUnit으로 스펙 준수,</text>
+    <text x="16" y="344" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#d0dae8">금지 의존성·이탈 감지 + 브라우저 일괄 리뷰</text>
+    <text x="16" y="369" font-family="ui-monospace, 'SF Mono', Menlo, monospace" font-size="10.5" fill="#9aa9c2">vg verify · vg diff · vg review open</text>
+  </g>
+
+  <rect x="32" y="514" width="1056" height="40" rx="10" fill="#111827" stroke="#25334a" stroke-width="1"/>
+  <text x="560" y="538" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif" font-size="12" fill="#9aa9c2">
+    <tspan font-weight="700" fill="#eef2f8">Claude Code</tspan> · <tspan font-weight="700" fill="#eef2f8">Cursor</tspan> · <tspan font-weight="700" fill="#eef2f8">Codex CLI</tspan> 지원   |   코딩 중 방해 없는 1줄 요약   |   파일 손상 시 안전 통과(fail-open)
+  </text>
+</svg>
