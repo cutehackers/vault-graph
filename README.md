@@ -1,14 +1,51 @@
-# vault-graph
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.svg">
+    <img alt="vault-graph" src="docs/assets/logo-light.svg" width="440">
+  </picture>
+</p>
 
-English | [한국어](README-kr.md)
+<p align="center">
+  English | <a href="README-kr.md">한국어</a>
+</p>
 
-`vg` keeps a project's ontology (entities, kinds, relation schemas, facts), rules, and design specs in one deterministic knowledge graph and connects it to your coding agent (Claude Code, Codex CLI, or Cursor). It blocks tool calls that break a rule before they run, injects the right rules, facts, and spec promises when you prompt or open a file, and verifies code against approved specs.
+<p align="center">
+  <strong>A deterministic knowledge &amp; guardrail engine for coding agents.</strong><br>
+  Enforce team rules before commands run, inject anchored design context as files open, and verify code against specs — in milliseconds, with zero LLM calls inside the engine.
+</p>
 
-- **Zero model calls in the engine.** Your coding agent extracts and proposes knowledge; `vg` verifies, pre-reasons, and checks deterministically (~5 ms per tool call).
-- **Only rules block.** Facts and specs inform. Agent-proposed items block nothing until a person approves them.
-- **Git-native text originals.** Rules, entities, facts, schemas, and specs live in `.vg/ontology/` (`frame.toml`, `*.jsonl`, `intent/*.json`) and are reviewed and merged like code.
+---
 
-## One-shot install (once per machine)
+## How it works
+
+<p align="center">
+  <img alt="How vault-graph works" src="docs/assets/overview.svg" width="100%">
+</p>
+
+- **Zero model calls in the engine**: Your coding agent proposes structured knowledge via `vg_propose`; `vg` runs deterministic quote grounding, frame checks, pre-reasoning, and index compilation.
+- **Only approved rules block**: Facts and specs inform and never halt a tool call. Agent-proposed rules block nothing until a person approves them.
+- **Git-native originals**: Human-readable files under `.vg/ontology/` (`frame.toml`, `*.jsonl`, `intent/*.json`) compile into a fast 4-section binary cache (`.vg/cache/graph.idx`) that is always safe to delete and rebuild.
+
+## Where vault-graph fits
+
+Tools like **`CLAUDE.md`**, **`CodeGraph`**, and **`Graphify`** are well-established and solve real problems very well — `CodeGraph` excels at fast symbol-level code navigation and token reduction, and `Graphify` excels at turning mixed code and docs into rich explorable context graphs.
+
+**`vault-graph` occupies a different, complementary slot: a deterministic verification and enforcement engine.** It delegates unstructured extraction to your coding agent, then compiles human-approved knowledge into a pure-Rust binary index to enforce rules and verify code in milliseconds — with identical output for the same input every time.
+
+| Focus | `CLAUDE.md` / rules files | `CodeGraph` | `Graphify` | **`vault-graph (vg)`** |
+| --- | --- | --- | --- | --- |
+| **Primary strength** | Zero-setup prompt guidance | Fast AST code navigation &amp; token savings | Mixed code + doc knowledge exploration | **Deterministic rule enforcement &amp; spec verification** |
+| **Engine LLM calls** | None | None | Used for doc/semantic graph | **0** (extraction delegated to your coding agent) |
+| **Pre-execution blocking** | Prompt instruction | — | — | **Bash AST + entity kind/relation gate (~2.8 ms)** |
+| **Context delivery** | Loaded with prompt | On-demand MCP query | On-demand MCP / report | **Automatic hook injection on file/test open (~3.6 ms)** |
+| **Human approval gate** | Manual text edits | Deterministic AST | `EXTRACTED` / `INFERRED` graph | **Quote-checked proposals; nothing blocks until approved** |
+| **Code-vs-spec checks** | — | Impact / caller lookup | Structural graph queries | **`vg verify` / `pre-push` (AST, optional `.scip`, JUnit, drift)** |
+| **Team workflow** | Markdown diff | Local index | Generated graph files | **Git-native `.vg/ontology/` text + `vg diff` PR review** |
+
+You can use `vg` on its own or alongside a code-navigation graph tool: let navigation tools help the agent explore *what the code is*, and let `vg` deterministically enforce *what the team decided it must (and must not) do*.
+
+## Install
 
 Install the single `vg` binary (CLI + built-in MCP server) into `~/.local/bin`:
 
@@ -16,32 +53,29 @@ Install the single `vg` binary (CLI + built-in MCP server) into `~/.local/bin`:
 curl -fsSL https://raw.githubusercontent.com/cutehackers/vault-graph/main/engine/install.sh | sh
 ```
 
-- **Apple Silicon Mac**: Downloads the latest `engine-v*` release binary and verifies its SHA-256 checksum.
-- **Linux / Intel Mac / pre-release** (or `VG_FROM_SOURCE=1`): Automatically falls back to building and installing from source with `cargo`.
-- Re-run the same command to update (or `cd engine && cargo xtask install` from a local clone).
+- **Apple Silicon Mac**: downloads the latest `engine-v*` release binary with SHA-256 verification.
+- **Linux / Intel Mac / pre-release** (or `VG_FROM_SOURCE=1`): automatically builds and installs from source via `cargo`.
+- Re-run the same command anytime to update (or `cd engine && cargo xtask install` from a local clone).
 
-## Start in 5 minutes
+## Setup
 
-### 1. Connect each project
+### 1. Connect a project
 
-Run `vg setup` at the root of any repository where you want to use `vg` (Claude Code is connected by default — no `--claude` flag needed):
+Run `vg setup` at the root of any repository (Claude Code is connected by default):
 
 ```sh
-vg setup                         # Claude Code (default, solo mode)
-vg setup --cursor                # Claude Code + Cursor
-vg setup --codex                 # Claude Code + Codex CLI
-vg setup --git-hooks             # Also install a non-destructive pre-push `vg verify` hook
+vg setup                        # Claude Code (default, solo mode — git status stays clean)
+vg setup --cursor               # Claude Code + Cursor
+vg setup --codex                # Claude Code + Codex CLI
+vg setup --claude --git-hooks   # Combine flags (Claude Code + pre-push `vg verify` hook)
+vg setup --cursor --git-hooks   # Combine flags (Claude Code + Cursor + pre-push hook)
 ```
 
-`vg setup` starts in **solo mode** (personal files only; `git status` stays clean). When ready to share with your team, run `vg share` and commit `.vg/`, `.claude/settings.json`, and `.mcp.json`.
+When you are ready to share rules and specs with your team, run `vg share` and commit `.vg/`, `.claude/settings.json`, and `.mcp.json`.
 
-### 2. Allow the `vg` MCP server
+### 2. Allow MCP & seed your first rules
 
-Open Claude Code (or Cursor / Codex CLI) in the repository and allow the `vg` MCP server when prompted.
-
-### 3. Add rules, ontology, and specs
-
-Ask your agent to bootstrap the project graph from existing docs and code:
+Open your coding agent in the project and allow the `vg` MCP server. Then either bootstrap from existing docs and code:
 
 ```text
 Analyze this project's docs and code, then propose the initial vg ontology (entities, kinds, relation schemas) and team rules.
@@ -53,18 +87,16 @@ Or state a rule directly in your own words:
 Team rule: never force push to main. Open a pull request instead.
 ```
 
-- **Direct user rules** take effect immediately.
-- **Agent proposals** wait for your approval without interrupting your coding turns (a quiet 1-line digest appears at turn end by default; review in bulk before a PR with `vg review open` or `vg review`).
-- From then on, forbidden commands are blocked before execution, and opening source or test files automatically surfaces relevant rules, facts, invariants, and acceptance criteria.
+- **Direct user rules** publish immediately.
+- **Agent proposals** never interrupt your coding turns (a quiet 1-line digest appears at turn end; review in bulk before a PR).
 
-### 4. Inspect, review, and verify anytime
+### 3. Daily commands
 
 ```sh
-vg review open           # open editable browser viewer (nested schema, facts, bulk new-links, undo)
-vg view --open           # open read-only standalone HTML graph viewer
-vg verify                # verify rules, ontology, and specs against code
-vg why path/to/file:12   # show invariants, decisions, and facts for a file or line
-vg doctor                # diagnose installation, rules, hooks, and MCP setup
+vg review open           # editable browser viewer (schema, facts, bulk new-links, undo)
+vg verify                # verify rules, specs, and forbidden dependencies against code
+vg why path/to/file:12   # inspect invariants, decisions, and facts anchored to a file or line
+vg doctor                # diagnose binary, hooks, MCP, and ontology health
 ```
 
 ## Documents
@@ -72,49 +104,22 @@ vg doctor                # diagnose installation, rules, hooks, and MCP setup
 | Document | For |
 | --- | --- |
 | [docs/guide/index.html](docs/guide/index.html) | Interactive 4-stage visual guide (offline HTML, Korean) |
-| [engine/docs/team.md](engine/docs/team.md) | A teammate working in a repository that uses `vg` |
-| [engine/docs/adopting.md](engine/docs/adopting.md) | The person who adds `vg` to a repository and maintains its ontology and rules |
-| [engine/ARCHITECTURE.md](engine/ARCHITECTURE.md) | How the engine is built |
-| [engine/docs/decisions/](engine/docs/decisions/) | Each decision, its reason, and the rejected alternatives |
-| [engine/docs/backlogs/](engine/docs/backlogs/) | What is decided and not built yet |
-| [engine/docs/verification.md](engine/docs/verification.md) | Measured times and what was checked in real sessions |
-| [docs/PUBLISH.md](docs/PUBLISH.md) | How a release is made |
+| [engine/docs/team.md](engine/docs/team.md) | Teammates working in a repository that uses `vg` |
+| [engine/docs/adopting.md](engine/docs/adopting.md) | Adopting `vg` and maintaining project ontology &amp; rules |
+| [engine/ARCHITECTURE.md](engine/ARCHITECTURE.md) | Engine architecture and internals |
+| [engine/docs/decisions/](engine/docs/decisions/) | Architecture decision records (ADRs) |
+| [engine/docs/verification.md](engine/docs/verification.md) | Benchmarks and verification records |
+| [docs/PUBLISH.md](docs/PUBLISH.md) | Release process |
 
 ## Develop
 
-The engine is a Rust workspace in `engine/`.
+The engine is a Rust workspace in `engine/`:
 
 ```sh
 cd engine
-cargo xtask ci
+cargo xtask ci        # run all CI checks
+cargo xtask install   # build and install release binary
 ```
-
-`cargo xtask ci` runs every check that CI runs. `cargo xtask install` builds the release binary and installs it.
-
-## Python packages
-
-`packages/` holds six Python packages that work on their own. The engine does not use them. Each has its own README and tests.
-
-| Package | Does |
-| --- | --- |
-| [ontology-extraction](packages/ontology-extraction/) | The `onto` tool: extracts terms and relations from documents with a local model |
-| [graph-search](packages/graph-search/) | Bounded traversal over a directed graph the caller supplies |
-| [graph-document](packages/graph-document/) | A rebuildable graph of facts extracted from parsed documents, kept in SQLite |
-| [text-embeddings](packages/text-embeddings/) | Text embedding contracts and an optional FastEmbed provider |
-| [vector-search](packages/vector-search/) | A local vector store, written with Chroma and read with SQLite |
-| [vector-index](packages/vector-index/) | Incremental indexing of prepared text items into a vector store |
-
-Five of them share the uv workspace in `packages/pyproject.toml`. `ontology-extraction` has its own lock file.
-
-```sh
-cd packages
-uv sync --all-packages --all-extras
-cd graph-search && uv run --no-sync pytest
-```
-
-## History
-
-Tags `v0.1.0` to `v0.8.2` are the Python tool this repository held before the engine. Its code was removed, except the six packages above, and remains in the git history at `v0.8.2`. Engine releases use `engine-vX.Y.Z` tags.
 
 ## License
 
