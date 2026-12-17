@@ -20,6 +20,7 @@
 - Only concepts with a code anchor, a rule or invariant tie, or an approved `M` block are proposed. The rest are counted and not listed.
 - `vg-verify` and the hooks still make no model call. A test or the dependency check holds this.
 - `vg view` shows the entities of one source (a spec) as a filter of the single graph.
+- The `ontology.json` that `onto` writes can be turned into the same proposals, so an earlier `onto` run is not lost.
 - The user chooses the first model backend (the agent through `vg_propose`, a local model, or both) before this is built.
 
 ## Where it is written
@@ -28,5 +29,7 @@
 - [vg-build](../../crates/vg-build)
 
 ## Notes
+
+Outside this item, to be added when they are needed: re-extracting only the parts of a document whose hash changed, merging `onto` corrections with `judgments.jsonl`, and linking extracted entities to Vault pages.
 
 `vg_query` text search does not index intent blocks. Fix it or write the limit down in the same work.
