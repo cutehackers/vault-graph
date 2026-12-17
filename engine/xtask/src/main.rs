@@ -125,46 +125,12 @@ fn check_weakening() -> anyhow::Result<()> {
     weakening::check(&find_repository_root(), &find_base(), &body)
 }
 
-fn has_nextest() -> bool {
-    Command::new("cargo")
-        .args(["nextest", "--version"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
 const HERMETIC_ENVIRONMENT: [(&str, &str); 2] = [
     ("GIT_CONFIG_GLOBAL", "/dev/null"),
     ("GIT_CONFIG_SYSTEM", "/dev/null"),
 ];
 
 fn run_tests() -> anyhow::Result<()> {
-    if has_nextest() {
-        let profile = if std::env::var_os("CI").is_some() {
-            "ci"
-        } else {
-            "default"
-        };
-        run_with_env(
-            "cargo",
-            &[
-                "nextest",
-                "run",
-                "--workspace",
-                "--locked",
-                "--profile",
-                profile,
-            ],
-            &HERMETIC_ENVIRONMENT,
-        )?;
-        return run_with_env(
-            "cargo",
-            &["test", "--workspace", "--locked", "--doc"],
-            &HERMETIC_ENVIRONMENT,
-        );
-    }
-    println!("nextest is not installed, so cargo test runs the tests");
     run_with_env(
         "cargo",
         &["test", "--workspace", "--locked"],
@@ -1183,60 +1149,12 @@ fn check_hook_verdicts() -> anyhow::Result<()> {
     result
 }
 
-const HOOK_MARKER: &str = "written by cargo xtask install-hooks";
-
-fn run_precommit() -> anyhow::Result<()> {
-    comments::check(&list_code_folders())?;
-    names::check(&list_code_folders())?;
-    run("cargo", &["fmt", "--all", "--check"])
-}
-
-fn run_prepush() -> anyhow::Result<()> {
-    run_ci(CiGroup::Lint)
-}
-
-fn install_hooks() -> anyhow::Result<()> {
-    let output = Command::new("git")
-        .args(["rev-parse", "--git-path", "hooks"])
-        .current_dir(find_repository_root())
-        .output()
-        .context("cannot run git")?;
-    ensure!(output.status.success(), "git rev-parse failed");
-    let hooks = find_repository_root().join(String::from_utf8_lossy(&output.stdout).trim());
-    std::fs::create_dir_all(&hooks)?;
-    for (hook, task) in [("pre-commit", "precommit"), ("pre-push", "prepush")] {
-        let path = hooks.join(hook);
-        if path.exists() {
-            let current = std::fs::read_to_string(&path).unwrap_or_default();
-            ensure!(
-                current.contains(HOOK_MARKER),
-                "{} exists and xtask did not write it. Remove it first.",
-                path.display()
-            );
-        }
-        let script = format!(
-            "#!/bin/sh\n# {HOOK_MARKER}\nset -e\ncd \"$(git rev-parse --show-toplevel)/engine\"\nexec cargo xtask {task}\n"
-        );
-        std::fs::write(&path, script)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
-        }
-        println!("wrote {}", path.display());
-    }
-    Ok(())
-}
-
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("ci") => run_ci(read_ci_group(std::env::args().nth(2).as_deref())?),
         Some("layers") => check_layers(),
         Some("weakening") => check_weakening(),
         Some("e2e") => check_hook_verdicts(),
-        Some("precommit") => run_precommit(),
-        Some("prepush") => run_prepush(),
-        Some("install-hooks") => install_hooks(),
         Some("comments") => comments::check(&list_code_folders()),
         Some("names") => names::check(&list_code_folders()),
         Some("measure") => measure(),
@@ -1245,7 +1163,7 @@ fn main() -> anyhow::Result<()> {
         Some("dist") => pack_dist(),
         other => {
             bail!(
-                "unknown task {other:?}. Tasks: ci [lint|test], layers, weakening, e2e, precommit, prepush, install-hooks, comments, names, measure, schema, install, dist"
+                "unknown task {other:?}. Tasks: ci [lint|test], layers, weakening, e2e, comments, names, measure, schema, install, dist"
             )
         }
     }
