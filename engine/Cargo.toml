@@ -37,7 +37,6 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 libc = "0.2"
 postcard = { version = "1", features = ["alloc"] }
-proptest = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
 rmcp = { version = "3.12", default-features = false, features = ["macros", "server", "transport-io", "elicitation"] }
 schemars = "1"

@@ -75,58 +75,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: engine
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
-        with:
-          tool: cargo-nextest
       - name: Check
         run: cargo xtask ci test
-
-  test-linux:
-    needs: changes
-    if: needs.changes.outputs.engine == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    continue-on-error: true
-    defaults:
-      run:
-        working-directory: engine
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Show the toolchain
-        run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: engine
-          key: linux
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
-        with:
-          tool: cargo-nextest
-      - name: Check
-        run: cargo xtask ci test
-
-  perf:
-    needs: changes
-    if: needs.changes.outputs.engine == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    continue-on-error: true
-    defaults:
-      run:
-        working-directory: engine
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Show the toolchain
-        run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: engine
-          key: perf
-      - name: Measure
-        run: |
-          cargo xtask measure 2>&1 | tee "$RUNNER_TEMP/measure.txt"
-          { echo '### measure'; echo '```'; cat "$RUNNER_TEMP/measure.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   verify:
     needs: [changes, lint, test]
