@@ -629,3 +629,102 @@ fn scip_has_reference_in_range_distinguishes_real_and_fake_tests() {
         "{real_findings:?}"
     );
 }
+
+#[test]
+fn lists_references_in_range_and_reverse_implementations() {
+    let doc_caller = encode_document(
+        "src/refund.rs",
+        &[
+            encode_occurrence(
+                2,
+                "rust-analyzer cargo pkg 0.1.0 RefundPolicy#apply().",
+                0,
+                true,
+            ),
+            encode_occurrence(9, "rust-analyzer cargo pkg 0.1.0 Audit#log().", 0, true),
+        ],
+        &[],
+    );
+    let doc_policy = encode_document(
+        "src/policy.rs",
+        &[
+            encode_occurrence(0, "rust-analyzer cargo pkg 0.1.0 RefundPolicy#", 1, true),
+            encode_occurrence(
+                1,
+                "rust-analyzer cargo pkg 0.1.0 RefundPolicy#apply().",
+                1,
+                true,
+            ),
+        ],
+        &[],
+    );
+    let doc_impl = encode_document(
+        "src/strict_policy.rs",
+        &[encode_occurrence(
+            4,
+            "rust-analyzer cargo pkg 0.1.0 StrictPolicy#",
+            1,
+            true,
+        )],
+        &[encode_symbol(
+            "rust-analyzer cargo pkg 0.1.0 StrictPolicy#",
+            &[encode_relationship(
+                "rust-analyzer cargo pkg 0.1.0 RefundPolicy#",
+                false,
+                true,
+                false,
+            )],
+        )],
+    );
+    let doc_audit = encode_document(
+        "src/audit.rs",
+        &[encode_occurrence(
+            1,
+            "rust-analyzer cargo pkg 0.1.0 Audit#log().",
+            1,
+            true,
+        )],
+        &[],
+    );
+
+    let scip = ScipIndex::decode(&encode_index(&[
+        doc_caller, doc_policy, doc_impl, doc_audit,
+    ]))
+    .unwrap();
+
+    assert_eq!(
+        scip.list_references_in_range("src/refund.rs", 1, 5),
+        vec![("src/policy.rs".to_owned(), "apply".to_owned())]
+    );
+    assert_eq!(
+        scip.list_implementations("src/policy.rs", "RefundPolicy"),
+        vec![("src/strict_policy.rs".to_owned(), "StrictPolicy".to_owned())]
+    );
+    assert!(
+        scip.list_references_in_range("src/strict_policy.rs", 0, 10)
+            .is_empty(),
+        "is_implementation relationships must not appear in list_references_in_range"
+    );
+
+    let same_file_doc = encode_document(
+        "src/same.rs",
+        &[
+            encode_occurrence(0, "rust-analyzer cargo pkg 0.1.0 LocalTrait#", 1, true),
+            encode_occurrence(2, "rust-analyzer cargo pkg 0.1.0 LocalStruct#", 1, true),
+        ],
+        &[encode_symbol(
+            "rust-analyzer cargo pkg 0.1.0 LocalStruct#",
+            &[encode_relationship(
+                "rust-analyzer cargo pkg 0.1.0 LocalTrait#",
+                false,
+                true,
+                false,
+            )],
+        )],
+    );
+    let same_file_scip = ScipIndex::decode(&encode_index(&[same_file_doc])).unwrap();
+    assert_eq!(
+        same_file_scip.list_implementations("src/same.rs", "LocalTrait"),
+        vec![("src/same.rs".to_owned(), "LocalStruct".to_owned())]
+    );
+}

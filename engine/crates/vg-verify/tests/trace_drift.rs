@@ -8,8 +8,9 @@ use std::path::Path;
 use vg_model::{IntentId, TraceLink};
 use vg_store::{IntentEntry, IntentLayer, read_concept_text};
 use vg_verify::{
-    AstGrepReader, IntentVerdict, TraceState, check_intent, is_trace_evidence_alive,
-    judge_trace_links, judge_trace_links_with_reader, list_promised_places,
+    AstGrepReader, IntentVerdict, ScipIndex, TraceJudgeOptions, TraceState, check_intent,
+    check_intent_with_scip, is_trace_evidence_alive, judge_trace_links,
+    judge_trace_links_with_options, judge_trace_links_with_reader, list_promised_places,
 };
 
 const SPEC: &str = "2026-12-10-refund";
@@ -669,4 +670,840 @@ fn target_hash_keeps_comment_and_whitespace_edits_alive_and_detects_body_drift()
     .map(|judgment| judgment.state)
     .collect();
     assert_eq!(legacy_states, vec![TraceState::Alive; legacy_links.len()]);
+}
+
+fn push_varint(out: &mut Vec<u8>, mut value: u64) {
+    loop {
+        let mut byte = (value & 0x7f) as u8;
+        value >>= 7;
+        if value != 0 {
+            byte |= 0x80;
+        }
+        out.push(byte);
+        if value == 0 {
+            break;
+        }
+    }
+}
+
+fn push_tag(out: &mut Vec<u8>, field: u32, wire_type: u8) {
+    push_varint(out, (u64::from(field) << 3) | u64::from(wire_type));
+}
+
+fn push_bytes_field(out: &mut Vec<u8>, field: u32, bytes: &[u8]) {
+    push_tag(out, field, 2);
+    push_varint(out, bytes.len() as u64);
+    out.extend_from_slice(bytes);
+}
+
+fn push_string_field(out: &mut Vec<u8>, field: u32, text: &str) {
+    push_bytes_field(out, field, text.as_bytes());
+}
+
+fn push_varint_field(out: &mut Vec<u8>, field: u32, value: u64) {
+    push_tag(out, field, 0);
+    push_varint(out, value);
+}
+
+fn encode_scip_occurrence(line: usize, symbol: &str, roles: i32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut range = Vec::new();
+    push_varint(&mut range, line as u64);
+    push_varint(&mut range, 0);
+    push_varint(&mut range, 10);
+    push_bytes_field(&mut out, 1, &range);
+    push_string_field(&mut out, 2, symbol);
+    if roles != 0 {
+        push_varint_field(&mut out, 3, roles as u64);
+    }
+    out
+}
+
+fn encode_scip_impl_relationship(symbol: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_string_field(&mut out, 1, symbol);
+    push_varint_field(&mut out, 3, 1);
+    out
+}
+
+fn encode_scip_symbol(symbol: &str, relationships: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_string_field(&mut out, 1, symbol);
+    for relationship in relationships {
+        push_bytes_field(&mut out, 4, relationship);
+    }
+    out
+}
+
+fn encode_scip_document(path: &str, occurrences: &[Vec<u8>], symbols: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_string_field(&mut out, 1, path);
+    for occurrence in occurrences {
+        push_bytes_field(&mut out, 2, occurrence);
+    }
+    for symbol in symbols {
+        push_bytes_field(&mut out, 3, symbol);
+    }
+    out
+}
+
+fn encode_scip_index(documents: &[Vec<u8>]) -> ScipIndex {
+    let mut out = Vec::new();
+    push_bytes_field(&mut out, 1, b"metadata");
+    for document in documents {
+        push_bytes_field(&mut out, 2, document);
+    }
+    ScipIndex::decode(&out).unwrap()
+}
+
+fn build_recorded_links(findings: &[vg_verify::IntentFinding]) -> Vec<TraceLink> {
+    findings
+        .iter()
+        .filter(|finding| finding.block == "I1" && finding.verdict == IntentVerdict::Convergence)
+        .map(|finding| TraceLink {
+            item: IntentId::make(SPEC, "I1").unwrap(),
+            place: finding.place.clone(),
+            file: finding.file.clone(),
+            evidence_line: finding.line.clone(),
+            commit: COMMIT.to_owned(),
+            target_hash: finding.target_hash.clone(),
+        })
+        .collect()
+}
+
+#[test]
+fn target_hash_detects_same_file_callee_and_ignores_unrelated_or_field_edits() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv = make_item(SPEC, "I1", &["src/refund.rs#refund"]);
+    inv.title = "refund stays within limit".to_owned();
+    let mut acc = make_item(SPEC, "A1", &[]);
+    acc.covers = vec![make_iri(SPEC, "I1")];
+    acc.checks = vec!["tests/refund.rs#caps_refund".to_owned()];
+    let layer = make_layer(vec![inv, acc]);
+
+    let project_files = vec!["src/refund.rs".to_owned(), "tests/refund.rs".to_owned()];
+    let original = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "pub struct Order { pub amount: u64 }\nfn calc_cap(amount: u64) -> u64 { amount.min(100) }\npub fn refund(amount: u64) -> u64 { calc_cap(amount) }\npub fn unrelated() -> u64 { 1 }\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use crate::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+        );
+
+    let findings = check_intent(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+    )
+    .unwrap();
+    let links = build_recorded_links(&findings);
+    assert!(!links.is_empty());
+
+    let unrelated_and_field_changed = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "pub struct Order { pub amount: i64 }\nfn calc_cap(amount: u64) -> u64 { amount.min(100) }\npub fn refund(amount: u64) -> u64 { calc_cap(amount) }\npub fn unrelated() -> u64 { 999 }\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use crate::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+        );
+    let alive_states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| unrelated_and_field_changed.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(alive_states, vec![TraceState::Alive; links.len()]);
+
+    let callee_changed = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "pub struct Order { pub amount: u64 }\nfn calc_cap(amount: u64) -> u64 { amount.min(500) }\npub fn refund(amount: u64) -> u64 { calc_cap(amount) }\npub fn unrelated() -> u64 { 1 }\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use crate::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+        );
+    let drift_states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| callee_changed.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(drift_states, vec![TraceState::Drift; links.len()]);
+}
+
+#[test]
+fn target_hash_detects_cross_file_import_callee_and_split_impl_edits() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv_callee = make_item(SPEC, "I1", &["src/refund.rs#refund"]);
+    inv_callee.title = "refund uses imported cap".to_owned();
+    let mut acc_callee = make_item(SPEC, "A1", &[]);
+    acc_callee.covers = vec![make_iri(SPEC, "I1")];
+    acc_callee.checks = vec!["tests/refund.rs#caps_refund".to_owned()];
+
+    let mut inv_gate = make_item(SPEC, "I2", &["src/gate.rs#Gate"]);
+    inv_gate.title = "gate enforces rule".to_owned();
+    let mut acc_gate = make_item(SPEC, "A2", &[]);
+    acc_gate.covers = vec![make_iri(SPEC, "I2")];
+    acc_gate.checks = vec!["tests/gate.rs#checks_gate".to_owned()];
+
+    let layer = make_layer(vec![inv_callee, acc_callee, inv_gate, acc_gate]);
+    let project_files = vec![
+        "Cargo.toml".to_owned(),
+        "src/lib.rs".to_owned(),
+        "src/cap.rs".to_owned(),
+        "src/refund.rs".to_owned(),
+        "src/gate.rs".to_owned(),
+        "src/gate_impl.rs".to_owned(),
+        "tests/refund.rs".to_owned(),
+        "tests/gate.rs".to_owned(),
+    ];
+    let original = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with("src/lib.rs", "pub mod cap;\npub mod refund;\npub mod gate;\npub mod gate_impl;\n")
+        .with(
+            "src/cap.rs",
+            "pub fn calc_cap(amount: u64) -> u64 { amount.min(100) }\npub fn untouched() -> u64 { 1 }\n",
+        )
+        .with(
+            "src/refund.rs",
+            "use crate::cap::calc_cap;\npub fn refund(amount: u64) -> u64 { calc_cap(amount) }\n",
+        )
+        .with("src/gate.rs", "pub struct Gate;\n")
+        .with(
+            "src/gate_impl.rs",
+            "use crate::gate::Gate;\nfn check_inner(n: u64) -> bool { n <= 10 }\nimpl Gate {\n    pub fn allow(&self, n: u64) -> bool { check_inner(n) }\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use app::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+        )
+        .with(
+            "tests/gate.rs",
+            "use app::gate::Gate;\n#[test]\nfn checks_gate() {\n    assert!(Gate.allow(5));\n}\n",
+        );
+
+    let findings = check_intent(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+    )
+    .unwrap();
+    let links: Vec<TraceLink> = findings
+        .iter()
+        .filter(|finding| {
+            matches!(finding.block.as_str(), "I1" | "I2")
+                && finding.verdict == IntentVerdict::Convergence
+        })
+        .map(|finding| TraceLink {
+            item: IntentId::make(SPEC, &finding.block).unwrap(),
+            place: finding.place.clone(),
+            file: finding.file.clone(),
+            evidence_line: finding.line.clone(),
+            commit: COMMIT.to_owned(),
+            target_hash: finding.target_hash.clone(),
+        })
+        .collect();
+    assert_eq!(links.len(), 4, "{links:?}");
+
+    let edited_import_and_split_callee = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with("src/lib.rs", "pub mod cap;\npub mod refund;\npub mod gate;\npub mod gate_impl;\n")
+        .with(
+            "src/cap.rs",
+            "pub fn calc_cap(amount: u64) -> u64 { amount.min(999) }\npub fn untouched() -> u64 { 1 }\n",
+        )
+        .with(
+            "src/refund.rs",
+            "use crate::cap::calc_cap;\npub fn refund(amount: u64) -> u64 { calc_cap(amount) }\n",
+        )
+        .with("src/gate.rs", "pub struct Gate;\n")
+        .with(
+            "src/gate_impl.rs",
+            "use crate::gate::Gate;\nfn check_inner(n: u64) -> bool { n <= 999 }\nimpl Gate {\n    pub fn allow(&self, n: u64) -> bool { check_inner(n) }\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use app::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+        )
+        .with(
+            "tests/gate.rs",
+            "use app::gate::Gate;\n#[test]\nfn checks_gate() {\n    assert!(Gate.allow(5));\n}\n",
+        );
+
+    let drift_states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| edited_import_and_split_callee.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(drift_states, vec![TraceState::Drift; links.len()]);
+}
+
+#[test]
+fn target_hash_tracks_scip_callees_and_avoids_false_drift_without_scip() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv = make_item(SPEC, "I1", &["src/refund.rs#refund"]);
+    inv.title = "refund calls policy trait".to_owned();
+    let mut acc = make_item(SPEC, "A1", &[]);
+    acc.covers = vec![make_iri(SPEC, "I1")];
+    acc.checks = vec!["tests/refund.rs#caps_refund".to_owned()];
+    let layer = make_layer(vec![inv, acc]);
+
+    let project_files = vec![
+        "Cargo.toml".to_owned(),
+        "src/lib.rs".to_owned(),
+        "src/refund.rs".to_owned(),
+        "src/policy.rs".to_owned(),
+        "src/strict.rs".to_owned(),
+        "tests/refund.rs".to_owned(),
+    ];
+    let original = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with("src/lib.rs", "pub mod refund;\npub mod policy;\npub mod strict;\n")
+        .with(
+            "src/refund.rs",
+            "pub fn refund(policy: &dyn crate::policy::Policy, amount: u64) -> u64 {\n    policy.cap(amount)\n}\n",
+        )
+        .with(
+            "src/policy.rs",
+            "pub trait Policy { fn cap(&self, amount: u64) -> u64; }\n",
+        )
+        .with(
+            "src/strict.rs",
+            "pub struct StrictPolicy;\nimpl StrictPolicy {\n    pub fn cap(&self, amount: u64) -> u64 { amount.min(100) }\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use app::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(&app::strict::StrictPolicy, 150), 100);\n}\n",
+        );
+
+    let scip = encode_scip_index(&[
+        encode_scip_document(
+            "src/refund.rs",
+            &[encode_scip_occurrence(
+                1,
+                "rust-analyzer cargo pkg 0.1.0 Policy#cap().",
+                0,
+            )],
+            &[],
+        ),
+        encode_scip_document(
+            "src/policy.rs",
+            &[encode_scip_occurrence(
+                0,
+                "rust-analyzer cargo pkg 0.1.0 Policy#cap().",
+                1,
+            )],
+            &[],
+        ),
+        encode_scip_document(
+            "src/strict.rs",
+            &[encode_scip_occurrence(
+                2,
+                "rust-analyzer cargo pkg 0.1.0 StrictPolicy#cap().",
+                1,
+            )],
+            &[encode_scip_symbol(
+                "rust-analyzer cargo pkg 0.1.0 StrictPolicy#cap().",
+                &[encode_scip_impl_relationship(
+                    "rust-analyzer cargo pkg 0.1.0 Policy#cap().",
+                )],
+            )],
+        ),
+    ]);
+
+    let tier1_findings = check_intent(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+    )
+    .unwrap();
+    let tier1_links = build_recorded_links(&tier1_findings);
+    assert!(
+        tier1_links
+            .iter()
+            .all(|link| !link.target_hash.contains('+')),
+        "{tier1_links:?}"
+    );
+    let tier1_with_scip_states: Vec<TraceState> = judge_trace_links_with_options(
+        &tier1_links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| original.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: Some(&scip),
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(
+        tier1_with_scip_states,
+        vec![TraceState::Alive; tier1_links.len()]
+    );
+
+    let scip_findings = check_intent_with_scip(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+        Some(&scip),
+    )
+    .unwrap();
+    let scip_links = build_recorded_links(&scip_findings);
+    assert!(
+        scip_links.iter().all(|link| link.target_hash.contains('+')),
+        "{scip_links:?}"
+    );
+
+    let modified_impl = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with("src/lib.rs", "pub mod refund;\npub mod policy;\npub mod strict;\n")
+        .with(
+            "src/refund.rs",
+            "pub fn refund(policy: &dyn crate::policy::Policy, amount: u64) -> u64 {\n    policy.cap(amount)\n}\n",
+        )
+        .with(
+            "src/policy.rs",
+            "pub trait Policy { fn cap(&self, amount: u64) -> u64; }\n",
+        )
+        .with(
+            "src/strict.rs",
+            "pub struct StrictPolicy;\nimpl StrictPolicy {\n    pub fn cap(&self, amount: u64) -> u64 { amount.min(999) }\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use app::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(&app::strict::StrictPolicy, 150), 100);\n}\n",
+        );
+
+    let drift_with_scip: Vec<TraceState> = judge_trace_links_with_options(
+        &scip_links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| modified_impl.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: Some(&scip),
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(drift_with_scip, vec![TraceState::Drift; scip_links.len()]);
+
+    let alive_without_scip: Vec<TraceState> = judge_trace_links_with_options(
+        &scip_links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| modified_impl.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(
+        alive_without_scip,
+        vec![TraceState::Alive; scip_links.len()]
+    );
+}
+
+#[test]
+fn target_hash_filters_unused_imported_names_supports_reexported_types_enums_and_avoids_sibling_impls()
+ {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv_refund = make_item(SPEC, "I1", &["src/refund.rs#refund"]);
+    inv_refund.title = "refund uses reexported gate".to_owned();
+    let mut acc_refund = make_item(SPEC, "A1", &[]);
+    acc_refund.covers = vec![make_iri(SPEC, "I1")];
+    acc_refund.checks = vec!["tests/refund.rs#caps_refund".to_owned()];
+
+    let mut inv_mode = make_item(SPEC, "I2", &["src/mode.rs#Mode"]);
+    inv_mode.title = "mode enum has split impl".to_owned();
+    let mut acc_mode = make_item(SPEC, "A2", &[]);
+    acc_mode.covers = vec![make_iri(SPEC, "I2")];
+    acc_mode.checks = vec!["tests/mode.rs#checks_mode".to_owned()];
+
+    let mut inv_strict = make_item(SPEC, "I3", &["src/strict.rs#cap"]);
+    inv_strict.title = "strict policy caps amount".to_owned();
+    let mut acc_strict = make_item(SPEC, "A3", &[]);
+    acc_strict.covers = vec![make_iri(SPEC, "I3")];
+    acc_strict.checks = vec!["tests/strict.rs#checks_strict".to_owned()];
+
+    let layer = make_layer(vec![
+        inv_refund, acc_refund, inv_mode, acc_mode, inv_strict, acc_strict,
+    ]);
+
+    let project_files = vec![
+        "Cargo.toml".to_owned(),
+        "src/lib.rs".to_owned(),
+        "src/other.rs".to_owned(),
+        "src/gate.rs".to_owned(),
+        "src/gate_impl.rs".to_owned(),
+        "src/refund.rs".to_owned(),
+        "src/mode.rs".to_owned(),
+        "src/mode_impl.rs".to_owned(),
+        "src/policy.rs".to_owned(),
+        "src/strict.rs".to_owned(),
+        "src/lenient.rs".to_owned(),
+        "tests/refund.rs".to_owned(),
+        "tests/mode.rs".to_owned(),
+        "tests/strict.rs".to_owned(),
+    ];
+
+    let original = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with(
+            "src/lib.rs",
+            "pub mod other;\npub mod gate;\npub mod gate_impl;\npub mod refund;\npub mod mode;\npub mod mode_impl;\npub mod policy;\npub mod strict;\npub mod lenient;\npub use crate::gate::Gate;\n",
+        )
+        .with(
+            "src/other.rs",
+            "pub struct OtherType;\npub fn amount(value: u64) -> u64 { value + 1 }\n",
+        )
+        .with("src/gate.rs", "pub struct Gate;\n")
+        .with(
+            "src/gate_impl.rs",
+            "use crate::gate::Gate;\nimpl Gate {\n    pub fn allow(&self, amount: u64) -> bool { amount <= 100 }\n}\n",
+        )
+        .with(
+            "src/refund.rs",
+            "use crate::Gate;\nuse crate::other::OtherType;\npub fn refund(gate: &Gate, amount: u64) -> u64 {\n    if gate.allow(amount) { amount } else { 100 }\n}\n",
+        )
+        .with("src/mode.rs", "pub enum Mode { Strict, Lenient }\n")
+        .with(
+            "src/mode_impl.rs",
+            "use crate::mode::Mode;\nimpl Mode {\n    pub fn is_strict(&self) -> bool { matches!(self, Mode::Strict) }\n}\n",
+        )
+        .with(
+            "src/policy.rs",
+            "pub trait Policy { fn cap(&self, amount: u64) -> u64; }\n",
+        )
+        .with(
+            "src/strict.rs",
+            "use crate::policy::Policy;\npub struct StrictPolicy;\nimpl Policy for StrictPolicy {\n    fn cap(&self, amount: u64) -> u64 { amount.min(100) }\n}\n",
+        )
+        .with(
+            "src/lenient.rs",
+            "use crate::policy::Policy;\npub struct LenientPolicy;\nimpl Policy for LenientPolicy {\n    fn cap(&self, amount: u64) -> u64 { amount.min(500) }\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use app::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(&app::Gate, 150), 100);\n}\n",
+        )
+        .with(
+            "tests/mode.rs",
+            "use app::mode::Mode;\n#[test]\nfn checks_mode() {\n    assert!(Mode::Strict.is_strict());\n}\n",
+        )
+        .with(
+            "tests/strict.rs",
+            "use app::policy::Policy;\n#[test]\nfn checks_strict() {\n    assert_eq!(app::strict::StrictPolicy.cap(150), 100);\n}\n",
+        );
+
+    let scip = encode_scip_index(&[
+        encode_scip_document(
+            "src/policy.rs",
+            &[encode_scip_occurrence(
+                0,
+                "rust-analyzer cargo pkg 0.1.0 Policy#cap().",
+                1,
+            )],
+            &[],
+        ),
+        encode_scip_document(
+            "src/strict.rs",
+            &[encode_scip_occurrence(
+                3,
+                "rust-analyzer cargo pkg 0.1.0 StrictPolicy#cap().",
+                1,
+            )],
+            &[encode_scip_symbol(
+                "rust-analyzer cargo pkg 0.1.0 StrictPolicy#cap().",
+                &[encode_scip_impl_relationship(
+                    "rust-analyzer cargo pkg 0.1.0 Policy#cap().",
+                )],
+            )],
+        ),
+        encode_scip_document(
+            "src/lenient.rs",
+            &[encode_scip_occurrence(
+                3,
+                "rust-analyzer cargo pkg 0.1.0 LenientPolicy#cap().",
+                1,
+            )],
+            &[encode_scip_symbol(
+                "rust-analyzer cargo pkg 0.1.0 LenientPolicy#cap().",
+                &[encode_scip_impl_relationship(
+                    "rust-analyzer cargo pkg 0.1.0 Policy#cap().",
+                )],
+            )],
+        ),
+    ]);
+
+    let findings = check_intent_with_scip(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+        Some(&scip),
+    )
+    .unwrap();
+
+    let collect_links = |block: &str| -> Vec<TraceLink> {
+        findings
+            .iter()
+            .filter(|finding| {
+                finding.block == block && finding.verdict == IntentVerdict::Convergence
+            })
+            .map(|finding| TraceLink {
+                item: IntentId::make(SPEC, block).unwrap(),
+                place: finding.place.clone(),
+                file: finding.file.clone(),
+                evidence_line: finding.line.clone(),
+                commit: COMMIT.to_owned(),
+                target_hash: finding.target_hash.clone(),
+            })
+            .collect()
+    };
+
+    let refund_links = collect_links("I1");
+    let mode_links = collect_links("I2");
+    let strict_links = collect_links("I3");
+    assert!(!refund_links.is_empty());
+    assert!(!mode_links.is_empty());
+    assert!(!strict_links.is_empty());
+
+    let noise_edited = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with(
+            "src/lib.rs",
+            "pub mod other;\npub mod gate;\npub mod gate_impl;\npub mod refund;\npub mod mode;\npub mod mode_impl;\npub mod policy;\npub mod strict;\npub mod lenient;\npub use crate::gate::Gate;\n",
+        )
+        .with(
+            "src/other.rs",
+            "pub struct OtherType;\npub fn amount(value: u64) -> u64 { value + 999 }\n",
+        )
+        .with("src/gate.rs", "pub struct Gate;\n")
+        .with(
+            "src/gate_impl.rs",
+            "use crate::gate::Gate;\nimpl Gate {\n    pub fn allow(&self, amount: u64) -> bool { amount <= 100 }\n}\n",
+        )
+        .with(
+            "src/refund.rs",
+            "use crate::Gate;\nuse crate::other::OtherType;\npub fn refund(gate: &Gate, amount: u64) -> u64 {\n    if gate.allow(amount) { amount } else { 100 }\n}\n",
+        )
+        .with("src/mode.rs", "pub enum Mode { Strict, Lenient }\n")
+        .with(
+            "src/mode_impl.rs",
+            "use crate::mode::Mode;\nimpl Mode {\n    pub fn is_strict(&self) -> bool { matches!(self, Mode::Strict) }\n}\n",
+        )
+        .with(
+            "src/policy.rs",
+            "pub trait Policy { fn cap(&self, amount: u64) -> u64; }\n",
+        )
+        .with(
+            "src/strict.rs",
+            "use crate::policy::Policy;\npub struct StrictPolicy;\nimpl Policy for StrictPolicy {\n    fn cap(&self, amount: u64) -> u64 { amount.min(100) }\n}\n",
+        )
+        .with(
+            "src/lenient.rs",
+            "use crate::policy::Policy;\npub struct LenientPolicy;\nimpl Policy for LenientPolicy {\n    fn cap(&self, amount: u64) -> u64 { amount.min(9999) }\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use app::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(&app::Gate, 150), 100);\n}\n",
+        )
+        .with(
+            "tests/mode.rs",
+            "use app::mode::Mode;\n#[test]\nfn checks_mode() {\n    assert!(Mode::Strict.is_strict());\n}\n",
+        )
+        .with(
+            "tests/strict.rs",
+            "use app::policy::Policy;\n#[test]\nfn checks_strict() {\n    assert_eq!(app::strict::StrictPolicy.cap(150), 100);\n}\n",
+        );
+
+    let refund_noise_states: Vec<TraceState> = judge_trace_links_with_options(
+        &refund_links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| noise_edited.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: Some(&scip),
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(
+        refund_noise_states,
+        vec![TraceState::Alive; refund_links.len()]
+    );
+
+    let strict_noise_states: Vec<TraceState> = judge_trace_links_with_options(
+        &strict_links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| noise_edited.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: Some(&scip),
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(
+        strict_noise_states,
+        vec![TraceState::Alive; strict_links.len()]
+    );
+
+    let real_edited = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with(
+            "src/lib.rs",
+            "pub mod other;\npub mod gate;\npub mod gate_impl;\npub mod refund;\npub mod mode;\npub mod mode_impl;\npub mod policy;\npub mod strict;\npub mod lenient;\npub use crate::gate::Gate;\n",
+        )
+        .with(
+            "src/other.rs",
+            "pub struct OtherType;\npub fn amount(value: u64) -> u64 { value + 1 }\n",
+        )
+        .with("src/gate.rs", "pub struct Gate;\n")
+        .with(
+            "src/gate_impl.rs",
+            "use crate::gate::Gate;\nimpl Gate {\n    pub fn allow(&self, amount: u64) -> bool { amount <= 500 }\n}\n",
+        )
+        .with(
+            "src/refund.rs",
+            "use crate::Gate;\nuse crate::other::OtherType;\npub fn refund(gate: &Gate, amount: u64) -> u64 {\n    if gate.allow(amount) { amount } else { 100 }\n}\n",
+        )
+        .with("src/mode.rs", "pub enum Mode { Strict, Lenient }\n")
+        .with(
+            "src/mode_impl.rs",
+            "use crate::mode::Mode;\nimpl Mode {\n    pub fn is_strict(&self) -> bool { matches!(self, Mode::Lenient) }\n}\n",
+        )
+        .with(
+            "src/policy.rs",
+            "pub trait Policy { fn cap(&self, amount: u64) -> u64; }\n",
+        )
+        .with(
+            "src/strict.rs",
+            "use crate::policy::Policy;\npub struct StrictPolicy;\nimpl Policy for StrictPolicy {\n    fn cap(&self, amount: u64) -> u64 { amount.min(100) }\n}\n",
+        )
+        .with(
+            "src/lenient.rs",
+            "use crate::policy::Policy;\npub struct LenientPolicy;\nimpl Policy for LenientPolicy {\n    fn cap(&self, amount: u64) -> u64 { amount.min(500) }\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use app::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(&app::Gate, 150), 100);\n}\n",
+        )
+        .with(
+            "tests/mode.rs",
+            "use app::mode::Mode;\n#[test]\nfn checks_mode() {\n    assert!(Mode::Strict.is_strict());\n}\n",
+        )
+        .with(
+            "tests/strict.rs",
+            "use app::policy::Policy;\n#[test]\nfn checks_strict() {\n    assert_eq!(app::strict::StrictPolicy.cap(150), 100);\n}\n",
+        );
+
+    let refund_drift_states: Vec<TraceState> = judge_trace_links_with_options(
+        &refund_links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| real_edited.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: Some(&scip),
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(
+        refund_drift_states,
+        vec![TraceState::Drift; refund_links.len()]
+    );
+
+    let mode_drift_states: Vec<TraceState> = judge_trace_links_with_options(
+        &mode_links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| real_edited.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: Some(&scip),
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(mode_drift_states, vec![TraceState::Drift; mode_links.len()]);
 }

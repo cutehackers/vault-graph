@@ -33,8 +33,8 @@ pub use intent_check::{
     check_intent_with_options, check_intent_with_scip,
 };
 pub use invariant_check::{
-    check_invariants, check_invariants_with_assertions, check_invariants_with_options,
-    list_impacted_tests,
+    PlanOptions, check_invariants, check_invariants_with_assertions, check_invariants_with_options,
+    list_impacted_tests, list_impacted_tests_with_options,
 };
 pub use new_link_review::{
     FrameFit, NewLinkPolicy, NewLinkReview, ReviewGroup, ReviewLine, SettledPair,
@@ -53,12 +53,13 @@ pub use query::{
 pub use relation_check::{
     CONCEPT_MAP_FILE, DesignRelation, check_design_relations, check_design_relations_with_scip,
 };
-pub use scip::{ScipArrow, ScipError, ScipIndex};
+pub use scip::{ScipArrow, ScipError, ScipImplementation, ScipIndex};
 pub use structural_check::check_structural_invariants;
 pub use test_report::{TestCase, TestOutcome, TestReport, TestReportError, read_junit_report};
 pub use trace_drift::{
-    PromisedPlace, TraceJudgment, TraceState, is_trace_evidence_alive, judge_trace_links,
-    judge_trace_links_with_reader, list_promised_places, split_item_name,
+    PromisedPlace, TraceJudgeOptions, TraceJudgment, TraceState, is_trace_evidence_alive,
+    judge_trace_links, judge_trace_links_with_options, judge_trace_links_with_reader,
+    list_promised_places, split_item_name,
 };
 pub use trace_shape::{ShapeViolation, check_trace_links, check_trace_shape, find_broken_links};
 pub use vg_model::SettledLinks;

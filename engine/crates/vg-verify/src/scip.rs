@@ -34,10 +34,19 @@ pub struct ScipArrow {
     pub symbol: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ScipImplementation {
+    pub file: String,
+    pub symbol: String,
+    pub target_symbol: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ScipIndex {
     documents: BTreeSet<String>,
     arrows_by_file: BTreeMap<String, Vec<ScipArrow>>,
+    references_by_file: BTreeMap<String, Vec<ScipArrow>>,
+    implementations_by_target: BTreeMap<String, Vec<ScipImplementation>>,
 }
 
 struct WireCursor<'a> {
@@ -346,8 +355,12 @@ impl ScipIndex {
         }
 
         let mut arrows_by_file: BTreeMap<String, Vec<ScipArrow>> = BTreeMap::new();
+        let mut references_by_file: BTreeMap<String, Vec<ScipArrow>> = BTreeMap::new();
+        let mut raw_implementations: BTreeMap<String, BTreeSet<(String, String, String)>> =
+            BTreeMap::new();
         for (path, document) in normalized_docs {
             let mut found = BTreeSet::new();
+            let mut occurrence_refs = BTreeSet::new();
             for occurrence in &document.occurrences {
                 if is_local_symbol(&occurrence.symbol)
                     || is_definition_role(occurrence.symbol_roles)
@@ -363,6 +376,7 @@ impl ScipIndex {
                         continue;
                     }
                     found.insert((line, target_file.clone(), occurrence.symbol.clone()));
+                    occurrence_refs.insert((line, target_file.clone(), occurrence.symbol.clone()));
                 }
             }
             for symbol in &document.symbols {
@@ -382,12 +396,29 @@ impl ScipIndex {
                         continue;
                     };
                     for target_file in targets {
+                        if relationship.is_implementation {
+                            raw_implementations
+                                .entry(target_file.clone())
+                                .or_default()
+                                .insert((
+                                    path.clone(),
+                                    symbol.symbol.clone(),
+                                    relationship.symbol.clone(),
+                                ));
+                        }
                         if target_file == &path {
                             continue;
                         }
                         found.insert((line, target_file.clone(), relationship.symbol.clone()));
                     }
                 }
+            }
+            if !occurrence_refs.is_empty() {
+                let refs = occurrence_refs
+                    .into_iter()
+                    .map(|(line, to, symbol)| ScipArrow { to, line, symbol })
+                    .collect();
+                references_by_file.insert(path.clone(), refs);
             }
             if !found.is_empty() {
                 let arrows = found
@@ -397,10 +428,26 @@ impl ScipIndex {
                 arrows_by_file.insert(path, arrows);
             }
         }
+        let implementations_by_target = raw_implementations
+            .into_iter()
+            .map(|(target_file, entries)| {
+                let list = entries
+                    .into_iter()
+                    .map(|(file, symbol, target_symbol)| ScipImplementation {
+                        file,
+                        symbol,
+                        target_symbol,
+                    })
+                    .collect();
+                (target_file, list)
+            })
+            .collect();
 
         Ok(Self {
             documents,
             arrows_by_file,
+            references_by_file,
+            implementations_by_target,
         })
     }
 
@@ -424,6 +471,59 @@ impl ScipIndex {
         normalize_scip_path(path)
             .and_then(|clean| self.arrows_by_file.get(&clean))
             .map_or(&[], Vec::as_slice)
+    }
+
+    #[must_use]
+    pub fn list_references_in_range(
+        &self,
+        from_file: &str,
+        start_line: usize,
+        end_line: usize,
+    ) -> Vec<(String, String)> {
+        let Some(clean) = normalize_scip_path(from_file) else {
+            return Vec::new();
+        };
+        let Some(arrows) = self.references_by_file.get(&clean) else {
+            return Vec::new();
+        };
+        let mut refs = BTreeSet::new();
+        for arrow in arrows {
+            if arrow.line >= start_line && arrow.line <= end_line {
+                let name = extract_symbol_name(&arrow.symbol);
+                if !name.is_empty() {
+                    refs.insert((arrow.to.clone(), name));
+                }
+            }
+        }
+        refs.into_iter().collect()
+    }
+
+    #[must_use]
+    pub fn list_implementations(
+        &self,
+        target_file: &str,
+        target_symbol: &str,
+    ) -> Vec<(String, String)> {
+        let Some(clean) = normalize_scip_path(target_file) else {
+            return Vec::new();
+        };
+        let wanted = crate::intent_check::read_last_segment(target_symbol);
+        if wanted.is_empty() {
+            return Vec::new();
+        }
+        let Some(entries) = self.implementations_by_target.get(&clean) else {
+            return Vec::new();
+        };
+        let mut found = BTreeSet::new();
+        for entry in entries {
+            if extract_symbol_name(&entry.target_symbol) == wanted {
+                let name = extract_symbol_name(&entry.symbol);
+                if !name.is_empty() {
+                    found.insert((entry.file.clone(), name));
+                }
+            }
+        }
+        found.into_iter().collect()
     }
 
     #[must_use]

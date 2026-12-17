@@ -8,8 +8,9 @@ use vg_model::{IntentId, is_spec_id};
 use vg_store::read_trace_text;
 use vg_store::{ConceptMap, IntentLayer, Sharing, Store, read_concept_text, read_intent_text};
 use vg_verify::{
-    IntentFinding, IntentVerdict, ShapeViolation, TraceJudgment, TraceState, check_intent,
-    check_trace_shape, find_broken_links, judge_trace_links_with_reader, split_item_name,
+    IntentFinding, IntentVerdict, ScipIndex, ShapeViolation, TraceJudgeOptions, TraceJudgment,
+    TraceState, check_intent, check_trace_shape, find_broken_links, judge_trace_links_with_options,
+    split_item_name,
 };
 
 use crate::TraceAction;
@@ -635,6 +636,16 @@ pub(crate) fn judge_trace_folder(
     layer: &IntentLayer,
     folder: &TraceFolder,
 ) -> anyhow::Result<Vec<TraceJudgment>> {
+    judge_trace_folder_with_scip(store, dir, layer, folder, None)
+}
+
+pub(crate) fn judge_trace_folder_with_scip(
+    store: &Store,
+    dir: &Path,
+    layer: &IntentLayer,
+    folder: &TraceFolder,
+    scip: Option<&ScipIndex>,
+) -> anyhow::Result<Vec<TraceJudgment>> {
     let unreadable = list_unreadable_specs(store, layer)?;
     let has_head = run_git(dir, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).is_some();
     let head_commits = has_head
@@ -643,7 +654,10 @@ pub(crate) fn judge_trace_folder(
     let reader = (!folder.links.is_empty())
         .then(|| load_code_reader().ok())
         .flatten();
-    Ok(judge_trace_links_with_reader(
+    let project_files = (!folder.links.is_empty())
+        .then(|| crate::new_links::list_project_files(dir))
+        .flatten();
+    Ok(judge_trace_links_with_options(
         &folder.links,
         layer,
         &unreadable,
@@ -656,6 +670,10 @@ pub(crate) fn judge_trace_folder(
                 is_commit_name(commit)
                     && run_git(dir, &["merge-base", "--is-ancestor", commit, "HEAD"]).is_some()
             }
+        },
+        TraceJudgeOptions {
+            project_files: project_files.as_deref(),
+            scip,
         },
     ))
 }

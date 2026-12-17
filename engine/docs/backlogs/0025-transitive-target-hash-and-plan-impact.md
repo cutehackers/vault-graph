@@ -1,6 +1,6 @@
 # 0025. Transitive target hash and `--plan` impact (P1)
 
-- Status: Open
+- Status: Done
 - Area: Verify
 - Added: 2026-12-17
 - Closed by:

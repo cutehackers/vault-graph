@@ -7,8 +7,9 @@ use vg_store::{IntentEntry, IntentLayer};
 use crate::code_facts::{CodeReader, FileFacts, TestFact};
 use crate::import_resolve::{ImportResolver, Resolution};
 use crate::intent_check::{
-    IntentFinding, IntentVerdict, describe_intent_file, describe_language, is_outside_project,
-    list_live_items, read_last_segment, sort_findings, split_place,
+    IntentFinding, IntentVerdict, ProjectReading, TargetHashScope, describe_intent_file,
+    describe_language, is_outside_project, list_live_items, read_last_segment, sort_findings,
+    split_place,
 };
 use crate::query::normalize_place;
 use crate::relation_check::{is_module_alias, list_imported_symbols, match_reexport_symbol};
@@ -1703,6 +1704,12 @@ where
     });
     let resolver = resolver.flatten();
     let mut facts_cache = BTreeMap::new();
+    let mut reading = ProjectReading::new(reader, &read_file);
+    let target_scope = TargetHashScope {
+        project_files,
+        resolver: resolver.as_ref(),
+        scip,
+    };
     let mut findings: Vec<IntentFinding> = invariants
         .iter()
         .map(|invariant| {
@@ -1717,7 +1724,7 @@ where
                 &read_file,
             );
             let target_hash = if verdict == IntentVerdict::Convergence {
-                crate::intent_check::compute_target_hash(&invariant.item.places, reader, &read_file)
+                reading.compute_target_hash_with_scope(&invariant.item.places, target_scope)
             } else {
                 String::new()
             };
@@ -1738,7 +1745,22 @@ where
     findings
 }
 
-fn is_place_changed<R, F, B>(place: &str, reader: &R, read_head: &F, read_base: &B) -> bool
+#[derive(Default, Clone, Copy)]
+pub struct PlanOptions<'a> {
+    pub head_files: Option<&'a [String]>,
+    pub base_files: Option<&'a [String]>,
+    pub scip: Option<&'a ScipIndex>,
+}
+
+fn is_place_changed<R, F, B>(
+    place: &str,
+    head_reading: &mut ProjectReading<'_, R, &F>,
+    base_reading: &mut ProjectReading<'_, R, &B>,
+    head_scope: TargetHashScope<'_>,
+    base_scope: TargetHashScope<'_>,
+    read_head: &F,
+    read_base: &B,
+) -> bool
 where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
@@ -1753,8 +1775,24 @@ where
     };
     if symbol.is_some() {
         let one = [place.to_owned()];
-        return crate::intent_check::compute_target_hash(&one, reader, read_head)
-            != crate::intent_check::compute_target_hash(&one, reader, read_base);
+        let head_signature = head_reading.compute_target_signature(&one, head_scope, &[]);
+        let base_signature = base_reading.compute_target_signature(
+            &one,
+            TargetHashScope {
+                scip: None,
+                ..base_scope
+            },
+            &head_signature.scip_targets,
+        );
+        let head_effective = head_signature
+            .full_hash
+            .as_deref()
+            .unwrap_or(&head_signature.tier1_hash);
+        let base_effective = base_signature
+            .full_hash
+            .as_deref()
+            .unwrap_or(&base_signature.tier1_hash);
+        return head_effective != base_effective;
     }
     match (read_head(Path::new(&file)), read_base(Path::new(&file))) {
         (Ok(head_bytes), Ok(base_bytes)) => {
@@ -1779,19 +1817,72 @@ where
     F: Fn(&Path) -> io::Result<Vec<u8>>,
     B: Fn(&Path) -> io::Result<Vec<u8>>,
 {
+    list_impacted_tests_with_options(layer, reader, read_head, read_base, PlanOptions::default())
+}
+
+pub fn list_impacted_tests_with_options<R, F, B>(
+    layer: &IntentLayer,
+    reader: &R,
+    read_head: F,
+    read_base: B,
+    options: PlanOptions<'_>,
+) -> Vec<String>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+    B: Fn(&Path) -> io::Result<Vec<u8>>,
+{
     let mut invariants = build_invariants(layer);
     let texts = read_check_texts(&invariants, reader, &read_head);
     attach_lines(&mut invariants, &texts, &[]);
+    let has_candidates = invariants
+        .iter()
+        .any(|invariant| !invariant.item.places.is_empty() && !invariant.lines.is_empty());
+    if !has_candidates {
+        return Vec::new();
+    }
+    let head_resolver = options.head_files.map(|files| {
+        ImportResolver::load(files, |path| {
+            read_head(Path::new(path))
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .map_err(|error| error.to_string())
+        })
+    });
+    let base_resolver = options.base_files.map(|files| {
+        ImportResolver::load(files, |path| {
+            read_base(Path::new(path))
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .map_err(|error| error.to_string())
+        })
+    });
+    let head_scope = TargetHashScope {
+        project_files: options.head_files,
+        resolver: head_resolver.as_ref(),
+        scip: options.scip,
+    };
+    let base_scope = TargetHashScope {
+        project_files: options.base_files,
+        resolver: base_resolver.as_ref(),
+        scip: None,
+    };
+    let mut head_reading = ProjectReading::new(reader, &read_head);
+    let mut base_reading = ProjectReading::new(reader, &read_base);
     let mut planned = BTreeSet::new();
     for invariant in &invariants {
         if invariant.item.places.is_empty() || invariant.lines.is_empty() {
             continue;
         }
-        let changed = invariant
-            .item
-            .places
-            .iter()
-            .any(|place| is_place_changed(place, reader, &read_head, &read_base));
+        let changed = invariant.item.places.iter().any(|place| {
+            is_place_changed(
+                place,
+                &mut head_reading,
+                &mut base_reading,
+                head_scope,
+                base_scope,
+                &read_head,
+                &read_base,
+            )
+        });
         if !changed {
             continue;
         }

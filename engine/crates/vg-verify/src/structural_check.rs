@@ -12,7 +12,7 @@ use crate::code_facts::{CodeReader, LanguageSupport};
 use crate::code_graph::draw_arrows;
 use crate::import_resolve::ImportResolver;
 use crate::intent_check::{
-    FileText, IntentFinding, IntentVerdict, ProjectReading, describe_intent_file,
+    FileText, IntentFinding, IntentVerdict, ProjectReading, TargetHashScope, describe_intent_file,
     is_outside_project, list_live_items, sort_findings, split_place,
 };
 use crate::invariant_check::describe_invariant_place;
@@ -486,7 +486,14 @@ where
             };
             let mut finding = finding;
             if finding.verdict == IntentVerdict::Convergence {
-                finding.target_hash = reading.compute_target_hash(&item.places);
+                finding.target_hash = reading.compute_target_hash_with_scope(
+                    &item.places,
+                    TargetHashScope {
+                        project_files,
+                        resolver: resolver.as_ref(),
+                        scip,
+                    },
+                );
             }
             findings.push(finding);
         }

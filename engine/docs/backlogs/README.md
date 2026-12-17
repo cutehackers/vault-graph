@@ -32,7 +32,7 @@ What is decided or wanted and not built. One file per item.
 | [0022](0022-bake-exports-work-and-passes-the-test-report.md) | bake exports work from task files and passes the test report | Intent layer | Open |
 | [0023](0023-what-intent-reach-left-open.md) | What decisions 0075 and 0076 left open | Intent layer | Open |
 | [0024](0024-linear-time-ast-definition-summaries.md) | Linear-time AST definition summaries (P0) | Performance | Done |
-| [0025](0025-transitive-target-hash-and-plan-impact.md) | Transitive target hash and `--plan` impact (P1) | Verify | Open |
+| [0025](0025-transitive-target-hash-and-plan-impact.md) | Transitive target hash and `--plan` impact (P1) | Verify | Done |
 | [0026](0026-cross-file-test-helpers-and-scoped-tier1-reachability.md) | Cross-file test helpers and scoped Tier 1 reachability (P2) | Verify | Open |
 | [0027](0027-structural-verify-transitive-links-and-test-module-exclusion.md) | Transitive `forbid_link` and test-module exclusion in `ast_forbid` (P3) | Verify | Open |
 | [0028](0028-junit-test-report-freshness-check.md) | JUnit `--test-report` freshness check (P4) | Verify | Open |

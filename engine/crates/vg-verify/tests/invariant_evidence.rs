@@ -5,9 +5,9 @@ use std::path::Path;
 use vg_store::{ConceptMap, IntentEntry, IntentLayer};
 use vg_verify::{
     AstGrepReader, CodeReadError, CodeReader, FileFacts, IntentFinding, IntentVerdict,
-    LanguageSupport, TestFact, check_invariants, check_invariants_with_assertions,
-    check_invariants_with_options, check_structural_invariants, list_impacted_tests,
-    read_junit_report,
+    LanguageSupport, PlanOptions, ScipIndex, TestFact, check_invariants,
+    check_invariants_with_assertions, check_invariants_with_options, check_structural_invariants,
+    list_impacted_tests, list_impacted_tests_with_options, read_junit_report,
 };
 
 const COMMIT: &str = "abc1234";
@@ -1005,4 +1005,436 @@ fn list_impacted_tests_filters_to_changed_target_symbols() {
 
     let planned = list_impacted_tests(&layer, &reader, |p| head.read(p), |p| base.read(p));
     assert_eq!(planned, vec![String::from("tests/refund.rs#caps_refund")]);
+}
+
+fn push_varint(out: &mut Vec<u8>, mut value: u64) {
+    loop {
+        let mut byte = (value & 0x7f) as u8;
+        value >>= 7;
+        if value != 0 {
+            byte |= 0x80;
+        }
+        out.push(byte);
+        if value == 0 {
+            break;
+        }
+    }
+}
+
+fn push_tag(out: &mut Vec<u8>, field: u32, wire_type: u8) {
+    push_varint(out, (u64::from(field) << 3) | u64::from(wire_type));
+}
+
+fn push_bytes_field(out: &mut Vec<u8>, field: u32, bytes: &[u8]) {
+    push_tag(out, field, 2);
+    push_varint(out, bytes.len() as u64);
+    out.extend_from_slice(bytes);
+}
+
+fn push_string_field(out: &mut Vec<u8>, field: u32, text: &str) {
+    push_bytes_field(out, field, text.as_bytes());
+}
+
+fn push_varint_field(out: &mut Vec<u8>, field: u32, value: u64) {
+    push_tag(out, field, 0);
+    push_varint(out, value);
+}
+
+fn encode_scip_occurrence(line: usize, symbol: &str, roles: i32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut range = Vec::new();
+    push_varint(&mut range, line as u64);
+    push_varint(&mut range, 0);
+    push_varint(&mut range, 10);
+    push_bytes_field(&mut out, 1, &range);
+    push_string_field(&mut out, 2, symbol);
+    if roles != 0 {
+        push_varint_field(&mut out, 3, roles as u64);
+    }
+    out
+}
+
+fn encode_scip_impl_relationship(symbol: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_string_field(&mut out, 1, symbol);
+    push_varint_field(&mut out, 3, 1);
+    out
+}
+
+fn encode_scip_symbol(symbol: &str, relationships: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_string_field(&mut out, 1, symbol);
+    for relationship in relationships {
+        push_bytes_field(&mut out, 4, relationship);
+    }
+    out
+}
+
+fn encode_scip_document(path: &str, occurrences: &[Vec<u8>], symbols: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_string_field(&mut out, 1, path);
+    for occurrence in occurrences {
+        push_bytes_field(&mut out, 2, occurrence);
+    }
+    for symbol in symbols {
+        push_bytes_field(&mut out, 3, symbol);
+    }
+    out
+}
+
+fn encode_scip_index(documents: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    push_bytes_field(&mut out, 1, b"metadata");
+    for document in documents {
+        push_bytes_field(&mut out, 2, document);
+    }
+    out
+}
+
+#[test]
+fn list_impacted_tests_tracks_same_file_callee_and_ignores_unrelated_fields() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv_a = make_invariant(REFUND_SPEC, "I1");
+    inv_a.places = vec![String::from("src/refund.rs#refund")];
+    let mut inv_b = make_invariant(REFUND_SPEC, "I2");
+    inv_b.places = vec![String::from("src/ledger.rs#post")];
+    let acc_a = make_acceptance(
+        REFUND_SPEC,
+        "A1",
+        &["I1"],
+        &["tests/refund.rs#caps_refund"],
+        None,
+    );
+    let acc_b = make_acceptance(
+        REFUND_SPEC,
+        "A2",
+        &["I2"],
+        &["tests/ledger.rs#posts_once"],
+        None,
+    );
+    let layer = make_layer(vec![inv_a, inv_b, acc_a, acc_b]);
+
+    let base = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "fn calc_cap(amount: u64) -> u64 { amount.min(100) }\npub fn refund(amount: u64) -> u64 { calc_cap(amount) }\n",
+        )
+        .with(
+            "src/ledger.rs",
+            "pub struct Entry { pub amount: u64 }\npub fn post(amount: u64) -> u64 { amount }\n",
+        );
+    let head = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "fn calc_cap(amount: u64) -> u64 { amount.min(250) }\npub fn refund(amount: u64) -> u64 { calc_cap(amount) }\n",
+        )
+        .with(
+            "src/ledger.rs",
+            "pub struct Entry { pub amount: i64 }\npub fn post(amount: u64) -> u64 { amount }\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "#[test]\nfn caps_refund() { assert_eq!(1, 2); }\n",
+        )
+        .with(
+            "tests/ledger.rs",
+            "#[test]\nfn posts_once() { assert_eq!(1, 2); }\n",
+        );
+
+    let planned = list_impacted_tests(&layer, &reader, |p| head.read(p), |p| base.read(p));
+    assert_eq!(planned, vec![String::from("tests/refund.rs#caps_refund")]);
+}
+
+#[test]
+fn list_impacted_tests_with_options_tracks_imported_callees_and_split_impls() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv_a = make_invariant(REFUND_SPEC, "I1");
+    inv_a.places = vec![String::from("src/refund.rs#refund")];
+    let mut inv_b = make_invariant(REFUND_SPEC, "I2");
+    inv_b.places = vec![String::from("src/gate.rs#Gate")];
+    let mut inv_c = make_invariant(REFUND_SPEC, "I3");
+    inv_c.places = vec![String::from("src/ledger.rs#post")];
+    let acc_a = make_acceptance(
+        REFUND_SPEC,
+        "A1",
+        &["I1"],
+        &["tests/refund.rs#caps_refund"],
+        None,
+    );
+    let acc_b = make_acceptance(
+        REFUND_SPEC,
+        "A2",
+        &["I2"],
+        &["tests/gate.rs#checks_gate"],
+        None,
+    );
+    let acc_c = make_acceptance(
+        REFUND_SPEC,
+        "A3",
+        &["I3"],
+        &["tests/ledger.rs#posts_once"],
+        None,
+    );
+    let layer = make_layer(vec![inv_a, inv_b, inv_c, acc_a, acc_b, acc_c]);
+
+    let files_list = vec![
+        String::from("Cargo.toml"),
+        String::from("src/lib.rs"),
+        String::from("src/cap.rs"),
+        String::from("src/refund.rs"),
+        String::from("src/gate.rs"),
+        String::from("src/gate_impl.rs"),
+        String::from("src/ledger.rs"),
+        String::from("tests/refund.rs"),
+        String::from("tests/gate.rs"),
+        String::from("tests/ledger.rs"),
+    ];
+    let base = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with("src/lib.rs", "pub mod cap;\npub mod refund;\npub mod gate;\npub mod gate_impl;\npub mod ledger;\n")
+        .with("src/cap.rs", "pub fn calc_cap(amount: u64) -> u64 { amount.min(100) }\n")
+        .with("src/refund.rs", "use crate::cap::calc_cap;\npub fn refund(amount: u64) -> u64 { calc_cap(amount) }\n")
+        .with("src/gate.rs", "pub struct Gate;\n")
+        .with(
+            "src/gate_impl.rs",
+            "use crate::gate::Gate;\nfn check_inner(n: u64) -> bool { n <= 10 }\nimpl Gate { pub fn allow(&self, n: u64) -> bool { check_inner(n) } }\n",
+        )
+        .with("src/ledger.rs", "pub fn post(amount: u64) -> u64 { amount }\n");
+    let head = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with("src/lib.rs", "pub mod cap;\npub mod refund;\npub mod gate;\npub mod gate_impl;\npub mod ledger;\n")
+        .with("src/cap.rs", "pub fn calc_cap(amount: u64) -> u64 { amount.min(300) }\n")
+        .with("src/refund.rs", "use crate::cap::calc_cap;\npub fn refund(amount: u64) -> u64 { calc_cap(amount) }\n")
+        .with("src/gate.rs", "pub struct Gate;\n")
+        .with(
+            "src/gate_impl.rs",
+            "use crate::gate::Gate;\nfn check_inner(n: u64) -> bool { n <= 20 }\nimpl Gate { pub fn allow(&self, n: u64) -> bool { check_inner(n) } }\n",
+        )
+        .with("src/ledger.rs", "pub fn post(amount: u64) -> u64 { amount }\n")
+        .with("tests/refund.rs", "#[test]\nfn caps_refund() { assert_eq!(1, 2); }\n")
+        .with("tests/gate.rs", "#[test]\nfn checks_gate() { assert_eq!(1, 2); }\n")
+        .with("tests/ledger.rs", "#[test]\nfn posts_once() { assert_eq!(1, 2); }\n");
+
+    let planned = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |p| head.read(p),
+        |p| base.read(p),
+        PlanOptions {
+            head_files: Some(&files_list),
+            base_files: Some(&files_list),
+            scip: None,
+        },
+    );
+    assert_eq!(
+        planned,
+        vec![
+            String::from("tests/gate.rs#checks_gate"),
+            String::from("tests/refund.rs#caps_refund"),
+        ]
+    );
+}
+
+#[test]
+fn list_impacted_tests_with_options_tracks_scip_references_and_implementations() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv_a = make_invariant(REFUND_SPEC, "I1");
+    inv_a.places = vec![String::from("src/refund.rs#refund")];
+    let mut inv_b = make_invariant(REFUND_SPEC, "I2");
+    inv_b.places = vec![String::from("src/ledger.rs#post")];
+    let acc_a = make_acceptance(
+        REFUND_SPEC,
+        "A1",
+        &["I1"],
+        &["tests/refund.rs#caps_refund"],
+        None,
+    );
+    let acc_b = make_acceptance(
+        REFUND_SPEC,
+        "A2",
+        &["I2"],
+        &["tests/ledger.rs#posts_once"],
+        None,
+    );
+    let layer = make_layer(vec![inv_a, inv_b, acc_a, acc_b]);
+
+    let files_list = vec![
+        String::from("Cargo.toml"),
+        String::from("src/lib.rs"),
+        String::from("src/refund.rs"),
+        String::from("src/policy.rs"),
+        String::from("src/strict.rs"),
+        String::from("src/ledger.rs"),
+        String::from("src/audit.rs"),
+        String::from("tests/refund.rs"),
+        String::from("tests/ledger.rs"),
+    ];
+    let base = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with("src/lib.rs", "pub mod refund;\npub mod policy;\npub mod strict;\npub mod ledger;\npub mod audit;\n")
+        .with(
+            "src/refund.rs",
+            "pub fn refund(policy: &dyn crate::policy::Policy, amount: u64) -> u64 {\n    policy.cap(amount)\n}\n",
+        )
+        .with("src/policy.rs", "pub trait Policy { fn cap(&self, amount: u64) -> u64; }\n")
+        .with(
+            "src/strict.rs",
+            "pub struct StrictPolicy;\nimpl StrictPolicy { pub fn cap(&self, amount: u64) -> u64 { amount.min(100) } }\n",
+        )
+        .with("src/ledger.rs", "pub fn post(n: u64) -> u64 {\n    crate::audit::mark(n)\n}\n")
+        .with("src/audit.rs", "pub fn mark(n: u64) -> u64 { n }\n");
+    let head = HandFiles::default()
+        .with("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+        .with("src/lib.rs", "pub mod refund;\npub mod policy;\npub mod strict;\npub mod ledger;\npub mod audit;\n")
+        .with(
+            "src/refund.rs",
+            "pub fn refund(policy: &dyn crate::policy::Policy, amount: u64) -> u64 {\n    policy.cap(amount)\n}\n",
+        )
+        .with("src/policy.rs", "pub trait Policy { fn cap(&self, amount: u64) -> u64; }\n")
+        .with(
+            "src/strict.rs",
+            "pub struct StrictPolicy;\nimpl StrictPolicy { pub fn cap(&self, amount: u64) -> u64 { amount.min(500) } }\n",
+        )
+        .with(
+            "src/ledger.rs",
+            "pub fn post(n: u64) -> u64 {\n    // shifted comment only\n    crate::audit::mark(n)\n}\n",
+        )
+        .with("src/audit.rs", "pub fn mark(n: u64) -> u64 { n }\n")
+        .with("tests/refund.rs", "#[test]\nfn caps_refund() { assert_eq!(1, 2); }\n")
+        .with("tests/ledger.rs", "#[test]\nfn posts_once() { assert_eq!(1, 2); }\n");
+
+    let scip = ScipIndex::decode(&encode_scip_index(&[
+        encode_scip_document(
+            "src/refund.rs",
+            &[encode_scip_occurrence(
+                1,
+                "rust-analyzer cargo pkg 0.1.0 Policy#cap().",
+                0,
+            )],
+            &[],
+        ),
+        encode_scip_document(
+            "src/policy.rs",
+            &[encode_scip_occurrence(
+                0,
+                "rust-analyzer cargo pkg 0.1.0 Policy#cap().",
+                1,
+            )],
+            &[],
+        ),
+        encode_scip_document(
+            "src/strict.rs",
+            &[encode_scip_occurrence(
+                1,
+                "rust-analyzer cargo pkg 0.1.0 StrictPolicy#cap().",
+                1,
+            )],
+            &[encode_scip_symbol(
+                "rust-analyzer cargo pkg 0.1.0 StrictPolicy#cap().",
+                &[encode_scip_impl_relationship(
+                    "rust-analyzer cargo pkg 0.1.0 Policy#cap().",
+                )],
+            )],
+        ),
+        encode_scip_document(
+            "src/ledger.rs",
+            &[encode_scip_occurrence(
+                2,
+                "rust-analyzer cargo pkg 0.1.0 Audit#mark().",
+                0,
+            )],
+            &[],
+        ),
+        encode_scip_document(
+            "src/audit.rs",
+            &[encode_scip_occurrence(
+                0,
+                "rust-analyzer cargo pkg 0.1.0 Audit#mark().",
+                1,
+            )],
+            &[],
+        ),
+    ]))
+    .unwrap();
+
+    let planned = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |p| head.read(p),
+        |p| base.read(p),
+        PlanOptions {
+            head_files: Some(&files_list),
+            base_files: Some(&files_list),
+            scip: Some(&scip),
+        },
+    );
+    assert_eq!(planned, vec![String::from("tests/refund.rs#caps_refund")]);
+}
+
+#[test]
+fn list_impacted_tests_with_options_ignores_unrelated_unimported_symbols_matching_local_names() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv_a = make_invariant(REFUND_SPEC, "I1");
+    inv_a.places = vec![String::from("src/refund.rs#refund")];
+    let acc_a = make_acceptance(
+        REFUND_SPEC,
+        "A1",
+        &["I1"],
+        &["tests/refund.rs#caps_refund"],
+        None,
+    );
+    let layer = make_layer(vec![inv_a, acc_a]);
+
+    let files_list = vec![
+        String::from("Cargo.toml"),
+        String::from("src/lib.rs"),
+        String::from("src/other.rs"),
+        String::from("src/refund.rs"),
+        String::from("tests/refund.rs"),
+    ];
+    let base = HandFiles::default()
+        .with(
+            "Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .with("src/lib.rs", "pub mod other;\npub mod refund;\n")
+        .with(
+            "src/other.rs",
+            "pub struct OtherType;\npub fn amount(value: u64) -> u64 { value + 1 }\n",
+        )
+        .with(
+            "src/refund.rs",
+            "use crate::other::OtherType;\npub fn refund(amount: u64) -> u64 { amount.min(100) }\n",
+        );
+    let head = HandFiles::default()
+        .with(
+            "Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .with("src/lib.rs", "pub mod other;\npub mod refund;\n")
+        .with(
+            "src/other.rs",
+            "pub struct OtherType;\npub fn amount(value: u64) -> u64 { value + 999 }\n",
+        )
+        .with(
+            "src/refund.rs",
+            "use crate::other::OtherType;\npub fn refund(amount: u64) -> u64 { amount.min(100) }\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "#[test]\nfn caps_refund() { assert_eq!(1, 2); }\n",
+        );
+
+    let planned = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |p| head.read(p),
+        |p| base.read(p),
+        PlanOptions {
+            head_files: Some(&files_list),
+            base_files: Some(&files_list),
+            scip: None,
+        },
+    );
+    assert!(planned.is_empty(), "{planned:?}");
 }
