@@ -45,7 +45,7 @@ fn render_facts(facts: &FileFacts) -> String {
     for name in &facts.code_names {
         lines.push(format!("name L{} {}", name.line + 1, name.name));
     }
-    for test in &facts.tests {
+    for test in facts.tests.iter().filter(|test| !test.is_skipped) {
         lines.push(format!("test L{} {}", test.line + 1, test.name));
     }
     lines.push(format!("syntax_error {}", facts.has_syntax_error));
@@ -151,7 +151,12 @@ fn rust_example_skips_comments_and_strings_and_keeps_nested_use() {
     assert!(has_definition("Wrapper"));
     assert!(has_definition("i3_refund_never_exceeds_payment"));
     assert!(!has_definition("validate"));
-    let tests: Vec<&str> = facts.tests.iter().map(|test| test.name.as_str()).collect();
+    let tests: Vec<&str> = facts
+        .tests
+        .iter()
+        .filter(|test| !test.is_skipped)
+        .map(|test| test.name.as_str())
+        .collect();
     assert_eq!(
         tests,
         vec![
@@ -280,7 +285,12 @@ fn check_example(expectation: &ExampleExpectation) {
             "no definition {unwanted} in\n{shown}"
         );
     }
-    let tests: Vec<&str> = facts.tests.iter().map(|test| test.name.as_str()).collect();
+    let tests: Vec<&str> = facts
+        .tests
+        .iter()
+        .filter(|test| !test.is_skipped)
+        .map(|test| test.name.as_str())
+        .collect();
     assert_eq!(tests, expectation.tests.to_vec(), "tests in\n{shown}");
     assert!(!facts.has_syntax_error, "no syntax error in\n{shown}");
 }
@@ -543,7 +553,12 @@ fn go_run_call_outside_a_test_function_is_not_a_test_name() {
             "package worker\n\nfunc Start(w *Worker) {\n\tw.Run(\"I-3 worker\")\n}\n\nfunc TestStart(t *testing.T) {\n\tt.Run(\"I-3 starts\", func(t *testing.T) {})\n}\n",
         )
         .expect("the Go file is read");
-    let tests: Vec<&str> = facts.tests.iter().map(|test| test.name.as_str()).collect();
+    let tests: Vec<&str> = facts
+        .tests
+        .iter()
+        .filter(|test| !test.is_skipped)
+        .map(|test| test.name.as_str())
+        .collect();
     assert_eq!(tests, vec!["TestStart", "I-3 starts"]);
 }
 
@@ -635,7 +650,12 @@ fn list_test_names(path: &str, source: &str) -> Vec<String> {
     let facts = reader
         .read_facts(Path::new(path), source)
         .expect("the file is read");
-    facts.tests.into_iter().map(|test| test.name).collect()
+    facts
+        .tests
+        .into_iter()
+        .filter(|test| !test.is_skipped)
+        .map(|test| test.name)
+        .collect()
 }
 
 #[test]
@@ -660,8 +680,9 @@ fn rust_rstest_and_runtime_test_attributes_are_tests() {
 }
 
 #[test]
-fn javascript_each_only_and_concurrent_calls_are_tests_but_skip_is_not() {
+fn javascript_each_only_and_concurrent_calls_are_tests_and_skip_is_marked_skipped() {
     let source = "it.each([[1]])(\"I-3 each %i\", (amount) => {});\ntest.each`a${1}`(\"I-4 tagged\", () => {});\ntest.only(\"I-5 only\", () => {});\nit.only(\"I-6 only\", () => {});\ntest.concurrent(\"I-7 concurrent\", async () => {});\ntest.skip(\"I-8 skipped\", () => {});\nfoo.only(\"I-9 not a test\", () => {});\n";
+    let reader = load_reader();
     for path in ["web/refund.test.js", "web/refund.test.ts"] {
         let tests = list_test_names(path, source);
         assert_eq!(
@@ -673,6 +694,14 @@ fn javascript_each_only_and_concurrent_calls_are_tests_but_skip_is_not() {
                 "I-6 only",
                 "I-7 concurrent"
             ],
+            "{path}"
+        );
+        let facts = reader.read_facts(Path::new(path), source).unwrap();
+        assert!(
+            facts
+                .tests
+                .iter()
+                .any(|test| test.name == "I-8 skipped" && test.is_skipped),
             "{path}"
         );
     }

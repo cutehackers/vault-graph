@@ -441,9 +441,11 @@ fn apply_findings(
             continue;
         }
         match links.get_mut(&key) {
-            Some(link) if link.evidence_line == line => {}
+            Some(link) if link.evidence_line == line && link.target_hash == finding.target_hash => {
+            }
             Some(link) => {
                 line.clone_into(&mut link.evidence_line);
+                finding.target_hash.clone_into(&mut link.target_hash);
                 commit.clone_into(&mut link.commit);
             }
             None => {
@@ -455,6 +457,7 @@ fn apply_findings(
                         file: finding.file.clone(),
                         evidence_line: line.to_owned(),
                         commit: commit.to_owned(),
+                        target_hash: finding.target_hash.clone(),
                     },
                 );
             }
@@ -959,6 +962,7 @@ mod tests {
             file: "src/refund.rs".to_owned(),
             evidence_line: line.to_owned(),
             commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+            target_hash: String::new(),
         }
     }
 
@@ -1003,6 +1007,7 @@ mod tests {
             evidence: line.to_owned(),
             line: line.to_owned(),
             commit: String::new(),
+            target_hash: String::new(),
         };
         let name = "2026-12-11-refund:M1";
         let plain =
@@ -1057,6 +1062,7 @@ mod tests {
             evidence: line.to_owned(),
             line: line.to_owned(),
             commit: "c".to_owned(),
+            target_hash: String::new(),
         };
         let findings = vec![
             finding(

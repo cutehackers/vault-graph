@@ -426,6 +426,29 @@ impl ScipIndex {
             .map_or(&[], Vec::as_slice)
     }
 
+    #[must_use]
+    pub fn has_reference_in_range(
+        &self,
+        from_file: &str,
+        start_line: usize,
+        end_line: usize,
+        target_file: &str,
+        target_symbol: Option<&str>,
+    ) -> bool {
+        let Some(target) = normalize_scip_path(target_file) else {
+            return false;
+        };
+        let expected_symbol = target_symbol
+            .map(crate::intent_check::read_last_segment)
+            .filter(|symbol| !symbol.is_empty());
+        self.list_arrows(from_file).iter().any(|arrow| {
+            arrow.line >= start_line
+                && arrow.line <= end_line
+                && arrow.to == target
+                && expected_symbol.is_none_or(|symbol| extract_symbol_name(&arrow.symbol) == symbol)
+        })
+    }
+
     pub(crate) fn augment_arrows(&self, path: &str, source: &str, drawn: &mut FileArrows) {
         let arrows = self.list_arrows(path);
         if arrows.is_empty() {

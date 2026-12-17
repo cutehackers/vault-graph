@@ -81,6 +81,7 @@ fn find_empty_lines(
                 evidence,
                 line: String::new(),
                 commit: commit.to_owned(),
+                target_hash: String::new(),
             })
         })
         .collect()
@@ -805,13 +806,14 @@ where
             evidence: judgment.evidence,
             line: judgment.line,
             commit: commit.to_owned(),
+            target_hash: String::new(),
         });
     }
     sort_findings(&mut findings);
     findings
 }
 
-fn match_reexport_symbol(reexport: &ReExport, symbol: &str) -> Option<String> {
+pub(crate) fn match_reexport_symbol(reexport: &ReExport, symbol: &str) -> Option<String> {
     if symbol == "*" {
         return Some(if reexport.is_wildcard || reexport.source_name == "self" {
             "*".to_owned()
@@ -832,7 +834,7 @@ fn match_reexport_symbol(reexport: &ReExport, symbol: &str) -> Option<String> {
     None
 }
 
-fn is_module_alias(reexport: &ReExport, next_file: &str) -> bool {
+pub(crate) fn is_module_alias(reexport: &ReExport, next_file: &str) -> bool {
     if reexport.source_name == "self" {
         return true;
     }
@@ -905,7 +907,7 @@ fn list_script_imported_symbols(text: &str) -> Vec<String> {
     symbols
 }
 
-fn list_imported_symbols(
+pub(crate) fn list_imported_symbols(
     path: &str,
     link: &Link,
     target: &str,

@@ -9,6 +9,8 @@ pub struct TraceLink {
     pub file: String,
     pub evidence_line: String,
     pub commit: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub target_hash: String,
 }
 
 impl TraceLink {

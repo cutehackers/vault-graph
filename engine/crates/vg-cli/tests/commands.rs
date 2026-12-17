@@ -669,6 +669,7 @@ fn doctor_tells_drift_in_one_warning_with_the_first_three_and_fails_nothing_more
             file: format!("src/{name}.rs"),
             evidence_line: format!("pub fn {name}() {{}}"),
             commit: commit.clone(),
+            target_hash: String::new(),
         })
         .collect();
     std::fs::create_dir_all(dir.path().join(".vg/ontology/trace")).unwrap();

@@ -5,10 +5,11 @@ use std::path::{Component, Path};
 use vg_store::{ConceptMap, IntentEntry, IntentLayer};
 
 use crate::code_facts::{CodeReader, FileFacts, LanguageSupport};
-use crate::invariant_check::check_invariants;
+use crate::invariant_check::check_invariants_with_options;
 use crate::query::normalize_place;
 use crate::relation_check::{DesignRelation, check_design_relations_with_scip};
 use crate::scip::ScipIndex;
+use crate::structural_check::check_structural_invariants;
 use crate::test_report::{TestReportError, read_junit_report};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -51,6 +52,7 @@ pub struct IntentFinding {
     pub evidence: String,
     pub line: String,
     pub commit: String,
+    pub target_hash: String,
 }
 
 impl IntentFinding {
@@ -120,6 +122,58 @@ where
                 .map_err(|error| error.to_string())
         })
     }
+
+    pub(crate) fn compute_target_hash(&mut self, places: &[String]) -> String {
+        let mut entries = Vec::new();
+        for place in places {
+            let (path_part, Some(symbol)) = split_place(place) else {
+                continue;
+            };
+            if is_outside_project(path_part) {
+                continue;
+            }
+            let Some(file) = normalize_place(path_part) else {
+                continue;
+            };
+            let source = match self.read_text(&file) {
+                FileText::Read(text) => text.clone(),
+                FileText::Missing | FileText::Failed(_) => continue,
+            };
+            let target_name = read_last_segment(symbol);
+            if target_name.is_empty() {
+                continue;
+            }
+            let Ok(facts) = self.read_facts(&file, &source) else {
+                continue;
+            };
+            for definition in &facts.definitions {
+                if definition.name == target_name && definition.body_hash != 0 {
+                    entries.push(format!(
+                        "{file}#{}:{:016x}",
+                        definition.name, definition.body_hash
+                    ));
+                }
+            }
+        }
+        if entries.is_empty() {
+            return String::new();
+        }
+        entries.sort();
+        entries.dedup();
+        format!(
+            "{:016x}",
+            crate::code_facts::hash_canonical_text(&entries.join("\n"))
+        )
+    }
+}
+
+pub(crate) fn compute_target_hash<R, F>(places: &[String], reader: &R, read_file: &F) -> String
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let mut reading = ProjectReading::new(reader, |path: &Path| read_file(path));
+    reading.compute_target_hash(places)
 }
 
 struct Judgment {
@@ -301,11 +355,23 @@ where
     let mut findings = Vec::new();
     for item in list_live_items(layer) {
         for place in &item.places {
+            if !item.verifies.is_empty()
+                && split_place(place).1.is_none()
+                && place.trim().ends_with('/')
+            {
+                continue;
+            }
             let judgment = judge_place(&mut reading, place);
             let file = if judgment.file.is_empty() {
                 describe_intent_file(&item.spec)
             } else {
                 judgment.file
+            };
+            let target_hash = if item.kind == "I" && judgment.verdict == IntentVerdict::Convergence
+            {
+                reading.compute_target_hash(&item.places)
+            } else {
+                String::new()
             };
             findings.push(IntentFinding {
                 verdict: judgment.verdict,
@@ -316,6 +382,7 @@ where
                 evidence: judgment.evidence,
                 line: judgment.line,
                 commit: commit.to_owned(),
+                target_hash,
             });
         }
     }
@@ -376,6 +443,12 @@ where
     )
 }
 
+#[derive(Default, Clone, Copy)]
+pub struct VerifyOptions<'a> {
+    pub scip: Option<&'a ScipIndex>,
+    pub extra_assertions: &'a [String],
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn check_intent_with_scip<R, F>(
     layer: &IntentLayer,
@@ -391,6 +464,36 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
+    check_intent_with_options(
+        layer,
+        map,
+        project_files,
+        reader,
+        read_file,
+        report_text,
+        commit,
+        VerifyOptions {
+            scip,
+            extra_assertions: &[],
+        },
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn check_intent_with_options<R, F>(
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    project_files: Option<&[String]>,
+    reader: &R,
+    read_file: F,
+    report_text: Option<&str>,
+    commit: &str,
+    options: VerifyOptions<'_>,
+) -> Result<Vec<IntentFinding>, TestReportError>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
     let report = report_text.map(read_junit_report).transpose()?;
     let mut findings = check_intent_items(layer, reader, &read_file, commit);
     findings.extend(check_design_relations_with_scip(
@@ -400,14 +503,26 @@ where
         reader,
         &read_file,
         commit,
-        scip,
+        options.scip,
     ));
-    findings.extend(check_invariants(
+    findings.extend(check_structural_invariants(
         layer,
+        map,
+        project_files,
+        reader,
+        &read_file,
+        options.scip,
+        commit,
+    ));
+    findings.extend(check_invariants_with_options(
+        layer,
+        project_files,
         reader,
         &read_file,
         report.as_ref(),
         commit,
+        options.scip,
+        options.extra_assertions,
     ));
     sort_findings(&mut findings);
     Ok(findings)

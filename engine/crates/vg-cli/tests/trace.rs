@@ -855,6 +855,7 @@ fn make_hand_link(spec: &str, block: &str, place: &str, file: &str, line: &str) 
         file: file.to_owned(),
         evidence_line: line.to_owned(),
         commit: String::new(),
+        target_hash: String::new(),
     }
 }
 

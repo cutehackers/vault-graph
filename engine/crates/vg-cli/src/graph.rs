@@ -219,19 +219,30 @@ pub(crate) fn format_query_result(found: &QueryResult, gate: &GateSection) -> St
         }
         for invariant in &criterion.invariants {
             if invariant.title.is_empty() {
-                out.push_str(&format!(
-                    "  covers: {} ({})\n",
-                    invariant.block, invariant.prefix
-                ));
+                out.push_str(&format!("  covers: {}\n", invariant.block));
             } else {
                 out.push_str(&format!(
-                    "  covers: {} {} ({})\n",
-                    invariant.block, invariant.title, invariant.prefix
+                    "  covers: {} {}\n",
+                    invariant.block, invariant.title
                 ));
             }
         }
-        if !criterion.prefix.is_empty() {
-            out.push_str(&format!("  test prefix: {}\n", criterion.prefix));
+        let tags: Vec<String> = criterion
+            .invariants
+            .iter()
+            .map(|invariant| format!("// vg:{}", invariant.block))
+            .collect();
+        if tags.is_empty() {
+            out.push_str(&format!(
+                "  bind: {} check as <path>#<test_name>\n",
+                criterion.block
+            ));
+        } else {
+            out.push_str(&format!(
+                "  bind: {} check as <path>#<test_name> (or {})\n",
+                criterion.block,
+                tags.join(", ")
+            ));
         }
     }
     for fact in &found.facts {

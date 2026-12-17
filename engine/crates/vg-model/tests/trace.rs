@@ -15,6 +15,7 @@ fn make_link(block: &str, place: &str, file: &str, line: &str, commit: &str) -> 
         file: file.into(),
         evidence_line: line.into(),
         commit: commit.into(),
+        target_hash: String::new(),
     }
 }
 

@@ -256,6 +256,11 @@ pub struct LightSpecBlock {
     #[schemars(description = "Older block IDs replaced by this block.")]
     pub replaces: Vec<String>,
     #[serde(default)]
+    #[schemars(
+        description = "Structural verification rules for an I block, e.g. `ast_forbid: ...`, `ast_require: ...`, `forbid_link: A -> B`, `require_link: A -> B`."
+    )]
+    pub verify: Vec<String>,
+    #[serde(default)]
     #[schemars(description = "Source concept or file for an M block.")]
     pub from: Option<String>,
     #[serde(default)]
@@ -340,6 +345,16 @@ fn build_spec_fields(block: &LightSpecBlock) -> Vec<SpecField> {
     push_joined_field(&mut fields, "check", &block.check);
     push_optional_field(&mut fields, "evidence", block.evidence.as_deref());
     push_joined_field(&mut fields, "replaces", &block.replaces);
+    for rule in &block.verify {
+        let trimmed = rule.trim();
+        if !trimmed.is_empty() {
+            fields.push(SpecField {
+                name: String::from("verify"),
+                value: trimmed.to_owned(),
+                line: 0,
+            });
+        }
+    }
     for extra in &block.fields {
         let name = extra.name.trim();
         let value = extra.value.trim();
@@ -966,6 +981,7 @@ mod tests {
             check: Vec::new(),
             evidence: None,
             replaces: Vec::new(),
+            verify: Vec::new(),
             from: None,
             rel: None,
             to: None,

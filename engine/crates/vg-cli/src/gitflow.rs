@@ -3,8 +3,12 @@ use std::process::Command;
 
 use anyhow::Context as _;
 use vg_store::{Ontology, Store, Texts};
-use vg_verify::{IntentFinding, NewLinkReview, ScipIndex, TraceState, read_junit_report};
+use vg_verify::{
+    IntentFinding, NewLinkReview, ScipIndex, TraceState, list_impacted_tests, read_junit_report,
+};
 
+use crate::code_reader::load_code_reader;
+use crate::git_blobs::BlobReader;
 use crate::new_links;
 use crate::rules::{format_published, format_rule_lines};
 use crate::setup::{self, Report};
@@ -507,12 +511,56 @@ fn load_scip_index(dir: &Path, explicit: Option<&Path>) -> anyhow::Result<Option
     Ok(None)
 }
 
+fn resolve_plan_base(dir: &Path, explicit: Option<&str>) -> anyhow::Result<String> {
+    if let Some(rev) = explicit {
+        return new_links::find_base_commit(dir, Some(rev))
+            .map_err(|reason| anyhow::anyhow!("{reason}"));
+    }
+    if has_changed_code(dir) {
+        return new_links::find_base_commit(dir, Some("HEAD"))
+            .map_err(|reason| anyhow::anyhow!("{reason}"));
+    }
+    if let Ok(branch_base) = new_links::find_base_commit(dir, None) {
+        return Ok(branch_base);
+    }
+    if let Ok(previous) = new_links::find_base_commit(dir, Some("HEAD~1")) {
+        return Ok(previous);
+    }
+    new_links::find_base_commit(dir, Some("HEAD")).map_err(|reason| anyhow::anyhow!("{reason}"))
+}
+
+fn print_verify_plan(dir: &Path, store: &Store, base: Option<&str>) -> anyhow::Result<()> {
+    let base_rev = resolve_plan_base(dir, base)?;
+    let layer = store.read_intent_layer()?;
+    let reader = load_code_reader()?;
+    let blobs = BlobReader::open(dir);
+    let tests = list_impacted_tests(
+        &layer,
+        reader.as_ref(),
+        |path| std::fs::read(dir.join(path)),
+        |path| {
+            let clean = path.to_string_lossy().replace('\\', "/");
+            blobs.read_object(&format!("{base_rev}:{clean}"))
+        },
+    );
+    for test in tests {
+        println!("{test}");
+    }
+    Ok(())
+}
+
 pub(crate) fn verify(
     explicit: Option<&Path>,
     base: Option<&str>,
     test_report: Option<&Path>,
     scip_path: Option<&Path>,
+    plan: bool,
 ) -> anyhow::Result<()> {
+    if plan {
+        let dir = setup::find_project_dir(explicit)?;
+        let store = Store::open(&dir);
+        return print_verify_plan(&dir, &store, base);
+    }
     let report_text = test_report.map(read_test_report).transpose()?;
     let dir = setup::find_project_dir(explicit)?;
     let scip = load_scip_index(&dir, scip_path)?;

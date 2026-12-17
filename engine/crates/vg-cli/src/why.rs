@@ -291,19 +291,27 @@ fn format_acceptance_section(acceptance: &[IndexedAcceptanceCriterion], out: &mu
         for invariant in &criterion.invariants {
             let invariant_title = join_words(&invariant.title);
             if invariant_title.is_empty() {
-                out.push(format!(
-                    "  covers: {} ({})",
-                    invariant.block, invariant.prefix
-                ));
+                out.push(format!("  covers: {}", invariant.block));
             } else {
-                out.push(format!(
-                    "  covers: {} {invariant_title} ({})",
-                    invariant.block, invariant.prefix
-                ));
+                out.push(format!("  covers: {} {invariant_title}", invariant.block));
             }
         }
-        if !criterion.prefix.is_empty() {
-            out.push(format!("  test prefix: {}", criterion.prefix));
+        let tags: Vec<String> = criterion
+            .invariants
+            .iter()
+            .map(|invariant| format!("// vg:{}", invariant.block))
+            .collect();
+        if tags.is_empty() {
+            out.push(format!(
+                "  bind: {} check as <path>#<test_name>",
+                criterion.block
+            ));
+        } else {
+            out.push(format!(
+                "  bind: {} check as <path>#<test_name> (or {})",
+                criterion.block,
+                tags.join(", ")
+            ));
         }
     }
 }

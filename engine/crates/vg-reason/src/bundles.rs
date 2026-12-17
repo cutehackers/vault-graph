@@ -263,13 +263,14 @@ fn collect_acceptance_paths(item: &IntentEntry) -> Vec<String> {
         if check.starts_with(MANUAL_CHECK) {
             is_manual = true;
         }
-        if is_manual || check.chars().any(char::is_whitespace) {
+        let path_part = check.split('#').next().unwrap_or(check).trim();
+        if is_manual || path_part.chars().any(char::is_whitespace) {
             continue;
         }
         let Some(path) = normalize_place(check) else {
             continue;
         };
-        if !is_outside_project(check) && !paths.contains(&path) {
+        if !is_outside_project(path_part) && !paths.contains(&path) {
             paths.push(path);
         }
     }

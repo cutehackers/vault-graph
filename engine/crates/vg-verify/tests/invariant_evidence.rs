@@ -2,10 +2,12 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 
-use vg_store::{IntentEntry, IntentLayer};
+use vg_store::{ConceptMap, IntentEntry, IntentLayer};
 use vg_verify::{
-    CodeReadError, CodeReader, FileFacts, IntentFinding, IntentVerdict, LanguageSupport, NameAt,
-    check_invariants, read_junit_report,
+    AstGrepReader, CodeReadError, CodeReader, FileFacts, IntentFinding, IntentVerdict,
+    LanguageSupport, TestFact, check_invariants, check_invariants_with_assertions,
+    check_invariants_with_options, check_structural_invariants, list_impacted_tests,
+    read_junit_report,
 };
 
 const COMMIT: &str = "abc1234";
@@ -24,9 +26,13 @@ impl HandFacts {
     fn with_tests(mut self, path: &str, tests: &[(usize, &str)]) -> Self {
         self.facts.entry(path.to_owned()).or_default().tests = tests
             .iter()
-            .map(|(line, name)| NameAt {
+            .map(|(line, name)| TestFact {
                 line: *line,
+                end_line: *line,
                 name: (*name).to_owned(),
+                has_assertion: true,
+                statement_count: 1,
+                ..TestFact::default()
             })
             .collect();
         self
@@ -183,7 +189,7 @@ fn a8_test_named_in_the_evidence_converges_with_its_line() {
     assert_eq!(finding.file, CHECK_FILE);
     assert_eq!(
         finding.evidence,
-        "fn keeps_the_order() {} (이름만 확인; --test-report 없음)"
+        "fn keeps_the_order() {} (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
     assert_eq!(finding.line, "fn keeps_the_order() {}");
     assert_eq!(finding.commit, COMMIT);
@@ -201,7 +207,7 @@ fn a8_evidence_with_several_files_and_names_counts_each_named_test() {
     assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
     assert_eq!(
         finding.evidence,
-        "fn rounds_down() {} 외 1개 (이름만 확인; --test-report 없음)"
+        "fn rounds_down() {} 외 1개 (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
 }
 
@@ -238,7 +244,7 @@ fn a8_test_name_starting_with_the_invariant_id_converges_as_before() {
     assert_eq!(without.verdict, IntentVerdict::Convergence, "{without:?}");
     assert_eq!(
         without.evidence,
-        "fn i3_refund_caps() {} (이름만 확인; --test-report 없음)"
+        "fn i3_refund_caps() {} (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
     assert_eq!(without.line, "fn i3_refund_caps() {}");
     let with = run_refund(
@@ -249,7 +255,7 @@ fn a8_test_name_starting_with_the_invariant_id_converges_as_before() {
     assert_eq!(with.verdict, IntentVerdict::Convergence, "{with:?}");
     assert_eq!(
         with.evidence,
-        "fn i3_refund_caps() {} 외 1개 (이름만 확인; --test-report 없음)"
+        "fn i3_refund_caps() {} 외 1개 (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
 }
 
@@ -365,7 +371,7 @@ fn a9_empty_shortened_and_manual_evidence_fall_back_to_the_acceptance_id() {
         assert_eq!(finding.file, CHECK_FILE);
         assert_eq!(
             finding.evidence,
-            "fn a4_keeps_the_order() {} (이름만 확인; --test-report 없음)"
+            "fn a4_keeps_the_order() {} (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
         );
     }
 }
@@ -407,7 +413,7 @@ fn a9_acceptance_id_is_not_used_when_the_evidence_names_a_test() {
     assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
     assert_eq!(
         finding.evidence,
-        "fn keeps_the_order() {} (이름만 확인; --test-report 없음)"
+        "fn keeps_the_order() {} (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
 }
 
@@ -442,7 +448,7 @@ fn a9_each_covering_acceptance_block_is_settled_on_its_own() {
     );
     assert_eq!(
         findings[0].evidence,
-        "fn keeps_the_order() {} 외 1개 (이름만 확인; --test-report 없음)"
+        "fn keeps_the_order() {} 외 1개 (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
     let report = make_report(
         "<testcase name=\"keeps_the_order\"/>\n<testcase name=\"a6_posts_once\"><failure/></testcase>\n",
@@ -510,7 +516,7 @@ fn a9_slug_before_the_acceptance_id_gives_the_test_to_that_spec() {
     assert_eq!(refund.verdict, IntentVerdict::Convergence, "{refund:?}");
     assert_eq!(
         refund.evidence,
-        "fn refund_a4_keeps_the_order() {} (이름만 확인; --test-report 없음)"
+        "fn refund_a4_keeps_the_order() {} (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
     let ledger = find_spec(&findings, LEDGER_SPEC);
     assert_eq!(ledger.verdict, IntentVerdict::Absence, "{ledger:?}");
@@ -543,7 +549,7 @@ fn a9_test_named_in_the_evidence_is_not_an_overlap() {
         assert_eq!(finding.verdict, IntentVerdict::Convergence, "{finding:?}");
         assert_eq!(
             finding.evidence,
-            "fn i3_keeps_the_order() {} (이름만 확인; --test-report 없음)"
+            "fn i3_keeps_the_order() {} (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
         );
     }
     let report = make_report("<testcase name=\"i3_keeps_the_order\"/>\n");
@@ -563,7 +569,7 @@ fn a9_spec_naming_the_shared_test_in_its_evidence_stays_convergence() {
     assert_eq!(refund.verdict, IntentVerdict::Convergence, "{refund:?}");
     assert_eq!(
         refund.evidence,
-        "fn a4_keeps_the_order() {} (이름만 확인; --test-report 없음)"
+        "fn a4_keeps_the_order() {} (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
 }
 
@@ -619,7 +625,7 @@ fn a9_absence_text_names_all_three_ways() {
     assert_eq!(findings[0].file, CHECK_FILE);
     assert_eq!(
         findings[0].evidence,
-        "no test in tests/refund.rs, tests/ledger.rs starts with I3, is named in the evidence of A4, A6, or starts with a4_, a6_"
+        "no test in tests/refund.rs, tests/ledger.rs matches path#test_name, has a vg:I3 tag, is named in the evidence of A4, A6, or starts with a4_, a6_"
     );
 }
 
@@ -667,4 +673,336 @@ fn junit_parameterized_nested_suffix_and_parenthesized_source_names_match() {
         Some(&paren_source),
     );
     assert_eq!(paren_findings[0].verdict, IntentVerdict::Convergence);
+}
+
+#[test]
+fn explicit_check_binding_and_comment_tags_converge_without_prefixes() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let layer = make_layer(vec![
+        make_invariant(REFUND_SPEC, "I3"),
+        make_acceptance(
+            REFUND_SPEC,
+            "A4",
+            &["I3"],
+            &["tests/refund.rs#rejects_refund_exceeding_order"],
+            None,
+        ),
+    ]);
+    let files = HandFiles::default().with(
+        CHECK_FILE,
+        "#[test]\nfn rejects_refund_exceeding_order() {\n    let ok = process_refund(100, 150);\n    assert!(ok.is_err());\n}\n",
+    );
+    let findings = check_invariants(&layer, &reader, |p| files.read(p), None, COMMIT);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(
+        findings[0].verdict,
+        IntentVerdict::Convergence,
+        "{findings:?}"
+    );
+
+    let tagged_layer = make_layer(vec![
+        make_invariant(REFUND_SPEC, "I3"),
+        make_acceptance(REFUND_SPEC, "A4", &["I3"], &[CHECK_FILE], None),
+    ]);
+    let tagged_files = HandFiles::default().with(
+        CHECK_FILE,
+        "// vg:I3\n#[test]\nfn natural_domain_name() {\n    assert!(check_cap(150));\n}\n",
+    );
+    let tagged_findings = check_invariants(
+        &tagged_layer,
+        &reader,
+        |p| tagged_files.read(p),
+        None,
+        COMMIT,
+    );
+    assert_eq!(tagged_findings.len(), 1, "{tagged_findings:?}");
+    assert_eq!(
+        tagged_findings[0].verdict,
+        IntentVerdict::Convergence,
+        "{tagged_findings:?}"
+    );
+}
+
+#[test]
+fn empty_skipped_assertionless_and_trivial_tests_are_blocked() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let layer = make_layer(vec![
+        make_invariant(REFUND_SPEC, "I3"),
+        make_acceptance(
+            REFUND_SPEC,
+            "A4",
+            &["I3"],
+            &["tests/refund.rs#target_test"],
+            None,
+        ),
+    ]);
+
+    let empty_files = HandFiles::default().with(CHECK_FILE, "#[test]\nfn target_test() {}\n");
+    let empty = check_invariants(&layer, &reader, |p| empty_files.read(p), None, COMMIT);
+    assert_eq!(
+        empty[0].verdict,
+        IntentVerdict::InvariantViolation,
+        "{empty:?}"
+    );
+
+    let ignored_files = HandFiles::default().with(
+        CHECK_FILE,
+        "#[test]\n#[ignore]\nfn target_test() {\n    assert!(refund_ok());\n}\n",
+    );
+    let ignored = check_invariants(&layer, &reader, |p| ignored_files.read(p), None, COMMIT);
+    assert_eq!(ignored[0].verdict, IntentVerdict::Absence, "{ignored:?}");
+
+    let no_assert_files = HandFiles::default().with(
+        CHECK_FILE,
+        "#[test]\nfn target_test() {\n    let _x = process_refund(100, 150);\n}\n",
+    );
+    let no_assert = check_invariants(&layer, &reader, |p| no_assert_files.read(p), None, COMMIT);
+    assert_eq!(
+        no_assert[0].verdict,
+        IntentVerdict::InvariantViolation,
+        "{no_assert:?}"
+    );
+
+    let trivial_files = HandFiles::default().with(
+        CHECK_FILE,
+        "#[test]\nfn target_test() {\n    assert!(true);\n}\n",
+    );
+    let trivial = check_invariants(&layer, &reader, |p| trivial_files.read(p), None, COMMIT);
+    assert_eq!(
+        trivial[0].verdict,
+        IntentVerdict::InvariantViolation,
+        "{trivial:?}"
+    );
+}
+
+#[test]
+fn one_hop_assertion_and_extra_assertions_config_are_accepted() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let layer = make_layer(vec![
+        make_invariant(REFUND_SPEC, "I3"),
+        make_acceptance(
+            REFUND_SPEC,
+            "A4",
+            &["I3"],
+            &["tests/refund.rs#target_test"],
+            None,
+        ),
+    ]);
+    let one_hop_files = HandFiles::default().with(
+        CHECK_FILE,
+        "fn verify_cap(x: u64) {\n    assert!(x <= 100);\n}\n#[test]\nfn target_test() {\n    verify_cap(50);\n}\n",
+    );
+    let one_hop = check_invariants(&layer, &reader, |p| one_hop_files.read(p), None, COMMIT);
+    assert_eq!(
+        one_hop[0].verdict,
+        IntentVerdict::Convergence,
+        "{one_hop:?}"
+    );
+
+    let custom_files = HandFiles::default().with(
+        CHECK_FILE,
+        "#[test]\nfn target_test() {\n    expect_refund_ok(50);\n}\n",
+    );
+    let without_extra = check_invariants(&layer, &reader, |p| custom_files.read(p), None, COMMIT);
+    assert_eq!(
+        without_extra[0].verdict,
+        IntentVerdict::InvariantViolation,
+        "{without_extra:?}"
+    );
+    let extra = vec![String::from("expect_refund_ok")];
+    let with_extra = check_invariants_with_assertions(
+        &layer,
+        &reader,
+        |p| custom_files.read(p),
+        None,
+        COMMIT,
+        &extra,
+    );
+    assert_eq!(
+        with_extra[0].verdict,
+        IntentVerdict::Convergence,
+        "{with_extra:?}"
+    );
+}
+
+#[test]
+fn tier_one_reachability_checks_target_implementation_and_flags_fake_tests() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let files = HandFiles::default()
+        .with(
+            "Cargo.toml",
+            "[package]\nname = \"shop\"\nversion = \"0.1.0\"\n",
+        )
+        .with("src/lib.rs", "pub mod refund;\npub use refund::process_refund;\n")
+        .with(
+            "src/refund.rs",
+            "pub fn process_refund(amount: u64) -> bool { amount <= 100 }\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use shop::process_refund;\n#[test]\nfn unrelated_math() {\n    let x = 2;\n    assert!(x > 1);\n}\n#[test]\nfn caps_refund() {\n    assert!(process_refund(50));\n}\n",
+        );
+    let project_files: Vec<String> = files.files.keys().cloned().collect();
+    let mut invariant = make_invariant(REFUND_SPEC, "I3");
+    invariant.places = vec![String::from("src/refund.rs#process_refund")];
+
+    let fake_layer = make_layer(vec![
+        invariant.clone(),
+        make_acceptance(
+            REFUND_SPEC,
+            "A4",
+            &["I3"],
+            &["tests/refund.rs#unrelated_math"],
+            None,
+        ),
+    ]);
+    let fake_findings = check_invariants_with_options(
+        &fake_layer,
+        Some(&project_files),
+        &reader,
+        |p| files.read(p),
+        None,
+        COMMIT,
+        None,
+        &[],
+    );
+    assert_eq!(
+        fake_findings[0].verdict,
+        IntentVerdict::Unchecked,
+        "{fake_findings:?}"
+    );
+    assert!(
+        fake_findings[0]
+            .evidence
+            .contains("does not statically reach"),
+        "{fake_findings:?}"
+    );
+
+    let real_layer = make_layer(vec![
+        invariant,
+        make_acceptance(
+            REFUND_SPEC,
+            "A4",
+            &["I3"],
+            &["tests/refund.rs#caps_refund"],
+            None,
+        ),
+    ]);
+    let real_findings = check_invariants_with_options(
+        &real_layer,
+        Some(&project_files),
+        &reader,
+        |p| files.read(p),
+        None,
+        COMMIT,
+        None,
+        &[],
+    );
+    assert_eq!(
+        real_findings[0].verdict,
+        IntentVerdict::Convergence,
+        "{real_findings:?}"
+    );
+}
+
+#[test]
+fn track_a_structural_invariants_verify_ast_and_links_directly() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let files = HandFiles::default()
+        .with(
+            "Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .with("src/lib.rs", "pub mod verify;\npub mod build;\n")
+        .with(
+            "src/verify/gate.rs",
+            "use crate::build::builder;\npub fn check() {\n    unsafe { builder(); }\n}\n",
+        )
+        .with("src/build/mod.rs", "pub fn builder() {}\n");
+    let project_files: Vec<String> = files.files.keys().cloned().collect();
+
+    let mut ast_forbid = make_invariant(REFUND_SPEC, "I1");
+    ast_forbid.places = vec![String::from("src/verify/")];
+    ast_forbid.verifies = vec![String::from("ast_forbid: unsafe { $$$ }")];
+
+    let mut ast_require = make_invariant(REFUND_SPEC, "I2");
+    ast_require.places = vec![String::from("src/verify/gate.rs")];
+    ast_require.verifies = vec![String::from("ast_require: pub fn check() { $$$ }")];
+
+    let mut forbid_link = make_invariant(REFUND_SPEC, "I3");
+    forbid_link.verifies = vec![String::from("forbid_link: src/verify -> src/build")];
+
+    let mut require_link = make_invariant(REFUND_SPEC, "I4");
+    require_link.verifies = vec![String::from("require_link: src/verify -> src/build")];
+
+    let layer = make_layer(vec![ast_forbid, ast_require, forbid_link, require_link]);
+    let findings = check_structural_invariants(
+        &layer,
+        &ConceptMap::default(),
+        Some(&project_files),
+        &reader,
+        &|p| files.read(p),
+        None,
+        COMMIT,
+    );
+    assert_eq!(findings.len(), 4, "{findings:?}");
+    let by_block = |block: &str| findings.iter().find(|f| f.block == block).unwrap();
+    assert_eq!(by_block("I1").verdict, IntentVerdict::InvariantViolation);
+    assert_eq!(by_block("I2").verdict, IntentVerdict::Convergence);
+    assert_eq!(by_block("I3").verdict, IntentVerdict::InvariantViolation);
+    assert_eq!(by_block("I4").verdict, IntentVerdict::Convergence);
+}
+
+#[test]
+fn list_impacted_tests_filters_to_changed_target_symbols() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv_a = make_invariant(REFUND_SPEC, "I1");
+    inv_a.places = vec![String::from("src/refund.rs#refund")];
+    let mut inv_b = make_invariant(REFUND_SPEC, "I2");
+    inv_b.places = vec![String::from("src/ledger.rs#post")];
+    let acc_a = make_acceptance(
+        REFUND_SPEC,
+        "A1",
+        &["I1"],
+        &["tests/refund.rs#caps_refund"],
+        None,
+    );
+    let acc_b = make_acceptance(
+        REFUND_SPEC,
+        "A2",
+        &["I2"],
+        &["tests/ledger.rs#posts_once"],
+        None,
+    );
+    let layer = make_layer(vec![inv_a, inv_b, acc_a, acc_b]);
+
+    let base = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "pub fn refund(amount: u64) -> u64 { amount.min(100) }\n",
+        )
+        .with(
+            "src/ledger.rs",
+            "pub fn post(n: u64) -> u64 { n }\npub fn untouched_other() -> u64 { 1 }\n",
+        );
+    let head = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "pub fn refund(amount: u64) -> u64 { amount.min(200) }\n",
+        )
+        .with(
+            "src/ledger.rs",
+            "pub fn post(n: u64) -> u64 {\n    // whitespace and comment only\n    n\n}\npub fn untouched_other() -> u64 { 99 }\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "#[test]\nfn caps_refund() { assert_eq!(1, 2); }\n",
+        )
+        .with(
+            "tests/ledger.rs",
+            "#[test]\nfn posts_once() { assert_eq!(1, 2); }\n",
+        );
+
+    let planned = list_impacted_tests(&layer, &reader, |p| head.read(p), |p| base.read(p));
+    assert_eq!(planned, vec![String::from("tests/refund.rs#caps_refund")]);
 }

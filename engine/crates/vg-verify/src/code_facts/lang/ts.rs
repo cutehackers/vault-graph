@@ -3,7 +3,8 @@ use crate::code_facts::{ImportSyntax, LanguageTable, TestNameRule};
 const TEST_TITLE_RULES: &[TestNameRule] = &[TestNameRule::TitledCall {
     call_kinds: &["call_expression"],
     callees: &["test", "it"],
-    modifiers: &["only", "concurrent"],
+    modifiers: &["only", "concurrent", "skip", "todo"],
+    skip_modifiers: &["skip", "todo"],
     table_modifier: Some("each"),
 }];
 

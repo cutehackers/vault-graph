@@ -13,6 +13,7 @@ fn make_link(block: &str) -> TraceLink {
         file: "engine/crates/vg-model/src/trace.rs".into(),
         evidence_line: "pub struct TraceLink {".into(),
         commit: COMMIT.into(),
+        target_hash: String::new(),
     }
 }
 

@@ -18,19 +18,37 @@ use std::path::Path;
 use thiserror::Error;
 
 pub use ast_grep::AstGrepReader;
+pub(crate) use ast_grep::hash_canonical_text;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DefinitionScope {
+    #[default]
     TopLevel,
     Member,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Definition {
     pub line: usize,
+    pub end_line: usize,
     pub name: String,
     pub kind: String,
     pub scope: DefinitionScope,
+    pub has_assertion: bool,
+    pub body_hash: u64,
+    pub called_names: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TestFact {
+    pub line: usize,
+    pub end_line: usize,
+    pub name: String,
+    pub is_skipped: bool,
+    pub has_assertion: bool,
+    pub statement_count: usize,
+    pub called_names: Vec<String>,
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -70,7 +88,7 @@ pub struct FileFacts {
     pub links: Vec<Link>,
     pub reexports: Vec<ReExport>,
     pub code_names: Vec<NameAt>,
-    pub tests: Vec<NameAt>,
+    pub tests: Vec<TestFact>,
     pub has_syntax_error: bool,
 }
 
@@ -144,6 +162,7 @@ pub enum TestNameRule {
         call_kinds: &'static [&'static str],
         callees: &'static [&'static str],
         modifiers: &'static [&'static str],
+        skip_modifiers: &'static [&'static str],
         table_modifier: Option<&'static str>,
     },
     SubtestCall {

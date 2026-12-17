@@ -8,8 +8,8 @@ use vg_model::{
 };
 use vg_store::{IntentEntitySync, IntentImport, IntentLayer, Store, read_intent_text};
 use vg_verify::{
-    CONCEPT_MAP_FILE, IntentFinding, IntentVerdict, ScipIndex, check_intent_with_scip,
-    check_relations,
+    CONCEPT_MAP_FILE, IntentFinding, IntentVerdict, ScipIndex, VerifyOptions,
+    check_intent_with_options, check_relations,
 };
 
 use crate::code_reader::load_code_reader;
@@ -169,6 +169,7 @@ fn has_any_put_flag(args: &IntentPutArgs) -> bool {
         || !args.check.is_empty()
         || args.evidence.is_some()
         || !args.replaces.is_empty()
+        || !args.verify.is_empty()
         || args.from.is_some()
         || args.rel.is_some()
         || args.to.is_some()
@@ -274,6 +275,7 @@ fn build_submission_from_flags(
         check: clean_list(args.check),
         evidence: args.evidence,
         replaces: clean_list(args.replaces),
+        verify: clean_list(args.verify),
         from: args.from,
         rel: args.rel,
         to: args.to,
@@ -426,9 +428,10 @@ pub(crate) fn check_intent_section(
         return Ok(None);
     }
     let map = store.read_concept_map()?;
+    let config = store.read_config()?;
     let reader = load_code_reader()?;
     let reader = reader.as_ref();
-    let findings = check_intent_with_scip(
+    let findings = check_intent_with_options(
         &layer,
         &map,
         project_files,
@@ -436,7 +439,10 @@ pub(crate) fn check_intent_section(
         |path: &Path| std::fs::read(dir.join(path)),
         report_text,
         commit,
-        scip,
+        VerifyOptions {
+            scip,
+            extra_assertions: &config.verify.extra_assertions,
+        },
     )?;
     let failed = broken.len()
         + map.broken.len()

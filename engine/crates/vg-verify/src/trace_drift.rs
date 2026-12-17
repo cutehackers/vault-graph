@@ -7,7 +7,8 @@ use vg_store::IntentLayer;
 
 use crate::code_facts::{AstGrepReader, CodeReader, FileFacts, Link, LinkKind};
 use crate::intent_check::{
-    is_outside_project, list_design_relations, list_live_items, read_last_segment, split_place,
+    compute_target_hash, is_outside_project, list_design_relations, list_live_items,
+    read_last_segment, split_place,
 };
 use crate::invariant_check::{describe_invariant_place, is_checked_invariant};
 use crate::query::normalize_place;
@@ -289,16 +290,23 @@ fn extract_quoted_and_tokens(text: &str) -> (Vec<String>, Vec<String>) {
 
 fn is_invariant_evidence_alive(facts: &FileFacts, evidence_line: &str) -> bool {
     let (quoted, tokens) = extract_quoted_and_tokens(evidence_line);
-    if quoted
-        .iter()
-        .any(|title| facts.tests.iter().any(|test| test.name == *title))
-    {
+    if quoted.iter().any(|title| {
+        facts
+            .tests
+            .iter()
+            .any(|test| !test.is_skipped && test.name == *title)
+    }) {
         return true;
     }
     tokens
         .iter()
         .filter(|token| !NON_TEST_KEYWORDS.contains(&token.as_str()))
-        .any(|token| facts.tests.iter().any(|test| test.name == *token))
+        .any(|token| {
+            facts
+                .tests
+                .iter()
+                .any(|test| !test.is_skipped && test.name == *token)
+        })
 }
 
 fn list_script_imported_symbols(text: &str) -> Vec<String> {
@@ -734,6 +742,10 @@ where
         .iter()
         .map(|item| (item.iri.clone(), item.kind.as_str()))
         .collect();
+    let item_places: BTreeMap<String, &[String]> = list_live_items(layer)
+        .into_iter()
+        .map(|item| (item.iri.clone(), item.places.as_slice()))
+        .collect();
     let mut ancestors: BTreeMap<&str, bool> = BTreeMap::new();
     let mut files: BTreeMap<&str, ReadFile> = BTreeMap::new();
     let mut lazy_reader: Option<Option<AstGrepReader>> = None;
@@ -759,7 +771,13 @@ where
                 .or_insert_with(|| read_source_lines(&read_file, &link.file));
             match read {
                 ReadFile::Text { lines, .. } if lines.contains(&link.evidence_line) => {
-                    TraceState::Alive
+                    check_target_hash_drift(
+                        link.target_hash.as_str(),
+                        item_places.get(&iri).copied(),
+                        reader,
+                        &mut lazy_reader,
+                        &read_file,
+                    )
                 }
                 ReadFile::Text { source, .. } => {
                     let kind = item_kinds.get(&iri).copied().unwrap_or_default();
@@ -790,7 +808,13 @@ where
                         }
                     };
                     if alive {
-                        TraceState::Alive
+                        check_target_hash_drift(
+                            link.target_hash.as_str(),
+                            item_places.get(&iri).copied(),
+                            reader,
+                            &mut lazy_reader,
+                            &read_file,
+                        )
                     } else {
                         TraceState::Drift
                     }
@@ -821,6 +845,40 @@ where
         }
     }
     judgments
+}
+
+fn check_target_hash_drift<R, F>(
+    expected_hash: &str,
+    places: Option<&[String]>,
+    reader: Option<&R>,
+    lazy_reader: &mut Option<Option<AstGrepReader>>,
+    read_file: &F,
+) -> TraceState
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    if expected_hash.is_empty() {
+        return TraceState::Alive;
+    }
+    let Some(places) = places.filter(|places| !places.is_empty()) else {
+        return TraceState::Alive;
+    };
+    let current = match reader {
+        Some(given) => compute_target_hash(places, given, read_file),
+        None => {
+            let loaded = lazy_reader.get_or_insert_with(|| AstGrepReader::load().ok());
+            match loaded.as_ref() {
+                Some(loaded) => compute_target_hash(places, loaded, read_file),
+                None => return TraceState::Alive,
+            }
+        }
+    };
+    if current == expected_hash {
+        TraceState::Alive
+    } else {
+        TraceState::Drift
+    }
 }
 
 pub fn judge_trace_links<F, A>(

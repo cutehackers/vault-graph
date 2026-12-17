@@ -978,15 +978,6 @@ fn format_acceptance_item(criterion: &IndexedAcceptanceCriterion, title: &str) -
             criterion.block, criterion.spec, title
         )
     };
-    let mut prefixes: Vec<&str> = criterion
-        .invariants
-        .iter()
-        .map(|invariant| invariant.prefix.as_str())
-        .filter(|prefix| !prefix.is_empty())
-        .collect();
-    if !criterion.prefix.is_empty() && !prefixes.contains(&criterion.prefix.as_str()) {
-        prefixes.push(criterion.prefix.as_str());
-    }
     for invariant in &criterion.invariants {
         if invariant.title.is_empty() {
             out.push_str(&format!("\n  covers: {}", invariant.block));
@@ -997,12 +988,22 @@ fn format_acceptance_item(criterion: &IndexedAcceptanceCriterion, title: &str) -
             ));
         }
     }
-    if !prefixes.is_empty() {
-        let patterns: Vec<String> = prefixes
-            .iter()
-            .map(|prefix| format!("{prefix}..."))
-            .collect();
-        out.push_str(&format!("\n  test names: {}", patterns.join(", ")));
+    let tags: Vec<String> = criterion
+        .invariants
+        .iter()
+        .map(|invariant| format!("// vg:{}", invariant.block))
+        .collect();
+    if tags.is_empty() {
+        out.push_str(&format!(
+            "\n  bind: {} check as <path>#<test_name>",
+            criterion.block
+        ));
+    } else {
+        out.push_str(&format!(
+            "\n  bind: {} check as <path>#<test_name> (or {})",
+            criterion.block,
+            tags.join(", ")
+        ));
     }
     out
 }
