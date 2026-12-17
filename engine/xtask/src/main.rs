@@ -29,25 +29,73 @@ fn list_code_folders() -> Vec<PathBuf> {
     vec![find_root().join("crates"), find_root().join("xtask")]
 }
 
-fn run_ci() -> anyhow::Result<()> {
-    comments::check(&list_code_folders())?;
-    names::check(&list_code_folders())?;
-    run("cargo", &["fmt", "--all", "--check"])?;
-    run(
-        "cargo",
-        &[
-            "clippy",
-            "--workspace",
-            "--all-targets",
-            "--",
-            "-D",
-            "warnings",
-        ],
+type StepTimings = Vec<(&'static str, Duration)>;
+
+fn time_step(
+    timings: &mut StepTimings,
+    name: &'static str,
+    step: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<()> {
+    let start = Instant::now();
+    let result = step();
+    timings.push((name, start.elapsed()));
+    result
+}
+
+fn format_timings(timings: &StepTimings) -> String {
+    let mut table = String::from("| step | seconds |\n|---|---|\n");
+    for (name, took) in timings {
+        table.push_str(&format!("| {name} | {:.1} |\n", took.as_secs_f64()));
+    }
+    let total: Duration = timings.iter().map(|(_, took)| *took).sum();
+    table.push_str(&format!("| total | {:.1} |\n", total.as_secs_f64()));
+    table
+}
+
+fn report_timings(timings: &StepTimings) {
+    let table = format_timings(timings);
+    println!("\n{table}");
+    if let Some(path) = std::env::var_os("GITHUB_STEP_SUMMARY")
+        && let Ok(mut summary) = std::fs::OpenOptions::new().append(true).open(path)
+    {
+        let _ = writeln!(summary, "{table}");
+    }
+}
+
+fn run_ci_steps(timings: &mut StepTimings) -> anyhow::Result<()> {
+    time_step(
+        timings,
+        "comments",
+        || comments::check(&list_code_folders()),
     )?;
-    run("cargo", &["test", "--workspace"])?;
-    check_own_specs()?;
-    run("cargo", &["deny", "check"])?;
-    write_schema(true)
+    time_step(timings, "names", || names::check(&list_code_folders()))?;
+    time_step(timings, "fmt", || {
+        run("cargo", &["fmt", "--all", "--check"])
+    })?;
+    time_step(timings, "clippy", || {
+        run(
+            "cargo",
+            &[
+                "clippy",
+                "--workspace",
+                "--all-targets",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        )
+    })?;
+    time_step(timings, "test", || run("cargo", &["test", "--workspace"]))?;
+    time_step(timings, "own-specs", check_own_specs)?;
+    time_step(timings, "deny", || run("cargo", &["deny", "check"]))?;
+    time_step(timings, "schema", || write_schema(true))
+}
+
+fn run_ci() -> anyhow::Result<()> {
+    let mut timings = StepTimings::new();
+    let result = run_ci_steps(&mut timings);
+    report_timings(&timings);
+    result
 }
 
 fn check_own_specs() -> anyhow::Result<()> {

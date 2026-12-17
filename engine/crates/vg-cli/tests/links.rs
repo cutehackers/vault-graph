@@ -142,6 +142,24 @@ fn start_session(project: &Path) {
     );
 }
 
+fn settle_session(project: &Path) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let status =
+            std::fs::read_to_string(project.join(".vg/cache/trace-status")).unwrap_or_default();
+        if status.contains("state done\n") {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "the recorder never finished: {status}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let notice = open_file(project, "settle", "README.md");
+    assert!(notice.contains("trace recording finished"), "{notice}");
+}
+
 fn make_work_record_repository() -> tempfile::TempDir {
     let dir = make_repository();
     import_spec(
@@ -159,6 +177,7 @@ fn make_work_record_repository() -> tempfile::TempDir {
 fn a_work_record_links_its_invariants_and_decisions_to_the_files_that_changed() {
     let dir = make_work_record_repository();
     start_session(dir.path());
+    settle_session(dir.path());
     let out = open_file(dir.path(), "w1", "src/refund.rs");
     let invariant = out.find(&format!("invariant I3 ({SPEC})"));
     let decision = out.find(&format!("decision D2 ({SPEC})"));
@@ -172,6 +191,7 @@ fn a_work_record_links_its_invariants_and_decisions_to_the_files_that_changed() 
     std::fs::remove_dir_all(dir.path().join(".vg/cache")).unwrap();
     assert_eq!(open_file(dir.path(), "w2", "src/refund.rs"), out);
     start_session(dir.path());
+    settle_session(dir.path());
     assert_eq!(open_file(dir.path(), "w3", "src/refund.rs"), out);
 }
 
