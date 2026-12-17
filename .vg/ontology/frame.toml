@@ -72,6 +72,22 @@ id = "release-action"
 label = "Release Action"
 description = "Tagging or package publishing operation reserved for a person"
 
+[[kinds]]
+id = "concept"
+label = "Concept"
+description = "A term from a spec or document that is tied to code, a rule, or an approved relation"
+
+[[kinds]]
+id = "data-structure"
+label = "Data Structure"
+description = "A type, table, or map that code reads or writes"
+parent = "concept"
+
+[[kinds]]
+id = "spec-document"
+label = "Spec Document"
+description = "A spec, decision record, or backlog item that states what the project decided"
+
 [[relations]]
 id = "calls-surface-verify"
 predicate = "calls"
@@ -199,3 +215,24 @@ from = "build-crate"
 to = "surface-crate"
 forbidden = true
 description = "vg-build must never depend on vg-cli"
+
+[[relations]]
+id = "uses-concept-concept"
+predicate = "uses"
+from = "concept"
+to = "concept"
+description = "A concept reads, calls, or depends on another concept"
+
+[[relations]]
+id = "belongs-to-concept-module"
+predicate = "belongs to"
+from = "concept"
+to = "module"
+description = "A concept lives in a core module"
+
+[[relations]]
+id = "documents-spec-concept"
+predicate = "documents"
+from = "spec-document"
+to = "concept"
+description = "A document states a decision or rule about a concept"

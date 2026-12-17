@@ -36,6 +36,7 @@ What is decided or wanted and not built. One file per item.
 | [0026](0026-cross-file-test-helpers-and-scoped-tier1-reachability.md) | Cross-file test helpers and scoped Tier 1 reachability (P2) | Verify | Open |
 | [0027](0027-structural-verify-transitive-links-and-test-module-exclusion.md) | Transitive `forbid_link` and test-module exclusion in `ast_forbid` (P3) | Verify | Open |
 | [0028](0028-junit-test-report-freshness-check.md) | JUnit `--test-report` freshness check (P4) | Verify | Open |
+| [0029](0029-document-extraction-command.md) | Document extraction command in vg-build | Build | Open |
 
 ## Status
 
