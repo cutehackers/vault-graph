@@ -1,18 +1,21 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use vg_model::TraceLink;
 use vg_store::IntentLayer;
 
 use crate::code_facts::{AstGrepReader, CodeReader, FileFacts, Link, LinkKind};
+use crate::import_resolve::ImportResolver;
 use crate::intent_check::{
-    compute_target_hash, is_outside_project, list_design_relations, list_live_items,
-    read_last_segment, split_place,
+    ProjectReading, TargetHashScope, TargetSignature, is_outside_project, list_design_relations,
+    list_live_items, read_last_segment, split_place,
 };
 use crate::invariant_check::{describe_invariant_place, is_checked_invariant};
 use crate::query::normalize_place;
 use crate::relation_check::describe_relation;
+use crate::scip::ScipIndex;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TraceState {
@@ -720,6 +723,12 @@ pub fn is_trace_evidence_alive<R: CodeReader>(
     false
 }
 
+#[derive(Default, Clone, Copy)]
+pub struct TraceJudgeOptions<'a> {
+    pub project_files: Option<&'a [String]>,
+    pub scip: Option<&'a ScipIndex>,
+}
+
 pub fn judge_trace_links_with_reader<R, F, A>(
     links: &[TraceLink],
     layer: &IntentLayer,
@@ -727,6 +736,31 @@ pub fn judge_trace_links_with_reader<R, F, A>(
     reader: Option<&R>,
     read_file: F,
     is_ancestor: A,
+) -> Vec<TraceJudgment>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+    A: Fn(&str) -> bool,
+{
+    judge_trace_links_with_options(
+        links,
+        layer,
+        unreadable_specs,
+        reader,
+        read_file,
+        is_ancestor,
+        TraceJudgeOptions::default(),
+    )
+}
+
+pub fn judge_trace_links_with_options<R, F, A>(
+    links: &[TraceLink],
+    layer: &IntentLayer,
+    unreadable_specs: &[String],
+    reader: Option<&R>,
+    read_file: F,
+    is_ancestor: A,
+    options: TraceJudgeOptions<'_>,
 ) -> Vec<TraceJudgment>
 where
     R: CodeReader,
@@ -748,7 +782,10 @@ where
         .collect();
     let mut ancestors: BTreeMap<&str, bool> = BTreeMap::new();
     let mut files: BTreeMap<&str, ReadFile> = BTreeMap::new();
-    let mut lazy_reader: Option<Option<AstGrepReader>> = None;
+    let lazy_reader: OnceLock<Option<AstGrepReader>> = OnceLock::new();
+    let lazy_resolver: OnceLock<Option<ImportResolver>> = OnceLock::new();
+    let mut given_reading = reader.map(|given| ProjectReading::new(given, &read_file));
+    let mut lazy_reading: Option<ProjectReading<'_, AstGrepReader, &F>> = None;
     let mut judgments: Vec<TraceJudgment> = Vec::new();
     for link in links {
         let iri = link.item.format_iri();
@@ -774,9 +811,12 @@ where
                     check_target_hash_drift(
                         link.target_hash.as_str(),
                         item_places.get(&iri).copied(),
-                        reader,
-                        &mut lazy_reader,
+                        &mut given_reading,
+                        &lazy_reader,
+                        &mut lazy_reading,
+                        &lazy_resolver,
                         &read_file,
+                        options,
                     )
                 }
                 ReadFile::Text { source, .. } => {
@@ -791,10 +831,10 @@ where
                             &link.evidence_line,
                             Some(layer),
                         ),
-                        None => {
-                            let loaded =
-                                lazy_reader.get_or_insert_with(|| AstGrepReader::load().ok());
-                            loaded.as_ref().is_some_and(|loaded| {
+                        None => lazy_reader
+                            .get_or_init(|| AstGrepReader::load().ok())
+                            .as_ref()
+                            .is_some_and(|loaded| {
                                 is_trace_evidence_alive(
                                     loaded,
                                     &link.file,
@@ -804,16 +844,18 @@ where
                                     &link.evidence_line,
                                     Some(layer),
                                 )
-                            })
-                        }
+                            }),
                     };
                     if alive {
                         check_target_hash_drift(
                             link.target_hash.as_str(),
                             item_places.get(&iri).copied(),
-                            reader,
-                            &mut lazy_reader,
+                            &mut given_reading,
+                            &lazy_reader,
+                            &mut lazy_reading,
+                            &lazy_resolver,
                             &read_file,
+                            options,
                         )
                     } else {
                         TraceState::Drift
@@ -847,12 +889,38 @@ where
     judgments
 }
 
-fn check_target_hash_drift<R, F>(
+fn compute_drift_signature<'a, R, F>(
+    places: &[String],
+    given_reading: &mut Option<ProjectReading<'_, R, &F>>,
+    lazy_reader: &'a OnceLock<Option<AstGrepReader>>,
+    lazy_reading: &mut Option<ProjectReading<'a, AstGrepReader, &'a F>>,
+    scope: TargetHashScope<'_>,
+    read_file: &'a F,
+) -> Option<TargetSignature>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    if let Some(reading) = given_reading.as_mut() {
+        return Some(reading.compute_target_signature(places, scope, &[]));
+    }
+    let loaded = lazy_reader
+        .get_or_init(|| AstGrepReader::load().ok())
+        .as_ref()?;
+    let reading = lazy_reading.get_or_insert_with(|| ProjectReading::new(loaded, read_file));
+    Some(reading.compute_target_signature(places, scope, &[]))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_target_hash_drift<'a, R, F>(
     expected_hash: &str,
     places: Option<&[String]>,
-    reader: Option<&R>,
-    lazy_reader: &mut Option<Option<AstGrepReader>>,
-    read_file: &F,
+    given_reading: &mut Option<ProjectReading<'_, R, &F>>,
+    lazy_reader: &'a OnceLock<Option<AstGrepReader>>,
+    lazy_reading: &mut Option<ProjectReading<'a, AstGrepReader, &'a F>>,
+    lazy_resolver: &OnceLock<Option<ImportResolver>>,
+    read_file: &'a F,
+    options: TraceJudgeOptions<'_>,
 ) -> TraceState
 where
     R: CodeReader,
@@ -864,17 +932,48 @@ where
     let Some(places) = places.filter(|places| !places.is_empty()) else {
         return TraceState::Alive;
     };
-    let current = match reader {
-        Some(given) => compute_target_hash(places, given, read_file),
-        None => {
-            let loaded = lazy_reader.get_or_insert_with(|| AstGrepReader::load().ok());
-            match loaded.as_ref() {
-                Some(loaded) => compute_target_hash(places, loaded, read_file),
-                None => return TraceState::Alive,
-            }
-        }
+    let resolver = lazy_resolver
+        .get_or_init(|| {
+            options.project_files.map(|files| {
+                ImportResolver::load(files, |path| {
+                    read_file(Path::new(path))
+                        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                        .map_err(|error| error.to_string())
+                })
+            })
+        })
+        .as_ref();
+    let (expected_tier1, expected_full) = match expected_hash.split_once('+') {
+        Some((tier1, full)) => (tier1, Some(full)),
+        None => (expected_hash, None),
     };
-    if current == expected_hash {
+    let use_scip = expected_full.is_some() && options.scip.is_some();
+    let scope = TargetHashScope {
+        project_files: options.project_files,
+        resolver,
+        scip: if use_scip { options.scip } else { None },
+    };
+    let Some(signature) = compute_drift_signature(
+        places,
+        given_reading,
+        lazy_reader,
+        lazy_reading,
+        scope,
+        read_file,
+    ) else {
+        return TraceState::Alive;
+    };
+    let matches = match (use_scip, expected_full) {
+        (true, Some(full)) => {
+            signature
+                .full_hash
+                .as_deref()
+                .unwrap_or(&signature.tier1_hash)
+                == full
+        }
+        _ => signature.tier1_hash == expected_tier1,
+    };
+    if matches {
         TraceState::Alive
     } else {
         TraceState::Drift

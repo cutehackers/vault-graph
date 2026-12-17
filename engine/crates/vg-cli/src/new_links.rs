@@ -168,7 +168,7 @@ fn list_changed_files(dir: &Path, base: &str) -> Option<Vec<String>> {
     Some(names)
 }
 
-fn list_base_files(dir: &Path, base: &str) -> Option<Vec<String>> {
+pub(crate) fn list_base_files(dir: &Path, base: &str) -> Option<Vec<String>> {
     run_git(dir, &["ls-tree", "-r", "-z", "--name-only", base]).map(|listed| split_names(&listed))
 }
 

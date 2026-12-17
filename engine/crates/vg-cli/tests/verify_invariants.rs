@@ -489,3 +489,222 @@ fn trace_record_and_verify_detect_implementation_body_drift() {
         drifted.out
     );
 }
+
+#[test]
+fn verify_plan_includes_tests_when_callee_import_or_split_impl_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(
+        dir.path(),
+        "src/lib.rs",
+        "pub mod cap;\npub mod refund;\npub mod gate;\npub mod gate_impl;\npub mod ledger;\n",
+    );
+    write_file(
+        dir.path(),
+        "src/cap.rs",
+        "pub fn imported_cap(amount: u64) -> u64 { amount.min(100) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "use crate::cap::imported_cap;\nfn local_floor(amount: u64) -> u64 { amount }\npub fn refund(amount: u64) -> u64 { local_floor(imported_cap(amount)) }\n",
+    );
+    write_file(dir.path(), "src/gate.rs", "pub struct Gate;\n");
+    write_file(
+        dir.path(),
+        "src/gate_impl.rs",
+        "use crate::gate::Gate;\nfn check_inner(n: u64) -> bool { n <= 10 }\nimpl Gate { pub fn allow(&self, n: u64) -> bool { check_inner(n) } }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/ledger.rs",
+        "pub fn post(amount: u64) -> u64 { amount }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/refund.rs",
+        "use app::refund::refund;\n#[test]\nfn caps_refund() { assert_eq!(refund(150), 100); }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/gate.rs",
+        "use app::gate::Gate;\n#[test]\nfn checks_gate() { assert!(Gate.allow(5)); }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/ledger.rs",
+        "use app::ledger::post;\n#[test]\nfn keeps_amount() { assert_eq!(post(10), 10); }\n",
+    );
+
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("I1", "Refund caps", &[("at", "src/refund.rs#refund")]),
+            make_block("I2", "Gate checks", &[("at", "src/gate.rs#Gate")]),
+            make_block("I3", "Ledger keeps amount", &[("at", "src/ledger.rs#post")]),
+            make_block("A1", "Refund test", &[("covers", "I1"), ("check", "tests/refund.rs#caps_refund")]),
+            make_block("A2", "Gate test", &[("covers", "I2"), ("check", "tests/gate.rs#checks_gate")]),
+            make_block("A3", "Ledger test", &[("covers", "I3"), ("check", "tests/ledger.rs#keeps_amount")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    commit_all(dir.path());
+
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "use crate::cap::imported_cap;\nfn local_floor(amount: u64) -> u64 { amount.max(1) }\npub fn refund(amount: u64) -> u64 { local_floor(imported_cap(amount)) }\n",
+    );
+    let local_plan = run_vg(dir.path(), &["verify", "--plan", "--base", "HEAD"]);
+    assert_eq!(
+        local_plan.code,
+        Some(0),
+        "{}{}",
+        local_plan.out,
+        local_plan.err
+    );
+    assert_eq!(
+        local_plan.out.lines().collect::<Vec<_>>(),
+        vec!["tests/refund.rs#caps_refund"]
+    );
+
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "use crate::cap::imported_cap;\nfn local_floor(amount: u64) -> u64 { amount }\npub fn refund(amount: u64) -> u64 { local_floor(imported_cap(amount)) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/cap.rs",
+        "pub fn imported_cap(amount: u64) -> u64 { amount.min(50) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/gate_impl.rs",
+        "use crate::gate::Gate;\nfn check_inner(n: u64) -> bool { n <= 99 }\nimpl Gate { pub fn allow(&self, n: u64) -> bool { check_inner(n) } }\n",
+    );
+    let cross_plan = run_vg(dir.path(), &["verify", "--plan", "--base", "HEAD"]);
+    assert_eq!(
+        cross_plan.code,
+        Some(0),
+        "{}{}",
+        cross_plan.out,
+        cross_plan.err
+    );
+    assert_eq!(
+        cross_plan.out.lines().collect::<Vec<_>>(),
+        vec!["tests/gate.rs#checks_gate", "tests/refund.rs#caps_refund",]
+    );
+}
+
+#[test]
+fn trace_record_and_verify_detect_callee_and_split_impl_drift() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(
+        dir.path(),
+        "src/lib.rs",
+        "pub mod cap;\npub mod refund;\npub mod gate;\npub mod gate_impl;\n",
+    );
+    write_file(
+        dir.path(),
+        "src/cap.rs",
+        "pub fn imported_cap(amount: u64) -> u64 { amount.min(100) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "use crate::cap::imported_cap;\nfn local_floor(amount: u64) -> u64 { amount }\npub fn refund(amount: u64) -> u64 { local_floor(imported_cap(amount)) }\n",
+    );
+    write_file(dir.path(), "src/gate.rs", "pub struct Gate;\n");
+    write_file(
+        dir.path(),
+        "src/gate_impl.rs",
+        "use crate::gate::Gate;\nfn check_inner(n: u64) -> bool { n <= 10 }\nimpl Gate { pub fn allow(&self, n: u64) -> bool { check_inner(n) } }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/refund.rs",
+        "use app::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/gate.rs",
+        "use app::gate::Gate;\n#[test]\nfn checks_gate() {\n    assert!(Gate.allow(5));\n}\n",
+    );
+
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("I1", "Refund caps", &[("at", "src/refund.rs#refund")]),
+            make_block("I2", "Gate checks", &[("at", "src/gate.rs#Gate")]),
+            make_block("A1", "Refund test", &[("covers", "I1"), ("check", "tests/refund.rs#caps_refund")]),
+            make_block("A2", "Gate test", &[("covers", "I2"), ("check", "tests/gate.rs#checks_gate")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    commit_all(dir.path());
+
+    let recorded = run_vg(dir.path(), &["trace", "record"]);
+    assert_eq!(recorded.code, Some(0), "{}{}", recorded.out, recorded.err);
+
+    let clean = run_vg(dir.path(), &["verify"]);
+    assert_eq!(clean.code, Some(0), "{}{}", clean.out, clean.err);
+    assert!(
+        clean
+            .out
+            .contains("Trace layer: 4 links, 0 drift, 0 past, 0 unchecked"),
+        "{}",
+        clean.out
+    );
+
+    write_file(
+        dir.path(),
+        "src/cap.rs",
+        "pub fn imported_cap(amount: u64) -> u64 { amount.min(999) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/gate_impl.rs",
+        "use crate::gate::Gate;\nfn check_inner(n: u64) -> bool { n <= 99 }\nimpl Gate { pub fn allow(&self, n: u64) -> bool { check_inner(n) } }\n",
+    );
+    let drifted = run_vg(dir.path(), &["verify"]);
+    assert_eq!(drifted.code, Some(0), "{}{}", drifted.out, drifted.err);
+    assert!(
+        drifted
+            .out
+            .contains("Trace layer: 4 links, 4 drift, 0 past, 0 unchecked"),
+        "{}",
+        drifted.out
+    );
+}

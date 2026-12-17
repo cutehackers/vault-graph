@@ -4,7 +4,8 @@ use std::process::Command;
 use anyhow::Context as _;
 use vg_store::{Ontology, Store, Texts};
 use vg_verify::{
-    IntentFinding, NewLinkReview, ScipIndex, TraceState, list_impacted_tests, read_junit_report,
+    IntentFinding, NewLinkReview, PlanOptions, ScipIndex, TraceState,
+    list_impacted_tests_with_options, read_junit_report,
 };
 
 use crate::code_reader::load_code_reader;
@@ -13,7 +14,8 @@ use crate::new_links;
 use crate::rules::{format_published, format_rule_lines};
 use crate::setup::{self, Report};
 use crate::trace::{
-    TraceFolder, count_state, format_trace_line, judge_trace_folder, list_drifts, read_trace_folder,
+    TraceFolder, count_state, format_trace_line, judge_trace_folder_with_scip, list_drifts,
+    read_trace_folder,
 };
 
 const FILES: [&str; 4] = ["frame.toml", "entities.jsonl", "facts.jsonl", "rules.jsonl"];
@@ -396,12 +398,13 @@ fn print_trace_section(
     dir: &Path,
     folder: &TraceFolder,
     findings: &[IntentFinding],
+    scip: Option<&ScipIndex>,
 ) -> anyhow::Result<()> {
     if folder.files == 0 {
         return Ok(());
     }
     let layer = store.read_intent_layer()?;
-    let judgments = judge_trace_folder(store, dir, &layer, folder)?;
+    let judgments = judge_trace_folder_with_scip(store, dir, &layer, folder, scip)?;
     println!("\n## Trace layer\n");
     let drifts = list_drifts(&layer, &judgments);
     for (name, judgment) in &drifts {
@@ -529,18 +532,31 @@ fn resolve_plan_base(dir: &Path, explicit: Option<&str>) -> anyhow::Result<Strin
     new_links::find_base_commit(dir, Some("HEAD")).map_err(|reason| anyhow::anyhow!("{reason}"))
 }
 
-fn print_verify_plan(dir: &Path, store: &Store, base: Option<&str>) -> anyhow::Result<()> {
+fn print_verify_plan(
+    dir: &Path,
+    store: &Store,
+    base: Option<&str>,
+    scip_path: Option<&Path>,
+) -> anyhow::Result<()> {
     let base_rev = resolve_plan_base(dir, base)?;
+    let scip = load_scip_index(dir, scip_path)?;
     let layer = store.read_intent_layer()?;
     let reader = load_code_reader()?;
     let blobs = BlobReader::open(dir);
-    let tests = list_impacted_tests(
+    let head_files = new_links::list_project_files(dir);
+    let base_files = new_links::list_base_files(dir, &base_rev);
+    let tests = list_impacted_tests_with_options(
         &layer,
         reader.as_ref(),
         |path| std::fs::read(dir.join(path)),
         |path| {
             let clean = path.to_string_lossy().replace('\\', "/");
-            blobs.read_object(&format!("{base_rev}:{clean}"))
+            blobs.read_object(&format!("{base_rev}:./{clean}"))
+        },
+        PlanOptions {
+            head_files: head_files.as_deref(),
+            base_files: base_files.as_deref(),
+            scip: scip.as_ref(),
         },
     );
     for test in tests {
@@ -559,7 +575,7 @@ pub(crate) fn verify(
     if plan {
         let dir = setup::find_project_dir(explicit)?;
         let store = Store::open(&dir);
-        return print_verify_plan(&dir, &store, base);
+        return print_verify_plan(&dir, &store, base, scip_path);
     }
     let report_text = test_report.map(read_test_report).transpose()?;
     let dir = setup::find_project_dir(explicit)?;
@@ -575,7 +591,7 @@ pub(crate) fn verify(
     }
     let folder = read_trace_folder(&store, &dir)?;
     let intent = print_intent_section(&dir, base, report_text.as_deref(), scip.as_ref(), &folder)?;
-    print_trace_section(&store, &dir, &folder, &intent.findings)?;
+    print_trace_section(&store, &dir, &folder, &intent.findings, scip.as_ref())?;
     let failed = report.failed + intent.failed;
     anyhow::ensure!(failed == 0, "{failed} check(s) failed");
     record_verified_commit(&store, &dir)?;
