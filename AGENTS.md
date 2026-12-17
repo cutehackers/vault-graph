@@ -25,7 +25,8 @@ Run this in `engine/`. CI runs the same command.
 cargo xtask ci
 ```
 
-It runs the comment check, the name check, fmt, clippy, the tests and the license check, and checks that the generated schema files are current. After a change to what the model receives, run `cargo xtask schema`.
+It runs the layer check, the test weakening check, the comment check, the name check, fmt, clippy, the license check, the tests, an end to end check of the built `vg`, and checks that the generated schema files are current. `cargo xtask ci lint` and `cargo xtask ci test` run the two halves, and CI runs them as two jobs. Removing tests or assertions fails the weakening check unless the pull request body has a line `Test-Change: <reason>`. `cargo xtask install-hooks` installs the pre-commit and pre-push hooks. After a change to what the model receives, run `cargo xtask schema`.
+
 
 ## Code rules
 
