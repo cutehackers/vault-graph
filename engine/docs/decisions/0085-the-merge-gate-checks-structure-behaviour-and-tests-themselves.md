@@ -24,5 +24,6 @@ The gate was one serial job that spent 90 of 97 seconds in the tests and checked
 ## Rejected alternatives and open points
 
 - Auto-merge by risk tier is not built. It needs weeks of data: revert rate, escaped defects, human overrides.
-- Not built until the gate has run green on real pull requests: a Linux test job, a performance job, nextest, property tests, mutation testing and git hooks.
+- CI runs on Linux. macOS runners were not assigned, so jobs on them never started. The release asset is still built on macOS.
+- Not built until the gate has run green on real pull requests: a macOS test job, a performance job, nextest, property tests, mutation testing and git hooks.
 - The dev edge `vg-build` to `vg-verify` points from a lower layer to an upper one. It stays until the test that needs it moves.
