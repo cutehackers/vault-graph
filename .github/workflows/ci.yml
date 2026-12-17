@@ -36,7 +36,7 @@ jobs:
   lint:
     needs: changes
     if: needs.changes.outputs.engine == 'true'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
