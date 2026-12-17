@@ -13,34 +13,146 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
 jobs:
-  verify:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: engine
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      engine: ${{ steps.changes.outputs.engine }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Find whether the engine changed
         id: changes
-        working-directory: .
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: sh .github/scripts/engine-changed.sh "$BASE" HEAD >> "$GITHUB_OUTPUT"
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: engine
+    env:
+      VG_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      VG_PR_BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
       - name: Show the toolchain
-        if: steps.changes.outputs.engine == 'true'
         run: rustup show
-      - uses: Swatinem/rust-cache@v2
-        if: steps.changes.outputs.engine == 'true'
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: engine
       - name: Install cargo-deny
-        if: steps.changes.outputs.engine == 'true'
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
         with:
           tool: cargo-deny
       - name: Check
-        if: steps.changes.outputs.engine == 'true'
-        run: cargo xtask ci
+        run: cargo xtask ci lint
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Show the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: engine
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with:
+          tool: cargo-nextest
+      - name: Check
+        run: cargo xtask ci test
+
+  test-linux:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Show the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: engine
+          key: linux
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with:
+          tool: cargo-nextest
+      - name: Check
+        run: cargo xtask ci test
+
+  perf:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Show the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: engine
+          key: perf
+      - name: Measure
+        run: |
+          cargo xtask measure 2>&1 | tee "$RUNNER_TEMP/measure.txt"
+          { echo '### measure'; echo '```'; cat "$RUNNER_TEMP/measure.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: [changes, lint, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          ENGINE: ${{ needs.changes.outputs.engine }}
+          LINT: ${{ needs.lint.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          if [ "$CHANGES" != "success" ]; then
+            echo "The change finder ended with $CHANGES." >&2
+            exit 1
+          fi
+          if [ "$ENGINE" != "true" ]; then
+            echo "No engine code changed. Nothing to check."
+            exit 0
+          fi
+          for result in "$LINT" "$TEST"; do
+            if [ "$result" != "success" ]; then
+              echo "A required job ended with $result (lint: $LINT, test: $TEST)." >&2
+              exit 1
+            fi
+          done
+          echo "lint and test passed."

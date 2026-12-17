@@ -1,0 +1,92 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  properties:
+    if: github.repository == 'cutehackers/vault-graph'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Show the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: engine
+          key: nightly
+      - name: Run the property tests with many cases
+        env:
+          PROPTEST_CASES: "100000"
+        run: cargo test -p vg-verify --test bash_ast_properties --locked
+
+  mutants:
+    if: github.repository == 'cutehackers/vault-graph'
+    runs-on: macos-latest
+    timeout-minutes: 180
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Show the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: engine
+          key: mutants
+      - name: Install cargo-mutants
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with:
+          tool: cargo-mutants
+      - name: Mutate vg-verify
+        run: cargo mutants --package vg-verify --jobs 2 --timeout-multiplier 3 --no-shuffle
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mutants
+          path: engine/mutants.out
+          if-no-files-found: ignore
+
+  dist:
+    if: github.repository == 'cutehackers/vault-graph'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Show the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: engine
+          key: dist
+      - name: Build the release asset
+        run: cargo xtask dist
+      - name: Install from the asset into an empty home folder
+        run: |
+          expected="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          home="$(mktemp -d)"
+          HOME="$home" VG_DIST="$PWD/target/dist/vg-aarch64-apple-darwin.tar.gz" sh install.sh
+          installed="$("$home/.local/bin/vg" --version | awk '{print $2}')"
+          if [ "$installed" != "$expected" ]; then
+            echo "The installed binary says $installed, not $expected." >&2
+            exit 1
+          fi
