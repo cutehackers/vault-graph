@@ -1,5 +1,7 @@
 mod comments;
+mod layers;
 mod names;
+mod weakening;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -15,9 +17,14 @@ fn find_root() -> PathBuf {
 }
 
 fn run(program: &str, args: &[&str]) -> anyhow::Result<()> {
+    run_with_env(program, args, &[])
+}
+
+fn run_with_env(program: &str, args: &[&str], environment: &[(&str, &str)]) -> anyhow::Result<()> {
     println!("$ {program} {}", args.join(" "));
     let status = Command::new(program)
         .args(args)
+        .envs(environment.iter().copied())
         .current_dir(find_root())
         .status()
         .with_context(|| format!("cannot run {program}"))?;
@@ -62,38 +69,150 @@ fn report_timings(timings: &StepTimings) {
     }
 }
 
-fn run_ci_steps(timings: &mut StepTimings) -> anyhow::Result<()> {
-    time_step(
-        timings,
-        "comments",
-        || comments::check(&list_code_folders()),
-    )?;
-    time_step(timings, "names", || names::check(&list_code_folders()))?;
-    time_step(timings, "fmt", || {
-        run("cargo", &["fmt", "--all", "--check"])
-    })?;
-    time_step(timings, "clippy", || {
-        run(
-            "cargo",
-            &[
-                "clippy",
-                "--workspace",
-                "--all-targets",
-                "--",
-                "-D",
-                "warnings",
-            ],
-        )
-    })?;
-    time_step(timings, "test", || run("cargo", &["test", "--workspace"]))?;
-    time_step(timings, "own-specs", check_own_specs)?;
-    time_step(timings, "deny", || run("cargo", &["deny", "check"]))?;
-    time_step(timings, "schema", || write_schema(true))
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CiGroup {
+    Lint,
+    Test,
+    All,
 }
 
-fn run_ci() -> anyhow::Result<()> {
+fn read_ci_group(name: Option<&str>) -> anyhow::Result<CiGroup> {
+    match name {
+        None | Some("all") => Ok(CiGroup::All),
+        Some("lint") => Ok(CiGroup::Lint),
+        Some("test") => Ok(CiGroup::Test),
+        Some(other) => bail!("unknown group {other:?}. Groups: lint, test, all"),
+    }
+}
+
+fn find_repository_root() -> PathBuf {
+    find_root().parent().map_or_else(find_root, Path::to_owned)
+}
+
+fn check_layers() -> anyhow::Result<()> {
+    let output = Command::new("cargo")
+        .args(["metadata", "--format-version", "1", "--no-deps", "--locked"])
+        .current_dir(find_root())
+        .output()
+        .context("cannot run cargo metadata")?;
+    ensure!(
+        output.status.success(),
+        "cargo metadata failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    layers::check(&serde_json::from_slice(&output.stdout)?)
+}
+
+fn find_base() -> String {
+    if let Ok(base) = std::env::var("VG_BASE") {
+        return base;
+    }
+    let has_default = Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", "origin/main"])
+        .current_dir(find_root())
+        .stdout(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    if has_default {
+        "origin/main".to_owned()
+    } else {
+        String::new()
+    }
+}
+
+fn check_weakening() -> anyhow::Result<()> {
+    let body = std::env::var("VG_PR_BODY").unwrap_or_default();
+    weakening::check(&find_repository_root(), &find_base(), &body)
+}
+
+fn has_nextest() -> bool {
+    Command::new("cargo")
+        .args(["nextest", "--version"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+const HERMETIC_ENVIRONMENT: [(&str, &str); 2] = [
+    ("GIT_CONFIG_GLOBAL", "/dev/null"),
+    ("GIT_CONFIG_SYSTEM", "/dev/null"),
+];
+
+fn run_tests() -> anyhow::Result<()> {
+    if has_nextest() {
+        let profile = if std::env::var_os("CI").is_some() {
+            "ci"
+        } else {
+            "default"
+        };
+        run_with_env(
+            "cargo",
+            &[
+                "nextest",
+                "run",
+                "--workspace",
+                "--locked",
+                "--profile",
+                profile,
+            ],
+            &HERMETIC_ENVIRONMENT,
+        )?;
+        return run_with_env(
+            "cargo",
+            &["test", "--workspace", "--locked", "--doc"],
+            &HERMETIC_ENVIRONMENT,
+        );
+    }
+    println!("nextest is not installed, so cargo test runs the tests");
+    run_with_env(
+        "cargo",
+        &["test", "--workspace", "--locked"],
+        &HERMETIC_ENVIRONMENT,
+    )
+}
+
+fn run_ci_steps(timings: &mut StepTimings, group: CiGroup) -> anyhow::Result<()> {
+    if group != CiGroup::Test {
+        time_step(timings, "layers", check_layers)?;
+        time_step(timings, "weakening", check_weakening)?;
+        time_step(
+            timings,
+            "comments",
+            || comments::check(&list_code_folders()),
+        )?;
+        time_step(timings, "names", || names::check(&list_code_folders()))?;
+        time_step(timings, "fmt", || {
+            run("cargo", &["fmt", "--all", "--check"])
+        })?;
+        time_step(timings, "clippy", || {
+            run(
+                "cargo",
+                &[
+                    "clippy",
+                    "--workspace",
+                    "--all-targets",
+                    "--locked",
+                    "--",
+                    "-D",
+                    "warnings",
+                ],
+            )
+        })?;
+        time_step(timings, "deny", || run("cargo", &["deny", "check"]))?;
+        time_step(timings, "schema", || write_schema(true))?;
+    }
+    if group != CiGroup::Lint {
+        time_step(timings, "test", run_tests)?;
+        time_step(timings, "e2e", check_hook_verdicts)?;
+        time_step(timings, "own-specs", check_own_specs)?;
+    }
+    Ok(())
+}
+
+fn run_ci(group: CiGroup) -> anyhow::Result<()> {
     let mut timings = StepTimings::new();
-    let result = run_ci_steps(&mut timings);
+    let result = run_ci_steps(&mut timings, group);
     report_timings(&timings);
     result
 }
@@ -175,6 +294,7 @@ fn run_hook(
     let mut child = Command::new(vg)
         .args(["hook", hook])
         .env("VG_PERSONAL_DIR", project.join("none"))
+        .env("VG_NO_UPDATE_CHECK", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
@@ -204,17 +324,9 @@ fn time_runs(
     Ok((first, times[RUNS / 2], times[RUNS - 1]))
 }
 
-fn measure_bash(vg: &Path) -> anyhow::Result<()> {
-    const RULES: usize = 200;
-    const FACTS: usize = 300;
-
-    let project = std::env::temp_dir().join(format!("vg-measure-{}", std::process::id()));
-    let ontology = project.join(".vg/ontology");
-    std::fs::create_dir_all(&ontology)?;
-    std::fs::write(ontology.join("format"), "2\n")?;
-    std::fs::write(ontology.join("frame.toml"), "")?;
+fn write_flat_rules(ontology: &Path, count: usize) -> anyhow::Result<()> {
     let mut rules = String::new();
-    for i in 0..RULES {
+    for i in 0..count {
         let action_id = vg_model::ActionId::make(&format!("a{i}"))?;
         let record = vg_model::RuleRecord {
             action: vg_model::ActionDefinition {
@@ -251,6 +363,19 @@ fn measure_bash(vg: &Path) -> anyhow::Result<()> {
         rules.push('\n');
     }
     std::fs::write(ontology.join("rules.jsonl"), rules)?;
+    Ok(())
+}
+
+fn measure_bash(vg: &Path) -> anyhow::Result<()> {
+    const RULES: usize = 200;
+    const FACTS: usize = 300;
+
+    let project = std::env::temp_dir().join(format!("vg-measure-{}", std::process::id()));
+    let ontology = project.join(".vg/ontology");
+    std::fs::create_dir_all(&ontology)?;
+    std::fs::write(ontology.join("format"), "2\n")?;
+    std::fs::write(ontology.join("frame.toml"), "")?;
+    write_flat_rules(&ontology, RULES)?;
     let mut entities = String::new();
     let mut facts = String::new();
     for i in 0..=FACTS {
@@ -997,9 +1122,121 @@ fn pack_dist() -> anyhow::Result<()> {
     Ok(())
 }
 
+const VERDICT_CASES: [(&str, &str, bool); 7] = [
+    ("a blocked command", "tool1 main", true),
+    ("an allowed command", "tool1 dev", false),
+    ("a quoted string", r#"echo "x; tool1 main""#, false),
+    ("a chained command", "true && tool1 main", true),
+    ("a piped command", "echo x | tool1 main", true),
+    (
+        "a nested shell",
+        r#"sudo env FOO=1 bash -c "tool1 main""#,
+        true,
+    ),
+    ("an unrelated command", "ls -la", false),
+];
+
+fn check_verdicts(vg: &Path, project: &Path) -> anyhow::Result<()> {
+    let ontology = project.join(".vg/ontology");
+    std::fs::create_dir_all(&ontology)?;
+    std::fs::write(ontology.join("format"), "2\n")?;
+    std::fs::write(ontology.join("frame.toml"), "")?;
+    write_flat_rules(&ontology, 3)?;
+    run_vg(vg, project, &["compile"])?;
+    ensure!(
+        project.join(".vg/cache/graph.idx").exists(),
+        "vg compile wrote no graph.idx"
+    );
+    for (name, command, expects_deny) in VERDICT_CASES {
+        let input = serde_json::json!({
+            "session_id": "e2e",
+            "cwd": project,
+            "tool_name": "Bash",
+            "tool_input": { "command": command },
+        })
+        .to_string();
+        let (_, stdout) = run_hook(vg, project, "pre-tool", &input)?;
+        let is_denied = stdout.contains("\"deny\"");
+        ensure!(
+            is_denied == expects_deny,
+            "{name}: `{command}` was {} but it should be {}",
+            if is_denied { "denied" } else { "allowed" },
+            if expects_deny { "denied" } else { "allowed" }
+        );
+        println!(
+            "e2e: {name} -> {}",
+            if is_denied { "deny" } else { "allow" }
+        );
+    }
+    let start = serde_json::json!({ "session_id": "e2e", "cwd": project }).to_string();
+    run_hook(vg, project, "session-start", &start)?;
+    Ok(())
+}
+
+fn check_hook_verdicts() -> anyhow::Result<()> {
+    run("cargo", &["build", "--locked", "--package", "vg-cli"])?;
+    let vg = find_root().join("target/debug/vg");
+    let project = std::env::temp_dir().join(format!("vg-e2e-{}", std::process::id()));
+    std::fs::create_dir_all(&project)?;
+    let result = check_verdicts(&vg, &project);
+    std::fs::remove_dir_all(&project).ok();
+    result
+}
+
+const HOOK_MARKER: &str = "written by cargo xtask install-hooks";
+
+fn run_precommit() -> anyhow::Result<()> {
+    comments::check(&list_code_folders())?;
+    names::check(&list_code_folders())?;
+    run("cargo", &["fmt", "--all", "--check"])
+}
+
+fn run_prepush() -> anyhow::Result<()> {
+    run_ci(CiGroup::Lint)
+}
+
+fn install_hooks() -> anyhow::Result<()> {
+    let output = Command::new("git")
+        .args(["rev-parse", "--git-path", "hooks"])
+        .current_dir(find_repository_root())
+        .output()
+        .context("cannot run git")?;
+    ensure!(output.status.success(), "git rev-parse failed");
+    let hooks = find_repository_root().join(String::from_utf8_lossy(&output.stdout).trim());
+    std::fs::create_dir_all(&hooks)?;
+    for (hook, task) in [("pre-commit", "precommit"), ("pre-push", "prepush")] {
+        let path = hooks.join(hook);
+        if path.exists() {
+            let current = std::fs::read_to_string(&path).unwrap_or_default();
+            ensure!(
+                current.contains(HOOK_MARKER),
+                "{} exists and xtask did not write it. Remove it first.",
+                path.display()
+            );
+        }
+        let script = format!(
+            "#!/bin/sh\n# {HOOK_MARKER}\nset -e\ncd \"$(git rev-parse --show-toplevel)/engine\"\nexec cargo xtask {task}\n"
+        );
+        std::fs::write(&path, script)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+        }
+        println!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
 fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
-        Some("ci") => run_ci(),
+        Some("ci") => run_ci(read_ci_group(std::env::args().nth(2).as_deref())?),
+        Some("layers") => check_layers(),
+        Some("weakening") => check_weakening(),
+        Some("e2e") => check_hook_verdicts(),
+        Some("precommit") => run_precommit(),
+        Some("prepush") => run_prepush(),
+        Some("install-hooks") => install_hooks(),
         Some("comments") => comments::check(&list_code_folders()),
         Some("names") => names::check(&list_code_folders()),
         Some("measure") => measure(),
@@ -1008,7 +1245,7 @@ fn main() -> anyhow::Result<()> {
         Some("dist") => pack_dist(),
         other => {
             bail!(
-                "unknown task {other:?}. Tasks: ci, comments, names, measure, schema, install, dist"
+                "unknown task {other:?}. Tasks: ci [lint|test], layers, weakening, e2e, precommit, prepush, install-hooks, comments, names, measure, schema, install, dist"
             )
         }
     }
