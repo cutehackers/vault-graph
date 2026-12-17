@@ -10,7 +10,8 @@ pub(crate) const JAVASCRIPT: LanguageTable = LanguageTable {
     test_names: &[TestNameRule::TitledCall {
         call_kinds: &["call_expression"],
         callees: &["test", "it"],
-        modifiers: &["only", "concurrent"],
+        modifiers: &["only", "concurrent", "skip", "todo"],
+        skip_modifiers: &["skip", "todo"],
         table_modifier: Some("each"),
     }],
     import_syntax: ImportSyntax::Quoted,

@@ -21,7 +21,7 @@ use super::targets;
 use super::{
     CodeReadError, CodeReader, Definition, DefinitionScope, FileFacts, ImportSyntax,
     LANGUAGE_TABLES, LanguageSupport, LanguageTable, Link, LinkKind, NameAt, OutlineRulesError,
-    ReExport, TestNameRule,
+    ReExport, TestFact, TestNameRule,
 };
 
 type SyntaxNode<'tree> = Node<'tree, StrDoc<SupportLang>>;
@@ -45,6 +45,15 @@ type ParsedKey = (&'static str, bool, usize, u64);
 pub struct AstGrepReader {
     languages: Vec<ParserLanguage>,
     parsed: RefCell<HashMap<ParsedKey, FileFacts>>,
+}
+
+pub(crate) fn hash_canonical_text(text: &str) -> u64 {
+    let mut hash = 0xcbf29ce484222325_u64;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
 }
 
 fn hash_source(source: &str) -> u64 {
@@ -195,7 +204,7 @@ impl CodeReader for AstGrepReader {
             has_syntax_error: top.get_inner_node().has_error(),
             ..FileFacts::default()
         };
-        let name_lines =
+        let (name_lines, node_summaries) =
             collect_tree_facts(&top, parser_language.table, is_package_init, &mut facts);
         for item in parser_language.outline.extract(top.clone()) {
             if item.is_import {
@@ -205,6 +214,7 @@ impl CodeReader for AstGrepReader {
                 &item.entry,
                 DefinitionScope::TopLevel,
                 &name_lines,
+                &node_summaries,
                 &mut facts,
             );
             for member in &item.members {
@@ -212,6 +222,7 @@ impl CodeReader for AstGrepReader {
                     &member.entry,
                     DefinitionScope::Member,
                     &name_lines,
+                    &node_summaries,
                     &mut facts,
                 );
             }
@@ -241,6 +252,7 @@ fn push_outline_definition(
     entry: &OutlineEntry<'_>,
     scope: DefinitionScope,
     name_lines: &NameLines,
+    node_summaries: &NodeSummaries,
     facts: &mut FileFacts,
 ) {
     let kind = if entry.ast_kind == IMPL_KIND {
@@ -248,14 +260,20 @@ fn push_outline_definition(
     } else {
         format!("{:?}", entry.symbol_type).to_lowercase()
     };
+    let line = name_lines
+        .get(&(entry.range.byte_offset.start, entry.range.byte_offset.end))
+        .copied()
+        .unwrap_or(entry.range.start.line);
+    let summary = node_summaries.get(&(entry.range.byte_offset.start, entry.range.byte_offset.end));
     facts.definitions.push(Definition {
-        line: name_lines
-            .get(&(entry.range.byte_offset.start, entry.range.byte_offset.end))
-            .copied()
-            .unwrap_or(entry.range.start.line),
+        line,
+        end_line: summary.map_or(entry.range.end.line, |item| item.end_line),
         name: normalize_definition_name(&entry.name),
         kind,
         scope,
+        has_assertion: summary.is_some_and(|item| item.has_assertion),
+        body_hash: summary.map_or(0, |item| item.body_hash),
+        called_names: summary.map_or_else(Vec::new, |item| item.called_names.clone()),
     });
 }
 
@@ -264,6 +282,16 @@ fn is_import_node(node: &SyntaxNode<'_>, kind: &str) -> bool {
 }
 
 type NameLines = HashMap<(usize, usize), usize>;
+
+#[derive(Clone)]
+struct NodeSummary {
+    end_line: usize,
+    has_assertion: bool,
+    body_hash: u64,
+    called_names: Vec<String>,
+}
+
+type NodeSummaries = HashMap<(usize, usize), NodeSummary>;
 
 fn read_text_without_comments(node: &SyntaxNode<'_>) -> String {
     let start = node.range().start;
@@ -374,13 +402,507 @@ fn collect_script_reexports(
     }
 }
 
+fn is_body_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "block"
+            | "statement_block"
+            | "compound_statement"
+            | "suite"
+            | "function_body"
+            | "function_expression_body"
+    )
+}
+
+fn find_callback_body<'tree>(node: &SyntaxNode<'tree>) -> Option<(SyntaxNode<'tree>, bool)> {
+    let arguments = node
+        .field("arguments")
+        .or_else(|| node.children().find(|child| child.kind() == "arguments"))?;
+    let mut stack: Vec<SyntaxNode<'tree>> = arguments.children().collect();
+    while let Some(child) = stack.pop() {
+        let kind = child.kind();
+        if matches!(
+            kind.as_ref(),
+            "arrow_function"
+                | "function_expression"
+                | "function"
+                | "func_literal"
+                | "closure_expression"
+        ) {
+            if let Some(body) = child
+                .field("body")
+                .or_else(|| child.children().find(|sub| is_body_kind(&sub.kind())))
+            {
+                let is_block = is_body_kind(&body.kind());
+                return Some((body, is_block));
+            }
+            if let Some(sub) = child
+                .children()
+                .find(|sub| sub.kind() == "function_expression_body")
+            {
+                let inner = sub.children().find(|inner| is_body_kind(&inner.kind()));
+                let block = inner.unwrap_or(sub);
+                let is_block = is_body_kind(&block.kind());
+                return Some((block, is_block));
+            }
+        }
+        if kind == "argument" || kind == "argument_part" || kind == "arguments" {
+            stack.extend(child.children());
+        }
+    }
+    None
+}
+
+fn find_definition_body<'tree>(node: &SyntaxNode<'tree>) -> Option<(SyntaxNode<'tree>, bool)> {
+    if node.kind() == "function_signature"
+        && let Some(next) = node.next()
+        && is_body_kind(&next.kind())
+    {
+        let inner = next.children().find(|child| is_body_kind(&child.kind()));
+        let block = inner.unwrap_or(next);
+        return Some((block, true));
+    }
+    if let Some(body) = node
+        .field("body")
+        .or_else(|| node.children().find(|child| is_body_kind(&child.kind())))
+    {
+        return Some((body, true));
+    }
+    None
+}
+
+fn count_statements(body: &SyntaxNode<'_>, is_block: bool) -> usize {
+    if !is_block {
+        return 1;
+    }
+    body.children()
+        .filter(|child| {
+            let kind = child.kind();
+            child.is_named()
+                && !kinds::is_comment(&kind)
+                && !matches!(
+                    kind.as_ref(),
+                    "pass_statement" | "empty_statement" | "attribute_item"
+                )
+        })
+        .count()
+}
+
+fn collect_called_names(node: &SyntaxNode<'_>) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut stack = vec![node.clone()];
+    while let Some(current) = stack.pop() {
+        let kind = current.kind();
+        if kinds::is_masked(&kind) {
+            continue;
+        }
+        if current.is_leaf() && kinds::is_code_name(&kind) {
+            let name = current.text().to_string();
+            if !matches!(name.as_str(), "self" | "this" | "super") {
+                names.push(name);
+            }
+        }
+        stack.extend(current.children());
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn is_trivial_literal_name(name: &str) -> bool {
+    matches!(
+        name,
+        "true"
+            | "false"
+            | "True"
+            | "False"
+            | "None"
+            | "null"
+            | "undefined"
+            | "isTrue"
+            | "isFalse"
+            | "isNull"
+    )
+}
+
+fn is_non_trivial_assert_subtree(node: &SyntaxNode<'_>) -> bool {
+    let mut stack = vec![node.clone()];
+    while let Some(current) = stack.pop() {
+        let kind = current.kind();
+        if kinds::is_masked(&kind) {
+            continue;
+        }
+        if current.is_leaf() && kinds::is_code_name(&kind) {
+            let text = current.text();
+            if !is_trivial_literal_name(&text) {
+                return true;
+            }
+        }
+        stack.extend(current.children());
+    }
+    false
+}
+
+fn read_callee_tail(callee: &SyntaxNode<'_>) -> String {
+    callee
+        .text()
+        .rsplit(['.', ':'])
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+fn find_call_arguments<'tree>(node: &SyntaxNode<'tree>) -> Option<SyntaxNode<'tree>> {
+    node.field("arguments")
+        .or_else(|| node.children().find(|child| child.kind() == "arguments"))
+}
+
+fn is_rust_assert_macro(name: &str) -> bool {
+    let tail = name.rsplit("::").next().unwrap_or(name).trim();
+    matches!(
+        tail,
+        "assert"
+            | "assert_eq"
+            | "assert_ne"
+            | "assert_matches"
+            | "debug_assert"
+            | "debug_assert_eq"
+            | "debug_assert_ne"
+    )
+}
+
+fn is_unconditional_rust_macro(name: &str) -> bool {
+    let tail = name.rsplit("::").next().unwrap_or(name).trim();
+    matches!(tail, "panic" | "unreachable")
+}
+
+fn is_assert_call_name(language: &str, callee_text: &str) -> (bool, bool) {
+    let tail = callee_text
+        .rsplit(['.', ':'])
+        .next()
+        .unwrap_or(callee_text)
+        .trim();
+    match language {
+        "TypeScript" | "TSX" | "JavaScript" => {
+            if callee_text.ends_with(".fail") || tail == "fail" {
+                (true, true)
+            } else if matches!(tail, "expect" | "assert" | "should")
+                || callee_text.starts_with("assert.")
+            {
+                (true, false)
+            } else {
+                (false, false)
+            }
+        }
+        "Python" => {
+            if callee_text == "pytest.fail" || callee_text == "pytest.raises" || tail == "fail" {
+                (true, true)
+            } else if tail.starts_with("assert") || tail == "raises" {
+                (true, false)
+            } else {
+                (false, false)
+            }
+        }
+        "Go" => {
+            if matches!(
+                tail,
+                "Fail" | "FailNow" | "Fatal" | "Fatalf" | "Error" | "Errorf"
+            ) {
+                (true, true)
+            } else if callee_text.starts_with("assert.") || callee_text.starts_with("require.") {
+                (true, false)
+            } else {
+                (false, false)
+            }
+        }
+        "Java" => {
+            if tail == "fail" || tail == "verify" {
+                (true, true)
+            } else if tail.starts_with("assert") {
+                (true, false)
+            } else {
+                (false, false)
+            }
+        }
+        "Dart" => {
+            if tail == "fail" {
+                (true, true)
+            } else if matches!(tail, "expect" | "expectLater") {
+                (true, false)
+            } else {
+                (false, false)
+            }
+        }
+        _ => (false, false),
+    }
+}
+
+fn has_non_trivial_assertion(body: &SyntaxNode<'_>, language: &str) -> bool {
+    let mut stack = vec![body.clone()];
+    while let Some(current) = stack.pop() {
+        let kind = current.kind();
+        if kinds::is_masked(&kind) {
+            continue;
+        }
+        if kind == "macro_invocation" {
+            let macro_name = current
+                .field("macro")
+                .or_else(|| current.child(0))
+                .map(|node| node.text().to_string())
+                .unwrap_or_default();
+            if is_unconditional_rust_macro(&macro_name) {
+                return true;
+            }
+            if is_rust_assert_macro(&macro_name) {
+                let args = current
+                    .children()
+                    .find(|child| child.kind() == "token_tree");
+                if args.as_ref().is_some_and(is_non_trivial_assert_subtree) {
+                    return true;
+                }
+            }
+        } else if kind == "assert_statement" {
+            let condition = current.children().find(|child| {
+                let child_kind = child.kind();
+                child.is_named()
+                    && !kinds::is_comment(&child_kind)
+                    && !kinds::is_string(&child_kind)
+            });
+            if condition
+                .as_ref()
+                .is_some_and(is_non_trivial_assert_subtree)
+            {
+                return true;
+            }
+        } else if matches!(
+            kind.as_ref(),
+            "call_expression" | "call" | "method_invocation"
+        ) {
+            let callee_text = current
+                .field("function")
+                .or_else(|| {
+                    let object = current.field("object");
+                    let name = current.field("name");
+                    match (object, name) {
+                        (Some(_), Some(method)) => Some(method),
+                        (None, Some(method)) => Some(method),
+                        _ => current.child(0),
+                    }
+                })
+                .map(|node| node.text().to_string())
+                .unwrap_or_default();
+            let (is_assert, is_unconditional) = is_assert_call_name(language, &callee_text);
+            if is_unconditional {
+                return true;
+            }
+            if is_assert {
+                if let Some(arguments) = find_call_arguments(&current) {
+                    if is_non_trivial_assert_subtree(&arguments) {
+                        return true;
+                    }
+                } else if read_callee_tail(&current) == "should" {
+                    return true;
+                }
+            }
+        }
+        stack.extend(current.children());
+    }
+    false
+}
+
+fn summarize_body(
+    body: &SyntaxNode<'_>,
+    is_block: bool,
+    language: &str,
+) -> (usize, bool, Vec<String>) {
+    (
+        count_statements(body, is_block),
+        has_non_trivial_assertion(body, language),
+        collect_called_names(body),
+    )
+}
+
+fn summarize_definition(node: &SyntaxNode<'_>, language: &str) -> NodeSummary {
+    let mut combined = read_text_without_comments(node);
+    let mut end_line = node.end_pos().line();
+    let (has_assertion, called_names) = if let Some((body, _)) = find_definition_body(node) {
+        if node.kind() == "function_signature"
+            && let Some(next) = node.next()
+        {
+            end_line = next.end_pos().line();
+            combined.push(' ');
+            combined.push_str(&read_text_without_comments(&next));
+        }
+        (
+            has_non_trivial_assertion(&body, language),
+            collect_called_names(&body),
+        )
+    } else {
+        (
+            has_non_trivial_assertion(node, language),
+            collect_called_names(node),
+        )
+    };
+    NodeSummary {
+        end_line,
+        has_assertion,
+        body_hash: hash_canonical_text(&combined),
+        called_names,
+    }
+}
+
+fn extract_vg_tags(comment: &str, tags: &mut Vec<String>) {
+    for part in comment.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';')) {
+        let Some(raw) = part.strip_prefix("vg:") else {
+            continue;
+        };
+        let cleaned = raw.trim_end_matches(['.', ',', ';', ':', ')']);
+        if !cleaned.is_empty() && !tags.iter().any(|existing| existing == cleaned) {
+            tags.push(cleaned.to_owned());
+        }
+    }
+}
+
+fn collect_preceding_comments(node: &SyntaxNode<'_>, marker_kinds: &[&str]) -> Vec<String> {
+    let mut comments = Vec::new();
+    let mut collect_from = |start: &SyntaxNode<'_>| {
+        let mut previous = start.prev();
+        while let Some(sibling) = previous {
+            let kind = sibling.kind();
+            if kinds::is_comment(&kind) {
+                comments.push(sibling.text().to_string());
+            } else if !marker_kinds.contains(&kind.as_ref()) {
+                break;
+            }
+            previous = sibling.prev();
+        }
+    };
+    collect_from(node);
+    if let Some(parent) = node.parent()
+        && matches!(
+            parent.kind().as_ref(),
+            "decorated_definition" | "expression_statement" | "expression"
+        )
+    {
+        collect_from(&parent);
+    }
+    comments.reverse();
+    comments
+}
+
+fn collect_test_tags(node: &SyntaxNode<'_>, marker_kinds: &[&str]) -> Vec<String> {
+    let mut tags = Vec::new();
+    for comment in collect_preceding_comments(node, marker_kinds) {
+        extract_vg_tags(&comment, &mut tags);
+    }
+    tags
+}
+
+fn has_python_skip_decorator(node: &SyntaxNode<'_>) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if parent.kind() != "decorated_definition" {
+        return false;
+    }
+    parent.children().any(|child| {
+        if child.kind() != "decorator" {
+            return false;
+        }
+        let text = child.text();
+        text.contains("skip") || text.contains("xfail")
+    })
+}
+
+fn has_dart_skip_argument(node: &SyntaxNode<'_>) -> bool {
+    let Some(arguments) = find_call_arguments(node) else {
+        return false;
+    };
+    let mut stack = vec![arguments];
+    while let Some(current) = stack.pop() {
+        if current.kind() == "named_argument" {
+            let text = current.text();
+            if let Some(rest) = text.trim_start().strip_prefix("skip:") {
+                return rest.trim() != "false";
+            }
+        }
+        stack.extend(current.children());
+    }
+    false
+}
+
+fn is_test_skipped(
+    node: &SyntaxNode<'_>,
+    rule: TestNameRule,
+    callee_text: &str,
+    called_names: &[String],
+    language: &str,
+) -> bool {
+    match rule {
+        TestNameRule::MarkedFunction { marker_kinds, .. } => {
+            let markers = list_markers(node, marker_kinds);
+            markers.iter().any(|marker| {
+                let text = marker.text();
+                let name = read_marker_name(&text);
+                matches!(name, "ignore" | "Disabled" | "Ignore")
+            })
+        }
+        TestNameRule::PrefixedFunction { .. } => {
+            if language == "Python" {
+                has_python_skip_decorator(node)
+                    || called_names
+                        .iter()
+                        .any(|name| matches!(name.as_str(), "skip" | "skipTest"))
+            } else if language == "Go" {
+                called_names
+                    .iter()
+                    .any(|name| matches!(name.as_str(), "Skip" | "SkipNow" | "Skipf"))
+            } else {
+                false
+            }
+        }
+        TestNameRule::TitledCall { skip_modifiers, .. } => {
+            if language == "Dart" {
+                has_dart_skip_argument(node)
+            } else {
+                callee_text
+                    .split('.')
+                    .skip(1)
+                    .any(|part| skip_modifiers.contains(&part))
+            }
+        }
+        TestNameRule::SubtestCall { .. } => called_names
+            .iter()
+            .any(|name| matches!(name.as_str(), "Skip" | "SkipNow" | "Skipf")),
+    }
+}
+
+fn has_should_panic_marker(node: &SyntaxNode<'_>, rule: TestNameRule) -> bool {
+    let TestNameRule::MarkedFunction { marker_kinds, .. } = rule else {
+        return false;
+    };
+    list_markers(node, marker_kinds).iter().any(|marker| {
+        let text = marker.text();
+        read_marker_name(&text) == "should_panic"
+    })
+}
+
+fn read_rule_marker_kinds(rule: TestNameRule) -> &'static [&'static str] {
+    match rule {
+        TestNameRule::MarkedFunction { marker_kinds, .. } => marker_kinds,
+        _ => &[],
+    }
+}
+
 fn collect_tree_facts(
     top: &SyntaxNode<'_>,
     table: &LanguageTable,
     is_package_init: bool,
     facts: &mut FileFacts,
-) -> NameLines {
+) -> (NameLines, NodeSummaries) {
     let mut name_lines = NameLines::new();
+    let mut node_summaries = NodeSummaries::new();
     let mut pending = vec![(top.clone(), false, false)];
     while let Some((node, is_in_import, is_in_member_body)) = pending.pop() {
         let kind = node.kind();
@@ -442,11 +964,15 @@ fn collect_tree_facts(
                 _ => {}
             }
         }
+        let summary = summarize_definition(&node, table.name);
+        let range = node.range();
+        node_summaries.insert((range.start, range.end), summary.clone());
         if table.definition_kinds.contains(&kind.as_ref())
             && let Some(name) = node.field("name")
         {
             facts.definitions.push(Definition {
                 line,
+                end_line: summary.end_line,
                 name: name.text().to_string(),
                 kind: kind.to_string(),
                 scope: if is_in_member_body {
@@ -454,6 +980,9 @@ fn collect_tree_facts(
                 } else {
                     DefinitionScope::TopLevel
                 },
+                has_assertion: summary.has_assertion,
+                body_hash: summary.body_hash,
+                called_names: summary.called_names,
             });
         }
         if node.is_leaf() && kinds::is_code_name(&kind) {
@@ -464,17 +993,41 @@ fn collect_tree_facts(
         }
         let name_line = node.field("name").map(|name| name.start_pos().line());
         if let Some(name_line) = name_line {
-            let range = node.range();
             name_lines.insert((range.start, range.end), name_line);
         }
-        if let Some(name) = table
+        if let Some((rule, name, callee_text)) = table
             .test_names
             .iter()
-            .find_map(|rule| find_test_name(&node, &kind, *rule))
+            .find_map(|rule| find_test_name(&node, &kind, *rule).map(|(n, c)| (*rule, n, c)))
         {
-            facts.tests.push(NameAt {
+            let (statement_count, body_assertion, called_names) = match rule {
+                TestNameRule::TitledCall { .. } | TestNameRule::SubtestCall { .. } => {
+                    if let Some((body, is_block)) = find_callback_body(&node) {
+                        summarize_body(&body, is_block, table.name)
+                    } else {
+                        (0, false, Vec::new())
+                    }
+                }
+                TestNameRule::MarkedFunction { .. } | TestNameRule::PrefixedFunction { .. } => {
+                    if let Some((body, is_block)) = find_definition_body(&node) {
+                        summarize_body(&body, is_block, table.name)
+                    } else {
+                        (0, false, Vec::new())
+                    }
+                }
+            };
+            let is_skipped = is_test_skipped(&node, rule, &callee_text, &called_names, table.name);
+            let has_assertion = body_assertion || has_should_panic_marker(&node, rule);
+            let tags = collect_test_tags(&node, read_rule_marker_kinds(rule));
+            facts.tests.push(TestFact {
                 line: name_line.unwrap_or(line),
+                end_line,
                 name,
+                is_skipped,
+                has_assertion,
+                statement_count,
+                called_names,
+                tags,
             });
         }
         let starts_member_body = table.member_body_kinds.contains(&kind.as_ref());
@@ -486,7 +1039,7 @@ fn collect_tree_facts(
             )
         }));
     }
-    name_lines
+    (name_lines, node_summaries)
 }
 
 fn read_name(node: &SyntaxNode<'_>) -> Option<String> {
@@ -543,7 +1096,11 @@ fn read_call_title(node: &SyntaxNode<'_>) -> Option<String> {
         .find(|argument| kinds::is_string(&argument.kind()))?;
     Some(trim_title(&title))
 }
-fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Option<String> {
+fn find_test_name(
+    node: &SyntaxNode<'_>,
+    kind: &str,
+    rule: TestNameRule,
+) -> Option<(String, String)> {
     match rule {
         TestNameRule::MarkedFunction {
             function_kinds,
@@ -560,7 +1117,11 @@ fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Opti
                 marker_names.contains(&name)
                     || marker_suffixes.iter().any(|suffix| name.ends_with(suffix))
             });
-            if is_marked { read_name(node) } else { None }
+            if is_marked {
+                read_name(node).map(|name| (name, String::new()))
+            } else {
+                None
+            }
         }
         TestNameRule::PrefixedFunction {
             function_kinds,
@@ -569,12 +1130,15 @@ fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Opti
             if !function_kinds.contains(&kind) {
                 return None;
             }
-            read_name(node).filter(|name| name.starts_with(prefix))
+            read_name(node)
+                .filter(|name| name.starts_with(prefix))
+                .map(|name| (name, String::new()))
         }
         TestNameRule::TitledCall {
             call_kinds,
             callees,
             modifiers,
+            skip_modifiers: _,
             table_modifier,
         } => {
             if !call_kinds.contains(&kind) {
@@ -594,7 +1158,7 @@ fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Opti
             if !callees.contains(&base) || !parts.all(|part| modifiers.contains(&part)) {
                 return None;
             }
-            read_call_title(node)
+            read_call_title(node).map(|title| (title, callee_text))
         }
         TestNameRule::SubtestCall {
             call_kinds,
@@ -611,7 +1175,7 @@ fn find_test_name(node: &SyntaxNode<'_>, kind: &str, rule: TestNameRule) -> Opti
                     && read_name(&ancestor).is_some_and(|name| name.starts_with(function_prefix))
             });
             if callee.text().ends_with(callee_suffix) && is_in_test {
-                read_call_title(node)
+                read_call_title(node).map(|title| (title, callee.text().to_string()))
             } else {
                 None
             }

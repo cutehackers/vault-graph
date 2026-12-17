@@ -110,6 +110,11 @@ enum Command {
             help = "SCIP index file (index.scip) for semantic method-call and trait-implementation checks. Default: auto-detects .vg/cache/index.scip or index.scip when present"
         )]
         scip: Option<PathBuf>,
+        #[arg(long)]
+        #[arg(
+            help = "Print bound invariant tests (path#test_name) impacted by code changes since base, then exit"
+        )]
+        plan: bool,
     },
     #[command(hide = true)]
     #[command(about = "Install this binary as `vg`. The install script runs this")]
@@ -387,6 +392,12 @@ pub(crate) struct IntentPutArgs {
         help = "Older block ids replaced by this block"
     )]
     pub(crate) replaces: Vec<String>,
+    #[arg(
+        long = "verify",
+        value_name = "RULE",
+        help = "Structural verification rule for an I block (`ast_forbid: ...`, `ast_require: ...`, `forbid_link: A -> B`, `require_link: A -> B`)"
+    )]
+    pub(crate) verify: Vec<String>,
     #[arg(long, help = "Source concept or file for an M block")]
     pub(crate) from: Option<String>,
     #[arg(long, help = "Relation predicate for an M block")]
@@ -633,11 +644,13 @@ fn main() -> ExitCode {
             base,
             test_report,
             scip,
+            plan,
         } => gitflow::verify(
             cli.project.as_deref(),
             base.as_deref(),
             test_report.as_deref(),
             scip.as_deref(),
+            plan,
         ),
         Command::Install { bin_dir } => install::install(bin_dir),
         Command::Doctor => setup::run_doctor(cli.project.as_deref()),

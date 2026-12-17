@@ -655,6 +655,7 @@ fn make_trace_link(block: &str, place: &str, file: &str, line: &str) -> vg_model
         file: file.to_owned(),
         evidence_line: line.to_owned(),
         commit: TRACE_COMMIT.to_owned(),
+        target_hash: String::new(),
     }
 }
 
@@ -1478,8 +1479,11 @@ fn opening_and_editing_a_test_file_injects_acceptance_criteria_and_naming_rules(
         read_out.contains("covers: I3 Refund never exceeds payment"),
         "{read_out}"
     );
-    assert!(read_out.contains("i3_"), "{read_out}");
-    assert!(read_out.contains("a4_"), "{read_out}");
+    assert!(
+        read_out.contains("bind: A4 check as <path>#<test_name>"),
+        "{read_out}"
+    );
+    assert!(read_out.contains("// vg:I3"), "{read_out}");
     assert!(read_out.contains("invariant I3"), "{read_out}");
 
     assert_eq!(read_file(dir.path(), "acc1", "tests/refund.rs"), "");
@@ -1506,10 +1510,13 @@ fn opening_and_editing_a_test_file_injects_acceptance_criteria_and_naming_rules(
         "{why_out}"
     );
     assert!(
-        why_out.contains("covers: I3 Refund never exceeds payment (i3_)"),
+        why_out.contains("covers: I3 Refund never exceeds payment"),
         "{why_out}"
     );
-    assert!(why_out.contains("test prefix: a4_"), "{why_out}");
+    assert!(
+        why_out.contains("bind: A4 check as <path>#<test_name> (or // vg:I3)"),
+        "{why_out}"
+    );
 }
 
 #[test]
@@ -1544,8 +1551,11 @@ fn writing_a_brand_new_test_file_resolves_acceptance_criteria_and_respects_budge
         first.contains("covers: I3 Refund never exceeds payment"),
         "{first}"
     );
-    assert!(first.contains("i3_"), "{first}");
-    assert!(first.contains("a1_"), "{first}");
+    assert!(
+        first.contains("bind: A1 check as <path>#<test_name>"),
+        "{first}"
+    );
+    assert!(first.contains("// vg:I3"), "{first}");
     assert!(
         first.ends_with("\n- 1 more: vg why tests/new_dir/refund_test.rs"),
         "{first}"

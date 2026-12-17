@@ -894,3 +894,25 @@ Completed final pre-release audit across user-facing docs (`README.md`, `README-
   - `10k/1k nested bash -c deny`: **2.8 ms** median (`≤ 7 ms`)
   - `file open, first told`: **3.6 ms** median (`≤ 10 ms`)
   - `session-start`, tip unchanged / moved: **16.8 ms / 21.9 ms** median (`≤ 50 ms`)
+
+## 2026-12-16: Non-Intrusive Invariant Verification & Two-Track Architecture ([0083](decisions/0083-non-intrusive-invariant-verification-and-two-track-proof.md))
+
+Verified the 2-Track deterministic invariant verification redesign (`cargo xtask ci`, `cargo xtask schema`, `cargo xtask measure`, and live repository dogfooding against `engine/target/release/vg`):
+
+- **Phase 1 — Non-intrusive binding & AST test substance (`code_facts`, `invariant_check.rs`, `hooks.rs`)**:
+  - `A.check` `path#test_name` binding (Priority 1), `// vg:I<n>` / `// vg:<spec>:I<n>` comment tags (Priority 2), and legacy `A.evidence` / `i<n>_` / `a<n>_` prefixes (Priority 3) verified via `crates/vg-verify/tests/invariant_evidence.rs` (`28 passed, 0 failed`).
+  - Skipped tests (`#[ignore]`, `it.skip`, etc.) map to `Absence`; empty bodies (`statement_count == 0`), assertionless tests, and constant-trivial assertions (`assert!(true)`, `assert_eq!(1, 1)`, `expect(true).toBe(true)`) fail with `InvariantViolation`; 1-hop same-file assertion propagation and `.vg/config.toml` `[verify] extra_assertions` verified.
+- **Phase 2 — Static target reachability & Track A structural rules (`scip.rs`, `invariant_check.rs`, `structural_check.rs`, `vg intent put --verify`)**:
+  - Tier 1 (`ImportResolver` + `reexports` BFS) and Tier 2 (`ScipIndex::has_reference_in_range`, `crates/vg-verify/tests/scip.rs` `6 passed, 0 failed`) reject bound tests that fail to reach `I.at` as `Unchecked` (`test does not statically reach <target>`), and emit `(정적 검증: 단언문·대상도달 확인; --test-report 없음)` when `--test-report` is omitted.
+  - Track A `I.verify` rules (`ast_forbid:`, `ast_require:`, `forbid_link:`, `require_link:`) verified end-to-end without test files via `vg-cli/tests/verify_invariants.rs` (`5 passed, 0 failed`), and `engine/docs/schema/spec-export.schema.json` verified current via `cargo xtask schema`.
+- **Phase 3 — Implementation AST body drift & targeted test plan (`TraceLink.target_hash`, `trace_drift.rs`, `vg verify --plan`)**:
+  - `crates/vg-verify/tests/trace_drift.rs` (`15 passed, 0 failed`) and `vg-cli/tests/verify_invariants.rs` confirm canonicalized `I.at` `Definition.body_hash` (`TraceLink.target_hash`) ignores whitespace/comment edits while detecting logic changes as `TraceState::Drift` even when bound test evidence lines stay untouched; legacy links without `target_hash` stay compatible.
+  - `vg verify --plan [--base <rev>]` (`list_impacted_tests`) outputs only `path#test_name` tests bound to changed `I.at` targets (`invariant_evidence.rs` and `verify_invariants.rs` E2E).
+- **Live repository dogfooding (`./engine/target/release/vg`)**:
+  - `./engine/target/release/vg verify`: **0 failed, 0 warning(s)**; **21 Convergence** (`I1`–`I3` verified statically with assertion + target reachability through `vg_verify` re-exports), **0 failed**, **0 unchecked**; **Trace layer: 16 links, 0 drift, 0 past, 0 unchecked**.
+  - `./engine/target/release/vg verify --plan --base HEAD`: filtered to the exact 2 tests bound to modified `I3` (`engine/crates/vg-verify/src/scip.rs#ScipIndex`): `engine/crates/vg-verify/tests/scip.rs#method_call_converges_with_scip_and_stays_unchecked_without_it` and `engine/crates/vg-verify/tests/scip.rs#trait_implementation_relationship_converges_with_scip`.
+- **Latency & CI (`cargo xtask measure` on `engine/target/release/vg`, 30 runs each)**:
+  - `deny` / `10k/1k ParamIsKind deny` / `10k/1k nested bash -c deny`: **2.5 ms / 3.1 ms / 3.1 ms** median (`≤ 7 ms` budget)
+  - `file open, first told` (10k memories, 10k specs, 5k traces): **3.4 ms** median (`≤ 10 ms` budget)
+  - `session start, tip unchanged / tip moved`: **16.5 ms / 20.8 ms** median (`≤ 50 ms` budget)
+  - `cargo xtask ci`: comments check, names check, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (including `check_own_specs`), license/advisory check, and schema currency check all passed cleanly.

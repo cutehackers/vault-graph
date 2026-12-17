@@ -277,7 +277,7 @@ fn verify_ast_drift_keeps_refactored_code_alive_and_detects_real_drift() {
     write_file(
         dir.path(),
         "tests/refund.rs",
-        "#[test]\nfn i1_refund_positive() {\n    assert!(true);\n}\n",
+        "#[test]\nfn i1_refund_positive() {\n    assert!(refund_positive());\n}\n",
     );
     write_file(
         dir.path(),
@@ -330,7 +330,7 @@ fn verify_ast_drift_keeps_refactored_code_alive_and_detects_real_drift() {
     write_file(
         dir.path(),
         "tests/refund.rs",
-        "#[test]\nasync fn i1_refund_positive() {\n    assert!(true);\n}\n",
+        "#[test]\nasync fn i1_refund_positive() {\n    assert!(refund_positive());\n}\n",
     );
 
     let alive = run_vg(dir.path(), &["verify"]);
@@ -354,7 +354,7 @@ fn verify_ast_drift_keeps_refactored_code_alive_and_detects_real_drift() {
     write_file(
         dir.path(),
         "tests/refund.rs",
-        "#[test]\nfn other_test() {\n    assert!(true);\n}\n",
+        "#[test]\nfn other_test() {\n    assert!(refund_positive());\n}\n",
     );
 
     let drifted = run_vg(dir.path(), &["verify"]);
@@ -394,6 +394,7 @@ fn verify_falls_back_to_line_comparison_for_unsupported_language_trace_links() {
             file: "src/Refund.kt".to_owned(),
             evidence_line: "fun validate(amount: Int) {}".to_owned(),
             commit,
+            target_hash: String::new(),
         }]),
     );
 

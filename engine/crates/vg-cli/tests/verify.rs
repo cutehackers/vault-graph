@@ -610,7 +610,7 @@ fn import_invariant(project: &Path) {
     write_file(
         project,
         "tests/refund.rs",
-        "mod tests {\n    #[test]\n    fn i3_refund_caps() {}\n}\n",
+        "mod tests {\n    #[test]\n    fn i3_refund_caps() { assert!(refund_ok()); }\n}\n",
     );
 }
 
@@ -721,7 +721,7 @@ fn a4_test_name_with_the_id_converges_without_starting_a_test_process() {
     assert_eq!(
         find_invariant_line(&run.out),
         format!(
-            "Convergence\t{SPEC}:I3\ttests/refund.rs\tfn i3_refund_caps() {{}} (이름만 확인; --test-report 없음)"
+            "Convergence\t{SPEC}:I3\ttests/refund.rs\tfn i3_refund_caps() {{ assert!(refund_ok()); }} (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
         )
     );
     assert!(!marker.exists());
@@ -1325,6 +1325,7 @@ fn make_link(spec: &str, block: &str, place: &str, line: &str, commit: &str) -> 
         file: place.split('#').next().unwrap().to_owned(),
         evidence_line: line.to_owned(),
         commit: commit.to_owned(),
+        target_hash: String::new(),
     }
 }
 

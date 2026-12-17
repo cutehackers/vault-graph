@@ -136,7 +136,7 @@ fn verifies_five_junit_xml_dialects_and_flags_missing_test_report() {
         DialectCase {
             name: "rust_nextest",
             check_path: "tests/refund.rs",
-            test_source: "#[test]\nfn i3_refund_caps() {}\n",
+            test_source: "#[test]\nfn i3_refund_caps() { assert!(refund_ok()); }\n",
             pass_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"nextest-run\">\n  <testsuite name=\"shop::tests\" tests=\"1\">\n    <testcase name=\"tests::i3_refund_caps\" classname=\"shop::tests\" time=\"0.002\"/>\n  </testsuite>\n</testsuites>\n",
             fail_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"nextest-run\">\n  <testsuite name=\"shop::tests\" tests=\"1\" failures=\"1\">\n    <testcase name=\"tests::i3_refund_caps\" classname=\"shop::tests\" time=\"0.002\"><failure message=\"assert_eq failed\">left != right</failure></testcase>\n  </testsuite>\n</testsuites>\n",
             skip_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"nextest-run\">\n  <testsuite name=\"shop::tests\" tests=\"1\" skipped=\"1\">\n    <testcase name=\"tests::i3_refund_caps\" classname=\"shop::tests\"><skipped message=\"ignored\"/></testcase>\n  </testsuite>\n</testsuites>\n",
@@ -145,7 +145,7 @@ fn verifies_five_junit_xml_dialects_and_flags_missing_test_report() {
         DialectCase {
             name: "ts_vitest_jest",
             check_path: "tests/refund.test.ts",
-            test_source: "test('I-3 refund never exceeds payment', () => {\n});\n",
+            test_source: "test('I-3 refund never exceeds payment', () => {\n  expect(refundAmount()).toBeLessThanOrEqual(100);\n});\n",
             pass_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"vitest tests\" tests=\"1\">\n  <testsuite name=\"tests/refund.test.ts\" tests=\"1\">\n    <testcase classname=\"tests/refund.test.ts\" name=\"refund &gt; I-3 refund never exceeds payment\" time=\"0.01\"/>\n  </testsuite>\n</testsuites>\n",
             fail_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"vitest tests\" tests=\"1\">\n  <testsuite name=\"tests/refund.test.ts\" tests=\"1\" failures=\"1\">\n    <testcase classname=\"tests/refund.test.ts\" name=\"refund &gt; I-3 refund never exceeds payment\" time=\"0.01\"><failure message=\"expected 150 to be &lt;= 100\"/></testcase>\n  </testsuite>\n</testsuites>\n",
             skip_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"vitest tests\" tests=\"1\">\n  <testsuite name=\"tests/refund.test.ts\" tests=\"1\" skipped=\"1\">\n    <testcase classname=\"tests/refund.test.ts\" name=\"refund &gt; I-3 refund never exceeds payment\"><skipped/></testcase>\n  </testsuite>\n</testsuites>\n",
@@ -163,7 +163,7 @@ fn verifies_five_junit_xml_dialects_and_flags_missing_test_report() {
         DialectCase {
             name: "go_gotestsum",
             check_path: "refund_test.go",
-            test_source: "package refund\n\nimport \"testing\"\n\nfunc TestRefund(t *testing.T) {\n\tt.Run(\"I-3 refund caps\", func(t *testing.T) {\n\t})\n}\n",
+            test_source: "package refund\n\nimport \"testing\"\n\nfunc TestRefund(t *testing.T) {\n\tt.Run(\"I-3 refund caps\", func(t *testing.T) {\n\t\tif exceeds() { t.Fail() }\n\t})\n}\n",
             pass_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"1\">\n  <testsuite name=\"shop/refund\" tests=\"1\">\n    <testcase classname=\"shop/refund\" name=\"TestRefund/I-3_refund_caps\" time=\"0.00\"/>\n  </testsuite>\n</testsuites>\n",
             fail_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"1\" failures=\"1\">\n  <testsuite name=\"shop/refund\" tests=\"1\" failures=\"1\">\n    <testcase classname=\"shop/refund\" name=\"TestRefund/I-3_refund_caps\" time=\"0.00\"><failure message=\"Failed\">refund exceeded</failure></testcase>\n  </testsuite>\n</testsuites>\n",
             skip_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites tests=\"1\">\n  <testsuite name=\"shop/refund\" tests=\"1\" skipped=\"1\">\n    <testcase classname=\"shop/refund\" name=\"TestRefund/I-3_refund_caps\"><skipped/></testcase>\n  </testsuite>\n</testsuites>\n",
@@ -172,7 +172,7 @@ fn verifies_five_junit_xml_dialects_and_flags_missing_test_report() {
         DialectCase {
             name: "java_junit5_parameterized",
             check_path: "src/test/java/RefundTest.java",
-            test_source: "import org.junit.jupiter.params.ParameterizedTest;\nclass RefundTest {\n    @ParameterizedTest\n    void i3_refund_caps(int amount) {}\n}\n",
+            test_source: "import org.junit.jupiter.params.ParameterizedTest;\nclass RefundTest {\n    @ParameterizedTest\n    void i3_refund_caps(int amount) { assertTrue(amount <= 100); }\n}\n",
             pass_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"RefundTest\" tests=\"2\" failures=\"0\" errors=\"0\" skipped=\"0\">\n  <testcase name=\"i3_refund_caps(int)[1]\" classname=\"RefundTest\" time=\"0.004\"/>\n  <testcase name=\"i3_refund_caps(int)[2]\" classname=\"RefundTest\" time=\"0.003\"/>\n</testsuite>\n",
             fail_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"RefundTest\" tests=\"2\" failures=\"1\" errors=\"0\" skipped=\"0\">\n  <testcase name=\"i3_refund_caps(int)[1]\" classname=\"RefundTest\" time=\"0.004\"/>\n  <testcase name=\"i3_refund_caps(int)[2]\" classname=\"RefundTest\" time=\"0.003\"><failure message=\"expected: &lt;true&gt; but was: &lt;false&gt;\"/></testcase>\n</testsuite>\n",
             skip_xml: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite name=\"RefundTest\" tests=\"1\" skipped=\"1\">\n  <testcase name=\"i3_refund_caps(int)[1]\" classname=\"RefundTest\"><skipped message=\"disabled\"/></testcase>\n</testsuite>\n",
@@ -199,7 +199,7 @@ fn verifies_five_junit_xml_dialects_and_flags_missing_test_report() {
             dialect.name
         );
         assert!(
-            no_report_line.contains("(이름만 확인; --test-report 없음)"),
+            no_report_line.contains("(정적 검증: 단언문·대상도달 확인; --test-report 없음)"),
             "{}: {no_report_line}",
             dialect.name
         );
@@ -291,4 +291,201 @@ fn fails_before_checks_when_test_report_is_missing_or_invalid() {
     );
     assert_eq!(bad.code, Some(1), "{}{}", bad.out, bad.err);
     assert!(!bad.out.contains("## Intent layer"), "{}", bad.out);
+}
+
+#[test]
+fn intent_put_verify_checks_structural_invariants_without_tests() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(
+        dir.path(),
+        "src/lib.rs",
+        "pub mod verify;\npub mod build;\n",
+    );
+    write_file(
+        dir.path(),
+        "src/verify/mod.rs",
+        "pub fn run() -> bool { true }\n",
+    );
+    write_file(dir.path(), "src/build/mod.rs", "pub fn build() {}\n");
+
+    let put = run_vg(
+        dir.path(),
+        &[
+            "intent",
+            "put",
+            "--spec",
+            SPEC,
+            "--kind",
+            "I",
+            "--id",
+            "I1",
+            "--title",
+            "verify forbids unsafe and build dependency",
+            "--at",
+            "src/verify/",
+            "--verify",
+            "ast_forbid: unsafe { $$$ }",
+            "--verify",
+            "forbid_link: src/verify -> src/build",
+        ],
+    );
+    assert_eq!(put.code, Some(0), "{}{}", put.out, put.err);
+    commit_all(dir.path());
+
+    let clean = run_vg(dir.path(), &["verify"]);
+    assert_eq!(clean.code, Some(0), "{}{}", clean.out, clean.err);
+    assert!(clean.out.contains("Convergence\t"), "{}", clean.out);
+
+    write_file(
+        dir.path(),
+        "src/verify/mod.rs",
+        "use crate::build::build;\npub fn run() { unsafe { build(); } }\n",
+    );
+    let broken = run_vg(dir.path(), &["verify"]);
+    assert_eq!(broken.code, Some(1), "{}{}", broken.out, broken.err);
+    assert!(
+        broken.out.contains("Invariant violation\t"),
+        "{}",
+        broken.out
+    );
+}
+
+#[test]
+fn verify_plan_outputs_only_tests_for_changed_invariant_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "src/lib.rs",
+        "pub mod refund;\npub mod ledger;\n",
+    );
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn refund(amount: u64) -> u64 { amount.min(100) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/ledger.rs",
+        "pub fn post(amount: u64) -> u64 { amount }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/refund.rs",
+        "use crate::refund::refund;\n#[test]\nfn caps_refund() { assert_eq!(refund(150), 100); }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/ledger.rs",
+        "use crate::ledger::post;\n#[test]\nfn keeps_amount() { assert_eq!(post(10), 10); }\n",
+    );
+
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("I1", "Refund caps", &[("at", "src/refund.rs#refund")]),
+            make_block("I2", "Ledger keeps amount", &[("at", "src/ledger.rs#post")]),
+            make_block("A1", "Refund cap test", &[("covers", "I1"), ("check", "tests/refund.rs#caps_refund")]),
+            make_block("A2", "Ledger test", &[("covers", "I2"), ("check", "tests/ledger.rs#keeps_amount")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    commit_all(dir.path());
+
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn refund(amount: u64) -> u64 { amount.min(50) }\n",
+    );
+    let plan = run_vg(dir.path(), &["verify", "--plan", "--base", "HEAD"]);
+    assert_eq!(plan.code, Some(0), "{}{}", plan.out, plan.err);
+    let lines: Vec<&str> = plan.out.lines().collect();
+    assert_eq!(lines, vec!["tests/refund.rs#caps_refund"]);
+}
+
+#[test]
+fn trace_record_and_verify_detect_implementation_body_drift() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(dir.path(), "src/lib.rs", "pub mod refund;\n");
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn refund(amount: u64) -> u64 { amount.min(100) }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/refund.rs",
+        "use app::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+    );
+
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("I1", "Refund caps", &[("at", "src/refund.rs#refund")]),
+            make_block("A1", "Refund cap test", &[("covers", "I1"), ("check", "tests/refund.rs#caps_refund")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    commit_all(dir.path());
+
+    let recorded = run_vg(dir.path(), &["trace", "record"]);
+    assert_eq!(recorded.code, Some(0), "{}{}", recorded.out, recorded.err);
+
+    let clean = run_vg(dir.path(), &["verify"]);
+    assert_eq!(clean.code, Some(0), "{}{}", clean.out, clean.err);
+    assert!(
+        clean
+            .out
+            .contains("Trace layer: 2 links, 0 drift, 0 past, 0 unchecked"),
+        "{}",
+        clean.out
+    );
+
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn refund(amount: u64) -> u64 { amount.min(500) }\n",
+    );
+    let drifted = run_vg(dir.path(), &["verify"]);
+    assert_eq!(drifted.code, Some(0), "{}{}", drifted.out, drifted.err);
+    assert!(
+        drifted
+            .out
+            .contains("Trace layer: 2 links, 2 drift, 0 past, 0 unchecked"),
+        "{}",
+        drifted.out
+    );
 }

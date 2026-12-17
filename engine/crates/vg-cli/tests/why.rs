@@ -204,6 +204,7 @@ fn write_the_trace(project: &Path, spec: &str, block: &str, commit: &str) {
         file: FILE.to_owned(),
         evidence_line: "pub const LIMIT: u8 = 3;".to_owned(),
         commit: commit.to_owned(),
+        target_hash: String::new(),
     };
     Store::open(project)
         .write_traces(&BTreeMap::from([(spec.to_owned(), vec![link])]))

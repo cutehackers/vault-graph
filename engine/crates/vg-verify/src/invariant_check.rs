@@ -1,16 +1,22 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::Path;
 
 use vg_store::{IntentEntry, IntentLayer};
 
-use crate::code_facts::{CodeReader, FileFacts};
+use crate::code_facts::{CodeReader, FileFacts, TestFact};
+use crate::import_resolve::{ImportResolver, Resolution};
 use crate::intent_check::{
     IntentFinding, IntentVerdict, describe_intent_file, describe_language, is_outside_project,
-    list_live_items, sort_findings,
+    list_live_items, read_last_segment, sort_findings, split_place,
 };
 use crate::query::normalize_place;
+use crate::relation_check::{is_module_alias, list_imported_symbols, match_reexport_symbol};
+use crate::scip::ScipIndex;
 use crate::test_report::{TestOutcome, TestReport};
+
+const MAX_REEXPORT_HOPS: usize = 8;
+const MAX_REEXPORT_VISITS: usize = 64;
 
 const MANUAL: &str = "수동:";
 const MAX_CANDIDATES: usize = 3;
@@ -224,8 +230,15 @@ fn read_slug(spec: &str) -> String {
     fold_name(if is_date { parts[3] } else { spec })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ExplicitBinding {
+    path: String,
+    test_name: String,
+}
+
 struct CheckPaths {
     paths: Vec<String>,
+    explicit: Vec<ExplicitBinding>,
     outside: Vec<String>,
     manual: Vec<String>,
     without_check: Vec<String>,
@@ -234,6 +247,7 @@ struct CheckPaths {
 fn collect_check_paths(acceptance: &[&IntentEntry]) -> CheckPaths {
     let mut found = CheckPaths {
         paths: Vec::new(),
+        explicit: Vec::new(),
         outside: Vec::new(),
         manual: Vec::new(),
         without_check: Vec::new(),
@@ -245,17 +259,30 @@ fn collect_check_paths(acceptance: &[&IntentEntry]) -> CheckPaths {
             if check.starts_with(MANUAL) {
                 is_manual = true;
             }
-            if is_manual || check.chars().any(char::is_whitespace) {
+            let (raw_path, symbol) = split_place(check);
+            let path_part = raw_path.trim();
+            if is_manual || path_part.chars().any(char::is_whitespace) {
                 continue;
             }
-            let Some(path) = normalize_place(check) else {
+            let Some(path) = normalize_place(path_part) else {
                 continue;
             };
             has_path = true;
-            if is_outside_project(check) {
+            if is_outside_project(path_part) {
                 found.outside.push(path);
-            } else if !found.paths.contains(&path) {
-                found.paths.push(path);
+            } else {
+                if !found.paths.contains(&path) {
+                    found.paths.push(path.clone());
+                }
+                if let Some(test_name) = symbol {
+                    let binding = ExplicitBinding {
+                        path,
+                        test_name: test_name.to_owned(),
+                    };
+                    if !found.explicit.contains(&binding) {
+                        found.explicit.push(binding);
+                    }
+                }
             }
         }
         if !has_path {
@@ -271,9 +298,36 @@ fn collect_check_paths(acceptance: &[&IntentEntry]) -> CheckPaths {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Way {
+    ExplicitCheck,
+    Tag,
     Named,
     Invariant(u64),
     Acceptance(u64),
+}
+
+#[derive(Debug, Clone)]
+struct BoundTest {
+    name: String,
+    line: usize,
+    end_line: usize,
+    is_skipped: bool,
+    has_assertion: bool,
+    statement_count: usize,
+    called_names: Vec<String>,
+}
+
+impl BoundTest {
+    fn from_fact(fact: &TestFact, has_effective_assertion: bool) -> Self {
+        Self {
+            name: fact.name.clone(),
+            line: fact.line,
+            end_line: fact.end_line,
+            is_skipped: fact.is_skipped,
+            has_assertion: has_effective_assertion,
+            statement_count: fact.statement_count,
+            called_names: fact.called_names.clone(),
+        }
+    }
 }
 
 struct Line {
@@ -281,6 +335,7 @@ struct Line {
     line: usize,
     text: String,
     names: Vec<String>,
+    tests: Vec<BoundTest>,
     ways: Vec<Way>,
 }
 
@@ -288,17 +343,21 @@ struct Covering {
     block: String,
     number: Option<u64>,
     paths: Vec<String>,
+    explicit: Vec<ExplicitBinding>,
     evidence: String,
     by_prefix: bool,
 }
 
 fn build_covering(item: &IntentEntry) -> Covering {
+    let checks = collect_check_paths(&[item]);
+    let has_explicit = !checks.explicit.is_empty();
     Covering {
         block: item.block.clone(),
         number: read_block_number(&item.block),
-        paths: collect_check_paths(&[item]).paths,
+        paths: checks.paths,
+        explicit: checks.explicit,
         evidence: read_evidence(item),
-        by_prefix: true,
+        by_prefix: !has_explicit,
     }
 }
 
@@ -339,9 +398,12 @@ impl Invariant<'_> {
 
     fn has_claim(&self, path: &str, way: Way) -> bool {
         match way {
-            Way::Named => false,
+            Way::ExplicitCheck | Way::Tag | Way::Named => false,
             Way::Invariant(number) => {
-                self.number == number && self.paths.iter().any(|own| own == path)
+                self.number == number
+                    && self.covering.iter().any(|covering| {
+                        covering.explicit.is_empty() && covering.paths.iter().any(|own| own == path)
+                    })
             }
             Way::Acceptance(number) => self.covering.iter().any(|covering| {
                 covering.by_prefix
@@ -355,12 +417,31 @@ impl Invariant<'_> {
         self.lines.iter().any(|own| {
             own.path == path
                 && own.line == line
-                && own.ways.contains(&Way::Named)
+                && own
+                    .ways
+                    .iter()
+                    .any(|way| matches!(way, Way::ExplicitCheck | Way::Tag | Way::Named))
                 && own.names.iter().any(|named| named == name)
         })
     }
 
     fn describe_absence(&self) -> String {
+        let missing_explicit: Vec<String> = self
+            .covering
+            .iter()
+            .flat_map(|covering| {
+                covering
+                    .explicit
+                    .iter()
+                    .map(|binding| format!("{}#{}", binding.path, binding.test_name))
+            })
+            .collect();
+        if !missing_explicit.is_empty() {
+            return format!(
+                "test {} referenced by A.check was not found",
+                missing_explicit.join(", ")
+            );
+        }
         let checked: Vec<&Covering> = self
             .covering
             .iter()
@@ -375,7 +456,7 @@ impl Invariant<'_> {
             .map(|covering| format!("{}_", covering.block.to_lowercase()))
             .collect();
         format!(
-            "no test in {} starts with {}, is named in the evidence of {}, or starts with {}",
+            "no test in {} matches path#test_name, has a vg:{} tag, is named in the evidence of {}, or starts with {}",
             self.paths.join(", "),
             self.item.block,
             blocks.join(", "),
@@ -396,12 +477,15 @@ struct Hit {
     way: Way,
     name: String,
     prefix: String,
+    bound: BoundTest,
 }
 
 struct TestLine {
     line: usize,
     text: String,
     name: String,
+    bound: BoundTest,
+    tags: Vec<String>,
 }
 
 struct LooseHit {
@@ -450,14 +534,36 @@ fn read_line_text(source: &str, line: usize) -> String {
     source.lines().nth(line).map_or("", str::trim).to_owned()
 }
 
-fn scan_tests(source: &str, facts: &FileFacts) -> ScannedFile {
+fn scan_tests(source: &str, facts: &FileFacts, extra_assertions: &[String]) -> ScannedFile {
     let mut scanned = ScannedFile {
         hits: Vec::new(),
         loose: Vec::new(),
         tests: Vec::new(),
     };
+    let asserting_defs: BTreeSet<&str> = facts
+        .definitions
+        .iter()
+        .filter(|definition| {
+            definition.has_assertion
+                || definition
+                    .called_names
+                    .iter()
+                    .any(|called| extra_assertions.iter().any(|extra| extra == called))
+        })
+        .map(|definition| definition.name.as_str())
+        .collect();
     for test in &facts.tests {
         let text = read_line_text(source, test.line);
+        let direct_assertion = test.has_assertion
+            || test
+                .called_names
+                .iter()
+                .any(|called| extra_assertions.iter().any(|extra| extra == called));
+        let callee_assertion = test
+            .called_names
+            .iter()
+            .any(|called| asserting_defs.contains(called.as_str()));
+        let bound = BoundTest::from_fact(test, direct_assertion || callee_assertion);
         let name = strip_test_prefix(&test.name);
         let invariant = read_id_tokens(name, INVARIANT_LETTER);
         let acceptance = read_id_tokens(name, ACCEPTANCE_LETTER);
@@ -478,6 +584,7 @@ fn scan_tests(source: &str, facts: &FileFacts) -> ScannedFile {
                 way,
                 name: test.name.clone(),
                 prefix,
+                bound: bound.clone(),
             });
         }
         for (number, reason) in invariant.loose {
@@ -493,6 +600,8 @@ fn scan_tests(source: &str, facts: &FileFacts) -> ScannedFile {
             line: test.line,
             text,
             name: test.name.clone(),
+            bound,
+            tags: test.tags.clone(),
         });
     }
     scanned
@@ -509,6 +618,9 @@ fn build_invariants(layer: &IntentLayer) -> Vec<Invariant<'_>> {
                 .filter(|other| other.kind == "A" && other.covers.contains(&item.iri))
                 .copied()
                 .collect();
+            if !item.verifies.is_empty() && covering.is_empty() {
+                return None;
+            }
             let checks = collect_check_paths(&covering);
             let settled = settle_without_paths(item, &covering, &checks);
             let mut notes = Vec::new();
@@ -657,7 +769,7 @@ fn count_specs(invariants: &[Invariant<'_>], owners: &[usize]) -> usize {
 fn describe_way_id(invariants: &[Invariant<'_>], owners: &[usize], way: Way) -> String {
     match way {
         Way::Acceptance(number) => format!("{ACCEPTANCE_LETTER}{number}"),
-        Way::Invariant(_) | Way::Named => owners
+        Way::ExplicitCheck | Way::Tag | Way::Invariant(_) | Way::Named => owners
             .first()
             .map(|index| invariants[*index].item.block.to_lowercase())
             .unwrap_or_default(),
@@ -682,7 +794,15 @@ fn describe_overlap(invariants: &[Invariant<'_>], owners: &[usize], at: &str, id
     )
 }
 
-fn add_line(lines: &mut Vec<Line>, path: &str, line: usize, text: &str, name: &str, way: Way) {
+fn add_line(
+    lines: &mut Vec<Line>,
+    path: &str,
+    line: usize,
+    text: &str,
+    name: &str,
+    bound: BoundTest,
+    way: Way,
+) {
     match lines
         .iter_mut()
         .find(|own| own.path == path && own.line == line)
@@ -690,6 +810,7 @@ fn add_line(lines: &mut Vec<Line>, path: &str, line: usize, text: &str, name: &s
         Some(own) => {
             if !own.names.iter().any(|named| named == name) {
                 own.names.push(name.to_owned());
+                own.tests.push(bound);
             }
             if !own.ways.contains(&way) {
                 own.ways.push(way);
@@ -700,8 +821,111 @@ fn add_line(lines: &mut Vec<Line>, path: &str, line: usize, text: &str, name: &s
             line,
             text: text.to_owned(),
             names: vec![name.to_owned()],
+            tests: vec![bound],
             ways: vec![way],
         }),
+    }
+}
+
+fn attach_explicit_lines(invariants: &mut [Invariant<'_>], scanned: &BTreeMap<&str, ScannedFile>) {
+    for invariant in invariants
+        .iter_mut()
+        .filter(|invariant| invariant.settled.is_none())
+    {
+        for covering in &invariant.covering {
+            for binding in &covering.explicit {
+                let Some(file) = scanned.get(binding.path.as_str()) else {
+                    continue;
+                };
+                for test in file
+                    .tests
+                    .iter()
+                    .filter(|test| test.name == binding.test_name)
+                {
+                    add_line(
+                        &mut invariant.lines,
+                        &binding.path,
+                        test.line,
+                        &test.text,
+                        &test.name,
+                        test.bound.clone(),
+                        Way::ExplicitCheck,
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn matches_tag(tag: &str, spec: &str, block: &str) -> Option<bool> {
+    match tag.split_once(':') {
+        Some((tag_spec, tag_block)) => {
+            (tag_spec == spec && tag_block.eq_ignore_ascii_case(block)).then_some(true)
+        }
+        None => tag.eq_ignore_ascii_case(block).then_some(false),
+    }
+}
+
+fn attach_tagged_lines(invariants: &mut [Invariant<'_>], scanned: &BTreeMap<&str, ScannedFile>) {
+    for (path, file) in scanned {
+        for test in &file.tests {
+            for tag in &test.tags {
+                let mut qualified_owners = Vec::new();
+                let mut bare_owners = Vec::new();
+                for (index, invariant) in invariants.iter().enumerate() {
+                    if invariant.settled.is_some()
+                        || !invariant.covering.iter().any(|covering| {
+                            covering.explicit.is_empty()
+                                && covering.paths.iter().any(|own| own == path)
+                        })
+                    {
+                        continue;
+                    }
+                    match matches_tag(tag, &invariant.item.spec, &invariant.item.block) {
+                        Some(true) => qualified_owners.push(index),
+                        Some(false) => bare_owners.push(index),
+                        None => {}
+                    }
+                }
+                let owners = if !qualified_owners.is_empty() {
+                    qualified_owners
+                } else {
+                    if count_specs(invariants, &bare_owners) > 1 {
+                        let id = describe_way_id(invariants, &bare_owners, Way::Tag);
+                        let note = describe_overlap(
+                            invariants,
+                            &bare_owners,
+                            &format!("{path}  {}", test.text),
+                            &id,
+                        );
+                        for index in &bare_owners {
+                            invariants[*index].overlaps.push(note.clone());
+                        }
+                        continue;
+                    }
+                    bare_owners
+                };
+                for index in owners {
+                    let invariant = &mut invariants[index];
+                    if !invariant.has_named(path, test.line, &test.name) {
+                        add_line(
+                            &mut invariant.lines,
+                            path,
+                            test.line,
+                            &test.text,
+                            &test.name,
+                            test.bound.clone(),
+                            Way::Tag,
+                        );
+                    }
+                    for covering in &mut invariant.covering {
+                        if covering.paths.iter().any(|own| own == path) {
+                            covering.by_prefix = false;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -711,6 +935,10 @@ fn attach_named_lines(invariants: &mut [Invariant<'_>], scanned: &BTreeMap<&str,
         .filter(|invariant| invariant.settled.is_none())
     {
         for covering in &mut invariant.covering {
+            if !covering.explicit.is_empty() {
+                covering.by_prefix = false;
+                continue;
+            }
             let mut named = 0;
             for path in &covering.paths {
                 let Some(file) = scanned.get(path.as_str()) else {
@@ -728,23 +956,34 @@ fn attach_named_lines(invariants: &mut [Invariant<'_>], scanned: &BTreeMap<&str,
                         test.line,
                         &test.text,
                         &test.name,
+                        test.bound.clone(),
                         Way::Named,
                     );
                 }
             }
-            covering.by_prefix = named == 0;
+            if named > 0 {
+                covering.by_prefix = false;
+            }
         }
     }
 }
 
-fn attach_lines(invariants: &mut [Invariant<'_>], texts: &BTreeMap<String, CheckText>) {
+fn attach_lines(
+    invariants: &mut [Invariant<'_>],
+    texts: &BTreeMap<String, CheckText>,
+    extra_assertions: &[String],
+) {
     let scanned: BTreeMap<&str, ScannedFile> = texts
         .iter()
         .filter_map(|(path, text)| match text {
-            CheckText::Read(source, facts) => Some((path.as_str(), scan_tests(source, facts))),
+            CheckText::Read(source, facts) => {
+                Some((path.as_str(), scan_tests(source, facts, extra_assertions)))
+            }
             CheckText::Unread(_) | CheckText::Unparsed(_) => None,
         })
         .collect();
+    attach_explicit_lines(invariants, &scanned);
+    attach_tagged_lines(invariants, &scanned);
     attach_named_lines(invariants, &scanned);
     for (path, file) in &scanned {
         let mut by_line: BTreeMap<usize, Vec<(usize, &Hit)>> = BTreeMap::new();
@@ -771,6 +1010,7 @@ fn attach_lines(invariants: &mut [Invariant<'_>], texts: &BTreeMap<String, Check
                     hit.line,
                     &hit.text,
                     &hit.name,
+                    hit.bound.clone(),
                     hit.way,
                 );
             }
@@ -859,7 +1099,9 @@ fn mark_report_overlaps(invariants: &mut [Invariant<'_>], report: &TestReport) {
         let ways: BTreeSet<Way> = matched
             .iter()
             .flatten()
-            .filter(|(index, way)| *index == case_index && *way != Way::Named)
+            .filter(|(index, way)| {
+                *index == case_index && !matches!(way, Way::ExplicitCheck | Way::Tag | Way::Named)
+            })
             .map(|(_, way)| *way)
             .collect();
         for way in ways {
@@ -948,10 +1190,379 @@ fn read_first_line(invariant: &Invariant<'_>) -> String {
         .map_or_else(String::new, |first| first.text.clone())
 }
 
-fn judge(
+fn check_static_bound_tests(invariant: &Invariant<'_>) -> Option<(IntentVerdict, String, String)> {
+    let mut active = Vec::new();
+    let mut skipped = Vec::new();
+    for line in &invariant.lines {
+        for test in &line.tests {
+            if test.is_skipped {
+                skipped.push(test.name.as_str());
+            } else {
+                active.push((line.path.as_str(), test));
+            }
+        }
+    }
+    let first_line = describe_first_line(invariant);
+    let first_path = invariant
+        .lines
+        .first()
+        .map_or_else(String::new, |line| line.path.clone());
+    if active.is_empty() && !skipped.is_empty() {
+        return Some((
+            IntentVerdict::Absence,
+            first_path,
+            format!("{first_line}; skipped test: {}", skipped.join(", ")),
+        ));
+    }
+    let empty: Vec<(&str, &str)> = active
+        .iter()
+        .filter(|(_, test)| test.statement_count == 0)
+        .map(|(path, test)| (*path, test.name.as_str()))
+        .collect();
+    if let Some((path, _)) = empty.first() {
+        let names: Vec<&str> = empty.iter().map(|(_, name)| *name).collect();
+        return Some((
+            IntentVerdict::InvariantViolation,
+            (*path).to_owned(),
+            format!("{first_line}; empty test body: {}", names.join(", ")),
+        ));
+    }
+    let unasserted: Vec<(&str, &str)> = active
+        .iter()
+        .filter(|(_, test)| !test.has_assertion)
+        .map(|(path, test)| (*path, test.name.as_str()))
+        .collect();
+    if let Some((path, _)) = unasserted.first() {
+        let names: Vec<&str> = unasserted.iter().map(|(_, name)| *name).collect();
+        return Some((
+            IntentVerdict::InvariantViolation,
+            (*path).to_owned(),
+            format!("{first_line}; test has no assertion: {}", names.join(", ")),
+        ));
+    }
+    None
+}
+
+struct TargetPlace {
+    raw: String,
+    file: String,
+    symbol: Option<String>,
+}
+
+fn collect_target_places(item: &IntentEntry) -> Vec<TargetPlace> {
+    let mut places = Vec::new();
+    for place in &item.places {
+        let (raw_path, symbol) = split_place(place);
+        if is_outside_project(raw_path) {
+            continue;
+        }
+        let Some(file) = normalize_place(raw_path) else {
+            continue;
+        };
+        let cleaned_symbol = symbol
+            .map(read_last_segment)
+            .filter(|segment| !segment.is_empty())
+            .map(str::to_owned);
+        places.push(TargetPlace {
+            raw: place.clone(),
+            file,
+            symbol: cleaned_symbol,
+        });
+    }
+    places
+}
+
+fn collect_combined_calls<'a>(
+    facts: Option<&'a FileFacts>,
+    bound: &'a BoundTest,
+) -> (BTreeSet<&'a str>, Vec<(usize, usize)>) {
+    let mut called: BTreeSet<&str> = bound.called_names.iter().map(String::as_str).collect();
+    let mut ranges = vec![(bound.line, bound.end_line)];
+    if let Some(facts) = facts {
+        for definition in &facts.definitions {
+            if bound
+                .called_names
+                .iter()
+                .any(|name| name == &definition.name)
+            {
+                ranges.push((definition.line, definition.end_line));
+                for inner in &definition.called_names {
+                    called.insert(inner.as_str());
+                }
+            }
+        }
+    }
+    (called, ranges)
+}
+
+fn read_cached_facts<'a, R, F>(
+    cache: &'a mut BTreeMap<String, Option<FileFacts>>,
+    reader: &R,
+    read_file: &F,
+    path: &str,
+) -> Option<&'a FileFacts>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    if !cache.contains_key(path) {
+        let loaded = read_file(Path::new(path)).ok().and_then(|bytes| {
+            let source = String::from_utf8_lossy(&bytes).into_owned();
+            reader.read_facts(Path::new(path), &source).ok()
+        });
+        cache.insert(path.to_owned(), loaded);
+    }
+    cache.get(path).and_then(Option::as_ref)
+}
+
+fn can_reach_via_reexports<R, F>(
+    start_file: &str,
+    start_symbol: &str,
+    target: &TargetPlace,
+    resolver: &ImportResolver,
+    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
+    reader: &R,
+    read_file: &F,
+) -> bool
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let target_file = target.file.as_str();
+    let target_symbol = target.symbol.as_deref();
+    let mut visited: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut queue: VecDeque<(String, String, usize)> = VecDeque::new();
+    let key = (start_file.to_owned(), start_symbol.to_owned());
+    if visited.insert(key) {
+        queue.push_back((start_file.to_owned(), start_symbol.to_owned(), 0));
+    }
+    while let Some((file, symbol, depth)) = queue.pop_front() {
+        if depth >= MAX_REEXPORT_HOPS {
+            continue;
+        }
+        let reexports = read_cached_facts(facts_cache, reader, read_file, &file)
+            .map(|facts| facts.reexports.clone())
+            .unwrap_or_default();
+        for reexport in reexports {
+            let Some(forwarded) = match_reexport_symbol(&reexport, &symbol) else {
+                continue;
+            };
+            let link = crate::code_facts::Link {
+                line: reexport.line,
+                end_line: reexport.end_line,
+                kind: crate::code_facts::LinkKind::Import,
+                text: String::new(),
+                targets: vec![reexport.target.clone()],
+            };
+            for (_, resolution) in resolver.resolve(&file, &link) {
+                let Resolution::Files(next_files) = resolution else {
+                    continue;
+                };
+                for next_file in next_files {
+                    if next_file == file {
+                        continue;
+                    }
+                    let next_symbol = if forwarded != "*" && is_module_alias(&reexport, &next_file)
+                    {
+                        String::from("*")
+                    } else {
+                        forwarded.clone()
+                    };
+                    if next_file == target_file {
+                        let symbol_ok = target_symbol
+                            .is_none_or(|wanted| next_symbol == "*" || next_symbol == wanted);
+                        if symbol_ok {
+                            return true;
+                        }
+                    }
+                    if visited.len() < MAX_REEXPORT_VISITS
+                        && visited.insert((next_file.clone(), next_symbol.clone()))
+                    {
+                        queue.push_back((next_file, next_symbol, depth + 1));
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+#[allow(clippy::too_many_arguments)]
+fn is_test_reaching_target<R, F>(
+    test_file: &str,
+    bound: &BoundTest,
+    target: &TargetPlace,
+    texts: &BTreeMap<String, CheckText>,
+    resolver: Option<&ImportResolver>,
+    scip: Option<&ScipIndex>,
+    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
+    reader: &R,
+    read_file: &F,
+) -> bool
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let test_facts = match texts.get(test_file) {
+        Some(CheckText::Read(_, facts)) => Some(facts),
+        _ => None,
+    };
+    let (called, ranges) = collect_combined_calls(test_facts, bound);
+    let target_symbol = target.symbol.as_deref();
+
+    if test_file == target.file {
+        return target_symbol.is_none_or(|symbol| called.contains(symbol));
+    }
+
+    if let Some(index) = scip
+        && index.has_document(test_file)
+        && index.has_document(&target.file)
+    {
+        return ranges.iter().any(|(start_line, end_line)| {
+            index.has_reference_in_range(
+                test_file,
+                *start_line,
+                *end_line,
+                &target.file,
+                target_symbol,
+            )
+        });
+    }
+
+    let Some(facts) = test_facts else {
+        return false;
+    };
+
+    if let Some(symbol) = target_symbol
+        && !called.contains(symbol)
+    {
+        return false;
+    }
+
+    if let Some(resolver) = resolver {
+        for link in &facts.links {
+            for (raw_target, resolution) in resolver.resolve(test_file, link) {
+                let Resolution::Files(resolved_files) = resolution else {
+                    continue;
+                };
+                for resolved in resolved_files {
+                    if resolved == target.file {
+                        return true;
+                    }
+                    let imported = list_imported_symbols(test_file, link, &raw_target, &resolved);
+                    let candidates: Vec<String> = if imported.is_empty() {
+                        vec![String::from("*")]
+                    } else {
+                        imported
+                    };
+                    for symbol in candidates {
+                        if can_reach_via_reexports(
+                            &resolved,
+                            &symbol,
+                            target,
+                            resolver,
+                            facts_cache,
+                            reader,
+                            read_file,
+                        ) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    let stem = Path::new(&target.file)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default();
+    facts.links.iter().any(|link| {
+        link.targets.iter().any(|candidate| {
+            candidate == &target.file
+                || (!stem.is_empty()
+                    && (candidate == stem
+                        || candidate.ends_with(&format!("::{stem}"))
+                        || candidate.ends_with(&format!(".{stem}"))
+                        || candidate.ends_with(&format!("/{stem}"))))
+                || target_symbol.is_some_and(|symbol| {
+                    candidate == symbol
+                        || candidate.ends_with(&format!("::{symbol}"))
+                        || candidate.ends_with(&format!(".{symbol}"))
+                })
+        })
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_target_reachability<R, F>(
+    invariant: &Invariant<'_>,
+    texts: &BTreeMap<String, CheckText>,
+    resolver: Option<&ImportResolver>,
+    scip: Option<&ScipIndex>,
+    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
+    reader: &R,
+    read_file: &F,
+) -> Option<(IntentVerdict, String, String)>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let targets = collect_target_places(invariant.item);
+    if targets.is_empty() {
+        return None;
+    }
+    for line in &invariant.lines {
+        for bound in line.tests.iter().filter(|test| !test.is_skipped) {
+            if targets.iter().any(|target| {
+                is_test_reaching_target(
+                    &line.path,
+                    bound,
+                    target,
+                    texts,
+                    resolver,
+                    scip,
+                    facts_cache,
+                    reader,
+                    read_file,
+                )
+            }) {
+                return None;
+            }
+        }
+    }
+    let first_line = describe_first_line(invariant);
+    let first_path = invariant
+        .lines
+        .first()
+        .map_or_else(String::new, |line| line.path.clone());
+    let shown: Vec<&str> = targets.iter().map(|target| target.raw.as_str()).collect();
+    Some((
+        IntentVerdict::Unchecked,
+        first_path,
+        format!(
+            "{first_line}; test does not statically reach {}",
+            shown.join(", ")
+        ),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn judge<R, F>(
     invariant: &Invariant<'_>,
     report: Option<&TestReport>,
-) -> (IntentVerdict, String, String) {
+    texts: &BTreeMap<String, CheckText>,
+    resolver: Option<&ImportResolver>,
+    scip: Option<&ScipIndex>,
+    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
+    reader: &R,
+    read_file: &F,
+) -> (IntentVerdict, String, String)
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
     if let Some(settled) = &invariant.settled {
         return settled.clone();
     }
@@ -963,17 +1574,33 @@ fn judge(
             invariant.overlaps.join("; "),
         )
     } else if let Some(first) = invariant.lines.first() {
-        let (verdict, evidence) = match report {
-            Some(report) => judge_with_report(invariant, report),
-            None => (
-                IntentVerdict::Convergence,
-                format!(
-                    "{} (이름만 확인; --test-report 없음)",
-                    describe_first_line(invariant)
+        if let Some((static_verdict, static_file, static_evidence)) =
+            check_static_bound_tests(invariant)
+        {
+            (static_verdict, static_file, static_evidence)
+        } else if let Some((reach_verdict, reach_file, reach_evidence)) = check_target_reachability(
+            invariant,
+            texts,
+            resolver,
+            scip,
+            facts_cache,
+            reader,
+            read_file,
+        ) {
+            (reach_verdict, reach_file, reach_evidence)
+        } else {
+            let (verdict, evidence) = match report {
+                Some(report) => judge_with_report(invariant, report),
+                None => (
+                    IntentVerdict::Convergence,
+                    format!(
+                        "{} (정적 검증: 단언문·대상도달 확인; --test-report 없음)",
+                        describe_first_line(invariant)
+                    ),
                 ),
-            ),
-        };
-        (verdict, first.path.clone(), evidence)
+            };
+            (verdict, first.path.clone(), evidence)
+        }
     } else if let Some((path, _)) = invariant.unparsed.first() {
         let reasons: Vec<&str> = invariant
             .unparsed
@@ -1014,16 +1641,86 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
+    check_invariants_with_assertions(layer, reader, read_file, report, commit, &[])
+}
+
+pub fn check_invariants_with_assertions<R, F>(
+    layer: &IntentLayer,
+    reader: &R,
+    read_file: F,
+    report: Option<&TestReport>,
+    commit: &str,
+    extra_assertions: &[String],
+) -> Vec<IntentFinding>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    check_invariants_with_options(
+        layer,
+        None,
+        reader,
+        read_file,
+        report,
+        commit,
+        None,
+        extra_assertions,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn check_invariants_with_options<R, F>(
+    layer: &IntentLayer,
+    project_files: Option<&[String]>,
+    reader: &R,
+    read_file: F,
+    report: Option<&TestReport>,
+    commit: &str,
+    scip: Option<&ScipIndex>,
+    extra_assertions: &[String],
+) -> Vec<IntentFinding>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
     let mut invariants = build_invariants(layer);
-    let texts = read_check_texts(&invariants, reader, read_file);
-    attach_lines(&mut invariants, &texts);
+    let texts = read_check_texts(&invariants, reader, &read_file);
+    attach_lines(&mut invariants, &texts, extra_assertions);
     if let Some(report) = report {
         mark_report_overlaps(&mut invariants, report);
     }
+    let needs_resolver = invariants
+        .iter()
+        .any(|invariant| !invariant.item.places.is_empty() && !invariant.lines.is_empty());
+    let resolver = needs_resolver.then(|| {
+        project_files.map(|files| {
+            ImportResolver::load(files, |path| {
+                read_file(Path::new(path))
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                    .map_err(|error| error.to_string())
+            })
+        })
+    });
+    let resolver = resolver.flatten();
+    let mut facts_cache = BTreeMap::new();
     let mut findings: Vec<IntentFinding> = invariants
         .iter()
         .map(|invariant| {
-            let (verdict, file, evidence) = judge(invariant, report);
+            let (verdict, file, evidence) = judge(
+                invariant,
+                report,
+                &texts,
+                resolver.as_ref(),
+                scip,
+                &mut facts_cache,
+                reader,
+                &read_file,
+            );
+            let target_hash = if verdict == IntentVerdict::Convergence {
+                crate::intent_check::compute_target_hash(&invariant.item.places, reader, &read_file)
+            } else {
+                String::new()
+            };
             IntentFinding {
                 verdict,
                 spec: invariant.item.spec.clone(),
@@ -1033,9 +1730,78 @@ where
                 evidence,
                 line: read_first_line(invariant),
                 commit: commit.to_owned(),
+                target_hash,
             }
         })
         .collect();
     sort_findings(&mut findings);
     findings
+}
+
+fn is_place_changed<R, F, B>(place: &str, reader: &R, read_head: &F, read_base: &B) -> bool
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+    B: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let (raw_path, symbol) = split_place(place);
+    if is_outside_project(raw_path) {
+        return false;
+    }
+    let Some(file) = normalize_place(raw_path) else {
+        return false;
+    };
+    if symbol.is_some() {
+        let one = [place.to_owned()];
+        return crate::intent_check::compute_target_hash(&one, reader, read_head)
+            != crate::intent_check::compute_target_hash(&one, reader, read_base);
+    }
+    match (read_head(Path::new(&file)), read_base(Path::new(&file))) {
+        (Ok(head_bytes), Ok(base_bytes)) => {
+            let head_text = String::from_utf8_lossy(&head_bytes);
+            let base_text = String::from_utf8_lossy(&base_bytes);
+            crate::code_facts::hash_canonical_text(&head_text)
+                != crate::code_facts::hash_canonical_text(&base_text)
+        }
+        (Ok(_), Err(_)) | (Err(_), Ok(_)) => true,
+        (Err(_), Err(_)) => false,
+    }
+}
+
+pub fn list_impacted_tests<R, F, B>(
+    layer: &IntentLayer,
+    reader: &R,
+    read_head: F,
+    read_base: B,
+) -> Vec<String>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+    B: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let mut invariants = build_invariants(layer);
+    let texts = read_check_texts(&invariants, reader, &read_head);
+    attach_lines(&mut invariants, &texts, &[]);
+    let mut planned = BTreeSet::new();
+    for invariant in &invariants {
+        if invariant.item.places.is_empty() || invariant.lines.is_empty() {
+            continue;
+        }
+        let changed = invariant
+            .item
+            .places
+            .iter()
+            .any(|place| is_place_changed(place, reader, &read_head, &read_base));
+        if !changed {
+            continue;
+        }
+        for line in &invariant.lines {
+            for test in &line.tests {
+                if !test.is_skipped {
+                    planned.insert(format!("{}#{}", line.path, test.name));
+                }
+            }
+        }
+    }
+    planned.into_iter().collect()
 }

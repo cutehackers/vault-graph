@@ -377,6 +377,7 @@ fn write_trace_links(project: &Path, count: usize) -> anyhow::Result<()> {
             file: place,
             evidence_line: make_evidence_line(i),
             commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+            target_hash: String::new(),
         });
     }
     let folder = project.join(".vg/ontology/trace");

@@ -414,6 +414,7 @@ fn scip_indirect_call_triggers_forbidden_link_and_uncovered_files_fall_back_to_t
                 supersedes: Vec::new(),
                 covers: Vec::new(),
                 checks: Vec::new(),
+                verifies: Vec::new(),
                 source: String::new(),
             },
             IntentEntry {
@@ -431,6 +432,7 @@ fn scip_indirect_call_triggers_forbidden_link_and_uncovered_files_fall_back_to_t
                 supersedes: Vec::new(),
                 covers: Vec::new(),
                 checks: Vec::new(),
+                verifies: Vec::new(),
                 source: String::new(),
             },
             IntentEntry {
@@ -448,6 +450,7 @@ fn scip_indirect_call_triggers_forbidden_link_and_uncovered_files_fall_back_to_t
                 supersedes: Vec::new(),
                 covers: Vec::new(),
                 checks: Vec::new(),
+                verifies: Vec::new(),
                 source: String::new(),
             },
         ],
@@ -505,4 +508,124 @@ fn scip_indirect_call_triggers_forbidden_link_and_uncovered_files_fall_back_to_t
         .flat_map(|group| &group.lines)
         .any(|line| line.link.from == "extra" && line.link.to == "build");
     assert!(extra_found);
+}
+
+#[test]
+fn scip_has_reference_in_range_distinguishes_real_and_fake_tests() {
+    let refund_sym = "rust-analyzer cargo app 0.1.0 RefundService#process_refund().";
+    let scip_bytes = encode_index(&[
+        encode_document(
+            "tests/refund.rs",
+            &[encode_occurrence(7, refund_sym, 0, true)],
+            &[],
+        ),
+        encode_document(
+            "src/refund.rs",
+            &[encode_occurrence(1, refund_sym, 1, true)],
+            &[],
+        ),
+    ]);
+    let scip = ScipIndex::decode(&scip_bytes).unwrap();
+    assert!(!scip.has_reference_in_range(
+        "tests/refund.rs",
+        0,
+        3,
+        "src/refund.rs",
+        Some("process_refund")
+    ));
+    assert!(scip.has_reference_in_range(
+        "tests/refund.rs",
+        5,
+        8,
+        "src/refund.rs",
+        Some("process_refund")
+    ));
+
+    let reader = build_reader();
+    let files = BTreeMap::from([
+        (
+            "src/refund.rs".to_owned(),
+            "pub struct RefundService;\nimpl RefundService { pub fn process_refund(&self) -> bool { true } }\n".to_owned(),
+        ),
+        (
+            "tests/refund.rs".to_owned(),
+            "use crate::refund::RefundService;\n#[test]\nfn fake_test() {\n    let local_val = 1;\n    assert!(local_val > 0);\n}\n#[test]\nfn real_test() {\n    assert!(RefundService.process_refund());\n}\n".to_owned(),
+        ),
+    ]);
+    let project_files: Vec<String> = files.keys().cloned().collect();
+
+    let mut invariant = IntentEntry {
+        iri: "urn:spec:I1".to_owned(),
+        spec: "2026-12-16-refund".to_owned(),
+        block: "I1".to_owned(),
+        kind: "I".to_owned(),
+        title: "Refund validates".to_owned(),
+        places: vec!["src/refund.rs#process_refund".to_owned()],
+        ..IntentEntry::default()
+    };
+    invariant.places = vec!["src/refund.rs#process_refund".to_owned()];
+
+    let fake_acceptance = IntentEntry {
+        iri: "urn:spec:A1".to_owned(),
+        spec: "2026-12-16-refund".to_owned(),
+        block: "A1".to_owned(),
+        kind: "A".to_owned(),
+        covers: vec!["urn:spec:I1".to_owned()],
+        checks: vec!["tests/refund.rs#fake_test".to_owned()],
+        ..IntentEntry::default()
+    };
+    let fake_layer = IntentLayer {
+        items: vec![invariant.clone(), fake_acceptance],
+        ..IntentLayer::default()
+    };
+    let fake_findings = vg_verify::check_invariants_with_options(
+        &fake_layer,
+        Some(&project_files),
+        &reader,
+        |path| read_from_map(&files, path),
+        None,
+        "abc1234",
+        Some(&scip),
+        &[],
+    );
+    assert_eq!(
+        fake_findings[0].verdict,
+        IntentVerdict::Unchecked,
+        "{fake_findings:?}"
+    );
+    assert!(
+        fake_findings[0]
+            .evidence
+            .contains("does not statically reach"),
+        "{fake_findings:?}"
+    );
+
+    let real_acceptance = IntentEntry {
+        iri: "urn:spec:A1".to_owned(),
+        spec: "2026-12-16-refund".to_owned(),
+        block: "A1".to_owned(),
+        kind: "A".to_owned(),
+        covers: vec!["urn:spec:I1".to_owned()],
+        checks: vec!["tests/refund.rs#real_test".to_owned()],
+        ..IntentEntry::default()
+    };
+    let real_layer = IntentLayer {
+        items: vec![invariant, real_acceptance],
+        ..IntentLayer::default()
+    };
+    let real_findings = vg_verify::check_invariants_with_options(
+        &real_layer,
+        Some(&project_files),
+        &reader,
+        |path| read_from_map(&files, path),
+        None,
+        "abc1234",
+        Some(&scip),
+        &[],
+    );
+    assert_eq!(
+        real_findings[0].verdict,
+        IntentVerdict::Convergence,
+        "{real_findings:?}"
+    );
 }

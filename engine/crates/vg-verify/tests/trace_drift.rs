@@ -8,8 +8,8 @@ use std::path::Path;
 use vg_model::{IntentId, TraceLink};
 use vg_store::{IntentEntry, IntentLayer, read_concept_text};
 use vg_verify::{
-    AstGrepReader, TraceState, check_intent, is_trace_evidence_alive, judge_trace_links,
-    judge_trace_links_with_reader, list_promised_places,
+    AstGrepReader, IntentVerdict, TraceState, check_intent, is_trace_evidence_alive,
+    judge_trace_links, judge_trace_links_with_reader, list_promised_places,
 };
 
 const SPEC: &str = "2026-12-10-refund";
@@ -86,6 +86,7 @@ fn make_link(spec: &str, block: &str, place: &str, file: &str, line: &str) -> Tr
         file: file.to_owned(),
         evidence_line: line.to_owned(),
         commit: COMMIT.to_owned(),
+        target_hash: String::new(),
     }
 }
 
@@ -548,4 +549,124 @@ fn is_trace_evidence_alive_handles_hook_mode_imports_and_unsupported_fallback() 
         "",
         None,
     ));
+}
+
+#[test]
+fn target_hash_keeps_comment_and_whitespace_edits_alive_and_detects_body_drift() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut layer = make_layer(vec![make_item(SPEC, "I1", &["src/refund.rs#refund"]), {
+        let mut item = make_item(SPEC, "A1", &[]);
+        item.covers = vec![make_iri(SPEC, "I1")];
+        item.checks = vec!["tests/refund.rs#caps_refund".to_owned()];
+        item
+    }]);
+    layer.items[0].title = "refund stays within limit".to_owned();
+
+    let project_files = vec!["src/refund.rs".to_owned(), "tests/refund.rs".to_owned()];
+    let original = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "pub fn refund(amount: u64) -> u64 {\n    amount.min(100)\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use crate::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+        );
+
+    let findings = check_intent(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+    )
+    .unwrap();
+    let converged: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.block == "I1" && finding.verdict == IntentVerdict::Convergence)
+        .collect();
+    assert!(!converged.is_empty(), "{findings:?}");
+    assert!(
+        converged
+            .iter()
+            .all(|finding| !finding.target_hash.is_empty())
+    );
+
+    let links: Vec<TraceLink> = converged
+        .iter()
+        .map(|finding| TraceLink {
+            item: IntentId::make(SPEC, "I1").unwrap(),
+            place: finding.place.clone(),
+            file: finding.file.clone(),
+            evidence_line: finding.line.clone(),
+            commit: COMMIT.to_owned(),
+            target_hash: finding.target_hash.clone(),
+        })
+        .collect();
+
+    let reformatted = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "pub fn refund(amount: u64) -> u64 {\n    // comment ignored by canonical body hash\n    amount.min(100)\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use crate::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+        );
+    let reformatted_states: Vec<TraceState> = judge_trace_links_with_reader(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| reformatted.read(path),
+        |_| true,
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(reformatted_states, vec![TraceState::Alive; links.len()]);
+
+    let modified_body = HandFiles::default()
+        .with(
+            "src/refund.rs",
+            "pub fn refund(amount: u64) -> u64 {\n    amount.min(999)\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use crate::refund::refund;\n#[test]\nfn caps_refund() {\n    assert_eq!(refund(150), 100);\n}\n",
+        );
+    let body_drift_states: Vec<TraceState> = judge_trace_links_with_reader(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| modified_body.read(path),
+        |_| true,
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(body_drift_states, vec![TraceState::Drift; links.len()]);
+
+    let legacy_links: Vec<TraceLink> = links
+        .into_iter()
+        .map(|mut link| {
+            link.target_hash.clear();
+            link
+        })
+        .collect();
+    let legacy_states: Vec<TraceState> = judge_trace_links_with_reader(
+        &legacy_links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| modified_body.read(path),
+        |_| true,
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(legacy_states, vec![TraceState::Alive; legacy_links.len()]);
 }

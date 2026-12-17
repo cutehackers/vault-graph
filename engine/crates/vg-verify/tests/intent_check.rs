@@ -6,9 +6,9 @@ use vg_store::{IntentEntry, IntentLayer, read_concept_text};
 use vg_verify::code_facts::DefinitionScope;
 use vg_verify::{
     AstGrepReader, CONCEPT_MAP_FILE, CodeReadError, CodeReader, Definition, DesignRelation,
-    FileFacts, IntentFinding, IntentVerdict, LanguageSupport, Link, LinkKind, NameAt, ProjectState,
-    TestOutcome, TestReportError, check_design_relations, check_intent, check_intent_items,
-    check_invariants, find_new_links, read_junit_report,
+    FileFacts, IntentFinding, IntentVerdict, LanguageSupport, Link, LinkKind, ProjectState,
+    TestFact, TestOutcome, TestReportError, check_design_relations, check_intent,
+    check_intent_items, check_invariants, find_new_links, read_junit_report,
 };
 
 const COMMIT: &str = "abc1234";
@@ -29,6 +29,7 @@ impl HandFacts {
                     name: (*name).to_owned(),
                     kind: (*kind).to_owned(),
                     scope: DefinitionScope::TopLevel,
+                    ..Definition::default()
                 })
                 .collect(),
             ..FileFacts::default()
@@ -48,9 +49,13 @@ impl HandFacts {
     fn with_tests(mut self, path: &str, tests: &[(usize, &str)]) -> Self {
         self.facts.entry(path.to_owned()).or_default().tests = tests
             .iter()
-            .map(|(line, name)| NameAt {
+            .map(|(line, name)| TestFact {
                 line: *line,
+                end_line: *line,
                 name: (*name).to_owned(),
+                has_assertion: true,
+                statement_count: 1,
+                ..TestFact::default()
             })
             .collect();
         self
@@ -173,6 +178,7 @@ fn a1_defined_symbol_converges_with_its_line_text_and_block() {
             evidence: String::from("pub fn validate(amount: u64) -> bool {"),
             line: String::from("pub fn validate(amount: u64) -> bool {"),
             commit: String::from(COMMIT),
+            target_hash: String::new(),
         }
     );
     assert_eq!(finding.verdict.read_name(), "Convergence");
@@ -941,7 +947,7 @@ fn a4_test_name_starting_with_the_id_converges() {
     assert_eq!(finding.file, CHECK_FILE);
     assert_eq!(
         finding.evidence,
-        "fn i3_refund_never_exceeds_payment() { (이름만 확인; --test-report 없음)"
+        "fn i3_refund_never_exceeds_payment() { (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
     assert_eq!(finding.line, "fn i3_refund_never_exceeds_payment() {");
     assert_eq!(finding.commit, COMMIT);
@@ -990,22 +996,31 @@ fn a4_id_in_a_helper_function_is_absence_and_in_a_test_converges() {
     let reader = AstGrepReader::load().expect("the outline rules of every built language load");
     let helper = run_parsed_invariant(&reader, "fn i3_refund_caps() {}\n");
     assert_eq!(helper.verdict, IntentVerdict::Absence, "{helper:?}");
-    let test = run_parsed_invariant(&reader, "#[test]\nfn i3_refund_caps() {}\n");
+    let test = run_parsed_invariant(
+        &reader,
+        "#[test]\nfn i3_refund_caps() { assert!(refund_ok()); }\n",
+    );
     assert_eq!(test.verdict, IntentVerdict::Convergence, "{test:?}");
     assert_eq!(test.file, CHECK_FILE);
     assert_eq!(
         test.evidence,
-        "fn i3_refund_caps() {} (이름만 확인; --test-report 없음)"
+        "fn i3_refund_caps() { assert!(refund_ok()); } (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
-    assert_eq!(test.line, "fn i3_refund_caps() {}");
+    assert_eq!(test.line, "fn i3_refund_caps() { assert!(refund_ok()); }");
 }
 
 #[test]
 fn d23_prefix_other_than_the_slug_is_absence() {
     let reader = AstGrepReader::load().expect("the outline rules of every built language load");
-    let other = run_parsed_invariant(&reader, "#[test]\nfn payment_i3_caps() {}\n");
+    let other = run_parsed_invariant(
+        &reader,
+        "#[test]\nfn payment_i3_caps() { assert!(refund_ok()); }\n",
+    );
     assert_eq!(other.verdict, IntentVerdict::Absence, "{other:?}");
-    let slug = run_parsed_invariant(&reader, "#[test]\nfn refund_i3_caps() {}\n");
+    let slug = run_parsed_invariant(
+        &reader,
+        "#[test]\nfn refund_i3_caps() { assert!(refund_ok()); }\n",
+    );
     assert_eq!(slug.verdict, IntentVerdict::Convergence, "{slug:?}");
     let dashed = run_one_invariant(
         "test('refund-I-3 caps', () => {\n",
@@ -1027,6 +1042,7 @@ import \"testing\"
 
 func TestRefund(t *testing.T) {
 	t.Run(\"I-3 refund never exceeds\", func(t *testing.T) {
+		if exceeds() { t.Fail() }
 	})
 }
 ",
@@ -1039,7 +1055,7 @@ func TestRefund(t *testing.T) {
     assert_eq!(finding.file, check);
     assert_eq!(
         finding.evidence,
-        "t.Run(\"I-3 refund never exceeds\", func(t *testing.T) { (이름만 확인; --test-report 없음)"
+        "t.Run(\"I-3 refund never exceeds\", func(t *testing.T) { (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
 }
 
@@ -1183,7 +1199,7 @@ fn d22_names_of_each_language_shape_converge() {
         assert_eq!(finding.verdict, IntentVerdict::Convergence, "{line}");
         assert_eq!(
             finding.evidence,
-            format!("{line} (이름만 확인; --test-report 없음)")
+            format!("{line} (정적 검증: 단언문·대상도달 확인; --test-report 없음)")
         );
         assert_eq!(finding.line, line);
     }
@@ -1237,7 +1253,7 @@ fn d22_findings_keep_the_first_line_and_count_the_rest() {
     assert_eq!(finding.verdict, IntentVerdict::Convergence);
     assert_eq!(
         finding.evidence,
-        "fn i3_refund_caps() {} 외 2개 (이름만 확인; --test-report 없음)"
+        "fn i3_refund_caps() {} 외 2개 (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
 }
 
@@ -1357,7 +1373,7 @@ fn a13_slug_before_the_id_settles_the_overlap() {
     assert_eq!(refund.verdict, IntentVerdict::Convergence);
     assert_eq!(
         refund.evidence,
-        "fn refund_i3_caps() {} (이름만 확인; --test-report 없음)"
+        "fn refund_i3_caps() {} (정적 검증: 단언문·대상도달 확인; --test-report 없음)"
     );
     let ledger = find_spec(&findings, LEDGER_SPEC);
     assert_eq!(ledger.verdict, IntentVerdict::Absence);
@@ -1533,6 +1549,7 @@ fn d12_check_intent_runs_places_relations_and_invariants_with_a_report() {
             name: String::from("validate"),
             kind: String::from("function"),
             scope: DefinitionScope::TopLevel,
+            ..Definition::default()
         });
     }
     let reader = reader.with_tests(CHECK_FILE, CAPS_TESTS);

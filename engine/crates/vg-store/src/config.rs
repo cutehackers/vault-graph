@@ -82,6 +82,20 @@ impl TraceConfig {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
+pub struct VerifyConfig {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extra_assertions: Vec<String>,
+}
+
+impl VerifyConfig {
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        self.extra_assertions.is_empty()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
     pub hooks: HooksConfig,
     #[serde(skip_serializing_if = "ReviewConfig::is_default")]
@@ -90,6 +104,8 @@ pub struct Config {
     pub new_links: NewLinksConfig,
     #[serde(skip_serializing_if = "TraceConfig::is_unset")]
     pub trace: TraceConfig,
+    #[serde(skip_serializing_if = "VerifyConfig::is_default")]
+    pub verify: VerifyConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

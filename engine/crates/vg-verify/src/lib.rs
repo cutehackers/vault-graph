@@ -12,6 +12,7 @@ mod new_links;
 pub mod query;
 mod relation_check;
 mod scip;
+mod structural_check;
 mod test_report;
 mod trace_drift;
 mod trace_shape;
@@ -19,7 +20,7 @@ mod trace_shape;
 pub use bash_ast::{BashCommand, extract_bash_commands};
 pub use code_facts::{
     AstGrepReader, CodeReadError, CodeReader, Definition, FileFacts, LanguageSupport, Link,
-    LinkKind, NameAt, OutlineRulesError, ReExport,
+    LinkKind, NameAt, OutlineRulesError, ReExport, TestFact,
 };
 pub use error::VerifyError;
 pub use gate::{Gate, is_blocking, is_blocking_with_gate};
@@ -28,9 +29,13 @@ pub use intent::{
     split_relation_name,
 };
 pub use intent_check::{
-    IntentFinding, IntentVerdict, check_intent, check_intent_items, check_intent_with_scip,
+    IntentFinding, IntentVerdict, VerifyOptions, check_intent, check_intent_items,
+    check_intent_with_options, check_intent_with_scip,
 };
-pub use invariant_check::check_invariants;
+pub use invariant_check::{
+    check_invariants, check_invariants_with_assertions, check_invariants_with_options,
+    list_impacted_tests,
+};
 pub use new_link_review::{
     FrameFit, NewLinkPolicy, NewLinkReview, ReviewGroup, ReviewLine, SettledPair,
     list_new_link_review, list_new_link_review_with_files, list_new_link_review_with_policy,
@@ -49,6 +54,7 @@ pub use relation_check::{
     CONCEPT_MAP_FILE, DesignRelation, check_design_relations, check_design_relations_with_scip,
 };
 pub use scip::{ScipArrow, ScipError, ScipIndex};
+pub use structural_check::check_structural_invariants;
 pub use test_report::{TestCase, TestOutcome, TestReport, TestReportError, read_junit_report};
 pub use trace_drift::{
     PromisedPlace, TraceJudgment, TraceState, is_trace_evidence_alive, judge_trace_links,

@@ -25,6 +25,7 @@ pub(crate) const DART: LanguageTable = LanguageTable {
         call_kinds: &["call_expression"],
         callees: &["test", "testWidgets"],
         modifiers: &[],
+        skip_modifiers: &[],
         table_modifier: None,
     }],
     import_syntax: ImportSyntax::Quoted,

@@ -28,6 +28,7 @@ fn make_link(spec: &str, block: &str, place: &str, line: &str, commit: &str) -> 
         file: place.split('#').next().unwrap().into(),
         evidence_line: line.into(),
         commit: commit.into(),
+        target_hash: String::new(),
     }
 }
 

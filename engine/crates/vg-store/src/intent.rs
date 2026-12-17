@@ -43,6 +43,7 @@ pub struct IntentEntry {
     pub supersedes: Vec<String>,
     pub covers: Vec<String>,
     pub checks: Vec<String>,
+    pub verifies: Vec<String>,
     pub fields: Vec<(String, String)>,
 }
 
@@ -146,6 +147,13 @@ fn convert_export(export: &SpecExport, layer: &mut IntentLayer) {
             supersedes: collect_links(&export.spec, &named_fields, "replaces"),
             covers: collect_links(&export.spec, &named_fields, "covers"),
             checks: split_values(&named_fields, "check"),
+            verifies: named_fields
+                .iter()
+                .filter(|(name, _)| name == "verify")
+                .map(|(_, value)| value.trim())
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+                .collect(),
             fields: named_fields,
         });
     }
