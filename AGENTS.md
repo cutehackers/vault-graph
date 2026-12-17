@@ -11,6 +11,7 @@ The product of this repository is the `vg` engine in `engine/`, a Rust workspace
 ## Boundaries
 
 - Checking never calls a model. `vg-verify` does not depend on `vg-build` or `vg-reason`.
+- Only an extraction command in `vg-build` may call a model. A person starts it, it writes proposals only, and nothing it writes takes effect before a person approves it ([0084](engine/docs/decisions/0084-document-extraction-joins-the-build-stage.md)).
 - Only a rule blocks a tool call. A fact informs.
 - A rule that a model extracted blocks nothing until a person approves it.
 - The engine reads a Vault and never writes to it.
