@@ -848,3 +848,293 @@ fn python_package_init_emits_reexports_and_does_not_collide_in_cache() {
         .expect("the cached Python file is read");
     assert!(plain_again.reexports.is_empty());
 }
+
+#[test]
+fn definition_summaries_stay_accurate_across_languages() {
+    let reader = load_reader();
+
+    let rust_base = "fn check_total(amount: i64) {\n    let doubled = compute_double(amount);\n    assert_eq!(doubled, 4);\n}\n";
+    let rust_commented = "fn check_total(amount: i64) {\n    // comment line\n    let doubled = compute_double(amount);\n    /* inline */ assert_eq!(doubled, 4);\n}\n";
+    let rust_changed = "fn check_total(amount: i64) {\n    let doubled = compute_double(amount);\n    assert_eq!(doubled, 8);\n}\n";
+    let base_facts = reader
+        .read_facts(Path::new("src/check.rs"), rust_base)
+        .expect("rust base reads");
+    let commented_facts = reader
+        .read_facts(Path::new("src/check.rs"), rust_commented)
+        .expect("rust commented reads");
+    let changed_facts = reader
+        .read_facts(Path::new("src/check.rs"), rust_changed)
+        .expect("rust changed reads");
+    let base_def = base_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "check_total")
+        .expect("rust def exists");
+    let commented_def = commented_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "check_total")
+        .expect("rust commented def exists");
+    let changed_def = changed_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "check_total")
+        .expect("rust changed def exists");
+    assert!(base_def.has_assertion);
+    assert_ne!(base_def.body_hash, 0);
+    assert_eq!(base_def.body_hash, commented_def.body_hash);
+    assert_ne!(base_def.body_hash, changed_def.body_hash);
+    assert_eq!(base_def.end_line, 3);
+    assert!(
+        base_def
+            .called_names
+            .iter()
+            .any(|name| name == "compute_double")
+    );
+
+    let ts_source = "export class Invoice {\n  verifyTotal(amount: number): void {\n    const total = calcTotal(amount);\n    expect(total).toBe(1);\n  }\n}\n";
+    let ts_facts = reader
+        .read_facts(Path::new("src/invoice.ts"), ts_source)
+        .expect("ts reads");
+    let ts_def = ts_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "verifyTotal")
+        .expect("ts method exists");
+    assert!(ts_def.has_assertion);
+    assert_ne!(ts_def.body_hash, 0);
+    assert_eq!(ts_def.end_line, 4);
+    assert!(ts_def.called_names.iter().any(|name| name == "calcTotal"));
+
+    let tsx_source = "export function PriceTag(amount: number) {\n  const label = formatAmount(amount);\n  expect(label).toBe(\"ok\");\n  return <span>{label}</span>;\n}\n";
+    let tsx_facts = reader
+        .read_facts(Path::new("src/view.tsx"), tsx_source)
+        .expect("tsx reads");
+    let tsx_def = tsx_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "PriceTag")
+        .expect("tsx fn exists");
+    assert!(tsx_def.has_assertion);
+    assert_ne!(tsx_def.body_hash, 0);
+    assert_eq!(tsx_def.end_line, 4);
+    assert!(
+        tsx_def
+            .called_names
+            .iter()
+            .any(|name| name == "formatAmount")
+    );
+
+    let js_source = "class Invoice {\n  verifyTotal(amount) {\n    const total = calcTotal(amount);\n    expect(total).toBe(1);\n  }\n}\n";
+    let js_facts = reader
+        .read_facts(Path::new("src/invoice.js"), js_source)
+        .expect("js reads");
+    let js_def = js_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "verifyTotal")
+        .expect("js method exists");
+    assert!(js_def.has_assertion);
+    assert_ne!(js_def.body_hash, 0);
+    assert_eq!(js_def.end_line, 4);
+    assert!(js_def.called_names.iter().any(|name| name == "calcTotal"));
+
+    let py_source =
+        "def check_invoice(value):\n    total = calc_total(value)\n    assert total > 0\n";
+    let py_facts = reader
+        .read_facts(Path::new("src/invoice.py"), py_source)
+        .expect("python reads");
+    let py_def = py_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "check_invoice")
+        .expect("python def exists");
+    assert!(py_def.has_assertion);
+    assert_ne!(py_def.body_hash, 0);
+    assert_eq!(py_def.end_line, 2);
+    assert!(py_def.called_names.iter().any(|name| name == "calc_total"));
+
+    let go_source = "package order\n\ntype Order struct {\n    Amount int\n}\n\ntype OrderAlias = Order\n\nfunc runNonTest(runner Runner) {\n    runner.Run(\"ignored\", func() { compute() })\n}\n\nfunc TestOrder(t *testing.T) {\n    t.Run(\"sub\", func(t *testing.T) {\n        got := compute()\n        if got == 0 {\n            t.Fatal(\"zero\")\n        }\n    })\n}\n";
+    let go_facts = reader
+        .read_facts(Path::new("order/order_test.go"), go_source)
+        .expect("go reads");
+    assert!(
+        go_facts
+            .definitions
+            .iter()
+            .any(|item| item.name == "Order" && item.kind == "struct" && item.body_hash != 0)
+    );
+    assert!(
+        go_facts
+            .definitions
+            .iter()
+            .any(|item| item.name == "Order" && item.kind == "type_spec" && item.body_hash != 0)
+    );
+    assert!(
+        go_facts
+            .definitions
+            .iter()
+            .any(|item| item.name == "OrderAlias"
+                && item.kind == "type_alias"
+                && item.body_hash != 0)
+    );
+    let go_test_def = go_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "TestOrder")
+        .expect("go test def exists");
+    assert!(go_test_def.has_assertion);
+    assert_ne!(go_test_def.body_hash, 0);
+    assert!(
+        go_test_def
+            .called_names
+            .iter()
+            .any(|name| name == "compute")
+    );
+    let go_test_names: Vec<&str> = go_facts
+        .tests
+        .iter()
+        .map(|test| test.name.as_str())
+        .collect();
+    assert!(go_test_names.contains(&"TestOrder"));
+    assert!(go_test_names.contains(&"sub"));
+    assert!(!go_test_names.contains(&"ignored"));
+
+    let java_source = "class OrderCheck {\n    void verifyAmount(int actual) {\n        int expected = loadExpected();\n        assertEquals(expected, actual);\n    }\n}\n";
+    let java_facts = reader
+        .read_facts(Path::new("src/OrderCheck.java"), java_source)
+        .expect("java reads");
+    let java_def = java_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "verifyAmount")
+        .expect("java method exists");
+    assert!(java_def.has_assertion);
+    assert_ne!(java_def.body_hash, 0);
+    assert!(
+        java_def
+            .called_names
+            .iter()
+            .any(|name| name == "loadExpected")
+    );
+
+    let dart_source = "void verifyOrder(int amount) {\n  final total = computeOrder(amount);\n  expect(total, 10);\n}\n";
+    let dart_facts = reader
+        .read_facts(Path::new("lib/order.dart"), dart_source)
+        .expect("dart reads");
+    let dart_def = dart_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "verifyOrder")
+        .expect("dart fn exists");
+    assert!(dart_def.has_assertion);
+    assert_ne!(dart_def.body_hash, 0);
+    assert_eq!(dart_def.end_line, 3);
+    assert!(
+        dart_def
+            .called_names
+            .iter()
+            .any(|name| name == "computeOrder")
+    );
+
+    let shared_range_source = "fn only_item() { assert_eq!(calc_one(), 1); }";
+    let shared_facts = reader
+        .read_facts(Path::new("src/only.rs"), shared_range_source)
+        .expect("shared range rust reads");
+    let only_def = shared_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "only_item")
+        .expect("only_item exists");
+    assert!(only_def.has_assertion);
+    assert_ne!(only_def.body_hash, 0);
+    assert_eq!(only_def.end_line, 0);
+    assert!(only_def.called_names.iter().any(|name| name == "calc_one"));
+
+    let multiline_source = "#[inline]\npub fn\nmultiline_check(value: i64) {\n    assert_eq!(calc_two(value), 2);\n}\n";
+    let multiline_facts = reader
+        .read_facts(Path::new("src/multiline.rs"), multiline_source)
+        .expect("multiline rust reads");
+    let multiline_def = multiline_facts
+        .definitions
+        .iter()
+        .find(|item| item.name == "multiline_check")
+        .expect("multiline_check exists");
+    assert_eq!(multiline_def.line, 2);
+    assert_eq!(multiline_def.end_line, 4);
+    assert!(multiline_def.has_assertion);
+    assert_ne!(multiline_def.body_hash, 0);
+    assert!(
+        multiline_def
+            .called_names
+            .iter()
+            .any(|name| name == "calc_two")
+    );
+}
+
+#[test]
+fn large_rust_file_extracts_definitions_and_summaries() {
+    let reader = load_reader();
+    let mut source =
+        String::from("struct BigLedger {\n    entries: Vec<i64>,\n}\n\nimpl BigLedger {\n");
+    for index in 0..200 {
+        let method_name = format!("method_{index}");
+        source.push_str(&format!(
+            "    fn {method_name}(&mut self, value: i64) -> i64 {{\n"
+        ));
+        source.push_str("        let base = record_entry(value);\n");
+        for step in 0..6 {
+            source.push_str(&format!("        let v{step} = base + {step};\n"));
+        }
+        if index % 2 == 0 {
+            source.push_str("        assert_eq!(v5, base + 5);\n");
+        }
+        source.push_str("        v5\n    }\n");
+    }
+    source.push_str(
+        "}\n\nfn run_batch(input: i64) -> i64 {\n    let mut sum = record_entry(input);\n",
+    );
+    for step in 0..500 {
+        source.push_str(&format!(
+            "    if sum > {step} {{\n        sum += 1;\n    }}\n"
+        ));
+    }
+    source.push_str("    sum\n}\n");
+    assert!(source.lines().count() > 2500);
+
+    let facts = reader
+        .read_facts(Path::new("src/big_ledger.rs"), &source)
+        .expect("large rust file reads");
+    assert!(
+        facts
+            .definitions
+            .iter()
+            .any(|definition| definition.name == "BigLedger")
+    );
+    for index in 0..200 {
+        let method_name = format!("method_{index}");
+        let method = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == method_name)
+            .expect("each method definition is extracted");
+        assert_eq!(method.has_assertion, index % 2 == 0);
+        assert_ne!(method.body_hash, 0);
+        assert!(method.end_line > method.line);
+        assert!(
+            method
+                .called_names
+                .iter()
+                .any(|name| name == "record_entry")
+        );
+    }
+    let batch = facts
+        .definitions
+        .iter()
+        .find(|definition| definition.name == "run_batch")
+        .expect("run_batch definition is extracted");
+    assert!(batch.end_line > batch.line + 400);
+    assert_ne!(batch.body_hash, 0);
+    assert!(!batch.has_assertion);
+    assert!(batch.called_names.iter().any(|name| name == "record_entry"));
+}

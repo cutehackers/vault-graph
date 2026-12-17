@@ -1,13 +1,13 @@
 # 0024. Linear-time AST definition summaries (P0)
 
-- Status: Open
+- Status: Done
 - Area: Performance
 - Added: 2026-12-17
 - Closed by:
 
 ## What is missing
 
-`collect_code_names` in `ast_grep.rs` calls `summarize_definition` on every AST node in the file (every expression, identifier, and inner block) and stores all of them in `node_summaries`, even though only outline/definition nodes need `end_line`, `has_assertion`, `body_hash`, and `called_names`.
+`collect_tree_facts` in `ast_grep.rs` calls `summarize_definition` on every AST node in the file (every expression, identifier, and inner block) and stores all of them in `node_summaries`, even though only outline/definition nodes need `end_line`, `has_assertion`, `body_hash`, and `called_names`.
 
 ## Why it matters
 
@@ -15,13 +15,14 @@
 
 ## Done when
 
-- `summarize_definition` runs only for nodes matching `table.definition_kinds` or outline ranges in `collect_code_names`.
+- `summarize_definition` runs only for nodes matching `table.definition_kinds` or outline ranges in `collect_tree_facts`.
 - All existing `code_facts`, `invariant_evidence`, and `trace_drift` tests pass, and `vg verify` stays linear-time on multi-thousand-line files.
 
 ## Where it is written
 
 - [ast_grep.rs](../../crates/vg-verify/src/code_facts/ast_grep.rs)
+- [why.rs](../../crates/vg-cli/src/why.rs)
 
 ## Notes
 
-Target for next patch release (`0.2.1`).
+Target for next patch release (`0.2.1`). Implemented in `ast_grep.rs` and `why.rs`; `Closed by` awaits the final commit hash.

@@ -1,6 +1,6 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::str::FromStr;
@@ -11,7 +11,7 @@ use ast_grep_language::SupportLang;
 use ast_grep_outline::DEFAULT_OUTLINE_RULES;
 use ast_grep_outline::combined_extractor::CombinedExtractors;
 use ast_grep_outline::extractor::{SerializableOutlineRule, parse_outline_rules};
-use ast_grep_outline::model::OutlineEntry;
+use ast_grep_outline::model::{OutlineEntry, OutlineItem};
 use ast_grep_outline::options::{
     OutlineEntryDetail, OutlineExtractorOptions, OutlineFlagFilter, OutlineMemberOptions,
 };
@@ -204,12 +204,20 @@ impl CodeReader for AstGrepReader {
             has_syntax_error: top.get_inner_node().has_error(),
             ..FileFacts::default()
         };
-        let (name_lines, node_summaries) =
-            collect_tree_facts(&top, parser_language.table, is_package_init, &mut facts);
-        for item in parser_language.outline.extract(top.clone()) {
-            if item.is_import {
-                continue;
-            }
+        let outline_items: Vec<OutlineItem<'_>> = parser_language
+            .outline
+            .extract(top.clone())
+            .filter(|item| !item.is_import)
+            .collect();
+        let outline_ranges = collect_outline_ranges(&outline_items);
+        let (name_lines, node_summaries) = collect_tree_facts(
+            &top,
+            parser_language.table,
+            is_package_init,
+            &outline_ranges,
+            &mut facts,
+        );
+        for item in &outline_items {
             push_outline_definition(
                 &item.entry,
                 DefinitionScope::TopLevel,
@@ -293,6 +301,25 @@ struct NodeSummary {
 
 type NodeSummaries = HashMap<(usize, usize), NodeSummary>;
 
+type OutlineRanges = HashSet<(usize, usize)>;
+
+fn collect_outline_ranges(items: &[OutlineItem<'_>]) -> OutlineRanges {
+    let mut ranges = OutlineRanges::new();
+    for item in items {
+        ranges.insert((
+            item.entry.range.byte_offset.start,
+            item.entry.range.byte_offset.end,
+        ));
+        for member in &item.members {
+            ranges.insert((
+                member.entry.range.byte_offset.start,
+                member.entry.range.byte_offset.end,
+            ));
+        }
+    }
+    ranges
+}
+
 fn read_text_without_comments(node: &SyntaxNode<'_>) -> String {
     let start = node.range().start;
     let text = node.text();
@@ -304,6 +331,9 @@ fn read_text_without_comments(node: &SyntaxNode<'_>) -> String {
             continue;
         }
         pending.extend(current.children());
+    }
+    if comments.is_empty() {
+        return kinds::join_words(&text);
     }
     comments.sort_by_key(|range| range.start);
     let mut kept = String::new();
@@ -899,12 +929,13 @@ fn collect_tree_facts(
     top: &SyntaxNode<'_>,
     table: &LanguageTable,
     is_package_init: bool,
+    outline_ranges: &OutlineRanges,
     facts: &mut FileFacts,
 ) -> (NameLines, NodeSummaries) {
     let mut name_lines = NameLines::new();
     let mut node_summaries = NodeSummaries::new();
-    let mut pending = vec![(top.clone(), false, false)];
-    while let Some((node, is_in_import, is_in_member_body)) = pending.pop() {
+    let mut pending = vec![(top.clone(), false, false, 0usize)];
+    while let Some((node, is_in_import, is_in_member_body, inline_module_depth)) = pending.pop() {
         let kind = node.kind();
         let line = node.start_pos().line();
         let end_line = node.end_pos().line();
@@ -925,10 +956,7 @@ fn collect_tree_facts(
         let starts_import = !is_in_import && is_import_node(&node, &kind);
         if starts_import {
             let text = read_text_without_comments(&node);
-            let depth = node
-                .ancestors()
-                .filter(|ancestor| ancestor.kind() == INLINE_MODULE_KIND)
-                .count();
+            let depth = inline_module_depth;
             facts.links.push(Link {
                 line,
                 end_line,
@@ -964,36 +992,47 @@ fn collect_tree_facts(
                 _ => {}
             }
         }
-        let summary = summarize_definition(&node, table.name);
         let range = node.range();
-        node_summaries.insert((range.start, range.end), summary.clone());
-        if table.definition_kinds.contains(&kind.as_ref())
-            && let Some(name) = node.field("name")
-        {
-            facts.definitions.push(Definition {
-                line,
-                end_line: summary.end_line,
-                name: name.text().to_string(),
-                kind: kind.to_string(),
-                scope: if is_in_member_body {
-                    DefinitionScope::Member
-                } else {
-                    DefinitionScope::TopLevel
-                },
-                has_assertion: summary.has_assertion,
-                body_hash: summary.body_hash,
-                called_names: summary.called_names,
-            });
+        let byte_range = (range.start, range.end);
+        let is_outline = outline_ranges.contains(&byte_range);
+        let is_table_definition = table.definition_kinds.contains(&kind.as_ref());
+        let name_node = if is_outline || is_table_definition {
+            node.field("name")
+        } else {
+            None
+        };
+        if is_outline && let Some(name) = &name_node {
+            name_lines.insert(byte_range, name.start_pos().line());
+        }
+        if is_outline || (is_table_definition && name_node.is_some()) {
+            let summary = summarize_definition(&node, table.name);
+            if is_table_definition && let Some(name) = name_node {
+                if is_outline {
+                    node_summaries.insert(byte_range, summary.clone());
+                }
+                facts.definitions.push(Definition {
+                    line,
+                    end_line: summary.end_line,
+                    name: name.text().to_string(),
+                    kind: kind.to_string(),
+                    scope: if is_in_member_body {
+                        DefinitionScope::Member
+                    } else {
+                        DefinitionScope::TopLevel
+                    },
+                    has_assertion: summary.has_assertion,
+                    body_hash: summary.body_hash,
+                    called_names: summary.called_names,
+                });
+            } else {
+                node_summaries.insert(byte_range, summary);
+            }
         }
         if node.is_leaf() && kinds::is_code_name(&kind) {
             facts.code_names.push(NameAt {
                 line,
                 name: node.text().to_string(),
             });
-        }
-        let name_line = node.field("name").map(|name| name.start_pos().line());
-        if let Some(name_line) = name_line {
-            name_lines.insert((range.start, range.end), name_line);
         }
         if let Some((rule, name, callee_text)) = table
             .test_names
@@ -1019,8 +1058,11 @@ fn collect_tree_facts(
             let is_skipped = is_test_skipped(&node, rule, &callee_text, &called_names, table.name);
             let has_assertion = body_assertion || has_should_panic_marker(&node, rule);
             let tags = collect_test_tags(&node, read_rule_marker_kinds(rule));
+            let test_line = node
+                .field("name")
+                .map_or(line, |name_field| name_field.start_pos().line());
             facts.tests.push(TestFact {
-                line: name_line.unwrap_or(line),
+                line: test_line,
                 end_line,
                 name,
                 is_skipped,
@@ -1031,11 +1073,14 @@ fn collect_tree_facts(
             });
         }
         let starts_member_body = table.member_body_kinds.contains(&kind.as_ref());
+        let next_inline_module_depth =
+            inline_module_depth + usize::from(kind.as_ref() == INLINE_MODULE_KIND);
         pending.extend(node.children().map(|child| {
             (
                 child,
                 is_in_import || starts_import,
                 is_in_member_body || starts_member_body,
+                next_inline_module_depth,
             )
         }));
     }
@@ -1170,15 +1215,192 @@ fn find_test_name(
                 return None;
             }
             let callee = node.field("function").or_else(|| node.child(0))?;
+            let callee_text = callee.text();
+            if !callee_text.ends_with(callee_suffix) {
+                return None;
+            }
             let is_in_test = node.ancestors().any(|ancestor| {
                 function_kinds.contains(&ancestor.kind().as_ref())
                     && read_name(&ancestor).is_some_and(|name| name.starts_with(function_prefix))
             });
-            if callee.text().ends_with(callee_suffix) && is_in_test {
-                read_call_title(node).map(|title| (title, callee.text().to_string()))
+            if is_in_test {
+                read_call_title(node).map(|title| (title, callee_text.into_owned()))
             } else {
                 None
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn node_summaries_only_cover_outline_ranges() {
+        let reader = AstGrepReader::load().unwrap();
+        let parser_language = reader
+            .find_parser_language(Path::new("src/ledger.rs"))
+            .unwrap();
+        let mut source = String::from(
+            "struct Ledger {\n    balance: i64,\n}\n\nimpl Ledger {\n    fn record(&mut self, delta: i64) {\n        self.balance += delta;\n    }\n\n    fn verify_balance(&self) {\n        assert_eq!(self.balance, 10);\n        self.record(0);\n    }\n}\n\nfn run_many() {\n    let mut total = 0;\n",
+        );
+        for index in 0..60 {
+            source.push_str(&format!("    total += compute_step({index});\n"));
+        }
+        source.push_str("    let _ = total;\n}\n");
+
+        let root =
+            AstGrep::<StrDoc<SupportLang>>::try_new(&source, parser_language.language).unwrap();
+        let top = root.root();
+        let outline_items: Vec<OutlineItem<'_>> = parser_language
+            .outline
+            .extract(top.clone())
+            .filter(|item| !item.is_import)
+            .collect();
+        let outline_ranges = collect_outline_ranges(&outline_items);
+        assert_eq!(outline_ranges.len(), 6);
+
+        let mut tree_facts = FileFacts::default();
+        let (name_lines, node_summaries) = collect_tree_facts(
+            &top,
+            parser_language.table,
+            false,
+            &outline_ranges,
+            &mut tree_facts,
+        );
+        assert_eq!(node_summaries.len(), outline_ranges.len());
+        assert!(name_lines.len() <= outline_ranges.len());
+        assert!(
+            node_summaries
+                .keys()
+                .all(|key| outline_ranges.contains(key))
+        );
+        assert!(name_lines.keys().all(|key| outline_ranges.contains(key)));
+
+        let facts = reader
+            .read_facts(Path::new("src/ledger.rs"), &source)
+            .unwrap();
+        let ledger_struct = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "Ledger" && definition.kind == "struct")
+            .unwrap();
+        assert_ne!(ledger_struct.body_hash, 0);
+        let balance_field = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "balance")
+            .unwrap();
+        assert_ne!(balance_field.body_hash, 0);
+        let ledger_impl = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "Ledger" && definition.kind == "impl")
+            .unwrap();
+        assert_ne!(ledger_impl.body_hash, 0);
+        let verify_balance = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "verify_balance")
+            .unwrap();
+        assert!(verify_balance.has_assertion);
+        assert_ne!(verify_balance.body_hash, 0);
+        assert!(verify_balance.end_line > verify_balance.line);
+        assert!(
+            verify_balance
+                .called_names
+                .iter()
+                .any(|name| name == "record")
+        );
+
+        let record = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "record")
+            .unwrap();
+        assert!(!record.has_assertion);
+        assert_ne!(record.body_hash, 0);
+
+        let run_many = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "run_many")
+            .unwrap();
+        assert!(
+            run_many
+                .called_names
+                .iter()
+                .any(|name| name == "compute_step")
+        );
+    }
+
+    #[test]
+    fn definition_kinds_summarize_without_populating_node_summaries() {
+        let reader = AstGrepReader::load().unwrap();
+        let parser_language = reader
+            .find_parser_language(Path::new("lib/ledger.dart"))
+            .unwrap();
+        let source = "class Ledger {\n  final int amount = 0;\n  int readAmount() {\n    return amount;\n  }\n}\n\nvoid verifyTotal(int amount) {\n  expect(amount, 1);\n}\n\nint computeTotal(int x) {\n  return addFee(x);\n}\n";
+        let root =
+            AstGrep::<StrDoc<SupportLang>>::try_new(source, parser_language.language).unwrap();
+        let top = root.root();
+        let outline_items: Vec<OutlineItem<'_>> = parser_language
+            .outline
+            .extract(top.clone())
+            .filter(|item| !item.is_import)
+            .collect();
+        assert!(outline_items.is_empty());
+        let outline_ranges = collect_outline_ranges(&outline_items);
+        assert!(outline_ranges.is_empty());
+
+        let mut facts = FileFacts::default();
+        let (name_lines, node_summaries) = collect_tree_facts(
+            &top,
+            parser_language.table,
+            false,
+            &outline_ranges,
+            &mut facts,
+        );
+        assert!(node_summaries.is_empty());
+        assert!(name_lines.is_empty());
+
+        let verify_total = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "verifyTotal")
+            .unwrap();
+        assert!(verify_total.has_assertion);
+        assert_ne!(verify_total.body_hash, 0);
+        assert!(verify_total.end_line > verify_total.line);
+
+        let compute_total = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "computeTotal")
+            .unwrap();
+        assert!(!compute_total.has_assertion);
+        assert_ne!(compute_total.body_hash, 0);
+        assert!(
+            compute_total
+                .called_names
+                .iter()
+                .any(|name| name == "addFee")
+        );
+        let ledger = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "Ledger")
+            .unwrap();
+        assert_ne!(ledger.body_hash, 0);
+        assert!(ledger.end_line > ledger.line);
+        let read_amount = facts
+            .definitions
+            .iter()
+            .find(|definition| definition.name == "readAmount")
+            .unwrap();
+        assert_eq!(read_amount.scope, DefinitionScope::Member);
+        assert_ne!(read_amount.body_hash, 0);
     }
 }

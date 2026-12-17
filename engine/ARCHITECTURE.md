@@ -472,7 +472,7 @@ Decided but unimplemented (details in [docs/backlogs/](docs/backlogs/)):
 - bake calling `vg trace places` when it writes a spec ([backlog 0021](docs/backlogs/0021-bake-specifier-calls-vg-trace-places.md)).
 - bake exporting `work` from task files and passing the test report to `vg verify` ([backlog 0022](docs/backlogs/0022-bake-exports-work-and-passes-the-test-report.md)).
 - What decisions 0075 and 0076 left open: a release, work records only of verified commits, relations kept by a method call ([backlog 0023](docs/backlogs/0023-what-intent-reach-left-open.md)).
-- Follow-up improvements to 2-track invariant verification ([0083](docs/decisions/0083-non-intrusive-invariant-verification-and-two-track-proof.md)): linear-time AST summary extraction, transitive `target_hash` / `--plan` impact, cross-file test helpers, transitive `forbid_link` / `#[cfg(test)]` handling, and JUnit `--test-report` freshness ([backlogs 0024–0028](docs/backlogs/)).
+- Follow-up improvements to 2-track invariant verification ([0083](docs/decisions/0083-non-intrusive-invariant-verification-and-two-track-proof.md)): transitive `target_hash` / `--plan` impact, cross-file test helpers, transitive `forbid_link` / `#[cfg(test)]` handling, and JUnit `--test-report` freshness ([backlogs 0025–0028](docs/backlogs/)).
 - Fuzzy matching of Intent design relations to similar term names (currently reported `unchecked`).
 - Imports made by macros and dynamic calls in `vg verify` (method calls and trait implementations are covered by Tier 2 optional `.scip`; the concept map `.vg/ontology/concepts` is written by hand; generating it was decided against).
 - Extracting facts from Vault pages (decided against, not postponed; [0044](docs/decisions/0044-vault-pages-are-nodes-in-the-cache.md)).

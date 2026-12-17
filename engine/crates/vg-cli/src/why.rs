@@ -4,8 +4,7 @@ use anyhow::Context as _;
 use vg_model::{GateSection, IndexedAcceptanceCriterion, MemorySection};
 use vg_store::Store;
 use vg_verify::{
-    AstGrepReader, CodeReader, QueryContext, QueryIntentItem, QueryResult,
-    list_enclosing_definitions, query_graph,
+    CodeReader, QueryContext, QueryIntentItem, QueryResult, list_enclosing_definitions, query_graph,
 };
 
 use crate::gitflow::run_git;
@@ -113,7 +112,7 @@ fn load_compiled_graph_read_only(store: &Store) -> anyhow::Result<(GateSection, 
 }
 
 fn list_the_definitions(path: &str, source: &str, line: usize) -> Vec<String> {
-    let Some(facts) = AstGrepReader::load()
+    let Some(facts) = crate::code_reader::load_code_reader()
         .ok()
         .and_then(|reader| reader.read_facts(Path::new(path), source).ok())
     else {
