@@ -1,0 +1,816 @@
+{
+  "format": 1,
+  "spec": "2026-12-17-linear-time-ast-grep-reader",
+  "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+  "blocks": [
+    {
+      "id": "D1",
+      "kind": "D",
+      "title": "outline.extract 선행 추출",
+      "text": "read_facts에서 collect_tree_facts 호출 전에 outline.extract(top.clone()).filter(!is_import).collect()를 실행하고 collect_outline_ranges로 OutlineRanges = HashSet<(usize, usize)>를 만든다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 170,
+      "hash": "39965f79",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 170
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs",
+          "line": 170
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "kind": "D",
+      "title": "요약 및 name_lines 스코프 제한",
+      "text": "collect_tree_facts에서 node.field(\"name\"), name_lines, summarize_definition을 outline_ranges 또는 table.definition_kinds 노드에만 적용한다. summary.clone()은 is_outline && is_table_definition && name_node.is_some()일 때만 하고, TestFact.line은 테스트 규칙이 매칭된 노드에서만 지연 계산한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 171,
+      "hash": "7f6fd6b0",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 171
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs",
+          "line": 171
+        },
+        {
+          "name": "basis",
+          "value": "D1",
+          "line": 171
+        }
+      ]
+    },
+    {
+      "id": "D3",
+      "kind": "D",
+      "title": "read_text_without_comments 빠른 경로",
+      "text": "comments.is_empty()이면 kept 버퍼를 할당·복사하지 않고 kinds::join_words(&text)를 즉시 반환한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 172,
+      "hash": "7018486a",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 172
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs",
+          "line": 172
+        }
+      ]
+    },
+    {
+      "id": "D4",
+      "kind": "D",
+      "title": "SubtestCall 단축 평가",
+      "text": "find_test_name의 TestNameRule::SubtestCall 분기에서 node.ancestors() 순회 전에 callee_text.ends_with(callee_suffix)를 먼저 확인한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 173,
+      "hash": "afdb9ceb",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 173
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs",
+          "line": 173
+        }
+      ]
+    },
+    {
+      "id": "D5",
+      "kind": "D",
+      "title": "vg why 캐시된 리더 재사용",
+      "text": "why.rs의 list_the_definitions에서 AstGrepReader::load() 대신 crate::code_reader::load_code_reader()를 사용해 스레드 로컬 캐시를 재사용한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 174,
+      "hash": "6f77d73f",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 174
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-cli/src/why.rs",
+          "line": 174
+        }
+      ]
+    },
+    {
+      "id": "D6",
+      "kind": "D",
+      "title": "문서·백로그 동기화",
+      "text": "구현 완료 시 백로그 0024 문서(함수명 참조, 상태 Done), engine/docs/backlogs/README.md의 0024 상태(Done), engine/ARCHITECTURE.md 475행의 Not built yet 목록([backlogs 0025–0028])을 함께 갱신한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 175,
+      "hash": "0688df52",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 175
+        }
+      ]
+    },
+    {
+      "id": "I1",
+      "kind": "I",
+      "title": "조건부 요약 실행",
+      "text": "summarize_definition은 (range.start, range.end)가 outline_ranges에 포함되거나, table.definition_kinds에 속하면서 node.field(\"name\").is_some()인 노드에서만 호출된다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 147,
+      "hash": "83834393",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 147
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs",
+          "line": 147
+        },
+        {
+          "name": "basis",
+          "value": "D2",
+          "line": 147
+        }
+      ]
+    },
+    {
+      "id": "I2",
+      "kind": "I",
+      "title": "맵 크기 상한",
+      "text": "node_summaries와 name_lines의 키 집합은 항상 outline_ranges의 부분집합이다(node_summaries.len() <= outline_ranges.len(), name_lines.len() <= outline_ranges.len()).",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 148,
+      "hash": "f6e94da8",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 148
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs",
+          "line": 148
+        },
+        {
+          "name": "basis",
+          "value": "D2",
+          "line": 148
+        }
+      ]
+    },
+    {
+      "id": "I3",
+      "kind": "I",
+      "title": "출력 비트 단위 동등성",
+      "text": "컴파일된 9개 언어(Rust, TypeScript, TSX, JavaScript, Python, Go, Java, YAML, Dart) 모두에서 FileFacts(definitions의 line, end_line, name, kind, scope, has_assertion, body_hash, called_names와 links, reexports, code_names, tests, has_syntax_error)가 변경 전과 비트 단위로 동일하다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 149,
+      "hash": "656be16a",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 149
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs",
+          "line": 149
+        }
+      ]
+    },
+    {
+      "id": "I4",
+      "kind": "I",
+      "title": "선형 복잡도 보장",
+      "text": "ast-grep-outline의 CombinedExtractors::extract는 Prune 순회로 최상위 항목과 직속 멤버만 추출(중첩 깊이 ≤ 2)하고 table.definition_kinds(Dart/Go)는 로컬 정의 중첩 깊이(실제 코드에서 대개 ≤ 2인 상수 깊이)에만 비례하므로, 각 AST 노드는 상수 회수만 summarize_definition에 방문되어 전체 시간·메모리가 O(N)으로 유지된다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 150,
+      "hash": "69bd636b",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 150
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs",
+          "line": 150
+        },
+        {
+          "name": "basis",
+          "value": "I1, I2",
+          "line": 150
+        }
+      ]
+    },
+    {
+      "id": "I5",
+      "kind": "I",
+      "title": "저장소 코드 규칙 준수",
+      "text": "vg-verify는 모델을 호출하지 않으며, 라이브러리 크레이트에 unwrap/expect/panic!/unsafe를 두지 않고, Rust 코드·테스트에 주석과 금지 접미사·약어(Manager, Helper, Util, Data, Info, cfg, ctx)를 쓰지 않으며, cargo xtask ci가 통과한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 151,
+      "hash": "2206bace",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 151
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "kind": "A",
+      "title": "node_summaries_only_cover_outline_ranges",
+      "text": "ast_grep.rs 단위 테스트에서 다수의 문장·표현식을 가진 Rust 파일 파싱 시 node_summaries.len() == outline_ranges.len() 및 name_lines.len() <= outline_ranges.len()이 성립하고, 정의의 end_line, has_assertion, body_hash != 0, called_names가 정확하다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 200,
+      "hash": "f44057d0",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 200
+        },
+        {
+          "name": "covers",
+          "value": "I1, I2",
+          "line": 200
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs#node_summaries_only_cover_outline_ranges",
+          "line": 200
+        },
+        {
+          "name": "evidence",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs: node_summaries_only_cover_outline_ranges",
+          "line": 200
+        }
+      ]
+    },
+    {
+      "id": "A2",
+      "kind": "A",
+      "title": "definition_kinds_summarize_without_populating_node_summaries",
+      "text": "ast_grep.rs 단위 테스트에서 Dart(function_signature + function_body, 클래스 멤버 포함) 파일 파싱 시 node_summaries.is_empty()이면서 facts.definitions의 요약 필드가 모두 정확하다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 201,
+      "hash": "b134330f",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 201
+        },
+        {
+          "name": "covers",
+          "value": "I1, I2, I3",
+          "line": 201
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs#definition_kinds_summarize_without_populating_node_summaries",
+          "line": 201
+        },
+        {
+          "name": "evidence",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs: definition_kinds_summarize_without_populating_node_summaries",
+          "line": 201
+        }
+      ]
+    },
+    {
+      "id": "A3",
+      "kind": "A",
+      "title": "다언어 요약 정확성",
+      "text": "Rust, TS, TSX, JS, Python, Go, Java, Dart 테스트에서 end_line, has_assertion, body_hash(주석 추가/제거 시 불변, 본문 수정 시 변경), called_names, Go struct/type_spec/type_alias/t.Run 서브테스트, 동일 바이트 범위 단일 함수, 멀티라인 시그니처 name_lines 추출이 모두 통과한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 202,
+      "hash": "88ef066a",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 202
+        },
+        {
+          "name": "covers",
+          "value": "I3",
+          "line": 202
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/tests/code_facts.rs#definition_summaries_stay_accurate_across_languages",
+          "line": 202
+        },
+        {
+          "name": "evidence",
+          "value": "engine/crates/vg-verify/tests/code_facts.rs: definition_summaries_stay_accurate_across_languages",
+          "line": 202
+        }
+      ]
+    },
+    {
+      "id": "A4",
+      "kind": "A",
+      "title": "대형 파일 통합 테스트",
+      "text": "tests/code_facts.rs의 2,500줄 이상 대형 Rust 파일 통합 테스트가 모든 정의와 요약 필드를 정확히 추출하며, tests/code_facts 전체 실행 시간이 기준선(11.37s) 대비 크게 단축된다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 203,
+      "hash": "38ef1ebb",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 203
+        },
+        {
+          "name": "covers",
+          "value": "I4",
+          "line": 203
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/tests/code_facts.rs#large_rust_file_extracts_definitions_and_summaries",
+          "line": 203
+        },
+        {
+          "name": "evidence",
+          "value": "engine/crates/vg-verify/tests/code_facts.rs: large_rust_file_extracts_definitions_and_summaries",
+          "line": 203
+        }
+      ]
+    },
+    {
+      "id": "A5",
+      "kind": "A",
+      "title": "소비 경로 회귀 없음",
+      "text": "vg-cli 통합 테스트(why, hooks, verify_invariants, verify_trace_drift)와 vg-verify의 invariant_evidence, trace_drift, code_facts가 모두 통과한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 204,
+      "hash": "7de83cbe",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 204
+        },
+        {
+          "name": "covers",
+          "value": "I3, D5",
+          "line": 204
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/tests/code_facts.rs#golden_facts_match_each_example",
+          "line": 204
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/tests/invariant_evidence.rs#tier_one_reachability_checks_target_implementation_and_flags_fake_tests",
+          "line": 204
+        },
+        {
+          "name": "check",
+          "value": "engine/crates/vg-verify/tests/trace_drift.rs#target_hash_keeps_comment_and_whitespace_edits_alive_and_detects_body_drift",
+          "line": 204
+        },
+        {
+          "name": "evidence",
+          "value": "engine/crates/vg-verify/tests/code_facts.rs: golden_facts_match_each_example; engine/crates/vg-verify/tests/invariant_evidence.rs: tier_one_reachability_checks_target_implementation_and_flags_fake_tests; engine/crates/vg-verify/tests/trace_drift.rs: target_hash_keeps_comment_and_whitespace_edits_alive_and_detects_body_drift",
+          "line": 204
+        }
+      ]
+    },
+    {
+      "id": "A6",
+      "kind": "A",
+      "title": "cargo xtask ci 통과 및 문서 동기화",
+      "text": "cd engine && cargo xtask ci가 모든 검사(주석, 네이밍, fmt, clippy, workspace test, self vg verify, license, schema)를 통과하고 백로그 0024 및 ARCHITECTURE.md가 동기화된다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 205,
+      "hash": "8acae243",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 205
+        },
+        {
+          "name": "covers",
+          "value": "I5, D6",
+          "line": 205
+        },
+        {
+          "name": "check",
+          "value": "engine/xtask/src/comments.rs#code_without_comments_passes",
+          "line": 205
+        },
+        {
+          "name": "check",
+          "value": "engine/xtask/src/names.rs#names_that_say_what_the_thing_is_pass",
+          "line": 205
+        },
+        {
+          "name": "evidence",
+          "value": "engine/xtask/src/comments.rs: code_without_comments_passes; engine/xtask/src/names.rs: names_that_say_what_the_thing_is_pass",
+          "line": 205
+        }
+      ]
+    },
+    {
+      "id": "F1",
+      "kind": "F",
+      "title": "동일 바이트 범위를 공유하는 부모/자식 노드",
+      "text": "부모 래퍼와 자식 노드가 같은 (start, end)를 공유해도 DFS 스택 순회 순서가 유지되고 두 노드 모두 outline_ranges.contains를 만족하므로 name_lines·node_summaries의 최종 덮어쓰기 결과가 기존과 동일하다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 181,
+      "hash": "1d87ef0c",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 181
+        }
+      ]
+    },
+    {
+      "id": "F2",
+      "kind": "F",
+      "title": "outline 규칙이 없는 언어(Dart, YAML)",
+      "text": "Dart는 outline_items가 비어 outline_ranges도 비지만 table.definition_kinds 13종에 대해 is_table_definition && name_node.is_some() 경로가 실행된다. function_signature + 형제 function_body 결합 처리는 기존과 동일하며 node_summaries에는 불필요한 항목을 넣지 않는다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 182,
+      "hash": "c4ad65ed",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 182
+        }
+      ]
+    },
+    {
+      "id": "F3",
+      "kind": "F",
+      "title": "outline_ranges와 definition_kinds 병행(Go type_spec/type_alias)",
+      "text": "Go에서 ast-grep-outline은 type_declaration(kind: struct/interface)을, table.definition_kinds는 type_spec(kind: type_spec)을 서로 다른 바이트 범위와 kind로 추출하므로 facts.sort() 후에도 두 항목 모두 기존과 동일하게 유지된다. 동일 바이트 범위가 양쪽에 모두 매칭되더라도 node_summaries 삽입(summary.clone())과 facts.definitions 푸시가 모두 수행되도록 방어적으로 처리한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 183,
+      "hash": "fa659e7d",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 183
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "kind": "F",
+      "title": "구문 오류 및 마스킹 노드",
+      "text": "has_syntax_error == true인 파일이나 문자열/주석/문자 리터럴(kinds::is_masked) 분기는 변경되지 않아 기존 동작을 유지한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 184,
+      "hash": "7350a37b",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 184
+        }
+      ]
+    },
+    {
+      "id": "F5",
+      "kind": "F",
+      "title": "why.rs 반복 호출 및 파일 수정 후 재조회",
+      "text": "ParsedKey가 (언어, __init__.py 여부, 바이트 길이, 소스 해시)를 포함하므로 내용이 바뀌면 새 키로 재파싱된다. thread_local!이라 스레드 경합이 없고 read_facts 내부에서 RefCell borrow를 즉시 drop해 재진입 패닉이 없다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 185,
+      "hash": "d91f42fc",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 185
+        }
+      ]
+    },
+    {
+      "id": "F6",
+      "kind": "F",
+      "title": "수천 줄 대형 파일 및 거대 impl/클래스 블록",
+      "text": "impl 내부 메서드가 수백 개이거나 단일 함수 본문이 수천 줄이어도 문장/표현식/식별자 노드에서는 summarize_definition이 실행되지 않고 최상위·멤버 정의 노드에서만 실행되므로 전체 작업량이 O(N)에 비례한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 186,
+      "hash": "0859d05c",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 186
+        }
+      ]
+    },
+    {
+      "id": "R1",
+      "kind": "R",
+      "title": "ast-grep-outline 업그레이드 시 source_range 규약 변화",
+      "text": "향후 버전에서 entry.range.byte_offset이 node.range()와 달라지면 node_summaries 조회가 실패할 수 있다. 단위 테스트에서 node_summaries 매칭과 Definition의 end_line/has_assertion/body_hash/called_names를 직접 검증해 즉시 탐지한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 192,
+      "hash": "45758c58",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 192
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "kind": "R",
+      "title": "기존 골든 테스트의 요약 필드 미검증",
+      "text": "tests/code_facts.rs의 render_facts는 end_line, has_assertion, body_hash, called_names를 출력하지 않는다. 다언어 요약 필드 정확성 테스트를 별도로 추가해 회귀를 막는다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 193,
+      "hash": "9cb34de0",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 193
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "kind": "R",
+      "title": "디버그 CI 환경의 시간 측정 편차",
+      "text": "절대 실행 시간 단언은 CI 부하에 따라 flaky할 수 있다. 구조적 불변식 단언과 대형 파일 통합 테스트로 결정론적으로 검증하고, 벽시계 시간 비교는 성능 검증 리포트로 확인한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 194,
+      "hash": "200dc01d",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 194
+        }
+      ]
+    },
+    {
+      "id": "X1",
+      "kind": "X",
+      "title": "공개 타입 불변",
+      "text": "공개 CodeReader 트레이트 시그니처와 FileFacts, Definition, TestFact, Link, ReExport, NameAt 구조체 레이아웃은 변경하지 않는다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 53,
+      "hash": "3a2783af",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 53
+        }
+      ]
+    },
+    {
+      "id": "X2",
+      "kind": "X",
+      "title": "ast-grep-outline 불변",
+      "text": "ast-grep-outline 크레이트를 교체하거나 DEFAULT_OUTLINE_RULES YAML 규칙을 수정하지 않는다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 54,
+      "hash": "20bbe19a",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 54
+        }
+      ]
+    },
+    {
+      "id": "X3",
+      "kind": "X",
+      "title": "후속 백로그 제외",
+      "text": "백로그 0025(전이적 target_hash / --plan), 0026(파일 간 테스트 헬퍼), 0027(구조 검증 forbid_link 전이성 및 테스트 모듈 제외), 0028(JUnit 신선도 검사)은 본 스펙 범위에서 제외한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 55,
+      "hash": "bb2f2674",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 55
+        }
+      ]
+    },
+    {
+      "id": "O1",
+      "kind": "O",
+      "title": "D5를 0024 구현 PR에 포함할지",
+      "text": "D5(why.rs의 load_code_reader() 재사용)를 이번 Backlog 0024 구현에 함께 포함해 구현 완료했다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 211,
+      "hash": "93fb54a5",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 211
+        },
+        {
+          "name": "basis",
+          "value": "D5",
+          "line": 211
+        }
+      ]
+    },
+    {
+      "id": "M1",
+      "kind": "M",
+      "title": "ast_grep belongs to vg-verify",
+      "text": "AstGrepReader를 구현하는 ast_grep 모듈(code_facts/ast_grep.rs)은 vg-verify 크레이트에 속한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 159,
+      "hash": "80015641",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 159
+        },
+        {
+          "name": "from",
+          "value": "ast_grep",
+          "line": 159
+        },
+        {
+          "name": "rel",
+          "value": "belongs to",
+          "line": 159
+        },
+        {
+          "name": "to",
+          "value": "vg-verify",
+          "line": 159
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-verify/src/code_facts/ast_grep.rs",
+          "line": 159
+        },
+        {
+          "name": "basis",
+          "value": "D1",
+          "line": 159
+        }
+      ]
+    },
+    {
+      "id": "M2",
+      "kind": "M",
+      "title": "why belongs to vg-cli",
+      "text": "why 모듈(why.rs)은 vg-cli 크레이트에 속한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 164,
+      "hash": "13587541",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 164
+        },
+        {
+          "name": "from",
+          "value": "why",
+          "line": 164
+        },
+        {
+          "name": "rel",
+          "value": "belongs to",
+          "line": 164
+        },
+        {
+          "name": "to",
+          "value": "vg-cli",
+          "line": 164
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-cli/src/why.rs",
+          "line": 164
+        },
+        {
+          "name": "basis",
+          "value": "D5",
+          "line": 164
+        }
+      ]
+    },
+    {
+      "id": "M3",
+      "kind": "M",
+      "title": "why uses code_reader",
+      "text": "D5에 따라 why는 AstGrepReader::load() 대신 code_reader의 load_code_reader()(스레드 로컬 캐시)를 사용한다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 164,
+      "hash": "7e1dc874",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 164
+        },
+        {
+          "name": "from",
+          "value": "why",
+          "line": 164
+        },
+        {
+          "name": "rel",
+          "value": "uses",
+          "line": 164
+        },
+        {
+          "name": "to",
+          "value": "code_reader",
+          "line": 164
+        },
+        {
+          "name": "basis",
+          "value": "D5",
+          "line": 164
+        }
+      ]
+    },
+    {
+      "id": "M4",
+      "kind": "M",
+      "title": "code_reader uses ast_grep",
+      "text": "code_reader는 ast_grep의 AstGrepReader로 FileFacts를 읽는다.",
+      "file": "docs/specs/2026-12-17-linear-time-ast-grep-reader/spec.md",
+      "line": 164,
+      "hash": "d11bfc80",
+      "fields": [
+        {
+          "name": "by",
+          "value": "사람",
+          "line": 164
+        },
+        {
+          "name": "from",
+          "value": "code_reader",
+          "line": 164
+        },
+        {
+          "name": "rel",
+          "value": "uses",
+          "line": 164
+        },
+        {
+          "name": "to",
+          "value": "ast_grep",
+          "line": 164
+        },
+        {
+          "name": "at",
+          "value": "engine/crates/vg-cli/src/code_reader.rs",
+          "line": 164
+        }
+      ]
+    }
+  ]
+}
