@@ -1438,3 +1438,330 @@ fn list_impacted_tests_with_options_ignores_unrelated_unimported_symbols_matchin
     );
     assert!(planned.is_empty(), "{planned:?}");
 }
+
+#[test]
+fn cross_file_test_helpers_propagate_assertions_and_reachability_in_rust_and_ts() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let files = HandFiles::default()
+        .with(
+            "Cargo.toml",
+            "[package]\nname = \"shop\"\nversion = \"0.1.0\"\n",
+        )
+        .with("src/lib.rs", "pub mod refund;\n")
+        .with(
+            "src/refund.rs",
+            "pub fn process_refund(amount: u64) -> bool { amount <= 100 }\n",
+        )
+        .with(
+            "tests/common/mod.rs",
+            "use shop::refund::process_refund;\npub fn verify_refund_cap(limit: u64) {\n    assert!(process_refund(limit));\n}\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "mod common;\n#[test]\nfn delegates_to_common_module() {\n    common::verify_refund_cap(50);\n}\n",
+        )
+        .with(
+            "src/ledger.ts",
+            "export function postEntry(amount: number): number { return amount; }\n",
+        )
+        .with(
+            "tests/test_utils.ts",
+            "import { postEntry } from '../src/ledger';\nexport function checkEntry(n: number) {\n  expect(postEntry(n)).toBe(n);\n}\n",
+        )
+        .with(
+            "tests/ledger.test.ts",
+            "import { checkEntry } from './test_utils';\ntest('delegates to ts helper', () => {\n  checkEntry(10);\n});\n",
+        );
+    let project_files: Vec<String> = files.files.keys().cloned().collect();
+
+    let mut rust_inv = make_invariant(REFUND_SPEC, "I1");
+    rust_inv.places = vec![String::from("src/refund.rs#process_refund")];
+    let rust_acc = make_acceptance(
+        REFUND_SPEC,
+        "A1",
+        &["I1"],
+        &["tests/refund.rs#delegates_to_common_module"],
+        None,
+    );
+
+    let mut ts_inv = make_invariant(REFUND_SPEC, "I2");
+    ts_inv.places = vec![String::from("src/ledger.ts#postEntry")];
+    let ts_acc = make_acceptance(
+        REFUND_SPEC,
+        "A2",
+        &["I2"],
+        &["tests/ledger.test.ts#delegates to ts helper"],
+        None,
+    );
+
+    let layer = make_layer(vec![rust_inv, rust_acc, ts_inv, ts_acc]);
+    let findings = check_invariants_with_options(
+        &layer,
+        Some(&project_files),
+        &reader,
+        |p| files.read(p),
+        None,
+        COMMIT,
+        None,
+        &[],
+    );
+    assert_eq!(findings.len(), 2, "{findings:?}");
+    assert_eq!(
+        findings[0].verdict,
+        IntentVerdict::Convergence,
+        "{findings:?}"
+    );
+    assert_eq!(
+        findings[1].verdict,
+        IntentVerdict::Convergence,
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn scoped_tier_one_rejects_unrelated_same_named_calls_and_unused_file_imports() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let files = HandFiles::default()
+        .with(
+            "Cargo.toml",
+            "[package]\nname = \"shop\"\nversion = \"0.1.0\"\n",
+        )
+        .with("src/lib.rs", "pub mod refund;\npub mod decoy;\n")
+        .with(
+            "src/refund.rs",
+            "pub struct RefundLimit { pub max: u64 }\npub fn check() -> bool { true }\n",
+        )
+        .with(
+            "src/decoy.rs",
+            "pub struct Decoy;\nimpl Decoy { pub fn check(&self) -> bool { true } }\n",
+        )
+        .with(
+            "tests/refund.rs",
+            "use shop::refund::RefundLimit;\nuse shop::decoy::Decoy;\n#[test]\nfn fake_with_unrelated_symbol() {\n    let _limit = RefundLimit { max: 100 };\n    assert!(Decoy.check());\n}\n#[test]\nfn unused_import_in_same_file() {\n    assert!(Decoy.check());\n}\n",
+        );
+    let project_files: Vec<String> = files.files.keys().cloned().collect();
+
+    let mut symbol_inv = make_invariant(REFUND_SPEC, "I1");
+    symbol_inv.places = vec![String::from("src/refund.rs#check")];
+    let symbol_acc = make_acceptance(
+        REFUND_SPEC,
+        "A1",
+        &["I1"],
+        &["tests/refund.rs#fake_with_unrelated_symbol"],
+        None,
+    );
+
+    let mut file_inv = make_invariant(REFUND_SPEC, "I2");
+    file_inv.places = vec![String::from("src/refund.rs")];
+    let file_acc = make_acceptance(
+        REFUND_SPEC,
+        "A2",
+        &["I2"],
+        &["tests/refund.rs#unused_import_in_same_file"],
+        None,
+    );
+
+    let layer = make_layer(vec![symbol_inv, symbol_acc, file_inv, file_acc]);
+    let findings = check_invariants_with_options(
+        &layer,
+        Some(&project_files),
+        &reader,
+        |p| files.read(p),
+        None,
+        COMMIT,
+        None,
+        &[],
+    );
+    assert_eq!(findings.len(), 2, "{findings:?}");
+    assert_eq!(
+        findings[0].verdict,
+        IntentVerdict::Unchecked,
+        "{findings:?}"
+    );
+    assert_eq!(
+        findings[1].verdict,
+        IntentVerdict::Unchecked,
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn transitive_forbid_link_catches_indirect_and_reexport_chains_and_ast_forbid_skips_test_modules() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let files = HandFiles::default()
+        .with(
+            "Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .with(
+            "src/lib.rs",
+            "pub mod verify;\npub mod middle;\npub mod bridge;\npub mod build;\npub mod cycle_a;\npub mod cycle_b;\n",
+        )
+        .with(
+            "src/verify/gate.rs",
+            "use crate::middle::forward;\npub fn check(x: Option<i32>) -> i32 {\n    forward();\n    x.unwrap_or(0)\n}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn allows_unwrap_in_unit_tests() {\n        let value = Some(1).unwrap();\n        assert_eq!(value, 1);\n    }\n}\n#[cfg(all(test, unix))]\nmod unix_tests {\n    #[test]\n    fn also_skipped() {\n        let _ = Some(2).unwrap();\n    }\n}\n",
+        )
+        .with("src/middle.rs", "pub use crate::bridge::touch;\npub fn forward() { touch(); }\n")
+        .with("src/bridge.rs", "use crate::build::builder;\npub fn touch() { builder(); }\n")
+        .with("src/build/mod.rs", "pub fn builder() {}\n")
+        .with("src/cycle_a.rs", "use crate::cycle_b::ping;\npub fn start() { ping(); }\n")
+        .with("src/cycle_b.rs", "use crate::cycle_a::start;\npub fn ping() {}\n");
+    let project_files: Vec<String> = files.files.keys().cloned().collect();
+
+    let mut forbid_chain = make_invariant(REFUND_SPEC, "I1");
+    forbid_chain.verifies = vec![String::from("forbid_link: src/verify -> src/build")];
+
+    let mut forbid_cycle = make_invariant(REFUND_SPEC, "I2");
+    forbid_cycle.verifies = vec![String::from("forbid_link: src/cycle_a.rs -> src/build")];
+
+    let mut ast_forbid_clean = make_invariant(REFUND_SPEC, "I3");
+    ast_forbid_clean.places = vec![String::from("src/verify/")];
+    ast_forbid_clean.verifies = vec![String::from("ast_forbid: $X.unwrap()")];
+
+    let layer = make_layer(vec![forbid_chain, forbid_cycle, ast_forbid_clean]);
+    let findings = check_structural_invariants(
+        &layer,
+        &ConceptMap::default(),
+        Some(&project_files),
+        &reader,
+        &|p| files.read(p),
+        None,
+        COMMIT,
+    );
+    assert_eq!(findings.len(), 3, "{findings:?}");
+    let by_block = |block: &str| findings.iter().find(|f| f.block == block).unwrap();
+    assert_eq!(by_block("I1").verdict, IntentVerdict::InvariantViolation);
+    assert!(
+        by_block("I1").evidence.contains("via "),
+        "{:?}",
+        by_block("I1")
+    );
+    assert_eq!(by_block("I2").verdict, IntentVerdict::Convergence);
+    assert_eq!(by_block("I3").verdict, IntentVerdict::Convergence);
+
+    let prod_files = HandFiles::default().with(
+        "src/verify/gate.rs",
+        "#[cfg(not(test))]\npub fn unsafe_prod(x: Option<i32>) -> i32 { x.unwrap() }\n",
+    );
+    let prod_list: Vec<String> = prod_files.files.keys().cloned().collect();
+    let mut prod_rule = make_invariant(REFUND_SPEC, "I4");
+    prod_rule.places = vec![String::from("src/verify/")];
+    prod_rule.verifies = vec![String::from("ast_forbid: $X.unwrap()")];
+    let prod_findings = check_structural_invariants(
+        &make_layer(vec![prod_rule]),
+        &ConceptMap::default(),
+        Some(&prod_list),
+        &reader,
+        &|p| prod_files.read(p),
+        None,
+        COMMIT,
+    );
+    assert_eq!(prod_findings[0].verdict, IntentVerdict::InvariantViolation);
+}
+
+#[test]
+fn vg_verify_manifest_never_depends_on_build_or_reason() {
+    let manifest = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
+        .expect("read vg-verify Cargo.toml");
+    assert!(!manifest.contains("vg-build"), "{manifest}");
+    assert!(!manifest.contains("vg-reason"), "{manifest}");
+}
+
+#[test]
+fn ast_forbid_skips_file_level_test_configuration_and_checks_any_configuration() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let files = HandFiles::default()
+        .with(
+            "src/tests_only.rs",
+            "#![cfg(test)]\npub fn allow_in_test_file() {\n    let _ = Some(1).unwrap();\n}\n",
+        )
+        .with(
+            "src/bench_and_test.rs",
+            "#[cfg(any(test, feature = \"bench\"))]\npub fn catch_in_bench() {\n    let _ = Some(2).unwrap();\n}\n",
+        );
+    let list_only = vec![String::from("src/tests_only.rs")];
+    let mut skip_rule = make_invariant(REFUND_SPEC, "I1");
+    skip_rule.places = vec![String::from("src/tests_only.rs")];
+    skip_rule.verifies = vec![String::from("ast_forbid: $X.unwrap()")];
+    let skip_findings = check_structural_invariants(
+        &make_layer(vec![skip_rule]),
+        &ConceptMap::default(),
+        Some(&list_only),
+        &reader,
+        &|p| files.read(p),
+        None,
+        COMMIT,
+    );
+    assert_eq!(
+        skip_findings[0].verdict,
+        IntentVerdict::Convergence,
+        "{skip_findings:?}"
+    );
+
+    let list_bench = vec![String::from("src/bench_and_test.rs")];
+    let mut bench_rule = make_invariant(REFUND_SPEC, "I2");
+    bench_rule.places = vec![String::from("src/bench_and_test.rs")];
+    bench_rule.verifies = vec![String::from("ast_forbid: $X.unwrap()")];
+    let bench_findings = check_structural_invariants(
+        &make_layer(vec![bench_rule]),
+        &ConceptMap::default(),
+        Some(&list_bench),
+        &reader,
+        &|p| files.read(p),
+        None,
+        COMMIT,
+    );
+    assert_eq!(
+        bench_findings[0].verdict,
+        IntentVerdict::InvariantViolation,
+        "{bench_findings:?}"
+    );
+}
+
+#[test]
+fn rust_self_alias_and_commented_mod_resolve_cross_file_helpers() {
+    let reader = AstGrepReader::load().expect("outline rules load");
+    let files = HandFiles::default()
+        .with(
+            "Cargo.toml",
+            "[package]\nname = \"shop\"\nversion = \"0.1.0\"\n",
+        )
+        .with("src/lib.rs", "pub mod refund;\n")
+        .with(
+            "src/refund.rs",
+            "pub fn process_refund(amount: u64) -> bool { amount <= 100 }\n",
+        )
+        .with(
+            "tests/common/mod.rs",
+            "use shop::refund::process_refund;\npub fn verify_refund_cap(limit: u64) {\n    assert!(process_refund(limit));\n}\n",
+        )
+        .with(
+            "tests/mod_alias.rs",
+            "mod common; // shared assertions\nuse self::common::{self as common_mod};\n#[test]\nfn calls_self_alias() {\n    common_mod::verify_refund_cap(50);\n}\n",
+        );
+    let project_files: Vec<String> = files.files.keys().cloned().collect();
+    let mut inv = make_invariant(REFUND_SPEC, "I1");
+    inv.places = vec![String::from("src/refund.rs#process_refund")];
+    let acc = make_acceptance(
+        REFUND_SPEC,
+        "A1",
+        &["I1"],
+        &["tests/mod_alias.rs#calls_self_alias"],
+        None,
+    );
+    let findings = check_invariants_with_options(
+        &make_layer(vec![inv, acc]),
+        Some(&project_files),
+        &reader,
+        |p| files.read(p),
+        None,
+        COMMIT,
+        None,
+        &[],
+    );
+    assert_eq!(
+        findings[0].verdict,
+        IntentVerdict::Convergence,
+        "{findings:?}"
+    );
+}

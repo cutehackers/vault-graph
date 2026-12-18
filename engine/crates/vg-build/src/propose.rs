@@ -29,7 +29,7 @@ fn is_relative_inside_project(path: &Path) -> bool {
             .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
-fn verify_source_quote(
+pub(crate) fn verify_source_quote(
     project_dir: &Path,
     source_path: &str,
     quote: &str,

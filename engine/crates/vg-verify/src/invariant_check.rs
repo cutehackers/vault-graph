@@ -4,7 +4,7 @@ use std::path::Path;
 
 use vg_store::{IntentEntry, IntentLayer};
 
-use crate::code_facts::{CodeReader, FileFacts, TestFact};
+use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, Link, LinkKind, TestFact};
 use crate::import_resolve::{ImportResolver, Resolution};
 use crate::intent_check::{
     IntentFinding, IntentVerdict, ProjectReading, TargetHashScope, describe_intent_file,
@@ -18,6 +18,7 @@ use crate::test_report::{TestOutcome, TestReport};
 
 const MAX_REEXPORT_HOPS: usize = 8;
 const MAX_REEXPORT_VISITS: usize = 64;
+const SCRIPT_EXTENSIONS: &[&str] = &["ts", "tsx", "cts", "mts", "js", "jsx", "mjs", "cjs"];
 
 const MANUAL: &str = "수동:";
 const MAX_CANDIDATES: usize = 3;
@@ -1388,6 +1389,585 @@ where
     false
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ImportedBinding {
+    Wildcard,
+    Named { local: String, source: String },
+}
+
+fn read_file_extension(path: &str) -> &str {
+    path.rsplit('/')
+        .next()
+        .and_then(|name| name.rsplit_once('.'))
+        .map_or("", |(_, extension)| extension)
+}
+
+fn is_module_stem(name: &str, resolved_file: &str) -> bool {
+    if name.is_empty() || name == "*" || name == "default" {
+        return false;
+    }
+    [
+        format!("{name}.rs"),
+        format!("{name}/mod.rs"),
+        format!("{name}.py"),
+        format!("{name}/__init__.py"),
+    ]
+    .iter()
+    .any(|suffix| resolved_file == suffix || resolved_file.ends_with(&format!("/{suffix}")))
+}
+
+fn find_rust_alias(text: &str, raw_target: &str, last: &str, is_module: bool) -> Option<String> {
+    let tokens: Vec<&str> = text
+        .split(|c: char| c.is_whitespace() || matches!(c, '{' | '}' | ',' | ';' | '(' | ')'))
+        .filter(|part| !part.is_empty())
+        .collect();
+    let has_group = text.contains('{');
+    for (index, token) in tokens.iter().enumerate() {
+        let matches = *token == raw_target
+            || token.ends_with(&format!("::{last}"))
+            || (has_group && (*token == last || (is_module && *token == "self")));
+        if matches
+            && tokens.get(index + 1) == Some(&"as")
+            && let Some(alias) = tokens.get(index + 2)
+            && *alias != "_"
+        {
+            return Some((*alias).to_owned());
+        }
+    }
+    None
+}
+
+fn list_rust_bindings(text: &str, raw_target: &str, resolved_file: &str) -> Vec<ImportedBinding> {
+    let last = raw_target.rsplit("::").next().unwrap_or_default();
+    if last == "*" {
+        return vec![ImportedBinding::Wildcard];
+    }
+    if last.is_empty() {
+        return Vec::new();
+    }
+    let is_module = last == "self" || is_module_stem(last, resolved_file);
+    let local =
+        find_rust_alias(text, raw_target, last, is_module).unwrap_or_else(|| last.to_owned());
+    let source = if is_module {
+        String::from("*")
+    } else {
+        last.to_owned()
+    };
+    vec![ImportedBinding::Named { local, source }]
+}
+
+fn list_script_bindings(text: &str) -> Vec<ImportedBinding> {
+    let compact = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = compact.trim_end_matches(';').trim();
+    let Some((before_from, _)) = trimmed.rsplit_once(" from ") else {
+        if trimmed.contains("require(") || trimmed.contains("import(") {
+            return vec![ImportedBinding::Wildcard];
+        }
+        return Vec::new();
+    };
+    let before_from = before_from.trim();
+    if before_from.starts_with("export *") {
+        return vec![ImportedBinding::Wildcard];
+    }
+    let mut bindings = Vec::new();
+    if let Some(at) = before_from.find("* as ") {
+        let rest = &before_from[at + 5..];
+        let alias = rest
+            .split(|c: char| !is_name_char(c))
+            .next()
+            .unwrap_or_default();
+        if !alias.is_empty() {
+            bindings.push(ImportedBinding::Named {
+                local: alias.to_owned(),
+                source: String::from("*"),
+            });
+        }
+    }
+    if let (Some(open), Some(close)) = (before_from.find('{'), before_from.rfind('}'))
+        && open < close
+    {
+        for part in before_from[open + 1..close].split(',') {
+            let part = part.trim();
+            let part = part.strip_prefix("type ").unwrap_or(part).trim();
+            let (source, local) = match part.split_once(" as ") {
+                Some((orig, alias)) => (orig.trim(), alias.trim()),
+                None => (part, part),
+            };
+            if !source.is_empty() && !local.is_empty() {
+                bindings.push(ImportedBinding::Named {
+                    local: local.to_owned(),
+                    source: source.to_owned(),
+                });
+            }
+        }
+        let before_brace = before_from[..open].trim();
+        if let Some(rest) = before_brace.strip_prefix("import ") {
+            let rest = rest.trim();
+            let rest = rest.strip_prefix("type ").unwrap_or(rest).trim();
+            let rest = rest.trim_end_matches(',').trim();
+            if !rest.is_empty() && !rest.starts_with('*') {
+                bindings.push(ImportedBinding::Named {
+                    local: rest.to_owned(),
+                    source: String::from("default"),
+                });
+            }
+        }
+        return bindings;
+    }
+    if let Some(rest) = before_from.strip_prefix("import ") {
+        let rest = rest.trim();
+        let rest = rest.strip_prefix("type ").unwrap_or(rest).trim();
+        let first = rest.split(',').next().unwrap_or("").trim();
+        if !first.is_empty() && !first.starts_with('*') {
+            bindings.push(ImportedBinding::Named {
+                local: first.to_owned(),
+                source: String::from("default"),
+            });
+        }
+    }
+    bindings
+}
+
+fn list_python_bindings(text: &str, raw_target: &str, resolved_file: &str) -> Vec<ImportedBinding> {
+    let flat = text.replace(['(', ')', '\\'], " ");
+    let flat = flat.trim();
+    if let Some(rest) = flat.strip_prefix("from ") {
+        let Some((_, names)) = rest.split_once(" import ") else {
+            return Vec::new();
+        };
+        let last = raw_target.rsplit('.').next().unwrap_or_default();
+        let mut bindings = Vec::new();
+        for part in names.split(',') {
+            let part = part.trim();
+            if part == "*" {
+                bindings.push(ImportedBinding::Wildcard);
+                continue;
+            }
+            let (source, local) = match part.split_once(" as ") {
+                Some((orig, alias)) => (
+                    orig.split_whitespace().next().unwrap_or_default(),
+                    alias.split_whitespace().next().unwrap_or_default(),
+                ),
+                None => {
+                    let word = part.split_whitespace().next().unwrap_or_default();
+                    (word, word)
+                }
+            };
+            if source.is_empty() || local.is_empty() || (!last.is_empty() && source != last) {
+                continue;
+            }
+            let mapped = if is_module_stem(source, resolved_file) {
+                String::from("*")
+            } else {
+                source.to_owned()
+            };
+            bindings.push(ImportedBinding::Named {
+                local: local.to_owned(),
+                source: mapped,
+            });
+        }
+        return bindings;
+    }
+    if let Some(rest) = flat.strip_prefix("import ") {
+        let mut bindings = Vec::new();
+        for part in rest.split(',') {
+            let part = part.trim();
+            let (module_path, local) = match part.split_once(" as ") {
+                Some((orig, alias)) => (
+                    orig.split_whitespace().next().unwrap_or_default(),
+                    alias.split_whitespace().next().unwrap_or_default(),
+                ),
+                None => {
+                    let orig = part.split_whitespace().next().unwrap_or_default();
+                    let head = orig.split('.').next().unwrap_or_default();
+                    (orig, head)
+                }
+            };
+            if module_path == raw_target && !local.is_empty() {
+                bindings.push(ImportedBinding::Named {
+                    local: local.to_owned(),
+                    source: String::from("*"),
+                });
+            }
+        }
+        if !bindings.is_empty() {
+            return bindings;
+        }
+    }
+    Vec::new()
+}
+
+fn list_imported_bindings(
+    path: &str,
+    link: &Link,
+    raw_target: &str,
+    resolved_file: &str,
+) -> Vec<ImportedBinding> {
+    match read_file_extension(path) {
+        "rs" if link.kind == LinkKind::Import => {
+            list_rust_bindings(&link.text, raw_target, resolved_file)
+        }
+        extension if link.kind == LinkKind::Import && SCRIPT_EXTENSIONS.contains(&extension) => {
+            list_script_bindings(&link.text)
+        }
+        "py" | "pyi" if link.kind == LinkKind::Import => {
+            list_python_bindings(&link.text, raw_target, resolved_file)
+        }
+        _ => {
+            let symbols = list_imported_symbols(path, link, raw_target, resolved_file);
+            if symbols.is_empty() {
+                vec![ImportedBinding::Wildcard]
+            } else {
+                symbols
+                    .into_iter()
+                    .map(|symbol| {
+                        if symbol == "*" {
+                            ImportedBinding::Wildcard
+                        } else {
+                            ImportedBinding::Named {
+                                local: symbol.clone(),
+                                source: symbol,
+                            }
+                        }
+                    })
+                    .collect()
+            }
+        }
+    }
+}
+
+fn collect_rust_out_of_line_modules(source: &str) -> Vec<String> {
+    let mut modules = Vec::new();
+    for raw_line in source.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('#') {
+            continue;
+        }
+        let body = trimmed
+            .strip_prefix("pub ")
+            .map(str::trim_start)
+            .or_else(|| {
+                trimmed
+                    .strip_prefix("pub(")
+                    .and_then(|rest| rest.split_once(')').map(|(_, after)| after.trim_start()))
+            })
+            .unwrap_or(trimmed);
+        let Some(rest) = body.strip_prefix("mod ") else {
+            continue;
+        };
+        let Some((name_part, after_semi)) = rest.split_once(';') else {
+            continue;
+        };
+        let trailing = after_semi.trim();
+        if !trailing.is_empty() && !trailing.starts_with("//") && !trailing.starts_with("/*") {
+            continue;
+        }
+        let name = name_part.trim();
+        if !name.is_empty() && name.chars().all(is_name_char) && !modules.iter().any(|m| m == name)
+        {
+            modules.push(name.to_owned());
+        }
+    }
+    modules
+}
+
+fn collect_resolved_imports(
+    file: &str,
+    source: Option<&str>,
+    facts: &FileFacts,
+    resolver: &ImportResolver,
+) -> Vec<(String, Vec<ImportedBinding>)> {
+    let mut resolved = Vec::new();
+    for link in &facts.links {
+        for (raw_target, resolution) in resolver.resolve(file, link) {
+            let Resolution::Files(files) = resolution else {
+                continue;
+            };
+            for next_file in files {
+                if next_file == file {
+                    continue;
+                }
+                let bindings = list_imported_bindings(file, link, &raw_target, &next_file);
+                if !bindings.is_empty() {
+                    resolved.push((next_file, bindings));
+                }
+            }
+        }
+    }
+    if read_file_extension(file) == "rs"
+        && let Some(text) = source
+    {
+        for module_name in collect_rust_out_of_line_modules(text) {
+            let synthetic = Link {
+                line: 0,
+                end_line: 0,
+                kind: LinkKind::Import,
+                text: format!("mod {module_name};"),
+                targets: vec![format!("self::{module_name}")],
+            };
+            for (_, resolution) in resolver.resolve(file, &synthetic) {
+                let Resolution::Files(files) = resolution else {
+                    continue;
+                };
+                for next_file in files {
+                    if next_file == file {
+                        continue;
+                    }
+                    resolved.push((
+                        next_file,
+                        vec![ImportedBinding::Named {
+                            local: module_name.clone(),
+                            source: String::from("*"),
+                        }],
+                    ));
+                }
+            }
+        }
+    }
+    resolved
+}
+
+fn is_definition_accessible(
+    bindings: &[ImportedBinding],
+    definition_name: &str,
+    called: &BTreeSet<&str>,
+) -> bool {
+    bindings.iter().any(|binding| match binding {
+        ImportedBinding::Wildcard => called.contains(definition_name),
+        ImportedBinding::Named { local, source } => {
+            called.contains(local.as_str())
+                && if source == "*" {
+                    called.contains(definition_name)
+                } else {
+                    source == definition_name || source == "default"
+                }
+        }
+    })
+}
+
+fn has_callee_assertion(
+    definition: &crate::code_facts::Definition,
+    extra_assertions: &[String],
+) -> bool {
+    definition.has_assertion
+        || definition
+            .called_names
+            .iter()
+            .any(|called| extra_assertions.iter().any(|extra| extra == called))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn propagate_cross_file_assertions<R, F>(
+    invariants: &mut [Invariant<'_>],
+    texts: &BTreeMap<String, CheckText>,
+    resolver: Option<&ImportResolver>,
+    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
+    reader: &R,
+    read_file: &F,
+    extra_assertions: &[String],
+) where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let Some(resolver) = resolver else {
+        return;
+    };
+    for invariant in invariants
+        .iter_mut()
+        .filter(|invariant| invariant.settled.is_none())
+    {
+        for line in &mut invariant.lines {
+            let Some(CheckText::Read(test_source, test_facts)) = texts.get(&line.path) else {
+                continue;
+            };
+            let imports =
+                collect_resolved_imports(&line.path, Some(test_source), test_facts, resolver);
+            if imports.is_empty() {
+                continue;
+            }
+            for bound in &mut line.tests {
+                if bound.is_skipped || bound.has_assertion {
+                    continue;
+                }
+                let (called, _) = collect_combined_calls(Some(test_facts), bound);
+                let found = imports.iter().any(|(callee_file, bindings)| {
+                    read_cached_facts(facts_cache, reader, read_file, callee_file).is_some_and(
+                        |callee_facts| {
+                            callee_facts.definitions.iter().any(|definition| {
+                                has_callee_assertion(definition, extra_assertions)
+                                    && is_definition_accessible(bindings, &definition.name, &called)
+                            })
+                        },
+                    )
+                });
+                if found {
+                    bound.has_assertion = true;
+                }
+            }
+        }
+    }
+}
+
+fn is_top_level_free_function(facts: Option<&FileFacts>, symbol: &str) -> bool {
+    let Some(facts) = facts else {
+        return false;
+    };
+    let has_member = facts
+        .definitions
+        .iter()
+        .any(|definition| definition.name == symbol && definition.scope == DefinitionScope::Member);
+    let has_top_function = facts.definitions.iter().any(|definition| {
+        definition.name == symbol
+            && definition.scope == DefinitionScope::TopLevel
+            && definition.kind == "function"
+    });
+    has_top_function && !has_member
+}
+
+fn is_direct_file_target_matched(
+    binding: &ImportedBinding,
+    target: &TargetPlace,
+    target_facts: Option<&FileFacts>,
+    called: &BTreeSet<&str>,
+) -> bool {
+    let target_symbol = target.symbol.as_deref();
+    match (target_symbol, binding) {
+        (Some(wanted), ImportedBinding::Wildcard) => called.contains(wanted),
+        (Some(wanted), ImportedBinding::Named { local, source }) => {
+            if !called.contains(local.as_str()) {
+                return false;
+            }
+            if source == wanted || source == "default" {
+                return true;
+            }
+            if source == "*" {
+                return called.contains(wanted);
+            }
+            called.contains(wanted) && !is_top_level_free_function(target_facts, wanted)
+        }
+        (None, ImportedBinding::Wildcard) => {
+            let has_named_def = target_facts.is_some_and(|facts| {
+                facts
+                    .definitions
+                    .iter()
+                    .any(|definition| called.contains(definition.name.as_str()))
+            });
+            if has_named_def {
+                return true;
+            }
+            target_facts.is_none_or(|facts| facts.definitions.is_empty())
+                && Path::new(&target.file)
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .is_some_and(|stem| called.contains(stem))
+        }
+        (None, ImportedBinding::Named { local, .. }) => called.contains(local.as_str()),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn reaches_target_scoped<R, F>(
+    caller_file: &str,
+    caller_source: Option<&str>,
+    caller_facts: &FileFacts,
+    called: &BTreeSet<&str>,
+    target: &TargetPlace,
+    resolver: &ImportResolver,
+    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
+    reader: &R,
+    read_file: &F,
+) -> bool
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let target_symbol = target.symbol.as_deref();
+    for (resolved, bindings) in
+        collect_resolved_imports(caller_file, caller_source, caller_facts, resolver)
+    {
+        if resolved == target.file {
+            let target_facts = read_cached_facts(facts_cache, reader, read_file, &target.file);
+            if bindings
+                .iter()
+                .any(|binding| is_direct_file_target_matched(binding, target, target_facts, called))
+            {
+                return true;
+            }
+            continue;
+        }
+        for binding in bindings {
+            let start_symbol = match &binding {
+                ImportedBinding::Wildcard => {
+                    if let Some(wanted) = target_symbol
+                        && !called.contains(wanted)
+                    {
+                        continue;
+                    }
+                    String::from("*")
+                }
+                ImportedBinding::Named { local, source } => {
+                    if !called.contains(local.as_str()) {
+                        continue;
+                    }
+                    if source == "*"
+                        && let Some(wanted) = target_symbol
+                        && !called.contains(wanted)
+                    {
+                        continue;
+                    }
+                    if source != "*"
+                        && source != "default"
+                        && let Some(wanted) = target_symbol
+                        && source != wanted
+                        && !called.contains(wanted)
+                    {
+                        continue;
+                    }
+                    source.clone()
+                }
+            };
+            if can_reach_via_reexports(
+                &resolved,
+                &start_symbol,
+                target,
+                resolver,
+                facts_cache,
+                reader,
+                read_file,
+            ) {
+                return true;
+            }
+            if let Some(wanted) = target_symbol
+                && start_symbol != "*"
+                && start_symbol != "default"
+                && start_symbol != wanted
+            {
+                let owner_target = TargetPlace {
+                    raw: target.raw.clone(),
+                    file: target.file.clone(),
+                    symbol: Some(start_symbol.clone()),
+                };
+                if can_reach_via_reexports(
+                    &resolved,
+                    &start_symbol,
+                    &owner_target,
+                    resolver,
+                    facts_cache,
+                    reader,
+                    read_file,
+                ) {
+                    let target_facts =
+                        read_cached_facts(facts_cache, reader, read_file, &target.file);
+                    if !is_top_level_free_function(target_facts, wanted) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
 #[allow(clippy::too_many_arguments)]
 fn is_test_reaching_target<R, F>(
     test_file: &str,
@@ -1404,9 +1984,9 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
-    let test_facts = match texts.get(test_file) {
-        Some(CheckText::Read(_, facts)) => Some(facts),
-        _ => None,
+    let (test_source, test_facts) = match texts.get(test_file) {
+        Some(CheckText::Read(source, facts)) => (Some(source.as_str()), Some(facts)),
+        _ => (None, None),
     };
     let (called, ranges) = collect_combined_calls(test_facts, bound);
     let target_symbol = target.symbol.as_deref();
@@ -1415,11 +1995,11 @@ where
         return target_symbol.is_none_or(|symbol| called.contains(symbol));
     }
 
+    let is_scip_covering_pair =
+        scip.is_some_and(|index| index.has_document(test_file) && index.has_document(&target.file));
     if let Some(index) = scip
-        && index.has_document(test_file)
-        && index.has_document(&target.file)
-    {
-        return ranges.iter().any(|(start_line, end_line)| {
+        && is_scip_covering_pair
+        && ranges.iter().any(|(start_line, end_line)| {
             index.has_reference_in_range(
                 test_file,
                 *start_line,
@@ -1427,51 +2007,93 @@ where
                 &target.file,
                 target_symbol,
             )
-        });
+        })
+    {
+        return true;
     }
 
     let Some(facts) = test_facts else {
         return false;
     };
 
-    if let Some(symbol) = target_symbol
-        && !called.contains(symbol)
-    {
-        return false;
-    }
-
     if let Some(resolver) = resolver {
-        for link in &facts.links {
-            for (raw_target, resolution) in resolver.resolve(test_file, link) {
-                let Resolution::Files(resolved_files) = resolution else {
+        if !is_scip_covering_pair
+            && reaches_target_scoped(
+                test_file,
+                test_source,
+                facts,
+                &called,
+                target,
+                resolver,
+                facts_cache,
+                reader,
+                read_file,
+            )
+        {
+            return true;
+        }
+        let imports = collect_resolved_imports(test_file, test_source, facts, resolver);
+        for (callee_file, bindings) in imports {
+            let Some(callee_facts) =
+                read_cached_facts(facts_cache, reader, read_file, &callee_file).cloned()
+            else {
+                continue;
+            };
+            let callee_source = read_file(Path::new(&callee_file))
+                .ok()
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+            for definition in &callee_facts.definitions {
+                if !is_definition_accessible(&bindings, &definition.name, &called) {
                     continue;
-                };
-                for resolved in resolved_files {
-                    if resolved == target.file {
-                        return true;
-                    }
-                    let imported = list_imported_symbols(test_file, link, &raw_target, &resolved);
-                    let candidates: Vec<String> = if imported.is_empty() {
-                        vec![String::from("*")]
-                    } else {
-                        imported
-                    };
-                    for symbol in candidates {
-                        if can_reach_via_reexports(
-                            &resolved,
-                            &symbol,
-                            target,
-                            resolver,
-                            facts_cache,
-                            reader,
-                            read_file,
-                        ) {
-                            return true;
-                        }
-                    }
+                }
+                if callee_file == target.file
+                    && target_symbol.is_none_or(|wanted| {
+                        definition.name == wanted
+                            || definition.called_names.iter().any(|name| name == wanted)
+                    })
+                {
+                    return true;
+                }
+                if let Some(index) = scip
+                    && index.has_document(&callee_file)
+                    && index.has_document(&target.file)
+                    && index.has_reference_in_range(
+                        &callee_file,
+                        definition.line,
+                        definition.end_line,
+                        &target.file,
+                        target_symbol,
+                    )
+                {
+                    return true;
+                }
+                let callee_called: BTreeSet<&str> =
+                    definition.called_names.iter().map(String::as_str).collect();
+                if reaches_target_scoped(
+                    &callee_file,
+                    callee_source.as_deref(),
+                    &callee_facts,
+                    &callee_called,
+                    target,
+                    resolver,
+                    facts_cache,
+                    reader,
+                    read_file,
+                ) {
+                    return true;
                 }
             }
         }
+        return false;
+    }
+
+    if is_scip_covering_pair {
+        return false;
+    }
+
+    if let Some(symbol) = target_symbol
+        && !called.contains(symbol)
+    {
         return false;
     }
 
@@ -1692,7 +2314,7 @@ where
     }
     let needs_resolver = invariants
         .iter()
-        .any(|invariant| !invariant.item.places.is_empty() && !invariant.lines.is_empty());
+        .any(|invariant| !invariant.lines.is_empty());
     let resolver = needs_resolver.then(|| {
         project_files.map(|files| {
             ImportResolver::load(files, |path| {
@@ -1704,6 +2326,15 @@ where
     });
     let resolver = resolver.flatten();
     let mut facts_cache = BTreeMap::new();
+    propagate_cross_file_assertions(
+        &mut invariants,
+        &texts,
+        resolver.as_ref(),
+        &mut facts_cache,
+        reader,
+        &read_file,
+        extra_assertions,
+    );
     let mut reading = ProjectReading::new(reader, &read_file);
     let target_scope = TargetHashScope {
         project_files,
@@ -1895,4 +2526,20 @@ where
         }
     }
     planned.into_iter().collect()
+}
+
+pub fn list_report_watched_files(layer: &IntentLayer) -> Vec<String> {
+    let mut watched = BTreeSet::new();
+    for invariant in build_invariants(layer)
+        .into_iter()
+        .filter(|invariant| invariant.settled.is_none())
+    {
+        for target in collect_target_places(invariant.item) {
+            watched.insert(target.file);
+        }
+        for path in invariant.paths {
+            watched.insert(path);
+        }
+    }
+    watched.into_iter().collect()
 }

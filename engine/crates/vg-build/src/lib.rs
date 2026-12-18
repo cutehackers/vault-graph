@@ -2,6 +2,8 @@ mod conflict;
 mod correct;
 mod edit;
 mod error;
+mod extract;
+mod extract_http;
 mod filter;
 mod frame;
 mod new_links;
@@ -18,6 +20,11 @@ pub use edit::{
     RuleEdit, edit_proposal, edit_rule, list_rules_sharing_action, preview_rule_edit, retire_rule,
 };
 pub use error::BuildError;
+pub use extract::{
+    DEFAULT_EXTRACT_BASE_URL, DEFAULT_EXTRACT_MODEL, DocumentExtractor, ExtractReport,
+    LocalModelExtractor, MergeCandidate, convert_onto_json, extract_document,
+    extract_from_submission,
+};
 pub use filter::{
     MAX_EXCEPTION_CHARS, MAX_EXCEPTIONS, Rejected, RuleTester, test_rule_on_examples, validate_rule,
 };

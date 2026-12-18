@@ -49,23 +49,34 @@ pub fn write_judgment(
     Ok(())
 }
 
+fn are_kinds_compatible(existing: &[KindId], incoming: &[KindId]) -> bool {
+    if existing.is_empty() || incoming.is_empty() {
+        return true;
+    }
+    let left: BTreeSet<&KindId> = existing.iter().collect();
+    let right: BTreeSet<&KindId> = incoming.iter().collect();
+    left == right
+}
+
 fn upsert_entity(store: &Store, incoming: Entity) -> Result<EntityId, BuildError> {
     let ontology = store.load()?;
-    let existing = ontology
-        .find_entity(&incoming.id)
-        .or_else(|| ontology.find_named_entity(&incoming.label))
-        .or_else(|| {
-            incoming
-                .aliases
-                .iter()
-                .find_map(|alias| ontology.find_named_entity(alias))
-        })
-        .or_else(|| {
-            incoming
-                .anchors
-                .iter()
-                .find_map(|anchor| ontology.find_exact_anchored_entity(anchor))
-        });
+    let existing = ontology.find_entity(&incoming.id).or_else(|| {
+        ontology
+            .find_named_entity(&incoming.label)
+            .or_else(|| {
+                incoming
+                    .aliases
+                    .iter()
+                    .find_map(|alias| ontology.find_named_entity(alias))
+            })
+            .or_else(|| {
+                incoming
+                    .anchors
+                    .iter()
+                    .find_map(|anchor| ontology.find_exact_anchored_entity(anchor))
+            })
+            .filter(|candidate| are_kinds_compatible(&candidate.kinds, &incoming.kinds))
+    });
     let Some(existing) = existing else {
         let id = incoming.id.clone();
         store.publish_entity(&Published::wrap_original(incoming))?;
@@ -97,6 +108,78 @@ fn upsert_entity(store: &Store, incoming: Entity) -> Result<EntityId, BuildError
     let id = updated.id.clone();
     store.publish_entity(&Published::wrap_original(updated))?;
     Ok(id)
+}
+
+fn merge_entity_or_pending(
+    store: &Store,
+    source: &EntityId,
+    target: &EntityId,
+    by: Approver,
+    reason: &str,
+) -> Result<EntityId, BuildError> {
+    let ontology = store.load()?;
+    if ontology.find_entity(source).is_some() {
+        return merge_entities(store, source, target, by, reason);
+    }
+    let Some(target_entity) = ontology.find_entity(target).cloned() else {
+        return Err(BuildError::Invalid(format!(
+            "unknown target entity `{target}`"
+        )));
+    };
+    let pending_proposal = store.list_proposals()?.into_iter().find(|proposal| {
+        matches!(
+            &proposal.item,
+            ProposalItem::Entity { entity } if &entity.id == source
+        )
+    });
+    let Some(pending) = pending_proposal else {
+        return Err(BuildError::Invalid(format!("unknown entity `{source}`")));
+    };
+    let ProposalItem::Entity { mut entity } = pending.item else {
+        return Err(BuildError::Invalid(format!("unknown entity `{source}`")));
+    };
+    let mut updated = target_entity;
+    for name in entity.list_names() {
+        let folded = vg_model::fold_name(name);
+        let known = vg_model::fold_name(&updated.label) == folded
+            || updated
+                .aliases
+                .iter()
+                .any(|alias| vg_model::fold_name(alias) == folded);
+        if !known {
+            updated.aliases.push(name.to_owned());
+        }
+    }
+    for kind in &entity.kinds {
+        if !updated.kinds.contains(kind) {
+            updated.kinds.push(kind.clone());
+        }
+    }
+    for anchor in &entity.anchors {
+        let clean = normalize_anchor(anchor);
+        if !clean.is_empty() && !updated.anchors.contains(&clean) {
+            updated.anchors.push(clean);
+        }
+    }
+    let merged_id = updated.id.clone();
+    entity.merged_into = Some(merged_id.clone());
+    store.publish_entity(&Published::wrap_original(updated))?;
+    store.publish_entity(&Published::wrap_original(entity))?;
+    let _ = store.take_proposal(&pending.id);
+    let mut details = vec![("into", merged_id.to_string())];
+    let clean_reason = reason.trim();
+    if !clean_reason.is_empty() {
+        details.push(("reason", clean_reason.to_owned()));
+    }
+    write_judgment(store, by, "merge_entities", source.read_text(), &details)?;
+    log(
+        store,
+        "merged",
+        "entity",
+        source.read_text(),
+        by.read_text(),
+    )?;
+    Ok(merged_id)
 }
 
 pub(crate) fn publish(
@@ -161,7 +244,7 @@ pub(crate) fn publish(
             source,
             target,
             reason,
-        } => merge_entities(store, &source, &target, by, &reason)?.to_string(),
+        } => merge_entity_or_pending(store, &source, &target, by, &reason)?.to_string(),
     };
     vg_reason::compile_store(store)?;
     Ok(published_id)

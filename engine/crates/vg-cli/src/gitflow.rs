@@ -421,10 +421,130 @@ fn print_trace_section(
     Ok(())
 }
 
+fn show_relative_path(dir: &Path, path: &Path) -> String {
+    let resolved = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        dir.join(path)
+    };
+    resolved
+        .strip_prefix(dir)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+struct StaleReportCheck {
+    report_path: String,
+    newer_files: Vec<String>,
+    fail_on_stale: bool,
+}
+
+fn is_skipped_watch_directory(name: &std::ffi::OsStr) -> bool {
+    let text = name.to_string_lossy();
+    text.starts_with('.') || text == "target" || text == "node_modules"
+}
+
+fn collect_newer_files_under(
+    dir: &Path,
+    current: &Path,
+    report_modified: std::time::SystemTime,
+    newer_files: &mut Vec<String>,
+) {
+    let Ok(entries) = std::fs::read_dir(current) else {
+        return;
+    };
+    let mut paths: Vec<std::path::PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .collect();
+    paths.sort();
+    for entry_path in paths {
+        let Ok(meta) = std::fs::symlink_metadata(&entry_path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            if entry_path
+                .file_name()
+                .is_some_and(is_skipped_watch_directory)
+            {
+                continue;
+            }
+            collect_newer_files_under(dir, &entry_path, report_modified, newer_files);
+        } else if meta.is_file()
+            && let Ok(modified) = meta.modified()
+            && modified > report_modified
+        {
+            let rel = show_relative_path(dir, &entry_path);
+            if !newer_files.contains(&rel) {
+                newer_files.push(rel);
+            }
+        }
+    }
+}
+
+fn check_report_freshness(
+    dir: &Path,
+    store: &Store,
+    report_path: &Path,
+) -> anyhow::Result<Option<StaleReportCheck>> {
+    let report_modified = std::fs::metadata(report_path)
+        .with_context(|| format!("cannot read metadata of {}", report_path.display()))?
+        .modified()
+        .with_context(|| format!("cannot read modified time of {}", report_path.display()))?;
+    let layer = store.read_intent_layer()?;
+    let watched = vg_verify::list_report_watched_files(&layer);
+    if watched.is_empty() {
+        return Ok(None);
+    }
+    let mut newer_files = Vec::new();
+    for path in watched {
+        let full = dir.join(&path);
+        let Ok(meta) = std::fs::metadata(&full) else {
+            continue;
+        };
+        if meta.is_dir() {
+            collect_newer_files_under(dir, &full, report_modified, &mut newer_files);
+            continue;
+        }
+        if !meta.is_file() {
+            continue;
+        }
+        if let Ok(modified) = meta.modified()
+            && modified > report_modified
+            && !newer_files.contains(&path)
+        {
+            newer_files.push(path);
+        }
+    }
+    if newer_files.is_empty() {
+        return Ok(None);
+    }
+    let fail_on_stale = store.read_config()?.verify.fail_on_stale_report;
+    Ok(Some(StaleReportCheck {
+        report_path: show_relative_path(dir, report_path),
+        newer_files,
+        fail_on_stale,
+    }))
+}
+
+fn format_stale_files(files: &[String]) -> String {
+    const SHOWN: usize = 3;
+    if files.len() <= SHOWN {
+        return files.join(", ");
+    }
+    format!(
+        "{}, and {} more",
+        files[..SHOWN].join(", "),
+        files.len() - SHOWN
+    )
+}
+
 fn print_intent_section(
     dir: &Path,
     base: Option<&str>,
     report_text: Option<&str>,
+    stale_report: Option<&StaleReportCheck>,
     scip: Option<&ScipIndex>,
     folder: &TraceFolder,
 ) -> anyhow::Result<IntentOutcome> {
@@ -471,6 +591,21 @@ fn print_intent_section(
                 failed += review.forbidden.len();
             }
             Err(reason) => println!("\nNew links not checked: {reason}"),
+        }
+    }
+    if let Some(stale) = stale_report {
+        let changed = format_stale_files(&stale.newer_files);
+        if stale.fail_on_stale {
+            println!(
+                "Stale report\t\t{}\ttest report is older than {changed}",
+                stale.report_path
+            );
+            failed += 1;
+        } else {
+            println!(
+                "Warning: test report {} is older than {changed}; re-run tests to refresh it",
+                stale.report_path
+            );
         }
     }
     println!("\nIntent layer: {failed} failed, {unchecked} unchecked");
@@ -590,7 +725,18 @@ pub(crate) fn verify(
         println!("\n{text}");
     }
     let folder = read_trace_folder(&store, &dir)?;
-    let intent = print_intent_section(&dir, base, report_text.as_deref(), scip.as_ref(), &folder)?;
+    let stale_report = test_report
+        .map(|path| check_report_freshness(&dir, &store, path))
+        .transpose()?
+        .flatten();
+    let intent = print_intent_section(
+        &dir,
+        base,
+        report_text.as_deref(),
+        stale_report.as_ref(),
+        scip.as_ref(),
+        &folder,
+    )?;
     print_trace_section(&store, &dir, &folder, &intent.findings, scip.as_ref())?;
     let failed = report.failed + intent.failed;
     anyhow::ensure!(failed == 0, "{failed} check(s) failed");

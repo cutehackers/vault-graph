@@ -323,11 +323,18 @@ pub(crate) fn write_page(
     explicit: Option<&Path>,
     out: Option<PathBuf>,
     open: bool,
+    source: Option<String>,
 ) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
     let dir = crate::setup::find_project_dir(explicit)?;
     let mut graph = describe_graph(&store)?;
     graph["new_links"] = find_new_links_to_view(&dir, &store);
+    if let Some(source) = source
+        .map(|path| vg_model::normalize_anchor(&path))
+        .filter(|path| !path.is_empty())
+    {
+        graph["initial_document"] = json!(source);
+    }
     let path = out.unwrap_or_else(|| store.locate_cache_file("graph.html"));
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)

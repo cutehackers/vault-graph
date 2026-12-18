@@ -7,6 +7,8 @@ use vg_store::StoreError;
 pub enum BuildError {
     #[error("invalid item: {0}")]
     Invalid(String),
+    #[error("document extraction failed: {0}")]
+    Extraction(String),
     #[error(transparent)]
     Store(#[from] StoreError),
     #[error(transparent)]

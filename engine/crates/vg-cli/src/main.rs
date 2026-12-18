@@ -134,6 +134,37 @@ enum Command {
         #[arg(help = "Proposal JSON file, or - for standard input")]
         input: String,
     },
+    #[command(
+        about = "Extract verifiable entities and relations from a document, an onto ontology.json, or a proposal draft into the review queue without changing the graph"
+    )]
+    Extract {
+        #[arg(help = "Project-relative document path to extract from")]
+        doc: Option<String>,
+        #[arg(
+            long,
+            value_name = "FILE",
+            help = "Convert an `onto` ontology.json file into proposals through the same pipeline"
+        )]
+        from_onto: Option<PathBuf>,
+        #[arg(
+            long,
+            value_name = "FILE|-",
+            help = "Run an agent ProposalSubmission JSON file (or `-` for standard input) through extraction scoping and conservative merge"
+        )]
+        from_proposals: Option<String>,
+        #[arg(
+            long,
+            value_name = "URL",
+            help = "Local OpenAI-compatible HTTP server base URL (default: $VG_EXTRACT_URL or http://127.0.0.1:8080/v1)"
+        )]
+        base_url: Option<String>,
+        #[arg(
+            long,
+            value_name = "NAME",
+            help = "Model name for the local OpenAI-compatible server (default: $VG_EXTRACT_MODEL or local)"
+        )]
+        model: Option<String>,
+    },
     #[command(about = "Run the deterministic pre-reasoner and compile `.vg/cache/graph.idx`")]
     Compile,
     #[command(about = "Export the ontology and pre-reasoned triples to an interchange format")]
@@ -159,6 +190,11 @@ enum Command {
         out: Option<PathBuf>,
         #[arg(long, help = "Open the file in the browser")]
         open: bool,
+        #[arg(
+            long,
+            help = "Filter the graph initially to entities and facts from this source document"
+        )]
+        source: Option<String>,
     },
     #[command(
         about = "Show the published facts, the facts held back and the things two documents answer differently, mark a fact as replaced, or retire one"
@@ -655,6 +691,20 @@ fn main() -> ExitCode {
         Command::Install { bin_dir } => install::install(bin_dir),
         Command::Doctor => setup::run_doctor(cli.project.as_deref()),
         Command::Propose { input } => commands::propose(cli.project.as_deref(), &input),
+        Command::Extract {
+            doc,
+            from_onto,
+            from_proposals,
+            base_url,
+            model,
+        } => commands::extract(
+            cli.project.as_deref(),
+            doc.as_deref(),
+            from_onto.as_deref(),
+            from_proposals.as_deref(),
+            base_url,
+            model,
+        ),
         Command::Compile => commands::compile(cli.project.as_deref()),
         Command::Export { turtle } => commands::export(cli.project.as_deref(), turtle),
         Command::Review { action } => {
@@ -663,7 +713,9 @@ fn main() -> ExitCode {
         Command::Rules { action } => {
             rules::run_rules(cli.project.as_deref(), action.unwrap_or(RulesAction::List))
         }
-        Command::View { out, open } => viewer::write_page(cli.project.as_deref(), out, open),
+        Command::View { out, open, source } => {
+            viewer::write_page(cli.project.as_deref(), out, open, source)
+        }
         Command::Facts { action } => {
             graph::run_facts(cli.project.as_deref(), action.unwrap_or(FactsAction::List))
         }

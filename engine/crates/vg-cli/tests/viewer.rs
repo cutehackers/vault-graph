@@ -1364,3 +1364,34 @@ fn viewer_group_button_settles_non_forbidden_new_link_group_as_detail() {
     );
     review.close();
 }
+
+#[test]
+fn view_with_source_filters_initial_document_on_the_single_graph() {
+    let (dir, store) = make_project();
+    add_term(
+        &store,
+        "Gateway",
+        Some("service"),
+        "Gateway handles traffic.",
+    );
+    add_term(&store, "Ledger", Some("database"), "Ledger stores entries.");
+    add_fact(&store, "Gateway", "owns", "Ledger");
+    let out = dir.path().join("filtered.html");
+    run_vg(
+        dir.path(),
+        &[
+            "view",
+            "--out",
+            out.to_str().unwrap(),
+            "--source",
+            "docs/services.md",
+        ],
+    );
+    let html = std::fs::read_to_string(&out).unwrap();
+    assert!(
+        html.contains("\"initial_document\":\"docs/services.md\""),
+        "{html}"
+    );
+    assert!(html.contains("\"name\":\"Gateway\""), "{html}");
+    assert!(html.contains("\"name\":\"Ledger\""), "{html}");
+}

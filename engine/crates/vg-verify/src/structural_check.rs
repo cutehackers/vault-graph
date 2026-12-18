@@ -1,16 +1,16 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::Path;
 use std::str::FromStr;
 
 use ast_grep_core::tree_sitter::StrDoc;
-use ast_grep_core::{AstGrep, Pattern};
+use ast_grep_core::{AstGrep, Node, Pattern};
 use ast_grep_language::SupportLang;
 use vg_store::{ConceptMap, IntentEntry, IntentLayer, is_pattern_match};
 
-use crate::code_facts::{CodeReader, LanguageSupport};
-use crate::code_graph::draw_arrows;
-use crate::import_resolve::ImportResolver;
+use crate::code_facts::{CodeReader, LanguageSupport, Link, LinkKind};
+use crate::code_graph::{draw_arrows, find_evidence};
+use crate::import_resolve::{ImportResolver, Resolution};
 use crate::intent_check::{
     FileText, IntentFinding, IntentVerdict, ProjectReading, TargetHashScope, describe_intent_file,
     is_outside_project, list_live_items, sort_findings, split_place,
@@ -23,6 +23,8 @@ const AST_FORBID_PREFIX: &str = "ast_forbid:";
 const AST_REQUIRE_PREFIX: &str = "ast_require:";
 const FORBID_LINK_PREFIX: &str = "forbid_link:";
 const REQUIRE_LINK_PREFIX: &str = "require_link:";
+const MAX_LINK_HOPS: usize = 16;
+const MAX_LINK_VISITS: usize = 512;
 
 enum ParsedRule<'a> {
     AstForbid(&'a str),
@@ -93,6 +95,139 @@ fn find_source_line(source: &str, line: usize) -> String {
     source.lines().nth(line).map_or("", str::trim).to_owned()
 }
 
+#[derive(Clone, Copy)]
+enum ConfigurationGroup {
+    Other,
+    Not,
+    Any,
+}
+
+fn is_test_configuration_attribute(text: &str) -> bool {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let body = compact
+        .strip_prefix("#![")
+        .or_else(|| compact.strip_prefix("#["))
+        .and_then(|rest| rest.strip_suffix(']'))
+        .unwrap_or("");
+    let Some(inner) = body
+        .strip_prefix("cfg(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    else {
+        return false;
+    };
+    let bytes = inner.as_bytes();
+    let mut at = 0usize;
+    let mut stack: Vec<ConfigurationGroup> = Vec::new();
+    let mut negated = 0usize;
+    let mut in_any = 0usize;
+    while at < bytes.len() {
+        let ch = bytes[at];
+        if ch == b'"' {
+            at += 1;
+            while at < bytes.len() {
+                if bytes[at] == b'\\' {
+                    at += 2;
+                    continue;
+                }
+                if bytes[at] == b'"' {
+                    at += 1;
+                    break;
+                }
+                at += 1;
+            }
+            continue;
+        }
+        if ch.is_ascii_alphanumeric() || ch == b'_' {
+            let start = at;
+            while at < bytes.len() && (bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_') {
+                at += 1;
+            }
+            let word = &inner[start..at];
+            let next = bytes.get(at).copied();
+            if word == "not" && next == Some(b'(') {
+                stack.push(ConfigurationGroup::Not);
+                negated += 1;
+                at += 1;
+                continue;
+            }
+            if word == "any" && next == Some(b'(') {
+                stack.push(ConfigurationGroup::Any);
+                in_any += 1;
+                at += 1;
+                continue;
+            }
+            if word == "test"
+                && negated == 0
+                && in_any == 0
+                && next != Some(b'(')
+                && start.checked_sub(1).and_then(|idx| bytes.get(idx).copied()) != Some(b'=')
+            {
+                return true;
+            }
+            continue;
+        }
+        if ch == b'(' {
+            stack.push(ConfigurationGroup::Other);
+        } else if ch == b')'
+            && let Some(group) = stack.pop()
+        {
+            match group {
+                ConfigurationGroup::Not => negated = negated.saturating_sub(1),
+                ConfigurationGroup::Any => in_any = in_any.saturating_sub(1),
+                ConfigurationGroup::Other => {}
+            }
+        }
+        at += 1;
+    }
+    false
+}
+
+fn has_test_configuration_marker(node: &Node<'_, StrDoc<SupportLang>>) -> bool {
+    let mut previous = node.prev();
+    while let Some(sibling) = previous {
+        let kind = sibling.kind();
+        if kind == "attribute_item" {
+            if is_test_configuration_attribute(&sibling.text()) {
+                return true;
+            }
+        } else if !kind.contains("comment") {
+            break;
+        }
+        previous = sibling.prev();
+    }
+    if node.kind() == "source_file" {
+        for child in node.children() {
+            if child.kind() == "inner_attribute_item"
+                && is_test_configuration_attribute(&child.text())
+            {
+                return true;
+            }
+        }
+    }
+    if node.kind() == "mod_item"
+        && let Some(body) = node
+            .children()
+            .find(|child| child.kind() == "declaration_list")
+    {
+        for child in body.children() {
+            if child.kind() == "inner_attribute_item"
+                && is_test_configuration_attribute(&child.text())
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_inside_rust_test_block(node: &Node<'_, StrDoc<SupportLang>>) -> bool {
+    if has_test_configuration_marker(node) {
+        return true;
+    }
+    node.ancestors()
+        .any(|ancestor| has_test_configuration_marker(&ancestor))
+}
+
 fn check_ast_rule<R, F>(
     item: &IntentEntry,
     pattern: &str,
@@ -159,7 +294,9 @@ where
         let Ok(tree) = AstGrep::<StrDoc<SupportLang>>::try_new(&source, lang) else {
             continue;
         };
-        if let Some(matched) = tree.root().find(&compiled) {
+        if let Some(matched) = tree.root().find_all(&compiled).find(|matched| {
+            !(is_forbid && lang == SupportLang::Rust && is_inside_rust_test_block(matched))
+        }) {
             let line_text = find_source_line(&source, matched.start_pos().line());
             let (verdict, evidence) = if is_forbid {
                 (
@@ -274,6 +411,119 @@ fn resolve_endpoint_files(
         .collect()
 }
 
+fn collect_outgoing_links<R, F>(
+    file: &str,
+    reading: &mut ProjectReading<'_, R, F>,
+    resolver: &ImportResolver,
+    scip: Option<&ScipIndex>,
+    cache: &mut BTreeMap<String, Option<Vec<(String, String)>>>,
+) -> Option<Vec<(String, String)>>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    if let Some(cached) = cache.get(file) {
+        return cached.clone();
+    }
+    let source = match reading.read_text(file) {
+        FileText::Read(text) => text.clone(),
+        FileText::Missing | FileText::Failed(_) => {
+            cache.insert(file.to_owned(), None);
+            return None;
+        }
+    };
+    let Ok(facts) = reading.read_facts(file, &source).clone() else {
+        cache.insert(file.to_owned(), None);
+        return None;
+    };
+    let mut drawn = draw_arrows(resolver, file, &source, &facts);
+    if let Some(index) = scip {
+        index.augment_arrows(file, &source, &mut drawn);
+    }
+    let lines: Vec<&str> = source.lines().map(str::trim).collect();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut outgoing = Vec::new();
+    for arrow in drawn.arrows {
+        if arrow.to != file && seen.insert(arrow.to.clone()) {
+            outgoing.push((arrow.to, arrow.evidence));
+        }
+    }
+    for reexport in &facts.reexports {
+        let link = Link {
+            line: reexport.line,
+            end_line: reexport.end_line,
+            kind: LinkKind::Import,
+            text: String::new(),
+            targets: vec![reexport.target.clone()],
+        };
+        for (target, resolution) in resolver.resolve(file, &link) {
+            let Resolution::Files(files) = resolution else {
+                continue;
+            };
+            let evidence = find_evidence(&lines, &link, &target);
+            for next_file in files {
+                if next_file != file && seen.insert(next_file.clone()) {
+                    outgoing.push((next_file, evidence.clone()));
+                }
+            }
+        }
+    }
+    cache.insert(file.to_owned(), Some(outgoing.clone()));
+    Some(outgoing)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn find_forbidden_link_path<R, F>(
+    from_file: &str,
+    from_files: &BTreeSet<String>,
+    to_files: &BTreeSet<String>,
+    reading: &mut ProjectReading<'_, R, F>,
+    resolver: &ImportResolver,
+    scip: Option<&ScipIndex>,
+    cache: &mut BTreeMap<String, Option<Vec<(String, String)>>>,
+) -> Option<(String, String, Vec<String>)>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let direct = collect_outgoing_links(from_file, reading, resolver, scip, cache)?;
+    let mut visited: BTreeSet<String> = BTreeSet::from([from_file.to_owned()]);
+    let mut queue: VecDeque<(String, String, Vec<String>)> = VecDeque::new();
+    for (next_file, evidence) in direct {
+        if to_files.contains(&next_file) {
+            return Some((next_file, evidence, Vec::new()));
+        }
+        if !from_files.contains(&next_file)
+            && visited.len() < MAX_LINK_VISITS
+            && visited.insert(next_file.clone())
+        {
+            queue.push_back((next_file, evidence, Vec::new()));
+        }
+    }
+    while let Some((current, first_evidence, hops)) = queue.pop_front() {
+        if hops.len() >= MAX_LINK_HOPS {
+            continue;
+        }
+        let Some(edges) = collect_outgoing_links(&current, reading, resolver, scip, cache) else {
+            continue;
+        };
+        let mut next_hops = hops;
+        next_hops.push(current);
+        for (next_file, _) in edges {
+            if to_files.contains(&next_file) {
+                return Some((next_file, first_evidence, next_hops));
+            }
+            if !from_files.contains(&next_file)
+                && visited.len() < MAX_LINK_VISITS
+                && visited.insert(next_file.clone())
+            {
+                queue.push_back((next_file, first_evidence.clone(), next_hops.clone()));
+            }
+        }
+    }
+    None
+}
+
 #[allow(clippy::too_many_arguments)]
 fn check_link_rule<R, F>(
     item: &IntentEntry,
@@ -285,6 +535,7 @@ fn check_link_rule<R, F>(
     resolver: Option<&ImportResolver>,
     project_files: Option<&[String]>,
     scip: Option<&ScipIndex>,
+    edge_cache: &mut BTreeMap<String, Option<Vec<(String, String)>>>,
     commit: &str,
 ) -> IntentFinding
 where
@@ -327,45 +578,55 @@ where
     let mut checked = 0usize;
     let mut first_from = String::new();
     for from_file in &from_files {
-        let source = match reading.read_text(from_file) {
-            FileText::Read(text) => text.clone(),
-            FileText::Missing | FileText::Failed(_) => continue,
-        };
-        let Ok(facts) = reading.read_facts(from_file, &source).clone() else {
+        let Some(edges) = collect_outgoing_links(from_file, reading, resolver, scip, edge_cache)
+        else {
             continue;
         };
         checked += 1;
         if first_from.is_empty() {
             first_from = from_file.clone();
         }
-        let mut drawn = draw_arrows(resolver, from_file, &source, &facts);
-        if let Some(index) = scip {
-            index.augment_arrows(from_file, &source, &mut drawn);
-        }
-        if let Some(arrow) = drawn
-            .arrows
-            .iter()
-            .find(|arrow| to_files.contains(&arrow.to))
-        {
-            let (verdict, evidence) = if is_forbid {
-                (
-                    IntentVerdict::InvariantViolation,
+        if is_forbid {
+            if let Some((target_file, first_evidence, hops)) = find_forbidden_link_path(
+                from_file,
+                &from_files,
+                &to_files,
+                reading,
+                resolver,
+                scip,
+                edge_cache,
+            ) {
+                let evidence = if hops.is_empty() {
                     format!(
-                        "forbidden link {from_name} -> {to_name}: {} ({})",
-                        arrow.evidence, arrow.to
-                    ),
-                )
-            } else {
-                (IntentVerdict::Convergence, arrow.evidence.clone())
-            };
+                        "forbidden link {from_name} -> {to_name}: {first_evidence} ({target_file})"
+                    )
+                } else {
+                    format!(
+                        "forbidden link {from_name} -> {to_name}: {first_evidence} via {} ({target_file})",
+                        hops.join(" -> ")
+                    )
+                };
+                return IntentFinding {
+                    verdict: IntentVerdict::InvariantViolation,
+                    spec: item.spec.clone(),
+                    block: item.block.clone(),
+                    place,
+                    file: from_file.clone(),
+                    evidence,
+                    line: first_evidence,
+                    commit: commit.to_owned(),
+                    target_hash: String::new(),
+                };
+            }
+        } else if let Some((_, evidence)) = edges.iter().find(|(to, _)| to_files.contains(to)) {
             return IntentFinding {
-                verdict,
+                verdict: IntentVerdict::Convergence,
                 spec: item.spec.clone(),
                 block: item.block.clone(),
                 place,
                 file: from_file.clone(),
-                evidence,
-                line: arrow.evidence.clone(),
+                evidence: evidence.clone(),
+                line: evidence.clone(),
                 commit: commit.to_owned(),
                 target_hash: String::new(),
             };
@@ -438,6 +699,7 @@ where
         })
     });
     let mut reading = ProjectReading::new(reader, |path: &Path| read_file(path));
+    let mut edge_cache = BTreeMap::new();
     let mut findings = Vec::new();
     for item in items {
         for rule in &item.verifies {
@@ -458,6 +720,7 @@ where
                     resolver.as_ref(),
                     project_files,
                     scip,
+                    &mut edge_cache,
                     commit,
                 ),
                 Some(ParsedRule::RequireLink(from, to)) => check_link_rule(
@@ -470,6 +733,7 @@ where
                     resolver.as_ref(),
                     project_files,
                     scip,
+                    &mut edge_cache,
                     commit,
                 ),
                 None => IntentFinding {
