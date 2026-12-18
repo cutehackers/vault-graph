@@ -24,6 +24,7 @@ pub const ENTITIES_FILE: &str = "entities.jsonl";
 pub const FACTS_FILE: &str = "facts.jsonl";
 pub const RULES_FILE: &str = "rules.jsonl";
 pub const JUDGMENTS_FILE: &str = "judgments.jsonl";
+pub const CODE_FACTS_CACHE_FILE: &str = "code-facts.idx";
 const VAULT_FILE: &str = "vault.json";
 
 pub(crate) const TRACE_IGNORED: &str = "ontology/trace/";
@@ -115,7 +116,7 @@ fn normalize(text: &str) -> String {
         .to_lowercase()
 }
 
-pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
+pub(crate) fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(StoreError::wrap_io(parent))?;
     }
@@ -133,7 +134,7 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
         .create_new(true)
         .open(&temp)
         .and_then(|mut file| {
-            file.write_all(text.as_bytes())?;
+            file.write_all(bytes)?;
             file.sync_all()
         })
         .and_then(|()| fs::rename(&temp, path));
@@ -141,6 +142,10 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
         let _ = fs::remove_file(&temp);
     }
     written.map_err(StoreError::wrap_io(path))
+}
+
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), StoreError> {
+    write_atomic_bytes(path, text.as_bytes())
 }
 
 fn has_complete_last_line(file: &File) -> bool {
@@ -1113,6 +1118,19 @@ impl Store {
 
     pub fn write_cache(&self, name: &str, text: &str) -> Result<(), StoreError> {
         self.run_locked(|| write_atomic(&self.locate_cache_file(name), text))
+    }
+
+    pub fn read_cache_bytes(&self, name: &str) -> Result<Option<Vec<u8>>, StoreError> {
+        let path = self.locate_cache_file(name);
+        match fs::read(&path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(StoreError::wrap_io(path)(err)),
+        }
+    }
+
+    pub fn write_cache_bytes(&self, name: &str, bytes: &[u8]) -> Result<(), StoreError> {
+        self.run_locked(|| write_atomic_bytes(&self.locate_cache_file(name), bytes))
     }
 
     pub fn read_vault_cache(&self) -> Result<VaultCache, StoreError> {

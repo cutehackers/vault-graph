@@ -6,13 +6,12 @@ use vg_model::{
     BlockKind, CompiledGraph, IntentPutSubmission, LightSpecBlock, SpecBlock, SpecExport,
     build_put_export, read_spec_export,
 };
-use vg_store::{IntentEntitySync, IntentImport, IntentLayer, Store, read_intent_text};
+use vg_store::{IntentEntitySync, IntentImport, IntentLayer, ProofFloor, Store, read_intent_text};
 use vg_verify::{
-    CONCEPT_MAP_FILE, IntentFinding, IntentVerdict, ScipIndex, VerifyOptions,
+    CONCEPT_MAP_FILE, CodeReader, IntentFinding, IntentVerdict, ScipIndex, VerifyOptions,
     check_intent_with_options, check_relations,
 };
 
-use crate::code_reader::load_code_reader;
 use crate::project;
 use crate::{IntentAction, IntentPutArgs};
 
@@ -415,11 +414,14 @@ fn read_intent_files(store: &Store, dir: &Path) -> anyhow::Result<(IntentLayer, 
     Ok((layer, broken))
 }
 
-pub(crate) fn check_intent_section(
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_intent_section<R: CodeReader>(
     dir: &Path,
     project_files: Option<&[String]>,
     report_text: Option<&str>,
     scip: Option<&ScipIndex>,
+    min_proof_override: Option<ProofFloor>,
+    reader: &R,
     commit: &str,
 ) -> anyhow::Result<Option<IntentSection>> {
     let store = Store::open(dir);
@@ -429,8 +431,6 @@ pub(crate) fn check_intent_section(
     }
     let map = store.read_concept_map()?;
     let config = store.read_config()?;
-    let reader = load_code_reader()?;
-    let reader = reader.as_ref();
     let findings = check_intent_with_options(
         &layer,
         &map,
@@ -442,6 +442,9 @@ pub(crate) fn check_intent_section(
         VerifyOptions {
             scip,
             extra_assertions: &config.verify.extra_assertions,
+            min_proof: min_proof_override.unwrap_or(config.verify.min_proof),
+            max_callee_hops: config.verify.read_max_callee_hops(),
+            tier1_max_hops: config.verify.read_tier1_max_hops(),
         },
     )?;
     let failed = broken.len()

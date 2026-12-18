@@ -6,10 +6,10 @@ use std::rc::Rc;
 use vg_store::{ConceptLine, ConceptMap, is_pattern_match};
 
 use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, Link, LinkKind, ReExport};
-use crate::code_graph::{FileArrows, draw_arrows, find_evidence};
+use crate::code_graph::{CodeGraph, EdgeOrigin, FileArrows, find_evidence};
 use crate::import_resolve::{ImportResolver, Resolution};
 use crate::intent_check::{
-    FileText, IntentFinding, IntentVerdict, ProjectReading, describe_intent_file,
+    FileText, IntentFinding, IntentVerdict, ProjectReading, ProofStrength, describe_intent_file,
     describe_language, is_outside_project, read_last_segment, sort_findings, split_place,
 };
 use crate::query::normalize_place;
@@ -74,6 +74,7 @@ fn find_empty_lines(
             };
             Some(IntentFinding {
                 verdict,
+                proof: ProofStrength::None,
                 spec: String::new(),
                 block: String::new(),
                 place: line.concept.clone(),
@@ -129,6 +130,7 @@ fn list_concept_places<'r>(
 
 struct RelationJudgment {
     verdict: IntentVerdict,
+    proof: ProofStrength,
     file: String,
     evidence: String,
     line: String,
@@ -138,15 +140,17 @@ impl RelationJudgment {
     fn new(verdict: IntentVerdict, file: String, evidence: String) -> Self {
         Self {
             verdict,
+            proof: ProofStrength::None,
             file,
             evidence,
             line: String::new(),
         }
     }
 
-    fn converge(file: &str, line: &str, evidence: String) -> Self {
+    fn converge(file: &str, line: &str, evidence: String, proof: ProofStrength) -> Self {
         Self {
             verdict: IntentVerdict::Convergence,
+            proof,
             file: file.to_owned(),
             evidence,
             line: line.to_owned(),
@@ -265,11 +269,15 @@ impl FileView {
             && self.has_definition(symbol)
     }
 
-    fn find_import<'s>(&'s self, files: &BTreeSet<String>) -> Option<&'s str> {
+    fn find_import_with_origin<'s>(
+        &'s self,
+        files: &BTreeSet<String>,
+        origin: EdgeOrigin,
+    ) -> Option<&'s str> {
         self.drawn
             .arrows
             .iter()
-            .find(|arrow| files.contains(&arrow.to))
+            .find(|arrow| arrow.origin == origin && files.contains(&arrow.to))
             .map(|arrow| arrow.evidence.as_str())
     }
 }
@@ -277,6 +285,7 @@ impl FileView {
 struct RelationContext<'r, 'a, R, F> {
     reading: &'r mut ProjectReading<'a, R, F>,
     resolver: &'r ImportResolver,
+    graph: &'r mut CodeGraph,
     scip: Option<&'r ScipIndex>,
     views: BTreeMap<String, Result<Rc<FileView>, String>>,
 }
@@ -304,10 +313,10 @@ where
         }
         let source = self.read_source(path)?;
         let facts = self.reading.read_facts(path, &source).clone()?;
-        let mut drawn = draw_arrows(self.resolver, path, &source, &facts);
-        if let Some(scip) = self.scip {
-            scip.augment_arrows(path, &source, &mut drawn);
-        }
+        let drawn = self
+            .graph
+            .read_file_arrows(path, self.reading, self.resolver, self.scip)
+            .unwrap_or_default();
         Ok(Rc::new(FileView {
             lines: source.lines().map(|line| line.trim().to_owned()).collect(),
             facts,
@@ -346,6 +355,7 @@ where
                     path,
                     &arrow.evidence,
                     format!("{} via {}", arrow.evidence, arrow.to),
+                    ProofStrength::Heuristic,
                 ));
             }
         }
@@ -504,7 +514,12 @@ where
             reached.extend(view.list_imports_of(name));
             for file in reached {
                 if targets.contains(&file) {
-                    return Some(RelationJudgment::converge(path, line, line.clone()));
+                    return Some(RelationJudgment::converge(
+                        path,
+                        line,
+                        line.clone(),
+                        ProofStrength::Structural,
+                    ));
                 }
                 if from.files.contains(&file) {
                     continue;
@@ -514,6 +529,7 @@ where
                         path,
                         line,
                         format!("{line} via {}", hops.join(" -> ")),
+                        ProofStrength::Structural,
                     ));
                 }
             }
@@ -551,6 +567,7 @@ where
                                 path,
                                 &evidence,
                                 format!("{evidence} via {}", hops.join(" -> ")),
+                                ProofStrength::Structural,
                             ));
                         }
                     }
@@ -588,26 +605,27 @@ where
             }
         }
         for (path, view) in &views {
-            if let Some(line) = view.find_name_use(&to.symbols) {
-                return RelationJudgment::converge(path, line, line.to_owned());
+            if let Some(line) = view.find_import_with_origin(&to.files, EdgeOrigin::ScipReference) {
+                return RelationJudgment::converge(
+                    path,
+                    line,
+                    line.to_owned(),
+                    ProofStrength::Semantic,
+                );
             }
         }
         for (path, view) in &views {
-            if let Some(line) = view.find_import(&to.files) {
-                return RelationJudgment::converge(path, line, line.to_owned());
+            if let Some(import_line) =
+                view.find_import_with_origin(&to.files, EdgeOrigin::AstImport)
+            {
+                let line = view.find_name_use(&to.symbols).unwrap_or(import_line);
+                return RelationJudgment::converge(
+                    path,
+                    line,
+                    line.to_owned(),
+                    ProofStrength::Structural,
+                );
             }
-        }
-        let mut unresolved = BTreeSet::new();
-        for (path, view) in &views {
-            if let Some(judgment) = self.find_bridge(path, view, from, to) {
-                return judgment;
-            }
-            unresolved.extend(
-                view.drawn
-                    .unresolved
-                    .iter()
-                    .map(|link| format!("{path}: {link}")),
-            );
         }
         let own_names: BTreeSet<&str> = views
             .iter()
@@ -626,6 +644,38 @@ where
             if let Some(judgment) = self.find_reexport_chain(path, view, from, to, &own_names) {
                 return judgment;
             }
+        }
+        for (path, view) in &views {
+            if let Some(line) = view.find_name_use(&to.symbols) {
+                return RelationJudgment::converge(
+                    path,
+                    line,
+                    line.to_owned(),
+                    ProofStrength::Heuristic,
+                );
+            }
+        }
+        for (path, view) in &views {
+            if let Some(line) = view.find_import_with_origin(&to.files, EdgeOrigin::StringPath) {
+                return RelationJudgment::converge(
+                    path,
+                    line,
+                    line.to_owned(),
+                    ProofStrength::Heuristic,
+                );
+            }
+        }
+        let mut unresolved = BTreeSet::new();
+        for (path, view) in &views {
+            if let Some(judgment) = self.find_bridge(path, view, from, to) {
+                return judgment;
+            }
+            unresolved.extend(
+                view.drawn
+                    .unresolved
+                    .iter()
+                    .map(|link| format!("{path}: {link}")),
+            );
         }
         let Some(first) = views.first().map(|(path, _)| (*path).to_owned()) else {
             return RelationJudgment::new(
@@ -747,15 +797,45 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
+    let resolver = project_files
+        .map(|files| ImportResolver::load(files, |path: &str| read_text_file(&read_file, path)));
+    let mut reading = ProjectReading::new(reader, read_file);
+    let mut graph = CodeGraph::default();
+    check_design_relations_in_session(
+        relations,
+        map,
+        project_files,
+        &mut reading,
+        resolver.as_ref(),
+        &mut graph,
+        commit,
+        scip,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_design_relations_in_session<R, F>(
+    relations: &[DesignRelation],
+    map: &ConceptMap,
+    project_files: Option<&[String]>,
+    reading: &mut ProjectReading<'_, R, F>,
+    resolver: Option<&ImportResolver>,
+    graph: &mut CodeGraph,
+    commit: &str,
+    scip: Option<&ScipIndex>,
+) -> Vec<IntentFinding>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
     let places = list_concept_places(relations, map, project_files);
     let find_places = |concept: &str| places.get(concept).cloned().unwrap_or_default();
-    let resolver = ImportResolver::load(project_files.unwrap_or_default(), |path: &str| {
-        read_text_file(&read_file, path)
-    });
-    let mut reading = ProjectReading::new(reader, read_file);
+    let empty_resolver = ImportResolver::load(&[], |_| Err(String::new()));
+    let active_resolver = resolver.unwrap_or(&empty_resolver);
     let mut context = RelationContext {
-        reading: &mut reading,
-        resolver: &resolver,
+        reading,
+        resolver: active_resolver,
+        graph,
         scip,
         views: BTreeMap::new(),
     };
@@ -799,6 +879,7 @@ where
         };
         findings.push(IntentFinding {
             verdict: judgment.verdict,
+            proof: judgment.proof,
             spec: relation.spec.clone(),
             block: relation.block.clone(),
             place: describe_relation(relation),

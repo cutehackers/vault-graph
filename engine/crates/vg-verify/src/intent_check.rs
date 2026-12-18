@@ -2,23 +2,31 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::{Component, Path};
 
-use vg_store::{ConceptMap, IntentEntry, IntentLayer};
+use vg_store::{
+    ConceptMap, DEFAULT_MAX_CALLEE_HOPS, DEFAULT_TIER1_MAX_HOPS, IntentEntry, IntentLayer,
+    MAX_CALLEE_HOPS, MAX_TIER1_MAX_HOPS, MIN_CALLEE_HOPS, MIN_TIER1_MAX_HOPS, ProofFloor,
+};
 
 use crate::code_facts::{
     CodeReader, Definition, DefinitionScope, FileFacts, LanguageSupport, Link, LinkKind, ReExport,
 };
+use crate::code_graph::CodeGraph;
 use crate::import_resolve::{ImportResolver, Resolution};
-use crate::invariant_check::check_invariants_with_options;
+use crate::invariant_check::{
+    ImportedBinding, check_invariants_in_session, list_imported_bindings,
+};
 use crate::query::normalize_place;
 use crate::relation_check::{
-    DesignRelation, check_design_relations_with_scip, list_imported_symbols, match_reexport_symbol,
+    DesignRelation, check_design_relations_in_session, match_reexport_symbol,
 };
 use crate::scip::ScipIndex;
-use crate::structural_check::check_structural_invariants;
+use crate::structural_check::check_structural_invariants_in_session;
 use crate::test_report::{TestReportError, read_junit_report};
 
 const MAX_REEXPORT_HOPS: usize = 4;
 const MAX_REEXPORT_VISITS: usize = 32;
+const TIER1_MAX_VISITED: usize = 64;
+const TIER2_MAX_VISITED: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum IntentVerdict {
@@ -50,9 +58,49 @@ impl IntentVerdict {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ProofStrength {
+    #[default]
+    None,
+    Heuristic,
+    Structural,
+    Semantic,
+    Runtime,
+}
+
+impl ProofStrength {
+    #[must_use]
+    pub fn read_name(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Heuristic => "heuristic",
+            Self::Structural => "structural",
+            Self::Semantic => "semantic",
+            Self::Runtime => "runtime",
+        }
+    }
+
+    #[must_use]
+    pub fn is_below(self, floor: ProofFloor) -> bool {
+        self < Self::from(floor)
+    }
+}
+
+impl From<ProofFloor> for ProofStrength {
+    fn from(floor: ProofFloor) -> Self {
+        match floor {
+            ProofFloor::Heuristic => Self::Heuristic,
+            ProofFloor::Structural => Self::Structural,
+            ProofFloor::Semantic => Self::Semantic,
+            ProofFloor::Runtime => Self::Runtime,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IntentFinding {
     pub verdict: IntentVerdict,
+    pub proof: ProofStrength,
     pub spec: String,
     pub block: String,
     pub place: String,
@@ -97,11 +145,44 @@ pub(crate) struct ProjectReading<'a, R, F> {
     facts: BTreeMap<String, Result<FileFacts, String>>,
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub(crate) struct TargetHashScope<'a> {
     pub(crate) project_files: Option<&'a [String]>,
     pub(crate) resolver: Option<&'a ImportResolver>,
     pub(crate) scip: Option<&'a ScipIndex>,
+    pub(crate) tier1_max_hops: usize,
+    pub(crate) max_callee_hops: usize,
+}
+
+impl Default for TargetHashScope<'_> {
+    fn default() -> Self {
+        Self {
+            project_files: None,
+            resolver: None,
+            scip: None,
+            tier1_max_hops: DEFAULT_TIER1_MAX_HOPS,
+            max_callee_hops: DEFAULT_MAX_CALLEE_HOPS,
+        }
+    }
+}
+
+impl TargetHashScope<'_> {
+    fn resolve_tier1_max_hops(self) -> usize {
+        if self.tier1_max_hops == 0 {
+            DEFAULT_TIER1_MAX_HOPS
+        } else {
+            self.tier1_max_hops
+                .clamp(MIN_TIER1_MAX_HOPS, MAX_TIER1_MAX_HOPS)
+        }
+    }
+
+    fn resolve_max_callee_hops(self) -> usize {
+        if self.max_callee_hops == 0 {
+            DEFAULT_MAX_CALLEE_HOPS
+        } else {
+            self.max_callee_hops.clamp(MIN_CALLEE_HOPS, MAX_CALLEE_HOPS)
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -197,29 +278,51 @@ fn read_parent_dir(path: &str) -> &str {
     path.rfind('/').map_or("", |at| &path[..at])
 }
 
-fn is_module_name_for_file(symbol: &str, resolved_file: &str) -> bool {
-    let path = Path::new(resolved_file);
-    if path.file_stem().and_then(|stem| stem.to_str()) == Some(symbol) {
-        return true;
+fn is_identifier_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+fn has_bounded_substring(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return false;
     }
-    const INDEX_FILES: [&str; 6] = [
-        "/mod.rs",
-        "/__init__.py",
-        "/index.ts",
-        "/index.tsx",
-        "/index.js",
-        "/index.jsx",
-    ];
-    INDEX_FILES.iter().any(|suffix| {
-        resolved_file
-            .strip_suffix(suffix)
-            .and_then(|dir| dir.rsplit('/').next())
-            == Some(symbol)
+    let bytes = haystack.as_bytes();
+    haystack.match_indices(needle).any(|(start, _)| {
+        let end = start + needle.len();
+        let before_ok = start == 0 || !is_identifier_byte(bytes[start - 1]);
+        let after_ok = end == bytes.len() || !is_identifier_byte(bytes[end]);
+        before_ok && after_ok
     })
+}
+
+fn is_qualified_call_in_source(source: &str, qualifier: &str, name: &str) -> bool {
+    has_bounded_substring(source, &format!("{qualifier}::{name}"))
+        || has_bounded_substring(source, &format!("{qualifier}.{name}"))
+}
+
+fn extract_definition_source(source: &str, ranges: &[(usize, usize)]) -> String {
+    let mut line_numbers = BTreeSet::new();
+    for &(start, end) in ranges {
+        for line in start..=end {
+            line_numbers.insert(line);
+        }
+    }
+    let lines: Vec<&str> = source.lines().collect();
+    let mut out = String::new();
+    for line in line_numbers {
+        if let Some(text) = lines.get(line) {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(text);
+        }
+    }
+    out
 }
 
 fn select_imported_names(
     path: &str,
+    caller_source: Option<&str>,
     link: &Link,
     raw_target: &str,
     resolved: &str,
@@ -228,22 +331,74 @@ fn select_imported_names(
     if candidates.is_empty() {
         return BTreeSet::new();
     }
-    let imported = list_imported_symbols(path, link, raw_target, resolved);
-    if imported.is_empty() {
-        return candidates.clone();
-    }
+    let bindings = list_imported_bindings(path, link, raw_target, resolved);
     let mut selected = BTreeSet::new();
-    for symbol in imported {
-        if symbol == "*" || symbol == "default" {
-            selected.extend(candidates.iter().cloned());
-        } else if candidates.contains(&symbol) {
-            selected.insert(symbol.clone());
-            if is_module_name_for_file(&symbol, resolved) {
+    for binding in bindings {
+        match binding {
+            ImportedBinding::Wildcard => {
                 selected.extend(candidates.iter().cloned());
+            }
+            ImportedBinding::Named { local, source } => {
+                if source == "*" {
+                    match caller_source {
+                        Some(text) => {
+                            for candidate in candidates {
+                                if is_qualified_call_in_source(text, &local, candidate)
+                                    || (raw_target.contains('.')
+                                        && is_qualified_call_in_source(text, raw_target, candidate))
+                                {
+                                    selected.insert(candidate.clone());
+                                }
+                            }
+                        }
+                        None => {
+                            if candidates.contains(&local) {
+                                selected.extend(candidates.iter().cloned());
+                            }
+                        }
+                    }
+                } else if source == "default" {
+                    if candidates.contains(&local) {
+                        selected.insert(local);
+                        selected.insert(String::from("default"));
+                    }
+                } else if candidates.contains(&local) {
+                    selected.insert(source);
+                }
             }
         }
     }
     selected
+}
+
+type ScipHopQueue = VecDeque<(String, String, Vec<(usize, usize)>, usize)>;
+
+fn find_enclosing_containers(
+    facts: &FileFacts,
+    definitions: &[&Definition],
+) -> Vec<(usize, usize)> {
+    let mut containers = Vec::new();
+    for definition in definitions {
+        if definition.scope != DefinitionScope::Member {
+            continue;
+        }
+        for container in &facts.definitions {
+            if (container.kind == "impl" || is_type_or_trait_kind(&container.kind))
+                && container.line <= definition.line
+                && definition.end_line <= container.end_line
+                && container.name != definition.name
+            {
+                containers.push((container.line, container.end_line));
+            }
+        }
+    }
+    containers
+}
+
+fn is_within_containers(containers: &[(usize, usize)], definition: &Definition) -> bool {
+    containers
+        .iter()
+        .any(|(start, end)| *start <= definition.line && definition.end_line <= *end)
 }
 
 fn collect_reexport_targets(
@@ -307,14 +462,14 @@ where
         })
     }
 
-    fn read_source_if_present(&mut self, path: &str) -> Option<String> {
+    pub(crate) fn read_source_if_present(&mut self, path: &str) -> Option<String> {
         match self.read_text(path) {
             FileText::Read(text) => Some(text.clone()),
             FileText::Missing | FileText::Failed(_) => None,
         }
     }
 
-    fn read_parsed_facts(&mut self, path: &str) -> Option<FileFacts> {
+    pub(crate) fn read_parsed_facts(&mut self, path: &str) -> Option<FileFacts> {
         let source = self.read_source_if_present(path)?;
         self.read_facts(path, &source).as_ref().ok().cloned()
     }
@@ -322,10 +477,12 @@ where
     fn collect_imported_callees(
         &mut self,
         facts: &FileFacts,
+        source: Option<&str>,
         resolver: &ImportResolver,
         place_context: &mut TargetPlaceContext<'_>,
         tier1_entries: &mut BTreeSet<String>,
-    ) {
+    ) -> Vec<(String, String)> {
+        let mut matched_callees = Vec::new();
         let mut queue: VecDeque<(String, BTreeSet<String>, BTreeSet<String>, usize)> =
             VecDeque::new();
         let mut visited: BTreeSet<(String, Vec<String>, Vec<String>)> = BTreeSet::new();
@@ -343,6 +500,7 @@ where
                     }
                     let wanted_callees = select_imported_names(
                         place_context.file,
+                        source,
                         link,
                         &raw_target,
                         &resolved,
@@ -350,6 +508,7 @@ where
                     );
                     let wanted_types = select_imported_names(
                         place_context.file,
+                        source,
                         link,
                         &raw_target,
                         &resolved,
@@ -374,6 +533,7 @@ where
             };
             for definition in &dependency_facts.definitions {
                 if is_matching_callee(&dependency_facts, definition)
+                    && definition.scope == DefinitionScope::TopLevel
                     && wanted_callees.contains(&definition.name)
                 {
                     tier1_entries.insert(format_hash_entry(
@@ -381,6 +541,9 @@ where
                         &definition.name,
                         definition.body_hash,
                     ));
+                    if !is_type_or_trait_kind(&definition.kind) {
+                        matched_callees.push((dependency_file.clone(), definition.name.clone()));
+                    }
                 }
                 if is_type_or_trait_kind(&definition.kind)
                     && (wanted_callees.contains(&definition.name)
@@ -434,6 +597,105 @@ where
                 }
             }
         }
+        matched_callees
+    }
+
+    fn collect_scoped_hop_callees(
+        &mut self,
+        file: &str,
+        facts: &FileFacts,
+        source: Option<&str>,
+        called_names: &BTreeSet<String>,
+        resolver: &ImportResolver,
+        tier1_entries: &mut BTreeSet<String>,
+    ) -> Vec<(String, String)> {
+        let mut matched_callees = Vec::new();
+        let mut queue: VecDeque<(String, BTreeSet<String>, usize)> = VecDeque::new();
+        let mut visited: BTreeSet<(String, Vec<String>)> = BTreeSet::new();
+        for link in &facts.links {
+            if link.kind != LinkKind::Import {
+                continue;
+            }
+            for (raw_target, resolution) in resolver.resolve(file, link) {
+                let Resolution::Files(resolved_files) = resolution else {
+                    continue;
+                };
+                for resolved in resolved_files {
+                    if resolved == file {
+                        continue;
+                    }
+                    let wanted = select_imported_names(
+                        file,
+                        source,
+                        link,
+                        &raw_target,
+                        &resolved,
+                        called_names,
+                    );
+                    if wanted.is_empty() {
+                        continue;
+                    }
+                    let key: Vec<String> = wanted.iter().cloned().collect();
+                    if visited.len() < MAX_REEXPORT_VISITS
+                        && visited.insert((resolved.clone(), key))
+                    {
+                        queue.push_back((resolved, wanted, 0));
+                    }
+                }
+            }
+        }
+        while let Some((dependency_file, wanted, depth)) = queue.pop_front() {
+            let Some(dependency_facts) = self.read_parsed_facts(&dependency_file) else {
+                continue;
+            };
+            for definition in &dependency_facts.definitions {
+                if is_matching_callee(&dependency_facts, definition)
+                    && definition.scope == DefinitionScope::TopLevel
+                    && !is_type_or_trait_kind(&definition.kind)
+                    && wanted.contains(&definition.name)
+                {
+                    tier1_entries.insert(format_hash_entry(
+                        &dependency_file,
+                        &definition.name,
+                        definition.body_hash,
+                    ));
+                    matched_callees.push((dependency_file.clone(), definition.name.clone()));
+                }
+            }
+            if depth >= MAX_REEXPORT_HOPS {
+                continue;
+            }
+            for reexport in &dependency_facts.reexports {
+                let next_wanted = collect_reexport_targets(reexport, &wanted, called_names);
+                if next_wanted.is_empty() {
+                    continue;
+                }
+                let link = Link {
+                    line: reexport.line,
+                    end_line: reexport.end_line,
+                    kind: LinkKind::Import,
+                    text: String::new(),
+                    targets: vec![reexport.target.clone()],
+                };
+                for (_, resolution) in resolver.resolve(&dependency_file, &link) {
+                    let Resolution::Files(next_files) = resolution else {
+                        continue;
+                    };
+                    for next_file in next_files {
+                        if next_file == dependency_file || next_file == file {
+                            continue;
+                        }
+                        let key: Vec<String> = next_wanted.iter().cloned().collect();
+                        if visited.len() < MAX_REEXPORT_VISITS
+                            && visited.insert((next_file.clone(), key))
+                        {
+                            queue.push_back((next_file, next_wanted.clone(), depth + 1));
+                        }
+                    }
+                }
+            }
+        }
+        matched_callees
     }
 
     fn collect_container_split_implementations(
@@ -632,6 +894,12 @@ where
         let mut tier1_entries = BTreeSet::new();
         let mut scip_entries = BTreeSet::new();
         let mut scip_targets: BTreeSet<(String, String)> = extra_targets.iter().cloned().collect();
+        let tier1_limit = scope.resolve_tier1_max_hops();
+        let scip_limit = scope.resolve_max_callee_hops();
+        let mut tier1_visited: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut tier1_queue: VecDeque<(String, String, usize)> = VecDeque::new();
+        let mut scip_visited: BTreeSet<(String, String)> = BTreeSet::new();
+        let mut scip_queue: ScipHopQueue = VecDeque::new();
 
         for place in places {
             let (path_part, Some(symbol)) = split_place(place) else {
@@ -648,6 +916,7 @@ where
                 continue;
             }
             let qualifier = read_symbol_qualifier(symbol).map(str::to_owned);
+            let source = self.read_source_if_present(&file);
             let Some(facts) = self.read_parsed_facts(&file) else {
                 continue;
             };
@@ -677,6 +946,7 @@ where
                     called_names.insert(name.clone());
                 }
             }
+            tier1_visited.insert((file.clone(), target_name.to_owned()));
 
             let mut signature_names = BTreeSet::new();
             for name_at in &facts.code_names {
@@ -717,14 +987,35 @@ where
                 }
             }
 
+            let mut direct_containers = find_enclosing_containers(&facts, &direct_definitions);
+            for container in &facts.definitions {
+                if (container.kind == "impl" || is_type_or_trait_kind(&container.kind))
+                    && related_types.contains(&container.name)
+                {
+                    direct_containers.push((container.line, container.end_line));
+                }
+            }
+            let caller_source = source
+                .as_deref()
+                .map(|text| extract_definition_source(text, &direct_ranges));
             for definition in &facts.definitions {
-                if is_matching_callee(&facts, definition) && called_names.contains(&definition.name)
+                if is_matching_callee(&facts, definition)
+                    && called_names.contains(&definition.name)
+                    && (definition.scope == DefinitionScope::TopLevel
+                        || is_within_containers(&direct_containers, definition))
                 {
                     tier1_entries.insert(format_hash_entry(
                         &file,
                         &definition.name,
                         definition.body_hash,
                     ));
+                    if 1 < tier1_limit
+                        && !is_type_or_trait_kind(&definition.kind)
+                        && tier1_visited.len() < TIER1_MAX_VISITED
+                        && tier1_visited.insert((file.clone(), definition.name.clone()))
+                    {
+                        tier1_queue.push_back((file.clone(), definition.name.clone(), 1));
+                    }
                 }
             }
 
@@ -737,12 +1028,22 @@ where
                 related_types: &mut related_types,
             };
             if let Some(resolver) = scope.resolver {
-                self.collect_imported_callees(
+                let imported_callees = self.collect_imported_callees(
                     &facts,
+                    caller_source.as_deref(),
                     resolver,
                     &mut place_context,
                     &mut tier1_entries,
                 );
+                if 1 < tier1_limit {
+                    for (dep_file, dep_symbol) in imported_callees {
+                        if tier1_visited.len() < TIER1_MAX_VISITED
+                            && tier1_visited.insert((dep_file.clone(), dep_symbol.clone()))
+                        {
+                            tier1_queue.push_back((dep_file, dep_symbol, 1));
+                        }
+                    }
+                }
             }
             if let Some(project_files) = scope.project_files {
                 self.collect_split_implementations(
@@ -751,21 +1052,179 @@ where
                     &mut tier1_entries,
                 );
             }
-            if let Some(scip) = scope.scip {
-                for (start_line, end_line) in &direct_ranges {
-                    for (reference_file, reference_symbol) in
-                        scip.list_references_in_range(&file, *start_line, *end_line)
-                    {
-                        scip_targets.insert((reference_file.clone(), reference_symbol.clone()));
-                        for (impl_file, impl_symbol) in
-                            scip.list_implementations(&reference_file, &reference_symbol)
+            if scope.scip.is_some()
+                && scip_visited.len() < TIER2_MAX_VISITED
+                && scip_visited.insert((file.clone(), target_name.to_owned()))
+            {
+                scip_queue.push_back((file.clone(), target_name.to_owned(), direct_ranges, 0));
+            }
+        }
+
+        while let Some((current_file, current_symbol, depth)) = tier1_queue.pop_front() {
+            if depth >= tier1_limit {
+                continue;
+            }
+            let current_source = self.read_source_if_present(&current_file);
+            let Some(current_facts) = self.read_parsed_facts(&current_file) else {
+                continue;
+            };
+            let matching_definitions: Vec<&Definition> = current_facts
+                .definitions
+                .iter()
+                .filter(|definition| {
+                    definition.name == current_symbol
+                        && is_matching_callee(&current_facts, definition)
+                })
+                .collect();
+            if matching_definitions.is_empty() {
+                continue;
+            }
+            let containers = find_enclosing_containers(&current_facts, &matching_definitions);
+            let hop_ranges: Vec<(usize, usize)> = matching_definitions
+                .iter()
+                .map(|definition| (definition.line, definition.end_line))
+                .collect();
+            let hop_source = current_source
+                .as_deref()
+                .map(|text| extract_definition_source(text, &hop_ranges));
+            let mut hop_called = BTreeSet::new();
+            for definition in &matching_definitions {
+                for name in &definition.called_names {
+                    hop_called.insert(name.clone());
+                }
+            }
+            if hop_called.is_empty() {
+                continue;
+            }
+            for definition in &current_facts.definitions {
+                if !is_matching_callee(&current_facts, definition)
+                    || is_type_or_trait_kind(&definition.kind)
+                    || !hop_called.contains(&definition.name)
+                {
+                    continue;
+                }
+                let allowed_scope = definition.scope == DefinitionScope::TopLevel
+                    || is_within_containers(&containers, definition);
+                if !allowed_scope {
+                    continue;
+                }
+                tier1_entries.insert(format_hash_entry(
+                    &current_file,
+                    &definition.name,
+                    definition.body_hash,
+                ));
+                if depth + 1 < tier1_limit
+                    && tier1_visited.len() < TIER1_MAX_VISITED
+                    && tier1_visited.insert((current_file.clone(), definition.name.clone()))
+                {
+                    tier1_queue.push_back((
+                        current_file.clone(),
+                        definition.name.clone(),
+                        depth + 1,
+                    ));
+                }
+            }
+            if let Some(resolver) = scope.resolver {
+                let imported_callees = self.collect_scoped_hop_callees(
+                    &current_file,
+                    &current_facts,
+                    hop_source.as_deref(),
+                    &hop_called,
+                    resolver,
+                    &mut tier1_entries,
+                );
+                if depth + 1 < tier1_limit {
+                    for (dep_file, dep_symbol) in imported_callees {
+                        if tier1_visited.len() < TIER1_MAX_VISITED
+                            && tier1_visited.insert((dep_file.clone(), dep_symbol.clone()))
                         {
-                            scip_targets.insert((impl_file, impl_symbol));
+                            tier1_queue.push_back((dep_file, dep_symbol, depth + 1));
                         }
                     }
                 }
-                for (impl_file, impl_symbol) in scip.list_implementations(&file, target_name) {
-                    scip_targets.insert((impl_file, impl_symbol));
+            }
+        }
+
+        if let Some(scip) = scope.scip {
+            while let Some((current_file, current_symbol, ranges, depth)) = scip_queue.pop_front() {
+                if depth >= scip_limit {
+                    continue;
+                }
+                let mut candidates: BTreeSet<(String, String)> = BTreeSet::new();
+                for (start_line, end_line) in &ranges {
+                    for (reference_file, reference_symbol) in
+                        scip.list_references_in_range(&current_file, *start_line, *end_line)
+                    {
+                        candidates.insert((reference_file.clone(), reference_symbol.clone()));
+                        for (impl_file, impl_symbol) in
+                            scip.list_implementations(&reference_file, &reference_symbol)
+                        {
+                            candidates.insert((impl_file, impl_symbol));
+                        }
+                    }
+                }
+                for (impl_file, impl_symbol) in
+                    scip.list_implementations(&current_file, &current_symbol)
+                {
+                    candidates.insert((impl_file, impl_symbol));
+                }
+                if let Some(current_facts) = self.read_parsed_facts(&current_file) {
+                    let matching_defs: Vec<&Definition> = current_facts
+                        .definitions
+                        .iter()
+                        .filter(|definition| {
+                            definition.name == current_symbol
+                                && is_matching_callee(&current_facts, definition)
+                        })
+                        .collect();
+                    let local_containers =
+                        find_enclosing_containers(&current_facts, &matching_defs);
+                    let mut local_called = BTreeSet::new();
+                    for definition in &matching_defs {
+                        for name in &definition.called_names {
+                            local_called.insert(name.clone());
+                        }
+                    }
+                    for definition in &current_facts.definitions {
+                        if !is_type_or_trait_kind(&definition.kind)
+                            && is_matching_callee(&current_facts, definition)
+                            && local_called.contains(&definition.name)
+                            && (definition.scope == DefinitionScope::TopLevel
+                                || is_within_containers(&local_containers, definition))
+                        {
+                            candidates.insert((current_file.clone(), definition.name.clone()));
+                        }
+                    }
+                }
+                for (next_file, next_symbol) in candidates {
+                    scip_targets.insert((next_file.clone(), next_symbol.clone()));
+                    if depth + 1 >= scip_limit
+                        || scip_visited.len() >= TIER2_MAX_VISITED
+                        || !scip_visited.insert((next_file.clone(), next_symbol.clone()))
+                    {
+                        continue;
+                    }
+                    let next_ranges: Vec<(usize, usize)> = self
+                        .read_parsed_facts(&next_file)
+                        .map(|facts| {
+                            facts
+                                .definitions
+                                .iter()
+                                .filter(|definition| {
+                                    definition.name == next_symbol
+                                        && is_matching_callee(&facts, definition)
+                                })
+                                .map(|definition| (definition.line, definition.end_line))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if !next_ranges.is_empty()
+                        || !scip
+                            .list_implementations(&next_file, &next_symbol)
+                            .is_empty()
+                    {
+                        scip_queue.push_back((next_file, next_symbol, next_ranges, depth + 1));
+                    }
                 }
             }
         }
@@ -828,6 +1287,7 @@ where
 
 struct Judgment {
     verdict: IntentVerdict,
+    proof: ProofStrength,
     file: String,
     evidence: String,
     line: String,
@@ -835,8 +1295,14 @@ struct Judgment {
 
 impl Judgment {
     fn new(verdict: IntentVerdict, file: &str, evidence: String) -> Self {
+        let proof = if verdict == IntentVerdict::Convergence {
+            ProofStrength::Structural
+        } else {
+            ProofStrength::None
+        };
         Self {
             verdict,
+            proof,
             file: file.to_owned(),
             evidence,
             line: String::new(),
@@ -846,6 +1312,7 @@ impl Judgment {
     fn converge_on_line(file: &str, line: String) -> Self {
         Self {
             verdict: IntentVerdict::Convergence,
+            proof: ProofStrength::Structural,
             file: file.to_owned(),
             evidence: line.clone(),
             line,
@@ -1001,13 +1468,13 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
-    check_intent_items_with_scope(layer, reader, read_file, commit, TargetHashScope::default())
+    let mut reading = ProjectReading::new(reader, read_file);
+    check_intent_items_in_session(layer, &mut reading, commit, TargetHashScope::default())
 }
 
-pub(crate) fn check_intent_items_with_scope<R, F>(
+pub(crate) fn check_intent_items_in_session<R, F>(
     layer: &IntentLayer,
-    reader: &R,
-    read_file: F,
+    reading: &mut ProjectReading<'_, R, F>,
     commit: &str,
     scope: TargetHashScope<'_>,
 ) -> Vec<IntentFinding>
@@ -1015,7 +1482,6 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
-    let mut reading = ProjectReading::new(reader, read_file);
     let mut findings = Vec::new();
     for item in list_live_items(layer) {
         for place in &item.places {
@@ -1025,7 +1491,7 @@ where
             {
                 continue;
             }
-            let judgment = judge_place(&mut reading, place);
+            let judgment = judge_place(reading, place);
             let file = if judgment.file.is_empty() {
                 describe_intent_file(&item.spec)
             } else {
@@ -1039,6 +1505,7 @@ where
             };
             findings.push(IntentFinding {
                 verdict: judgment.verdict,
+                proof: judgment.proof,
                 spec: item.spec.clone(),
                 block: item.block.clone(),
                 place: place.clone(),
@@ -1107,10 +1574,48 @@ where
     )
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct VerifyOptions<'a> {
     pub scip: Option<&'a ScipIndex>,
     pub extra_assertions: &'a [String],
+    pub min_proof: ProofFloor,
+    pub max_callee_hops: usize,
+    pub tier1_max_hops: usize,
+}
+
+impl Default for VerifyOptions<'_> {
+    fn default() -> Self {
+        Self {
+            scip: None,
+            extra_assertions: &[],
+            min_proof: ProofFloor::Heuristic,
+            max_callee_hops: DEFAULT_MAX_CALLEE_HOPS,
+            tier1_max_hops: DEFAULT_TIER1_MAX_HOPS,
+        }
+    }
+}
+
+pub(crate) fn apply_proof_floor(findings: &mut [IntentFinding], min_proof: ProofFloor) {
+    if min_proof == ProofFloor::Heuristic {
+        return;
+    }
+    for finding in findings {
+        if finding.verdict == IntentVerdict::Convergence && finding.proof.is_below(min_proof) {
+            finding.verdict = IntentVerdict::Unchecked;
+            let reason = format!(
+                "proof {} below min-proof {}",
+                finding.proof.read_name(),
+                min_proof.read_name()
+            );
+            if finding.evidence.is_empty() {
+                finding.evidence = reason;
+            } else {
+                finding.evidence.push_str("; ");
+                finding.evidence.push_str(&reason);
+            }
+            finding.target_hash.clear();
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1138,7 +1643,7 @@ where
         commit,
         VerifyOptions {
             scip,
-            extra_assertions: &[],
+            ..VerifyOptions::default()
         },
     )
 }
@@ -1159,59 +1664,63 @@ where
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
     let report = report_text.map(read_junit_report).transpose()?;
-    let needs_resolver = list_live_items(layer)
-        .iter()
-        .any(|item| item.kind == "I" && !item.places.is_empty());
-    let resolver = needs_resolver
-        .then(|| {
-            project_files.map(|files| {
-                ImportResolver::load(files, |path| {
-                    read_file(Path::new(path))
-                        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                        .map_err(|error| error.to_string())
-                })
-            })
+    let resolver = project_files.map(|files| {
+        ImportResolver::load(files, |path| {
+            read_file(Path::new(path))
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .map_err(|error| error.to_string())
         })
-        .flatten();
-    let mut findings = check_intent_items_with_scope(
-        layer,
-        reader,
-        &read_file,
-        commit,
-        TargetHashScope {
-            project_files,
-            resolver: resolver.as_ref(),
-            scip: options.scip,
-        },
-    );
-    findings.extend(check_design_relations_with_scip(
+    });
+    let mut reading = ProjectReading::new(reader, &read_file);
+    let mut graph = CodeGraph::default();
+    let scope = TargetHashScope {
+        project_files,
+        resolver: resolver.as_ref(),
+        scip: options.scip,
+        tier1_max_hops: options.tier1_max_hops,
+        max_callee_hops: options.max_callee_hops,
+    };
+    let mut findings = check_intent_items_in_session(layer, &mut reading, commit, scope);
+    apply_proof_floor(&mut findings, options.min_proof.min(ProofFloor::Structural));
+    let mut relation_findings = check_design_relations_in_session(
         &list_design_relations(layer),
         map,
         project_files,
-        reader,
-        &read_file,
+        &mut reading,
+        resolver.as_ref(),
+        &mut graph,
         commit,
         options.scip,
-    ));
-    findings.extend(check_structural_invariants(
+    );
+    let relation_floor = if options.min_proof == ProofFloor::Runtime {
+        ProofFloor::Structural
+    } else {
+        options.min_proof
+    };
+    apply_proof_floor(&mut relation_findings, relation_floor);
+    findings.extend(relation_findings);
+    findings.extend(check_structural_invariants_in_session(
         layer,
         map,
         project_files,
-        reader,
-        &read_file,
-        options.scip,
+        &mut reading,
+        resolver.as_ref(),
+        &mut graph,
+        scope,
+        options.min_proof,
         commit,
     ));
-    findings.extend(check_invariants_with_options(
+    let mut invariant_findings = check_invariants_in_session(
         layer,
-        project_files,
-        reader,
-        &read_file,
+        &mut reading,
+        resolver.as_ref(),
         report.as_ref(),
         commit,
-        options.scip,
+        scope,
         options.extra_assertions,
-    ));
+    );
+    apply_proof_floor(&mut invariant_findings, options.min_proof);
+    findings.extend(invariant_findings);
     sort_findings(&mut findings);
     Ok(findings)
 }

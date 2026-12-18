@@ -1,4 +1,6 @@
 mod ast_grep;
+mod cache;
+mod digest;
 mod kinds;
 mod targets;
 
@@ -15,19 +17,24 @@ mod lang {
 
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 pub use ast_grep::AstGrepReader;
 pub(crate) use ast_grep::hash_canonical_text;
+pub use cache::{CacheStats, CodeFactsSnapshot, SnapshotCodeReader};
+pub use digest::compute_sha256;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub enum DefinitionScope {
     #[default]
     TopLevel,
     Member,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Definition {
     pub line: usize,
     pub end_line: usize,
@@ -39,7 +46,7 @@ pub struct Definition {
     pub called_names: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct TestFact {
     pub line: usize,
     pub end_line: usize,
@@ -51,13 +58,13 @@ pub struct TestFact {
     pub tags: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum LinkKind {
     Import,
     StringPath,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Link {
     pub line: usize,
     pub end_line: usize,
@@ -66,13 +73,13 @@ pub struct Link {
     pub targets: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct NameAt {
     pub line: usize,
     pub name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ReExport {
     pub line: usize,
     pub end_line: usize,
@@ -82,7 +89,7 @@ pub struct ReExport {
     pub is_wildcard: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileFacts {
     pub definitions: Vec<Definition>,
     pub links: Vec<Link>,
@@ -144,6 +151,23 @@ pub enum OutlineRulesError {
 pub trait CodeReader {
     fn find_language(&self, path: &Path) -> LanguageSupport;
     fn read_facts(&self, path: &Path, source: &str) -> Result<FileFacts, CodeReadError>;
+    fn read_snippet_facts(&self, path: &Path, snippet: &str) -> Result<FileFacts, CodeReadError> {
+        self.read_facts(path, snippet)
+    }
+}
+
+impl<R: CodeReader + ?Sized> CodeReader for &R {
+    fn find_language(&self, path: &Path) -> LanguageSupport {
+        (**self).find_language(path)
+    }
+
+    fn read_facts(&self, path: &Path, source: &str) -> Result<FileFacts, CodeReadError> {
+        (**self).read_facts(path, source)
+    }
+
+    fn read_snippet_facts(&self, path: &Path, snippet: &str) -> Result<FileFacts, CodeReadError> {
+        (**self).read_snippet_facts(path, snippet)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

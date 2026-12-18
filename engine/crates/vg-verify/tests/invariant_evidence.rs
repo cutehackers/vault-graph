@@ -1224,6 +1224,7 @@ fn list_impacted_tests_with_options_tracks_imported_callees_and_split_impls() {
             head_files: Some(&files_list),
             base_files: Some(&files_list),
             scip: None,
+            ..PlanOptions::default()
         },
     );
     assert_eq!(
@@ -1366,6 +1367,7 @@ fn list_impacted_tests_with_options_tracks_scip_references_and_implementations()
             head_files: Some(&files_list),
             base_files: Some(&files_list),
             scip: Some(&scip),
+            ..PlanOptions::default()
         },
     );
     assert_eq!(planned, vec![String::from("tests/refund.rs#caps_refund")]);
@@ -1434,6 +1436,7 @@ fn list_impacted_tests_with_options_ignores_unrelated_unimported_symbols_matchin
             head_files: Some(&files_list),
             base_files: Some(&files_list),
             scip: None,
+            ..PlanOptions::default()
         },
     );
     assert!(planned.is_empty(), "{planned:?}");

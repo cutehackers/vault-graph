@@ -2,14 +2,14 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::Path;
 
-use vg_store::{IntentEntry, IntentLayer};
+use vg_store::{DEFAULT_MAX_CALLEE_HOPS, DEFAULT_TIER1_MAX_HOPS, IntentEntry, IntentLayer};
 
 use crate::code_facts::{CodeReader, DefinitionScope, FileFacts, Link, LinkKind, TestFact};
 use crate::import_resolve::{ImportResolver, Resolution};
 use crate::intent_check::{
-    IntentFinding, IntentVerdict, ProjectReading, TargetHashScope, describe_intent_file,
-    describe_language, is_outside_project, list_live_items, read_last_segment, sort_findings,
-    split_place,
+    FileText, IntentFinding, IntentVerdict, ProjectReading, ProofStrength, TargetHashScope,
+    describe_intent_file, describe_language, is_outside_project, list_live_items,
+    read_last_segment, sort_findings, split_place,
 };
 use crate::query::normalize_place;
 use crate::relation_check::{is_module_alias, list_imported_symbols, match_reexport_symbol};
@@ -693,31 +693,30 @@ fn settle_without_paths(
     ))
 }
 
-fn read_check_file<R, F>(reader: &R, read_file: &F, path: &str) -> CheckText
+fn read_check_file_in_session<R, F>(reading: &mut ProjectReading<'_, R, F>, path: &str) -> CheckText
 where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
-    let source = match read_file(Path::new(path)) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return CheckText::Unread(format!("{path} does not exist"));
+    let source = match reading.read_text(path) {
+        FileText::Read(text) => text.clone(),
+        FileText::Missing => return CheckText::Unread(format!("{path} does not exist")),
+        FileText::Failed(error) => {
+            return CheckText::Unread(format!("cannot read {path}: {error}"));
         }
-        Err(error) => return CheckText::Unread(format!("cannot read {path}: {error}")),
     };
-    if let Some(reason) = describe_language(path, reader.find_language(Path::new(path))) {
+    if let Some(reason) = describe_language(path, reading.reader.find_language(Path::new(path))) {
         return CheckText::Unparsed(reason);
     }
-    match reader.read_facts(Path::new(path), &source) {
-        Ok(facts) => CheckText::Read(source, facts),
-        Err(error) => CheckText::Unparsed(error.to_string()),
+    match reading.read_facts(path, &source) {
+        Ok(facts) => CheckText::Read(source, facts.clone()),
+        Err(error) => CheckText::Unparsed(error.clone()),
     }
 }
 
-fn read_check_texts<R, F>(
+fn read_check_texts_in_session<R, F>(
     invariants: &[Invariant<'_>],
-    reader: &R,
-    read_file: F,
+    reading: &mut ProjectReading<'_, R, F>,
 ) -> BTreeMap<String, CheckText>
 where
     R: CodeReader,
@@ -729,9 +728,10 @@ where
         .filter(|invariant| invariant.settled.is_none())
     {
         for path in &invariant.paths {
-            texts
-                .entry(path.clone())
-                .or_insert_with(|| read_check_file(reader, &read_file, path));
+            if !texts.contains_key(path) {
+                let text = read_check_file_in_session(reading, path);
+                texts.insert(path.clone(), text);
+            }
         }
     }
     texts
@@ -1297,34 +1297,12 @@ fn collect_combined_calls<'a>(
     (called, ranges)
 }
 
-fn read_cached_facts<'a, R, F>(
-    cache: &'a mut BTreeMap<String, Option<FileFacts>>,
-    reader: &R,
-    read_file: &F,
-    path: &str,
-) -> Option<&'a FileFacts>
-where
-    R: CodeReader,
-    F: Fn(&Path) -> io::Result<Vec<u8>>,
-{
-    if !cache.contains_key(path) {
-        let loaded = read_file(Path::new(path)).ok().and_then(|bytes| {
-            let source = String::from_utf8_lossy(&bytes).into_owned();
-            reader.read_facts(Path::new(path), &source).ok()
-        });
-        cache.insert(path.to_owned(), loaded);
-    }
-    cache.get(path).and_then(Option::as_ref)
-}
-
 fn can_reach_via_reexports<R, F>(
     start_file: &str,
     start_symbol: &str,
     target: &TargetPlace,
     resolver: &ImportResolver,
-    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
-    reader: &R,
-    read_file: &F,
+    reading: &mut ProjectReading<'_, R, F>,
 ) -> bool
 where
     R: CodeReader,
@@ -1342,8 +1320,9 @@ where
         if depth >= MAX_REEXPORT_HOPS {
             continue;
         }
-        let reexports = read_cached_facts(facts_cache, reader, read_file, &file)
-            .map(|facts| facts.reexports.clone())
+        let reexports = reading
+            .read_parsed_facts(&file)
+            .map(|facts| facts.reexports)
             .unwrap_or_default();
         for reexport in reexports {
             let Some(forwarded) = match_reexport_symbol(&reexport, &symbol) else {
@@ -1390,7 +1369,7 @@ where
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum ImportedBinding {
+pub(crate) enum ImportedBinding {
     Wildcard,
     Named { local: String, source: String },
 }
@@ -1597,7 +1576,57 @@ fn list_python_bindings(text: &str, raw_target: &str, resolved_file: &str) -> Ve
     Vec::new()
 }
 
-fn list_imported_bindings(
+fn is_go_major_version(segment: &str) -> bool {
+    let Some(digits) = segment.strip_prefix('v') else {
+        return false;
+    };
+    !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())
+}
+
+fn list_go_bindings(text: &str, raw_target: &str) -> Vec<ImportedBinding> {
+    let quoted = format!("\"{raw_target}\"");
+    let alias = text.find(&quoted).and_then(|at| {
+        let before = text[..at].trim_end();
+        let token = before
+            .split(|c: char| c.is_whitespace() || matches!(c, '(' | ';'))
+            .rfind(|part| !part.is_empty())?;
+        if token == "." || token == "_" {
+            return Some(token);
+        }
+        (token != "import" && token.chars().all(is_name_char)).then_some(token)
+    });
+    match alias {
+        Some(".") => return vec![ImportedBinding::Wildcard],
+        Some("_") => return Vec::new(),
+        Some(local) => {
+            return vec![ImportedBinding::Named {
+                local: local.to_owned(),
+                source: String::from("*"),
+            }];
+        }
+        None => {}
+    }
+    let segments: Vec<&str> = raw_target
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    let package_name = match segments.as_slice() {
+        [] => "",
+        [only] => only,
+        [.., prev, last] if is_go_major_version(last) => prev,
+        [.., last] => last,
+    };
+    if !package_name.is_empty() && package_name.chars().all(is_name_char) {
+        vec![ImportedBinding::Named {
+            local: package_name.to_owned(),
+            source: String::from("*"),
+        }]
+    } else {
+        vec![ImportedBinding::Wildcard]
+    }
+}
+
+pub(crate) fn list_imported_bindings(
     path: &str,
     link: &Link,
     raw_target: &str,
@@ -1613,6 +1642,7 @@ fn list_imported_bindings(
         "py" | "pyi" if link.kind == LinkKind::Import => {
             list_python_bindings(&link.text, raw_target, resolved_file)
         }
+        "go" if link.kind == LinkKind::Import => list_go_bindings(&link.text, raw_target),
         _ => {
             let symbols = list_imported_symbols(path, link, raw_target, resolved_file);
             if symbols.is_empty() {
@@ -1756,14 +1786,11 @@ fn has_callee_assertion(
             .any(|called| extra_assertions.iter().any(|extra| extra == called))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn propagate_cross_file_assertions<R, F>(
     invariants: &mut [Invariant<'_>],
     texts: &BTreeMap<String, CheckText>,
     resolver: Option<&ImportResolver>,
-    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
-    reader: &R,
-    read_file: &F,
+    reading: &mut ProjectReading<'_, R, F>,
     extra_assertions: &[String],
 ) where
     R: CodeReader,
@@ -1791,14 +1818,14 @@ fn propagate_cross_file_assertions<R, F>(
                 }
                 let (called, _) = collect_combined_calls(Some(test_facts), bound);
                 let found = imports.iter().any(|(callee_file, bindings)| {
-                    read_cached_facts(facts_cache, reader, read_file, callee_file).is_some_and(
-                        |callee_facts| {
+                    reading
+                        .read_parsed_facts(callee_file)
+                        .is_some_and(|callee_facts| {
                             callee_facts.definitions.iter().any(|definition| {
                                 has_callee_assertion(definition, extra_assertions)
                                     && is_definition_accessible(bindings, &definition.name, &called)
                             })
-                        },
-                    )
+                        })
                 });
                 if found {
                     bound.has_assertion = true;
@@ -1873,9 +1900,7 @@ fn reaches_target_scoped<R, F>(
     called: &BTreeSet<&str>,
     target: &TargetPlace,
     resolver: &ImportResolver,
-    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
-    reader: &R,
-    read_file: &F,
+    reading: &mut ProjectReading<'_, R, F>,
 ) -> bool
 where
     R: CodeReader,
@@ -1886,11 +1911,10 @@ where
         collect_resolved_imports(caller_file, caller_source, caller_facts, resolver)
     {
         if resolved == target.file {
-            let target_facts = read_cached_facts(facts_cache, reader, read_file, &target.file);
-            if bindings
-                .iter()
-                .any(|binding| is_direct_file_target_matched(binding, target, target_facts, called))
-            {
+            let target_facts = reading.read_parsed_facts(&target.file);
+            if bindings.iter().any(|binding| {
+                is_direct_file_target_matched(binding, target, target_facts.as_ref(), called)
+            }) {
                 return true;
             }
             continue;
@@ -1926,15 +1950,7 @@ where
                     source.clone()
                 }
             };
-            if can_reach_via_reexports(
-                &resolved,
-                &start_symbol,
-                target,
-                resolver,
-                facts_cache,
-                reader,
-                read_file,
-            ) {
+            if can_reach_via_reexports(&resolved, &start_symbol, target, resolver, reading) {
                 return true;
             }
             if let Some(wanted) = target_symbol
@@ -1952,13 +1968,10 @@ where
                     &start_symbol,
                     &owner_target,
                     resolver,
-                    facts_cache,
-                    reader,
-                    read_file,
+                    reading,
                 ) {
-                    let target_facts =
-                        read_cached_facts(facts_cache, reader, read_file, &target.file);
-                    if !is_top_level_free_function(target_facts, wanted) {
+                    let target_facts = reading.read_parsed_facts(&target.file);
+                    if !is_top_level_free_function(target_facts.as_ref(), wanted) {
                         return true;
                     }
                 }
@@ -1969,17 +1982,15 @@ where
 }
 
 #[allow(clippy::too_many_arguments)]
-fn is_test_reaching_target<R, F>(
+fn measure_target_reachability<R, F>(
     test_file: &str,
     bound: &BoundTest,
     target: &TargetPlace,
     texts: &BTreeMap<String, CheckText>,
     resolver: Option<&ImportResolver>,
     scip: Option<&ScipIndex>,
-    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
-    reader: &R,
-    read_file: &F,
-) -> bool
+    reading: &mut ProjectReading<'_, R, F>,
+) -> Option<ProofStrength>
 where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
@@ -1992,7 +2003,9 @@ where
     let target_symbol = target.symbol.as_deref();
 
     if test_file == target.file {
-        return target_symbol.is_none_or(|symbol| called.contains(symbol));
+        return target_symbol
+            .is_none_or(|symbol| called.contains(symbol))
+            .then_some(ProofStrength::Structural);
     }
 
     let is_scip_covering_pair =
@@ -2009,12 +2022,10 @@ where
             )
         })
     {
-        return true;
+        return Some(ProofStrength::Semantic);
     }
 
-    let Some(facts) = test_facts else {
-        return false;
-    };
+    let facts = test_facts?;
 
     if let Some(resolver) = resolver {
         if !is_scip_covering_pair
@@ -2025,34 +2036,21 @@ where
                 &called,
                 target,
                 resolver,
-                facts_cache,
-                reader,
-                read_file,
+                reading,
             )
         {
-            return true;
+            return Some(ProofStrength::Structural);
         }
         let imports = collect_resolved_imports(test_file, test_source, facts, resolver);
+        let mut best: Option<ProofStrength> = None;
         for (callee_file, bindings) in imports {
-            let Some(callee_facts) =
-                read_cached_facts(facts_cache, reader, read_file, &callee_file).cloned()
-            else {
+            let Some(callee_facts) = reading.read_parsed_facts(&callee_file) else {
                 continue;
             };
-            let callee_source = read_file(Path::new(&callee_file))
-                .ok()
-                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+            let callee_source = reading.read_source_if_present(&callee_file);
             for definition in &callee_facts.definitions {
                 if !is_definition_accessible(&bindings, &definition.name, &called) {
                     continue;
-                }
-                if callee_file == target.file
-                    && target_symbol.is_none_or(|wanted| {
-                        definition.name == wanted
-                            || definition.called_names.iter().any(|name| name == wanted)
-                    })
-                {
-                    return true;
                 }
                 if let Some(index) = scip
                     && index.has_document(&callee_file)
@@ -2065,7 +2063,18 @@ where
                         target_symbol,
                     )
                 {
-                    return true;
+                    return Some(ProofStrength::Semantic);
+                }
+                if callee_file == target.file
+                    && target_symbol.is_none_or(|wanted| {
+                        definition.name == wanted
+                            || definition.called_names.iter().any(|name| name == wanted)
+                    })
+                {
+                    best = Some(best.map_or(ProofStrength::Structural, |prev| {
+                        prev.max(ProofStrength::Structural)
+                    }));
+                    continue;
                 }
                 let callee_called: BTreeSet<&str> =
                     definition.called_names.iter().map(String::as_str).collect();
@@ -2076,32 +2085,32 @@ where
                     &callee_called,
                     target,
                     resolver,
-                    facts_cache,
-                    reader,
-                    read_file,
+                    reading,
                 ) {
-                    return true;
+                    best = Some(best.map_or(ProofStrength::Structural, |prev| {
+                        prev.max(ProofStrength::Structural)
+                    }));
                 }
             }
         }
-        return false;
+        return best;
     }
 
     if is_scip_covering_pair {
-        return false;
+        return None;
     }
 
     if let Some(symbol) = target_symbol
         && !called.contains(symbol)
     {
-        return false;
+        return None;
     }
 
     let stem = Path::new(&target.file)
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or_default();
-    facts.links.iter().any(|link| {
+    let matched = facts.links.iter().any(|link| {
         link.targets.iter().any(|candidate| {
             candidate == &target.file
                 || (!stem.is_empty()
@@ -2115,45 +2124,39 @@ where
                         || candidate.ends_with(&format!(".{symbol}"))
                 })
         })
-    })
+    });
+    matched.then_some(ProofStrength::Heuristic)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn check_target_reachability<R, F>(
     invariant: &Invariant<'_>,
     texts: &BTreeMap<String, CheckText>,
     resolver: Option<&ImportResolver>,
     scip: Option<&ScipIndex>,
-    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
-    reader: &R,
-    read_file: &F,
-) -> Option<(IntentVerdict, String, String)>
+    reading: &mut ProjectReading<'_, R, F>,
+) -> Result<ProofStrength, (IntentVerdict, String, String)>
 where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
     let targets = collect_target_places(invariant.item);
     if targets.is_empty() {
-        return None;
+        return Ok(ProofStrength::Structural);
     }
+    let mut best: Option<ProofStrength> = None;
     for line in &invariant.lines {
         for bound in line.tests.iter().filter(|test| !test.is_skipped) {
-            if targets.iter().any(|target| {
-                is_test_reaching_target(
-                    &line.path,
-                    bound,
-                    target,
-                    texts,
-                    resolver,
-                    scip,
-                    facts_cache,
-                    reader,
-                    read_file,
-                )
-            }) {
-                return None;
+            for target in &targets {
+                if let Some(strength) = measure_target_reachability(
+                    &line.path, bound, target, texts, resolver, scip, reading,
+                ) {
+                    best = Some(best.map_or(strength, |prev| prev.max(strength)));
+                }
             }
         }
+    }
+    if let Some(strength) = best {
+        return Ok(strength);
     }
     let first_line = describe_first_line(invariant);
     let first_path = invariant
@@ -2161,7 +2164,7 @@ where
         .first()
         .map_or_else(String::new, |line| line.path.clone());
     let shown: Vec<&str> = targets.iter().map(|target| target.raw.as_str()).collect();
-    Some((
+    Err((
         IntentVerdict::Unchecked,
         first_path,
         format!(
@@ -2171,28 +2174,31 @@ where
     ))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn judge<R, F>(
     invariant: &Invariant<'_>,
     report: Option<&TestReport>,
     texts: &BTreeMap<String, CheckText>,
     resolver: Option<&ImportResolver>,
     scip: Option<&ScipIndex>,
-    facts_cache: &mut BTreeMap<String, Option<FileFacts>>,
-    reader: &R,
-    read_file: &F,
-) -> (IntentVerdict, String, String)
+    reading: &mut ProjectReading<'_, R, F>,
+) -> (IntentVerdict, ProofStrength, String, String)
 where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
-    if let Some(settled) = &invariant.settled {
-        return settled.clone();
+    if let Some((verdict, file, evidence)) = &invariant.settled {
+        return (
+            *verdict,
+            ProofStrength::None,
+            file.clone(),
+            evidence.clone(),
+        );
     }
     let mut extra: Vec<String> = invariant.notes.clone();
-    let (verdict, file, mut evidence) = if !invariant.overlaps.is_empty() {
+    let (verdict, proof, file, mut evidence) = if !invariant.overlaps.is_empty() {
         (
             IntentVerdict::Unchecked,
+            ProofStrength::None,
             invariant.read_first_path(),
             invariant.overlaps.join("; "),
         )
@@ -2200,29 +2206,43 @@ where
         if let Some((static_verdict, static_file, static_evidence)) =
             check_static_bound_tests(invariant)
         {
-            (static_verdict, static_file, static_evidence)
-        } else if let Some((reach_verdict, reach_file, reach_evidence)) = check_target_reachability(
-            invariant,
-            texts,
-            resolver,
-            scip,
-            facts_cache,
-            reader,
-            read_file,
-        ) {
-            (reach_verdict, reach_file, reach_evidence)
+            (
+                static_verdict,
+                ProofStrength::None,
+                static_file,
+                static_evidence,
+            )
         } else {
-            let (verdict, evidence) = match report {
-                Some(report) => judge_with_report(invariant, report),
-                None => (
-                    IntentVerdict::Convergence,
-                    format!(
-                        "{} (정적 검증: 단언문·대상도달 확인; --test-report 없음)",
-                        describe_first_line(invariant)
-                    ),
+            match check_target_reachability(invariant, texts, resolver, scip, reading) {
+                Err((reach_verdict, reach_file, reach_evidence)) => (
+                    reach_verdict,
+                    ProofStrength::None,
+                    reach_file,
+                    reach_evidence,
                 ),
-            };
-            (verdict, first.path.clone(), evidence)
+                Ok(reach_proof) => {
+                    let (verdict, proof, evidence) = match report {
+                        Some(report) => {
+                            let (verdict, evidence) = judge_with_report(invariant, report);
+                            let proof = if verdict == IntentVerdict::Convergence {
+                                ProofStrength::Runtime
+                            } else {
+                                ProofStrength::None
+                            };
+                            (verdict, proof, evidence)
+                        }
+                        None => (
+                            IntentVerdict::Convergence,
+                            reach_proof,
+                            format!(
+                                "{} (정적 검증: 단언문·대상도달 확인; --test-report 없음)",
+                                describe_first_line(invariant)
+                            ),
+                        ),
+                    };
+                    (verdict, proof, first.path.clone(), evidence)
+                }
+            }
         }
     } else if let Some((path, _)) = invariant.unparsed.first() {
         let reasons: Vec<&str> = invariant
@@ -2230,11 +2250,17 @@ where
             .iter()
             .map(|(_, reason)| reason.as_str())
             .collect();
-        (IntentVerdict::Unchecked, path.clone(), reasons.join("; "))
+        (
+            IntentVerdict::Unchecked,
+            ProofStrength::None,
+            path.clone(),
+            reasons.join("; "),
+        )
     } else {
         extra.extend(invariant.candidates.iter().cloned());
         (
             IntentVerdict::Absence,
+            ProofStrength::None,
             invariant.read_first_path(),
             invariant.describe_absence(),
         )
@@ -2250,7 +2276,7 @@ where
         evidence.push('\n');
         evidence.push_str(&note);
     }
-    (verdict, file, evidence)
+    (verdict, proof, file, evidence)
 }
 
 pub fn check_invariants<R, F>(
@@ -2306,53 +2332,62 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
+    let resolver = project_files.map(|files| {
+        ImportResolver::load(files, |path| {
+            read_file(Path::new(path))
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .map_err(|error| error.to_string())
+        })
+    });
+    let mut reading = ProjectReading::new(reader, &read_file);
+    let scope = TargetHashScope {
+        project_files,
+        resolver: resolver.as_ref(),
+        scip,
+        ..TargetHashScope::default()
+    };
+    check_invariants_in_session(
+        layer,
+        &mut reading,
+        resolver.as_ref(),
+        report,
+        commit,
+        scope,
+        extra_assertions,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_invariants_in_session<R, F>(
+    layer: &IntentLayer,
+    reading: &mut ProjectReading<'_, R, F>,
+    resolver: Option<&ImportResolver>,
+    report: Option<&TestReport>,
+    commit: &str,
+    target_scope: TargetHashScope<'_>,
+    extra_assertions: &[String],
+) -> Vec<IntentFinding>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
     let mut invariants = build_invariants(layer);
-    let texts = read_check_texts(&invariants, reader, &read_file);
+    let texts = read_check_texts_in_session(&invariants, reading);
     attach_lines(&mut invariants, &texts, extra_assertions);
     if let Some(report) = report {
         mark_report_overlaps(&mut invariants, report);
     }
-    let needs_resolver = invariants
-        .iter()
-        .any(|invariant| !invariant.lines.is_empty());
-    let resolver = needs_resolver.then(|| {
-        project_files.map(|files| {
-            ImportResolver::load(files, |path| {
-                read_file(Path::new(path))
-                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                    .map_err(|error| error.to_string())
-            })
-        })
-    });
-    let resolver = resolver.flatten();
-    let mut facts_cache = BTreeMap::new();
-    propagate_cross_file_assertions(
-        &mut invariants,
-        &texts,
-        resolver.as_ref(),
-        &mut facts_cache,
-        reader,
-        &read_file,
-        extra_assertions,
-    );
-    let mut reading = ProjectReading::new(reader, &read_file);
-    let target_scope = TargetHashScope {
-        project_files,
-        resolver: resolver.as_ref(),
-        scip,
-    };
+    propagate_cross_file_assertions(&mut invariants, &texts, resolver, reading, extra_assertions);
     let mut findings: Vec<IntentFinding> = invariants
         .iter()
         .map(|invariant| {
-            let (verdict, file, evidence) = judge(
+            let (verdict, proof, file, evidence) = judge(
                 invariant,
                 report,
                 &texts,
-                resolver.as_ref(),
-                scip,
-                &mut facts_cache,
-                reader,
-                &read_file,
+                resolver,
+                target_scope.scip,
+                reading,
             );
             let target_hash = if verdict == IntentVerdict::Convergence {
                 reading.compute_target_hash_with_scope(&invariant.item.places, target_scope)
@@ -2361,6 +2396,7 @@ where
             };
             IntentFinding {
                 verdict,
+                proof,
                 spec: invariant.item.spec.clone(),
                 block: invariant.item.block.clone(),
                 place: invariant.read_place(),
@@ -2376,11 +2412,25 @@ where
     findings
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct PlanOptions<'a> {
     pub head_files: Option<&'a [String]>,
     pub base_files: Option<&'a [String]>,
     pub scip: Option<&'a ScipIndex>,
+    pub tier1_max_hops: usize,
+    pub max_callee_hops: usize,
+}
+
+impl Default for PlanOptions<'_> {
+    fn default() -> Self {
+        Self {
+            head_files: None,
+            base_files: None,
+            scip: None,
+            tier1_max_hops: DEFAULT_TIER1_MAX_HOPS,
+            max_callee_hops: DEFAULT_MAX_CALLEE_HOPS,
+        }
+    }
 }
 
 fn is_place_changed<R, F, B>(
@@ -2464,7 +2514,8 @@ where
     B: Fn(&Path) -> io::Result<Vec<u8>>,
 {
     let mut invariants = build_invariants(layer);
-    let texts = read_check_texts(&invariants, reader, &read_head);
+    let mut head_reading = ProjectReading::new(reader, &read_head);
+    let texts = read_check_texts_in_session(&invariants, &mut head_reading);
     attach_lines(&mut invariants, &texts, &[]);
     let has_candidates = invariants
         .iter()
@@ -2490,13 +2541,16 @@ where
         project_files: options.head_files,
         resolver: head_resolver.as_ref(),
         scip: options.scip,
+        tier1_max_hops: options.tier1_max_hops,
+        max_callee_hops: options.max_callee_hops,
     };
     let base_scope = TargetHashScope {
         project_files: options.base_files,
         resolver: base_resolver.as_ref(),
         scip: None,
+        tier1_max_hops: options.tier1_max_hops,
+        max_callee_hops: options.max_callee_hops,
     };
-    let mut head_reading = ProjectReading::new(reader, &read_head);
     let mut base_reading = ProjectReading::new(reader, &read_base);
     let mut planned = BTreeSet::new();
     for invariant in &invariants {

@@ -84,19 +84,131 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub const DEFAULT_MAX_CALLEE_HOPS: usize = 3;
+pub const MIN_CALLEE_HOPS: usize = 1;
+pub const MAX_CALLEE_HOPS: usize = 8;
+pub const DEFAULT_TIER1_MAX_HOPS: usize = 2;
+pub const MIN_TIER1_MAX_HOPS: usize = 1;
+pub const MAX_TIER1_MAX_HOPS: usize = 4;
+
+fn read_default_max_callee_hops() -> usize {
+    DEFAULT_MAX_CALLEE_HOPS
+}
+
+fn read_default_tier1_max_hops() -> usize {
+    DEFAULT_TIER1_MAX_HOPS
+}
+
+fn is_default_max_callee_hops(value: &usize) -> bool {
+    *value == DEFAULT_MAX_CALLEE_HOPS
+}
+
+fn is_default_tier1_max_hops(value: &usize) -> bool {
+    *value == DEFAULT_TIER1_MAX_HOPS
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProofFloor {
+    #[default]
+    Heuristic,
+    Structural,
+    Semantic,
+    Runtime,
+}
+
+impl ProofFloor {
+    #[must_use]
+    pub fn parse_level(text: &str) -> Option<Self> {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "heuristic" => Some(Self::Heuristic),
+            "structural" => Some(Self::Structural),
+            "semantic" => Some(Self::Semantic),
+            "runtime" => Some(Self::Runtime),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn read_name(self) -> &'static str {
+        match self {
+            Self::Heuristic => "heuristic",
+            Self::Structural => "structural",
+            Self::Semantic => "semantic",
+            Self::Runtime => "runtime",
+        }
+    }
+
+    #[must_use]
+    pub fn is_default(self) -> bool {
+        self == Self::Heuristic
+    }
+}
+
+fn is_default_proof_floor(value: &ProofFloor) -> bool {
+    value.is_default()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VerifyConfig {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub extra_assertions: Vec<String>,
     #[serde(skip_serializing_if = "is_false")]
     pub fail_on_stale_report: bool,
+    #[serde(skip_serializing_if = "is_default_proof_floor")]
+    pub min_proof: ProofFloor,
+    #[serde(
+        default = "read_default_max_callee_hops",
+        skip_serializing_if = "is_default_max_callee_hops"
+    )]
+    pub max_callee_hops: usize,
+    #[serde(
+        default = "read_default_tier1_max_hops",
+        skip_serializing_if = "is_default_tier1_max_hops"
+    )]
+    pub tier1_max_hops: usize,
+    #[serde(skip_serializing_if = "is_false")]
+    pub topology: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub topology_ignore: Vec<String>,
+}
+
+impl Default for VerifyConfig {
+    fn default() -> Self {
+        Self {
+            extra_assertions: Vec::new(),
+            fail_on_stale_report: false,
+            min_proof: ProofFloor::Heuristic,
+            max_callee_hops: DEFAULT_MAX_CALLEE_HOPS,
+            tier1_max_hops: DEFAULT_TIER1_MAX_HOPS,
+            topology: false,
+            topology_ignore: Vec::new(),
+        }
+    }
 }
 
 impl VerifyConfig {
     #[must_use]
     pub fn is_default(&self) -> bool {
-        self.extra_assertions.is_empty() && !self.fail_on_stale_report
+        self.extra_assertions.is_empty()
+            && !self.fail_on_stale_report
+            && self.min_proof.is_default()
+            && self.max_callee_hops == DEFAULT_MAX_CALLEE_HOPS
+            && self.tier1_max_hops == DEFAULT_TIER1_MAX_HOPS
+            && !self.topology
+            && self.topology_ignore.is_empty()
+    }
+
+    #[must_use]
+    pub fn read_max_callee_hops(&self) -> usize {
+        self.max_callee_hops.clamp(MIN_CALLEE_HOPS, MAX_CALLEE_HOPS)
+    }
+
+    #[must_use]
+    pub fn read_tier1_max_hops(&self) -> usize {
+        self.tier1_max_hops
+            .clamp(MIN_TIER1_MAX_HOPS, MAX_TIER1_MAX_HOPS)
     }
 }
 

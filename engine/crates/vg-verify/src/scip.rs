@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use thiserror::Error;
 
-use crate::code_graph::{Arrow, FileArrows};
+use crate::code_graph::{Arrow, EdgeOrigin, FileArrows};
 use crate::intent_check::is_outside_project;
 use crate::query::normalize_place;
 
@@ -555,11 +555,11 @@ impl ScipIndex {
             return;
         }
         let lines: Vec<&str> = source.lines().map(str::trim).collect();
-        let mut seen: BTreeSet<(String, String)> = drawn
-            .arrows
-            .iter()
-            .map(|arrow| (arrow.to.clone(), arrow.evidence.clone()))
-            .collect();
+        let mut seen: BTreeMap<(String, String), usize> = BTreeMap::new();
+        for (index, arrow) in drawn.arrows.iter().enumerate() {
+            seen.entry((arrow.to.clone(), arrow.evidence.clone()))
+                .or_insert(index);
+        }
         for arrow in arrows {
             let target = extract_symbol_name(&arrow.symbol);
             let evidence = lines
@@ -567,11 +567,18 @@ impl ScipIndex {
                 .copied()
                 .filter(|line| !line.is_empty())
                 .map_or_else(|| target.clone(), str::to_owned);
-            if seen.insert((arrow.to.clone(), evidence.clone())) {
+            let key = (arrow.to.clone(), evidence.clone());
+            if let Some(&existing_index) = seen.get(&key) {
+                drawn.arrows[existing_index].origin = drawn.arrows[existing_index]
+                    .origin
+                    .max(EdgeOrigin::ScipReference);
+            } else {
+                seen.insert(key, drawn.arrows.len());
                 drawn.arrows.push(Arrow {
                     to: arrow.to.clone(),
                     evidence,
                     target,
+                    origin: EdgeOrigin::ScipReference,
                 });
             }
         }

@@ -7,7 +7,7 @@ use vg_verify::code_facts::DefinitionScope;
 use vg_verify::{
     AstGrepReader, CONCEPT_MAP_FILE, CodeReadError, CodeReader, Definition, DesignRelation,
     FileFacts, IntentFinding, IntentVerdict, LanguageSupport, Link, LinkKind, ProjectState,
-    TestFact, TestOutcome, TestReportError, check_design_relations, check_intent,
+    ProofStrength, TestFact, TestOutcome, TestReportError, check_design_relations, check_intent,
     check_intent_items, check_invariants, find_new_links, read_junit_report,
 };
 
@@ -171,6 +171,7 @@ fn a1_defined_symbol_converges_with_its_line_text_and_block() {
         finding,
         IntentFinding {
             verdict: IntentVerdict::Convergence,
+            proof: ProofStrength::Structural,
             spec: String::from("s"),
             block: String::from("M1"),
             place: String::from("src/refund.rs#validate"),

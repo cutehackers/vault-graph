@@ -40,9 +40,9 @@ ast-grep-language.workspace = true
 ast-grep-outline.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+postcard.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
-postcard.workspace = true
 tempfile.workspace = true
