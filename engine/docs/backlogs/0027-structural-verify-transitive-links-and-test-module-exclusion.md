@@ -3,7 +3,7 @@
 - Status: Done
 - Area: Verify
 - Added: 2026-12-17
-- Closed by:
+- Closed by: `85bacde`
 
 ## What is missing
 
@@ -25,4 +25,4 @@ Architecture boundaries are easily bypassed through intermediate modules, and Ru
 
 ## Notes
 
-- 2026-12-18: Completed transitive BFS `forbid_link` across `ImportResolver`, barrel `reexports`, and SCIP edges, plus `#[cfg(test)]` / `#![cfg(test)]` exclusion in `ast_forbid` while still checking `#[cfg(not(test))]` and `#[cfg(any(test, ...))]`. `Closed by` awaits the final commit hash.
+- 2026-12-18: Completed transitive BFS `forbid_link` across `ImportResolver`, barrel `reexports`, and SCIP edges, plus `#[cfg(test)]` / `#![cfg(test)]` exclusion in `ast_forbid` while still checking `#[cfg(not(test))]` and `#[cfg(any(test, ...))]`.

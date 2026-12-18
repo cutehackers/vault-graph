@@ -3,7 +3,7 @@
 - Status: Done
 - Area: Build
 - Added: 2026-12-17
-- Closed by:
+- Closed by: `85bacde`
 
 ## What is missing
 
@@ -36,6 +36,6 @@
 
 ## Notes
 
-- 2026-12-18: Implemented `vg extract` (`--from-proposals`, `--from-onto`, and local `http://` OpenAI-compatible server via `std::net::TcpStream`), `vg view --source`, and live `MemorySection.intents` matching in `vg_query` while preserving the single-word noise guard (`0049`). `Closed by` awaits the final commit hash.
+- 2026-12-18: Implemented `vg extract` (`--from-proposals`, `--from-onto`, and local `http://` OpenAI-compatible server via `std::net::TcpStream`), `vg view --source`, and live `MemorySection.intents` matching in `vg_query` while preserving the single-word noise guard (`0049`).
 
 Outside this item, to be added when they are needed: re-extracting only the parts of a document whose hash changed, merging `onto` corrections with `judgments.jsonl`, and linking extracted entities to Vault pages.

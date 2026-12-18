@@ -3,7 +3,7 @@
 - Status: Done
 - Area: Verify
 - Added: 2026-12-17
-- Closed by:
+- Closed by: `85bacde`
 
 ## What is missing
 
@@ -26,4 +26,4 @@ Integration test suites commonly share setup and assertion helpers across files,
 
 ## Notes
 
-- 2026-12-18: Completed 1-hop cross-file assertion and reachability propagation (including Rust out-of-line `mod` declarations and `{self as alias}` bindings), scoped Tier 1 import binding matching, and SCIP 1-hop helper fallback. `Closed by` awaits the final commit hash.
+- 2026-12-18: Completed 1-hop cross-file assertion and reachability propagation (including Rust out-of-line `mod` declarations and `{self as alias}` bindings), scoped Tier 1 import binding matching, and SCIP 1-hop helper fallback.
