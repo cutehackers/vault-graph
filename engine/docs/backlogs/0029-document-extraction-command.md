@@ -1,6 +1,6 @@
 # 0029. Document extraction command in vg-build
 
-- Status: Open
+- Status: Done
 - Area: Build
 - Added: 2026-12-17
 - Closed by:
@@ -26,10 +26,16 @@
 ## Where it is written
 
 - [0084](../decisions/0084-document-extraction-joins-the-build-stage.md)
-- [vg-build](../../crates/vg-build)
+- [extract.rs](../../crates/vg-build/src/extract.rs)
+- [extract_http.rs](../../crates/vg-build/src/extract_http.rs)
+- [review.rs](../../crates/vg-build/src/review.rs)
+- [commands.rs](../../crates/vg-cli/src/commands.rs)
+- [viewer.rs](../../crates/vg-cli/src/viewer.rs)
+- [query.rs](../../crates/vg-verify/src/query.rs)
+- [extract.rs (tests)](../../crates/vg-build/tests/extract.rs)
 
 ## Notes
 
-Outside this item, to be added when they are needed: re-extracting only the parts of a document whose hash changed, merging `onto` corrections with `judgments.jsonl`, and linking extracted entities to Vault pages.
+- 2026-12-18: Implemented `vg extract` (`--from-proposals`, `--from-onto`, and local `http://` OpenAI-compatible server via `std::net::TcpStream`), `vg view --source`, and live `MemorySection.intents` matching in `vg_query` while preserving the single-word noise guard (`0049`). `Closed by` awaits the final commit hash.
 
-`vg_query` text search does not index intent blocks. Fix it or write the limit down in the same work.
+Outside this item, to be added when they are needed: re-extracting only the parts of a document whose hash changed, merging `onto` corrections with `judgments.jsonl`, and linking extracted entities to Vault pages.

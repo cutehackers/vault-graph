@@ -247,9 +247,12 @@ let visibleEdgeSet = new Set();
 
 const hasEdgeFilter = () => Boolean(state.predicate) || state.factState !== "all";
 
+const isNodeInDocument = (node, doc) =>
+  listDocumentsOf(node).includes(doc) || listEdgesOf(node).some((edge) => listDocumentsOf(edge).includes(doc));
+
 function isNodeShown(node) {
   if (state.hiddenKinds.has(findKindOf(node))) return false;
-  if (state.document && !listDocumentsOf(node).includes(state.document)) return false;
+  if (state.document && !isNodeInDocument(node, state.document)) return false;
   return !state.neighbourhood || state.neighbourhood.nodes.has(node);
 }
 
@@ -288,4 +291,15 @@ function rebindState(selectedKey) {
   if (!DOCUMENTS.includes(state.document)) state.document = "";
 }
 
+function findInitialDocument(requested) {
+  if (!requested) return "";
+  if (DOCUMENTS.includes(requested)) return requested;
+  const intentPrefixed = `intent:${requested}`;
+  if (DOCUMENTS.includes(intentPrefixed)) return intentPrefixed;
+  const suffix = `/${requested}`;
+  const matches = DOCUMENTS.filter((name) => name.endsWith(suffix));
+  return matches.length === 1 ? matches[0] : requested;
+}
+
 buildModel(JSON.parse(document.getElementById("graph-input").textContent));
+state.document = findInitialDocument(GRAPH_INPUT.initial_document);

@@ -767,3 +767,100 @@ fn setup_accepts_explicit_claude_flag_with_git_hooks() {
     assert!(root.join(".claude/settings.local.json").exists());
     assert!(root.join(".git/hooks/pre-push").exists());
 }
+
+#[test]
+fn extract_command_supports_proposals_and_onto_without_mutating_originals() {
+    let dir = make_project();
+    let root = dir.path();
+    let src_dir = root.join("src");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    std::fs::write(src_dir.join("refund.rs"), "pub fn refund() {}\n").unwrap();
+    let docs_dir = root.join("docs");
+    std::fs::create_dir_all(&docs_dir).unwrap();
+    std::fs::write(
+        docs_dir.join("spec.md"),
+        "RefundService lives in `src/refund.rs`.\nUnanchoredIdea has no code link.\n",
+    )
+    .unwrap();
+
+    let proposals_file = root.join("draft.json");
+    std::fs::write(
+        &proposals_file,
+        json!({
+            "entities": [
+                {
+                    "label": "RefundService",
+                    "kinds": ["concept"],
+                    "anchors": ["src/refund.rs"],
+                    "source_path": "docs/spec.md",
+                    "quote": "RefundService lives in `src/refund.rs`."
+                },
+                {
+                    "label": "UnanchoredIdea",
+                    "kinds": ["concept"],
+                    "anchors": [],
+                    "source_path": "docs/spec.md",
+                    "quote": "UnanchoredIdea has no code link."
+                }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let from_proposals = run_vg(
+        root,
+        &[
+            "extract",
+            "--from-proposals",
+            proposals_file.to_str().unwrap(),
+        ],
+        "",
+    );
+    assert!(
+        from_proposals.ok,
+        "{}{}",
+        from_proposals.out, from_proposals.err
+    );
+    assert!(
+        from_proposals
+            .out
+            .contains("Outside verifiable scope (skipped): 1 entity(ies)"),
+        "{}",
+        from_proposals.out
+    );
+    assert!(
+        !from_proposals.out.contains("UnanchoredIdea"),
+        "{}",
+        from_proposals.out
+    );
+    assert!(Store::open(root).load().unwrap().entities.is_empty());
+    assert!(!Store::open(root).list_proposals().unwrap().is_empty());
+
+    let onto_file = root.join("ontology.json");
+    std::fs::write(
+        &onto_file,
+        json!({
+            "entities": [{
+                "name": "RefundService",
+                "kind": "concept",
+                "evidence": [{
+                    "document": "docs/spec.md",
+                    "chunk": 0,
+                    "quote": "RefundService lives in `src/refund.rs`.",
+                    "verified": true
+                }]
+            }],
+            "relationships": []
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let from_onto = run_vg(
+        root,
+        &["extract", "--from-onto", onto_file.to_str().unwrap()],
+        "",
+    );
+    assert!(from_onto.ok, "{}{}", from_onto.out, from_onto.err);
+    assert!(Store::open(root).load().unwrap().entities.is_empty());
+}

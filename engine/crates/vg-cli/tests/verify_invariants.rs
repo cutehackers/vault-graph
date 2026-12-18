@@ -708,3 +708,170 @@ fn trace_record_and_verify_detect_callee_and_split_impl_drift() {
         drifted.out
     );
 }
+
+#[test]
+fn verify_checks_junit_report_freshness_with_warning_or_configured_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(dir.path(), "src/lib.rs", "pub mod refund;\n");
+    write_file(
+        dir.path(),
+        "src/refund.rs",
+        "pub fn refund(amount: u64) -> u64 { amount.min(100) }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/refund.rs",
+        "use app::refund::refund;\n#[test]\nfn caps_refund() { assert_eq!(refund(150), 100); }\n",
+    );
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("I3", "Refund caps", &[("at", "src/refund.rs#refund")]),
+            make_block("A4", "Refund cap test", &[("covers", "I3"), ("check", "tests/refund.rs#caps_refund")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    commit_all(dir.path());
+
+    let report_path = dir.path().join("junit.xml");
+    let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites><testsuite name=\"refund\" tests=\"1\">\n  <testcase name=\"caps_refund\" classname=\"refund\" time=\"0.001\"/>\n</testsuite></testsuites>\n";
+    fs::write(&report_path, xml).unwrap();
+
+    let old_time = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(&report_path)
+        .unwrap();
+    file.set_modified(old_time).unwrap();
+    drop(file);
+
+    let warned = run_vg(
+        dir.path(),
+        &["verify", "--test-report", report_path.to_str().unwrap()],
+    );
+    assert_eq!(warned.code, Some(0), "{}{}", warned.out, warned.err);
+    assert!(
+        warned.out.contains("Warning: test report") && warned.out.contains("is older than"),
+        "{}",
+        warned.out
+    );
+
+    write_file(
+        dir.path(),
+        ".vg/config.toml",
+        "[verify]\nfail_on_stale_report = true\n",
+    );
+    let failed = run_vg(
+        dir.path(),
+        &["verify", "--test-report", report_path.to_str().unwrap()],
+    );
+    assert_eq!(failed.code, Some(1), "{}{}", failed.out, failed.err);
+    assert!(failed.out.contains("Stale report\t"), "{}", failed.out);
+    assert!(
+        !dir.path().join(".vg/cache/verified-commit").exists(),
+        "stale report failure must not record verified commit"
+    );
+
+    let fresh_time = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    let fresh_file = fs::OpenOptions::new()
+        .write(true)
+        .open(&report_path)
+        .unwrap();
+    fresh_file.set_modified(fresh_time).unwrap();
+    drop(fresh_file);
+
+    commit_all(dir.path());
+    let passed = run_vg(
+        dir.path(),
+        &["verify", "--test-report", report_path.to_str().unwrap()],
+    );
+    assert_eq!(passed.code, Some(0), "{}{}", passed.out, passed.err);
+    assert!(
+        !passed.out.contains("Warning: test report"),
+        "{}",
+        passed.out
+    );
+    assert!(!passed.out.contains("Stale report"), "{}", passed.out);
+}
+
+#[test]
+fn verify_checks_junit_report_freshness_for_directory_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(dir.path(), "src/lib.rs", "pub mod refund;\n");
+    write_file(
+        dir.path(),
+        "src/refund/mod.rs",
+        "pub fn refund(amount: u64) -> u64 { amount.min(100) }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/refund.rs",
+        "use app::refund::refund;\n#[test]\nfn caps_refund() { assert_eq!(refund(150), 100); }\n",
+    );
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("I4", "Refund folder caps", &[("at", "src/refund/")]),
+            make_block("A5", "Refund cap test", &[("covers", "I4"), ("check", "tests/refund.rs#caps_refund")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+
+    write_file(
+        dir.path(),
+        ".vg/config.toml",
+        "[verify]\nfail_on_stale_report = true\n",
+    );
+    commit_all(dir.path());
+
+    let report_path = dir.path().join("junit.xml");
+    let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites><testsuite name=\"refund\" tests=\"1\">\n  <testcase name=\"caps_refund\" classname=\"refund\" time=\"0.001\"/>\n</testsuite></testsuites>\n";
+    fs::write(&report_path, xml).unwrap();
+    let old_time = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(&report_path)
+        .unwrap();
+    file.set_modified(old_time).unwrap();
+    drop(file);
+
+    let failed = run_vg(
+        dir.path(),
+        &["verify", "--test-report", report_path.to_str().unwrap()],
+    );
+    assert_eq!(failed.code, Some(1), "{}{}", failed.out, failed.err);
+    assert!(failed.out.contains("Stale report\t"), "{}", failed.out);
+    assert!(failed.out.contains("src/refund/mod.rs"), "{}", failed.out);
+}

@@ -504,6 +504,176 @@ fn collect_intents_for_entities(
     out
 }
 
+fn read_intent_field<'a>(item: &'a IndexedIntentItem, name: &str) -> &'a str {
+    item.fields
+        .iter()
+        .find(|(key, _)| key == name)
+        .map_or("", |(_, value)| value.trim())
+}
+
+fn rank_intent_kind(kind: &str) -> u8 {
+    match kind {
+        "I" => 0,
+        "D" => 1,
+        "M" => 2,
+        _ => 3,
+    }
+}
+
+fn read_intent_block_number(block: &str) -> u64 {
+    block
+        .trim_start_matches(|c: char| !c.is_ascii_digit())
+        .parse()
+        .unwrap_or(0)
+}
+
+fn fold_intent_text(text: &str) -> String {
+    let mapped: String = text
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .flat_map(char::to_lowercase)
+        .collect();
+    mapped.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn is_intent_stop_word(word: &str) -> bool {
+    matches!(
+        word,
+        "the"
+            | "and"
+            | "for"
+            | "are"
+            | "with"
+            | "from"
+            | "into"
+            | "that"
+            | "this"
+            | "only"
+            | "when"
+            | "not"
+            | "use"
+            | "uses"
+            | "add"
+            | "run"
+            | "check"
+            | "checks"
+            | "file"
+            | "files"
+            | "code"
+            | "test"
+            | "tests"
+            | "must"
+            | "should"
+            | "have"
+            | "error"
+            | "return"
+            | "returns"
+            | "make"
+            | "makes"
+            | "keep"
+            | "keeps"
+            | "never"
+            | "always"
+            | "every"
+            | "each"
+            | "more"
+            | "same"
+            | "other"
+            | "does"
+            | "without"
+            | "before"
+            | "after"
+            | "under"
+            | "about"
+            | "against"
+    )
+}
+
+fn collect_intents_for_text(memory: &MemorySection, text: &str) -> (Vec<QueryIntentItem>, bool) {
+    let folded_query = fold_intent_text(text);
+    if folded_query.chars().count() < MIN_NAME_CHARS {
+        return (Vec::new(), false);
+    }
+    let superseded: BTreeSet<&str> = memory
+        .intents
+        .iter()
+        .flat_map(|item| item.supersedes.iter().map(String::as_str))
+        .collect();
+    let mut matched: Vec<(&IndexedIntentItem, bool)> = Vec::new();
+    for item in &memory.intents {
+        if superseded.contains(item.iri.as_str()) {
+            continue;
+        }
+        let folded_spec = fold_intent_text(&item.spec);
+        let folded_spec_block = fold_intent_text(&format!("{} {}", item.spec, item.block));
+        let folded_title = fold_intent_text(&item.title);
+        let raw_from = read_intent_field(item, "from");
+        let raw_to = read_intent_field(item, "to");
+        let folded_from = fold_intent_text(raw_from);
+        let folded_to = fold_intent_text(raw_to);
+
+        let spec_hit = (!folded_spec.is_empty() && has_mention(&folded_query, &folded_spec))
+            || (!folded_spec_block.is_empty() && has_mention(&folded_query, &folded_spec_block));
+        let from_hit = !folded_from.is_empty() && has_mention(&folded_query, &folded_from);
+        let to_hit = !folded_to.is_empty() && has_mention(&folded_query, &folded_to);
+        let title_hit = !folded_title.is_empty()
+            && ((!is_intent_stop_word(&folded_query) && has_mention(&folded_title, &folded_query))
+                || has_mention(&folded_query, &folded_title));
+        let title_words: BTreeSet<&str> = folded_title
+            .split_whitespace()
+            .filter(|word| word.chars().count() >= 4 && !is_intent_stop_word(word))
+            .collect();
+        let title_word_hits = title_words
+            .iter()
+            .filter(|word| has_mention(&folded_query, word))
+            .count();
+        let multi_word_hit = title_word_hits >= 2;
+
+        if !spec_hit && !from_hit && !to_hit && !title_hit && !multi_word_hit {
+            continue;
+        }
+        let clearly = spec_hit
+            || multi_word_hit
+            || (from_hit && !is_one_plain_word(raw_from))
+            || (to_hit && !is_one_plain_word(raw_to))
+            || (title_hit && !is_one_plain_word(text.trim()));
+        matched.push((item, clearly));
+    }
+    matched.sort_by(|(a, _), (b, _)| {
+        (
+            rank_intent_kind(&a.kind),
+            std::cmp::Reverse(a.spec.as_str()),
+            read_intent_block_number(&a.block),
+            a.block.as_str(),
+        )
+            .cmp(&(
+                rank_intent_kind(&b.kind),
+                std::cmp::Reverse(b.spec.as_str()),
+                read_intent_block_number(&b.block),
+                b.block.as_str(),
+            ))
+    });
+    let any_clear = matched.iter().any(|(_, clearly)| *clearly);
+    let items = matched
+        .into_iter()
+        .map(|(item, _)| QueryIntentItem {
+            iri: item.iri.clone(),
+            spec: item.spec.clone(),
+            block: item.block.clone(),
+            kind: item.kind.clone(),
+            title: item.title.clone(),
+            by: read_intent_field(item, "by").to_owned(),
+            source: item.source.clone(),
+            place: item.places.first().cloned().unwrap_or_default(),
+            evidence_line: String::new(),
+            commit: String::new(),
+            other_files: Vec::new(),
+            replaced: list_replaced_items(&memory.intents, &item.iri),
+        })
+        .collect();
+    (items, any_clear)
+}
+
 #[must_use]
 pub fn query_graph(
     gate: &GateSection,
@@ -517,13 +687,26 @@ pub fn query_graph(
     match context {
         QueryContext::PromptText { text } => {
             let weight = match_entities_in_text(gate, memory, text);
+            let (text_intents, text_intents_clear) = collect_intents_for_text(memory, text);
             if weight.is_empty() {
+                if text_intents.is_empty() {
+                    return result;
+                }
+                result.is_clearly_named = text_intents_clear;
+                result.intents = text_intents;
                 return result;
             }
             let named: BTreeSet<EntityId> = weight.keys().cloned().collect();
             result.is_clearly_named = is_named_clearly_in_text(gate, memory, &named, text);
             populate_entities_memory(gate, memory, &weight, &mut result);
             result.intents = collect_intents_for_entities(memory, &result.entities);
+            let mut seen: BTreeSet<String> =
+                result.intents.iter().map(|item| item.iri.clone()).collect();
+            for item in text_intents {
+                if seen.insert(item.iri.clone()) {
+                    result.intents.push(item);
+                }
+            }
             result
         }
         QueryContext::EntityName { name } => {

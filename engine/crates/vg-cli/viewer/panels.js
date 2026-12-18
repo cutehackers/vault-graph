@@ -335,10 +335,11 @@ function renderPredicates() {
 function renderFilters() {
   renderChoices("fState", "factState", [["all", "전체"], ["published", "게시"], ["held", "보류"]]);
 
-  findElement("docWrap").hidden = DOCUMENTS.length < 2;
+  const docOptions = state.document && !DOCUMENTS.includes(state.document) ? [state.document, ...DOCUMENTS] : DOCUMENTS;
+  findElement("docWrap").hidden = docOptions.length < 2 && !state.document;
   findElement("fDoc").replaceChildren(
     buildElement("option", { value: "" }, `모든 문서 (${DOCUMENTS.length})`),
-    ...DOCUMENTS.map((name) => buildElement("option", { value: name, selected: state.document === name || null }, name)),
+    ...docOptions.map((name) => buildElement("option", { value: name, selected: state.document === name || null }, name)),
   );
 
   renderKinds();

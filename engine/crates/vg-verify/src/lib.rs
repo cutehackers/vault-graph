@@ -34,7 +34,7 @@ pub use intent_check::{
 };
 pub use invariant_check::{
     PlanOptions, check_invariants, check_invariants_with_assertions, check_invariants_with_options,
-    list_impacted_tests, list_impacted_tests_with_options,
+    list_impacted_tests, list_impacted_tests_with_options, list_report_watched_files,
 };
 pub use new_link_review::{
     FrameFit, NewLinkPolicy, NewLinkReview, ReviewGroup, ReviewLine, SettledPair,

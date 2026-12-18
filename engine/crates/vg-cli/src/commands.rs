@@ -75,6 +75,92 @@ pub(crate) fn propose(explicit: Option<&Path>, input: &str) -> anyhow::Result<()
     Ok(())
 }
 
+fn format_extract_report(report: &vg_build::ExtractReport) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("Queued for review: {}\n", report.queued.len()));
+    for (id, summary) in &report.queued {
+        out.push_str(&format!("  [{id}] {summary}\n"));
+    }
+    if !report.merged_with_existing.is_empty() {
+        out.push_str(&format!(
+            "Merged with existing: {}\n",
+            report.merged_with_existing.len()
+        ));
+        for (label, target) in &report.merged_with_existing {
+            out.push_str(&format!("  {label} -> {target}\n"));
+        }
+    }
+    if !report.merge_candidates.is_empty() {
+        out.push_str(&format!(
+            "Merge candidates: {}\n",
+            report.merge_candidates.len()
+        ));
+        for candidate in &report.merge_candidates {
+            out.push_str(&format!(
+                "  {} -> {} ({})\n",
+                candidate.source, candidate.target, candidate.reason
+            ));
+        }
+    }
+    if report.filtered_out_entities > 0 || report.filtered_out_relations > 0 {
+        out.push_str(&format!(
+            "Outside verifiable scope (skipped): {} entity(ies), {} relation(s)\n",
+            report.filtered_out_entities, report.filtered_out_relations
+        ));
+    }
+    if !report.rejected.is_empty() {
+        out.push_str(&format!("Refused: {}\n", report.rejected.len()));
+        for rejected in &report.rejected {
+            out.push_str(&format!("  {}: {}\n", rejected.what, rejected.reason));
+        }
+    }
+    if !report.queued.is_empty() {
+        out.push_str("Run `vg review` to inspect and approve.");
+    }
+    out.trim_end().to_owned()
+}
+
+pub(crate) fn extract(
+    explicit: Option<&Path>,
+    doc: Option<&str>,
+    from_onto: Option<&Path>,
+    from_proposals: Option<&str>,
+    base_url: Option<String>,
+    model: Option<String>,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        !(from_onto.is_some() && from_proposals.is_some()),
+        "give either `--from-onto` or `--from-proposals`, not both"
+    );
+    let store = project::open_existing(explicit)?;
+    let project_dir = store
+        .locate_root()
+        .parent()
+        .unwrap_or(store.locate_root())
+        .to_owned();
+    let report = if let Some(onto_path) = from_onto {
+        let text = std::fs::read_to_string(onto_path)
+            .with_context(|| format!("cannot read {}", onto_path.display()))?;
+        let (submission, mut skipped) = vg_build::convert_onto_json(&text, &project_dir, doc)?;
+        let mut report = vg_build::extract_from_submission(&store, &project_dir, submission, doc)?;
+        skipped.extend(report.rejected);
+        report.rejected = skipped;
+        report
+    } else if let Some(input) = from_proposals {
+        let submission = read_proposal_input(input)?;
+        vg_build::extract_from_submission(&store, &project_dir, submission, doc)?
+    } else {
+        let doc_path = doc.context("give a document path, `--from-onto`, or `--from-proposals`")?;
+        let resolved_url = base_url.or_else(|| std::env::var("VG_EXTRACT_URL").ok());
+        let resolved_model = model.or_else(|| std::env::var("VG_EXTRACT_MODEL").ok());
+        let api_key = std::env::var("VG_EXTRACT_API_KEY").ok();
+        let extractor = vg_build::LocalModelExtractor::make(resolved_url, resolved_model, api_key);
+        vg_build::extract_document(&store, &project_dir, doc_path, &extractor)?
+    };
+    println!("{}", format_extract_report(&report));
+    Ok(())
+}
+
 pub(crate) fn compile(explicit: Option<&Path>) -> anyhow::Result<()> {
     let store = project::open_existing(explicit)?;
     let compiled = vg_reason::compile_store(&store)?;

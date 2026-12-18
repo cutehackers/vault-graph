@@ -1,6 +1,6 @@
 # 0026. Cross-file test helpers and scoped Tier 1 reachability (P2)
 
-- Status: Open
+- Status: Done
 - Area: Verify
 - Added: 2026-12-17
 - Closed by:
@@ -21,7 +21,9 @@ Integration test suites commonly share setup and assertion helpers across files,
 ## Where it is written
 
 - [invariant_check.rs](../../crates/vg-verify/src/invariant_check.rs)
+- [invariant_evidence.rs](../../crates/vg-verify/tests/invariant_evidence.rs)
+- [scip.rs](../../crates/vg-verify/tests/scip.rs)
 
 ## Notes
 
-Planned for `0.3.0`.
+- 2026-12-18: Completed 1-hop cross-file assertion and reachability propagation (including Rust out-of-line `mod` declarations and `{self as alias}` bindings), scoped Tier 1 import binding matching, and SCIP 1-hop helper fallback. `Closed by` awaits the final commit hash.

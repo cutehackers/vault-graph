@@ -728,3 +728,70 @@ fn lists_references_in_range_and_reverse_implementations() {
         vec![("src/same.rs".to_owned(), "LocalStruct".to_owned())]
     );
 }
+
+#[test]
+fn scip_covered_test_and_target_still_converge_via_one_hop_module() {
+    let scip_bytes = encode_index(&[
+        encode_document("tests/refund_test.rs", &[], &[]),
+        encode_document("src/refund.rs", &[], &[]),
+    ]);
+    let scip = ScipIndex::decode(&scip_bytes).unwrap();
+    let reader = build_reader();
+    let files = BTreeMap::from([
+        (
+            "Cargo.toml".to_owned(),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n".to_owned(),
+        ),
+        ("src/lib.rs".to_owned(), "pub mod refund;\n".to_owned()),
+        (
+            "src/refund.rs".to_owned(),
+            "pub fn process_refund(amount: u64) -> bool { amount <= 100 }\n".to_owned(),
+        ),
+        (
+            "tests/common.rs".to_owned(),
+            "use app::refund::process_refund;\npub fn check_refund() {\n    assert!(process_refund(50));\n}\n".to_owned(),
+        ),
+        (
+            "tests/refund_test.rs".to_owned(),
+            "mod common;\n#[test]\nfn delegates_with_scip_present() {\n    common::check_refund();\n}\n".to_owned(),
+        ),
+    ]);
+    let project_files: Vec<String> = files.keys().cloned().collect();
+    let invariant = IntentEntry {
+        iri: "urn:spec:I1".to_owned(),
+        spec: "2026-12-16-refund".to_owned(),
+        block: "I1".to_owned(),
+        kind: "I".to_owned(),
+        title: "Refund validates".to_owned(),
+        places: vec!["src/refund.rs#process_refund".to_owned()],
+        ..IntentEntry::default()
+    };
+    let acceptance = IntentEntry {
+        iri: "urn:spec:A1".to_owned(),
+        spec: "2026-12-16-refund".to_owned(),
+        block: "A1".to_owned(),
+        kind: "A".to_owned(),
+        covers: vec!["urn:spec:I1".to_owned()],
+        checks: vec!["tests/refund_test.rs#delegates_with_scip_present".to_owned()],
+        ..IntentEntry::default()
+    };
+    let layer = IntentLayer {
+        items: vec![invariant, acceptance],
+        ..IntentLayer::default()
+    };
+    let findings = vg_verify::check_invariants_with_options(
+        &layer,
+        Some(&project_files),
+        &reader,
+        |path| read_from_map(&files, path),
+        None,
+        "abc1234",
+        Some(&scip),
+        &[],
+    );
+    assert_eq!(
+        findings[0].verdict,
+        IntentVerdict::Convergence,
+        "{findings:?}"
+    );
+}

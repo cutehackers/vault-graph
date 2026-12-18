@@ -80,17 +80,23 @@ impl TraceConfig {
     }
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VerifyConfig {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub extra_assertions: Vec<String>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub fail_on_stale_report: bool,
 }
 
 impl VerifyConfig {
     #[must_use]
     pub fn is_default(&self) -> bool {
-        self.extra_assertions.is_empty()
+        self.extra_assertions.is_empty() && !self.fail_on_stale_report
     }
 }
 

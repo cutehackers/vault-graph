@@ -418,3 +418,138 @@ fn query_file_bundles_and_query_graph_return_acceptance_for_test_files_only() {
         query_file_bundles(&mut reader, "src/other.rs", "src/other.rs", |_| true).unwrap();
     assert!(fast_other.acceptance.is_empty());
 }
+
+#[test]
+fn prompt_text_matches_live_intents_and_preserves_single_word_noise_guard() {
+    let mut compiled = make_compiled_fixture();
+    compiled.memory.intents.push(IndexedIntentItem {
+        iri: "urn:vg:intent:2026-12-17-refund-m1".into(),
+        spec: "2026-12-17-refund".into(),
+        block: "M1".into(),
+        kind: "M".into(),
+        title: "RefundGateway uses LedgerStore".into(),
+        source: "docs/specs/refund.md".into(),
+        places: vec!["src/refund.rs".into()],
+        supersedes: Vec::new(),
+        covers: Vec::new(),
+        checks: Vec::new(),
+        fields: vec![
+            ("from".into(), "RefundGateway".into()),
+            ("rel".into(), "uses".into()),
+            ("to".into(), "LedgerStore".into()),
+        ],
+    });
+    compiled.memory.intents.push(IndexedIntentItem {
+        iri: "urn:vg:intent:2026-12-10-billing-i9".into(),
+        spec: "2026-12-10-billing".into(),
+        block: "I9".into(),
+        kind: "I".into(),
+        title: "Old superseded rule".into(),
+        source: "docs/specs/billing.html".into(),
+        places: Vec::new(),
+        supersedes: Vec::new(),
+        covers: Vec::new(),
+        checks: Vec::new(),
+        fields: Vec::new(),
+    });
+    compiled.memory.intents.push(IndexedIntentItem {
+        iri: "urn:vg:intent:2026-12-10-billing-i10".into(),
+        spec: "2026-12-10-billing".into(),
+        block: "I10".into(),
+        kind: "I".into(),
+        title: "Payments verify idempotency key".into(),
+        source: "docs/specs/billing.html".into(),
+        places: Vec::new(),
+        supersedes: vec!["urn:vg:intent:2026-12-10-billing-i9".into()],
+        covers: Vec::new(),
+        checks: Vec::new(),
+        fields: Vec::new(),
+    });
+
+    let by_title = query_graph(
+        &compiled.gate,
+        &compiled.memory,
+        &QueryContext::PromptText {
+            text: "How should we verify idempotency key?".into(),
+        },
+    );
+    assert!(by_title.is_clearly_named);
+    assert!(
+        by_title.intents.iter().any(|item| item.block == "I10"),
+        "{:?}",
+        by_title.intents
+    );
+    assert!(
+        !by_title.intents.iter().any(|item| item.block == "I9"),
+        "{:?}",
+        by_title.intents
+    );
+
+    let by_m_concept = query_graph(
+        &compiled.gate,
+        &compiled.memory,
+        &QueryContext::PromptText {
+            text: "Check RefundGateway behavior".into(),
+        },
+    );
+    assert!(by_m_concept.is_clearly_named);
+    assert!(
+        by_m_concept.intents.iter().any(|item| item.block == "M1"),
+        "{:?}",
+        by_m_concept.intents
+    );
+
+    let single_plain_word = query_graph(
+        &compiled.gate,
+        &compiled.memory,
+        &QueryContext::PromptText {
+            text: "idempotent".into(),
+        },
+    );
+    assert!(!single_plain_word.intents.is_empty());
+    assert!(!single_plain_word.is_clearly_named);
+
+    let generic_stop_words = query_graph(
+        &compiled.gate,
+        &compiled.memory,
+        &QueryContext::PromptText {
+            text: "use check file code test must return".into(),
+        },
+    );
+    assert!(generic_stop_words.intents.is_empty());
+
+    let plain_entity = EntityId::make("order").unwrap();
+    compiled
+        .gate
+        .name_to_entity
+        .insert("order".into(), plain_entity.clone());
+    compiled.memory.entities.push(Entity {
+        id: plain_entity,
+        label: "order".into(),
+        aliases: Vec::new(),
+        kinds: Vec::new(),
+        anchors: Vec::new(),
+        evidence: Evidence {
+            source: Source::Document {
+                path: "docs/spec.md".into(),
+            },
+            quote: "order".into(),
+        },
+        merged_into: None,
+    });
+    let entity_plus_intent = query_graph(
+        &compiled.gate,
+        &compiled.memory,
+        &QueryContext::PromptText {
+            text: "verify idempotency order".into(),
+        },
+    );
+    assert!(!entity_plus_intent.entities.is_empty());
+    assert!(
+        entity_plus_intent
+            .intents
+            .iter()
+            .any(|item| item.block == "I10")
+    );
+    assert!(!entity_plus_intent.is_clearly_named);
+}
