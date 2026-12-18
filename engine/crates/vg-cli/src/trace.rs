@@ -8,9 +8,9 @@ use vg_model::{IntentId, is_spec_id};
 use vg_store::read_trace_text;
 use vg_store::{ConceptMap, IntentLayer, Sharing, Store, read_concept_text, read_intent_text};
 use vg_verify::{
-    IntentFinding, IntentVerdict, ScipIndex, ShapeViolation, TraceJudgeOptions, TraceJudgment,
-    TraceState, check_intent, check_trace_shape, find_broken_links, judge_trace_links_with_options,
-    split_item_name,
+    CodeReader, IntentFinding, IntentVerdict, ScipIndex, ShapeViolation, TraceJudgeOptions,
+    TraceJudgment, TraceState, VerifyOptions, check_intent_with_options, check_trace_shape,
+    find_broken_links, judge_trace_links_with_options, split_item_name,
 };
 
 use crate::TraceAction;
@@ -224,6 +224,13 @@ fn check_commits(
         .context("the .vg folder has no project folder")?;
     let reader = load_code_reader()?;
     let reader = reader.as_ref();
+    let config = store.read_config().unwrap_or_default();
+    let verify_options = VerifyOptions {
+        extra_assertions: &config.verify.extra_assertions,
+        max_callee_hops: config.verify.read_max_callee_hops(),
+        tier1_max_hops: config.verify.read_tier1_max_hops(),
+        ..VerifyOptions::default()
+    };
     let folder_intent = (sharing == Sharing::Solo)
         .then(|| read_folder_intent(store))
         .transpose()?;
@@ -241,7 +248,7 @@ fn check_commits(
             continue;
         }
         let files = tree.list_files();
-        let findings = check_intent(
+        let findings = check_intent_with_options(
             &layer,
             &map,
             Some(&files),
@@ -249,6 +256,7 @@ fn check_commits(
             |path: &Path| tree.read_file(project, &cache, path),
             None,
             commit,
+            verify_options,
         )?;
         apply_findings(links, &findings, commit, &mut without_line);
     }
@@ -646,22 +654,43 @@ pub(crate) fn judge_trace_folder_with_scip(
     folder: &TraceFolder,
     scip: Option<&ScipIndex>,
 ) -> anyhow::Result<Vec<TraceJudgment>> {
-    let unreadable = list_unreadable_specs(store, layer)?;
-    let has_head = run_git(dir, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).is_some();
-    let head_commits = has_head
-        .then(|| list_head_commits(dir, &folder.links))
-        .flatten();
     let reader = (!folder.links.is_empty())
         .then(|| load_code_reader().ok())
         .flatten();
     let project_files = (!folder.links.is_empty())
         .then(|| crate::new_links::list_project_files(dir))
         .flatten();
+    judge_trace_folder_with_reader(
+        store,
+        dir,
+        layer,
+        folder,
+        project_files.as_deref(),
+        reader.as_deref(),
+        scip,
+    )
+}
+
+pub(crate) fn judge_trace_folder_with_reader<R: CodeReader>(
+    store: &Store,
+    dir: &Path,
+    layer: &IntentLayer,
+    folder: &TraceFolder,
+    project_files: Option<&[String]>,
+    reader: Option<&R>,
+    scip: Option<&ScipIndex>,
+) -> anyhow::Result<Vec<TraceJudgment>> {
+    let unreadable = list_unreadable_specs(store, layer)?;
+    let has_head = run_git(dir, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).is_some();
+    let head_commits = has_head
+        .then(|| list_head_commits(dir, &folder.links))
+        .flatten();
+    let config = store.read_config().unwrap_or_default();
     Ok(judge_trace_links_with_options(
         &folder.links,
         layer,
         &unreadable,
-        reader.as_deref(),
+        reader,
         |path: &Path| std::fs::read(dir.join(path)),
         |commit: &str| match &head_commits {
             _ if !has_head => true,
@@ -672,8 +701,10 @@ pub(crate) fn judge_trace_folder_with_scip(
             }
         },
         TraceJudgeOptions {
-            project_files: project_files.as_deref(),
+            project_files,
             scip,
+            tier1_max_hops: config.verify.read_tier1_max_hops(),
+            max_callee_hops: config.verify.read_max_callee_hops(),
         },
     ))
 }
@@ -1018,6 +1049,7 @@ mod tests {
         };
         let find = |verdict, place: &str, line: &str| IntentFinding {
             verdict,
+            proof: vg_verify::ProofStrength::None,
             spec: "2026-12-11-refund".to_owned(),
             block: "M1".to_owned(),
             place: place.to_owned(),
@@ -1069,6 +1101,7 @@ mod tests {
     fn only_converged_spec_items_with_a_line_become_links() {
         let finding = |verdict, spec: &str, place: &str, line: &str| IntentFinding {
             verdict,
+            proof: vg_verify::ProofStrength::None,
             spec: spec.to_owned(),
             block: if spec.is_empty() {
                 String::new()

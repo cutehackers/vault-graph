@@ -115,6 +115,22 @@ enum Command {
             help = "Print bound invariant tests (path#test_name) impacted by code changes since base, then exit"
         )]
         plan: bool,
+        #[arg(
+            long,
+            value_name = "LEVEL",
+            help = "Minimum proof strength required for Convergence (`heuristic`, `structural`, `semantic`, or `runtime`). Findings below this floor become Unchecked"
+        )]
+        min_proof: Option<String>,
+        #[arg(
+            long,
+            help = "Run the deterministic, non-blocking spec boundary topology audit (untracked bridge hubs, undeclared concept coupling, fragmented concepts)"
+        )]
+        topology: bool,
+        #[arg(
+            long,
+            help = "Bypass and do not update the persistent code-facts cache (.vg/cache/code-facts.idx)"
+        )]
+        no_code_cache: bool,
     },
     #[command(hide = true)]
     #[command(about = "Install this binary as `vg`. The install script runs this")]
@@ -681,12 +697,20 @@ fn main() -> ExitCode {
             test_report,
             scip,
             plan,
+            min_proof,
+            topology,
+            no_code_cache,
         } => gitflow::verify(
             cli.project.as_deref(),
-            base.as_deref(),
-            test_report.as_deref(),
-            scip.as_deref(),
-            plan,
+            gitflow::VerifyCommand {
+                base: base.as_deref(),
+                test_report: test_report.as_deref(),
+                scip_path: scip.as_deref(),
+                plan,
+                min_proof: min_proof.as_deref(),
+                topology,
+                no_code_cache,
+            },
         ),
         Command::Install { bin_dir } => install::install(bin_dir),
         Command::Doctor => setup::run_doctor(cli.project.as_deref()),

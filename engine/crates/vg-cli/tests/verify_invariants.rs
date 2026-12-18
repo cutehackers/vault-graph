@@ -875,3 +875,389 @@ fn verify_checks_junit_report_freshness_for_directory_targets() {
     assert!(failed.out.contains("Stale report\t"), "{}", failed.out);
     assert!(failed.out.contains("src/refund/mod.rs"), "{}", failed.out);
 }
+
+#[test]
+fn verify_cli_supports_min_proof_topology_and_persistent_code_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(
+        dir.path(),
+        "src/lib.rs",
+        "pub mod alpha;\npub mod beta;\npub mod gamma;\npub mod bridge;\npub mod error;\n",
+    );
+    write_file(dir.path(), "src/error.rs", "pub struct AppError;\n");
+    write_file(
+        dir.path(),
+        "src/bridge.rs",
+        "use crate::gamma::Gamma;\npub fn relay() -> Gamma { Gamma }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/alpha.rs",
+        "use crate::bridge::relay;\nuse crate::error::AppError;\npub struct Beta;\npub fn run_alpha(_b: Beta) -> AppError { let _ = relay(); AppError }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/beta.rs",
+        "use crate::bridge::relay;\nuse crate::error::AppError;\npub struct Beta;\npub fn run_beta() -> AppError { let _ = relay(); AppError }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/gamma.rs",
+        "use crate::error::AppError;\npub struct Gamma;\npub fn run_gamma() -> AppError { AppError }\n",
+    );
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "alpha: src/alpha.rs\nbeta: src/beta.rs\ngamma: src/gamma.rs\n",
+    );
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("M1", "alpha uses beta", &[("from", "alpha"), ("rel", "uses"), ("to", "beta"), ("at", "src/alpha.rs")]),
+            make_block("M2", "beta owns Beta", &[("from", "beta"), ("rel", "owns"), ("to", "beta"), ("at", "src/beta.rs#Beta")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    commit_all(dir.path());
+
+    let no_cache = run_vg(dir.path(), &["verify", "--no-code-cache"]);
+    assert_eq!(no_cache.code, Some(0), "{}{}", no_cache.out, no_cache.err);
+    let cache_path = dir.path().join(".vg/cache/code-facts.idx");
+    assert!(!cache_path.exists());
+    assert!(!no_cache.out.contains("## Topology audit"));
+
+    let first_topo = run_vg(dir.path(), &["verify", "--topology"]);
+    assert_eq!(
+        first_topo.code,
+        Some(0),
+        "{}{}",
+        first_topo.out,
+        first_topo.err
+    );
+    assert!(
+        first_topo.out.contains("## Topology audit"),
+        "{}",
+        first_topo.out
+    );
+    assert!(
+        first_topo.out.contains("Untracked hub\tsrc/bridge.rs\t"),
+        "{}",
+        first_topo.out
+    );
+    assert!(
+        !first_topo.out.contains("Untracked hub\tsrc/error.rs\t"),
+        "{}",
+        first_topo.out
+    );
+    assert!(cache_path.is_file());
+    let first_mtime = fs::metadata(&cache_path).unwrap().modified().unwrap();
+
+    let second_topo = run_vg(dir.path(), &["verify", "--topology"]);
+    assert_eq!(
+        second_topo.code,
+        Some(0),
+        "{}{}",
+        second_topo.out,
+        second_topo.err
+    );
+    let second_mtime = fs::metadata(&cache_path).unwrap().modified().unwrap();
+    assert_eq!(first_mtime, second_mtime);
+
+    let strict = run_vg(dir.path(), &["verify", "--min-proof", "structural"]);
+    assert_eq!(strict.code, Some(0), "{}{}", strict.out, strict.err);
+    assert!(
+        strict
+            .out
+            .contains("proof heuristic below min-proof structural"),
+        "{}",
+        strict.out
+    );
+    assert!(
+        strict.out.contains("Intent layer: 0 failed, 1 unchecked"),
+        "{}",
+        strict.out
+    );
+
+    let invalid = run_vg(dir.path(), &["verify", "--min-proof", "bogus"]);
+    assert_eq!(invalid.code, Some(1), "{}{}", invalid.out, invalid.err);
+    assert!(
+        invalid.err.contains("unknown --min-proof level"),
+        "{}",
+        invalid.err
+    );
+}
+
+#[test]
+fn verify_plan_catches_two_hop_imported_callee_and_ignores_unrelated_homonym() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(
+        dir.path(),
+        "src/lib.rs",
+        "pub mod order;\npub mod mid;\npub mod leaf;\npub mod unrelated;\n",
+    );
+    write_file(
+        dir.path(),
+        "src/order.rs",
+        "use crate::mid::step1;\npub fn process(raw: &str) -> u64 { step1(raw) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/mid.rs",
+        "use crate::leaf::step2;\npub fn step1(raw: &str) -> u64 {\n    let parsed = raw.parse::<u64>().unwrap_or(0);\n    step2(parsed)\n}\n",
+    );
+    write_file(
+        dir.path(),
+        "src/leaf.rs",
+        "pub fn step2(amount: u64) -> u64 { amount.min(100) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/unrelated.rs",
+        "pub fn parse() -> u64 { 1 }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/order.rs",
+        "use app::order::process;\n#[test]\nfn checks_order() { assert_eq!(process(\"150\"), 100); }\n",
+    );
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("I1", "Order caps parsed value", &[("at", "src/order.rs#process")]),
+            make_block("A1", "Order cap test", &[("covers", "I1"), ("check", "tests/order.rs#checks_order")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    commit_all(dir.path());
+
+    write_file(
+        dir.path(),
+        "src/unrelated.rs",
+        "pub fn parse() -> u64 { 999 }\n",
+    );
+    let homonym_plan = run_vg(dir.path(), &["verify", "--plan"]);
+    assert_eq!(
+        homonym_plan.code,
+        Some(0),
+        "{}{}",
+        homonym_plan.out,
+        homonym_plan.err
+    );
+    assert!(homonym_plan.out.trim().is_empty(), "{}", homonym_plan.out);
+
+    write_file(
+        dir.path(),
+        "src/leaf.rs",
+        "pub fn step2(amount: u64) -> u64 { amount.min(999) }\n",
+    );
+    let two_hop_plan = run_vg(dir.path(), &["verify", "--plan"]);
+    assert_eq!(
+        two_hop_plan.code,
+        Some(0),
+        "{}{}",
+        two_hop_plan.out,
+        two_hop_plan.err
+    );
+    assert_eq!(
+        two_hop_plan.out.trim(),
+        "tests/order.rs#checks_order",
+        "{}",
+        two_hop_plan.out
+    );
+}
+
+#[test]
+fn verify_config_topology_and_custom_hop_trace_record_stay_consistent() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(
+        dir.path(),
+        "src/lib.rs",
+        "pub mod order;\npub mod mid;\npub mod leaf;\n",
+    );
+    write_file(
+        dir.path(),
+        "src/order.rs",
+        "use crate::mid::step1;\npub fn process(x: u64) -> u64 { step1(x) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/mid.rs",
+        "use crate::leaf::step2;\npub fn step1(x: u64) -> u64 { step2(x) }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/leaf.rs",
+        "pub fn step2(x: u64) -> u64 { x.min(100) }\n",
+    );
+    write_file(
+        dir.path(),
+        "tests/order.rs",
+        "use app::order::process;\n#[test]\nfn checks_order() { assert_eq!(process(150), 100); }\n",
+    );
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("I1", "Order caps value", &[("at", "src/order.rs#process")]),
+            make_block("A1", "Order cap test", &[("covers", "I1"), ("check", "tests/order.rs#checks_order")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    write_file(
+        dir.path(),
+        ".vg/config.toml",
+        "[verify]\ntier1_max_hops = 1\ntopology = true\n",
+    );
+    commit_all(dir.path());
+
+    let recorded = run_vg(dir.path(), &["trace", "record"]);
+    assert_eq!(recorded.code, Some(0), "{}{}", recorded.out, recorded.err);
+
+    let verified = run_vg(dir.path(), &["verify"]);
+    assert_eq!(verified.code, Some(0), "{}{}", verified.out, verified.err);
+    assert!(
+        verified.out.contains("## Topology audit"),
+        "{}",
+        verified.out
+    );
+    assert!(verified.out.contains("0 drift,"), "{}", verified.out);
+
+    write_file(
+        dir.path(),
+        "src/leaf.rs",
+        "pub fn step2(x: u64) -> u64 { x.min(999) }\n",
+    );
+    let still_alive = run_vg(dir.path(), &["verify"]);
+    assert_eq!(
+        still_alive.code,
+        Some(0),
+        "{}{}",
+        still_alive.out,
+        still_alive.err
+    );
+    assert!(still_alive.out.contains("0 drift,"), "{}", still_alive.out);
+}
+
+#[test]
+fn verify_topology_excludes_reversed_direction_detail_settlement_in_judgments() {
+    let dir = tempfile::tempdir().unwrap();
+    run_git(dir.path(), &["init", "-q", "-b", "main"]);
+    Store::open(dir.path()).init(Sharing::Team).unwrap();
+    write_file(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+    );
+    write_file(dir.path(), "src/lib.rs", "pub mod zebra;\npub mod alpha;\n");
+    write_file(dir.path(), "src/zebra.rs", "pub fn z1() {}\n");
+    write_file(dir.path(), "src/alpha.rs", "pub fn a_fn() {}\n");
+    write_file(
+        dir.path(),
+        ".vg/ontology/concepts",
+        "zebra: src/zebra*.rs\nalpha: src/alpha.rs\n",
+    );
+    let export = json!({
+        "format": 1,
+        "spec": SPEC,
+        "file": format!("docs/specs/{SPEC}/spec.html"),
+        "blocks": [
+            make_block("D1", "Alpha runs", &[("at", "src/alpha.rs#a_fn")]),
+        ],
+    });
+    let input = dir.path().join("export.json");
+    fs::write(&input, export.to_string()).unwrap();
+    let imported = run_vg(
+        dir.path(),
+        &["intent", "import", &input.display().to_string()],
+    );
+    fs::remove_file(&input).unwrap();
+    assert_eq!(imported.code, Some(0), "{}{}", imported.out, imported.err);
+    commit_all(dir.path());
+
+    write_file(
+        dir.path(),
+        "src/lib.rs",
+        "pub mod zebra;\npub mod zebra_two;\npub mod zebra_three;\npub mod alpha;\n",
+    );
+    write_file(
+        dir.path(),
+        "src/zebra.rs",
+        "use crate::alpha::a_fn;\npub fn z1() { a_fn(); }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/zebra_two.rs",
+        "use crate::alpha::a_fn;\npub fn z4() { a_fn(); }\n",
+    );
+    write_file(
+        dir.path(),
+        "src/zebra_three.rs",
+        "use crate::alpha::a_fn;\npub fn z5() { a_fn(); }\n",
+    );
+    let listed = run_vg(dir.path(), &["new-links"]);
+    assert_eq!(listed.code, Some(0), "{}{}", listed.out, listed.err);
+    assert!(listed.out.contains("zebra -> alpha"), "{}", listed.out);
+    let settled = run_vg(dir.path(), &["new-links", "settle", "--detail", "1"]);
+    assert_eq!(settled.code, Some(0), "{}{}", settled.out, settled.err);
+    commit_all(dir.path());
+
+    let verified = run_vg(dir.path(), &["verify", "--topology"]);
+    assert_eq!(verified.code, Some(0), "{}{}", verified.out, verified.err);
+    assert!(
+        verified.out.contains("## Topology audit"),
+        "{}",
+        verified.out
+    );
+    assert!(
+        !verified.out.contains("Undeclared coupling"),
+        "{}",
+        verified.out
+    );
+}

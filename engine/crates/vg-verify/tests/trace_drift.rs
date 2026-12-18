@@ -8,9 +8,10 @@ use std::path::Path;
 use vg_model::{IntentId, TraceLink};
 use vg_store::{IntentEntry, IntentLayer, read_concept_text};
 use vg_verify::{
-    AstGrepReader, IntentVerdict, ScipIndex, TraceJudgeOptions, TraceState, check_intent,
-    check_intent_with_scip, is_trace_evidence_alive, judge_trace_links,
-    judge_trace_links_with_options, judge_trace_links_with_reader, list_promised_places,
+    AstGrepReader, IntentVerdict, PlanOptions, ScipIndex, TraceJudgeOptions, TraceState,
+    check_intent, check_intent_with_scip, is_trace_evidence_alive, judge_trace_links,
+    judge_trace_links_with_options, judge_trace_links_with_reader,
+    list_impacted_tests_with_options, list_promised_places,
 };
 
 const SPEC: &str = "2026-12-10-refund";
@@ -824,6 +825,7 @@ fn target_hash_detects_same_file_callee_and_ignores_unrelated_or_field_edits() {
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: None,
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
@@ -850,6 +852,7 @@ fn target_hash_detects_same_file_callee_and_ignores_unrelated_or_field_edits() {
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: None,
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
@@ -971,6 +974,7 @@ fn target_hash_detects_cross_file_import_callee_and_split_impl_edits() {
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: None,
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
@@ -1079,6 +1083,7 @@ fn target_hash_tracks_scip_callees_and_avoids_false_drift_without_scip() {
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: Some(&scip),
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
@@ -1136,6 +1141,7 @@ fn target_hash_tracks_scip_callees_and_avoids_false_drift_without_scip() {
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: Some(&scip),
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
@@ -1153,6 +1159,7 @@ fn target_hash_tracks_scip_callees_and_avoids_false_drift_without_scip() {
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: None,
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
@@ -1391,6 +1398,7 @@ fn target_hash_filters_unused_imported_names_supports_reexported_types_enums_and
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: Some(&scip),
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
@@ -1411,6 +1419,7 @@ fn target_hash_filters_unused_imported_names_supports_reexported_types_enums_and
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: Some(&scip),
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
@@ -1480,6 +1489,7 @@ fn target_hash_filters_unused_imported_names_supports_reexported_types_enums_and
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: Some(&scip),
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
@@ -1500,10 +1510,918 @@ fn target_hash_filters_unused_imported_names_supports_reexported_types_enums_and
         TraceJudgeOptions {
             project_files: Some(&project_files),
             scip: Some(&scip),
+            ..TraceJudgeOptions::default()
         },
     )
     .into_iter()
     .map(|judgment| judgment.state)
     .collect();
     assert_eq!(mode_drift_states, vec![TraceState::Drift; mode_links.len()]);
+}
+
+#[test]
+fn tier1_multi_hop_blocks_unrelated_homonym_parse_and_run_false_drift_and_plan() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv = make_item(SPEC, "I1", &["src/order.rs#process"]);
+    inv.title = "order processes input via step1".to_owned();
+    let mut acc = make_item(SPEC, "A1", &[]);
+    acc.covers = vec![make_iri(SPEC, "I1")];
+    acc.checks = vec!["tests/order.rs#checks_order".to_owned()];
+    let layer = make_layer(vec![inv, acc]);
+
+    let project_files = vec![
+        "Cargo.toml".to_owned(),
+        "src/lib.rs".to_owned(),
+        "src/order.rs".to_owned(),
+        "src/step1.rs".to_owned(),
+        "src/other.rs".to_owned(),
+        "src/unrelated.rs".to_owned(),
+        "tests/order.rs".to_owned(),
+    ];
+    let make_files = |unrelated_body: &str, other_parse_body: &str, other_run_body: &str| {
+        HandFiles::default()
+            .with(
+                "Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+            )
+            .with(
+                "src/lib.rs",
+                "pub mod order;\npub mod step1;\npub mod other;\npub mod unrelated;\n",
+            )
+            .with(
+                "src/order.rs",
+                "use crate::step1::step1;\npub fn process(raw: &str) -> u64 { step1(raw) }\n",
+            )
+            .with(
+                "src/step1.rs",
+                "use crate::other::OtherType;\npub fn step1(raw: &str) -> u64 {\n    let _other = OtherType;\n    let _ = raw.run();\n    raw.parse::<u64>().unwrap_or(0)\n}\n",
+            )
+            .with(
+                "src/other.rs",
+                &format!(
+                    "pub struct OtherType;\nimpl OtherType {{\n    pub fn run(&self) -> u64 {{ {other_run_body} }}\n}}\npub fn parse() -> u64 {{ {other_parse_body} }}\n"
+                ),
+            )
+            .with(
+                "src/unrelated.rs",
+                &format!(
+                    "pub fn parse() -> u64 {{ {unrelated_body} }}\npub fn run() -> u64 {{ {unrelated_body} }}\n"
+                ),
+            )
+            .with(
+                "tests/order.rs",
+                "use app::order::process;\n#[test]\nfn checks_order() { assert_eq!(process(\"10\"), 10); }\n",
+            )
+    };
+    let original = make_files("1", "2", "3");
+    let edited_homonyms = make_files("999", "888", "777");
+
+    let findings = check_intent(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+    )
+    .unwrap();
+    let links: Vec<TraceLink> = findings
+        .iter()
+        .filter(|finding| finding.block == "I1" && finding.verdict == IntentVerdict::Convergence)
+        .map(|finding| TraceLink {
+            item: IntentId::make(SPEC, "I1").unwrap(),
+            place: finding.place.clone(),
+            file: finding.file.clone(),
+            evidence_line: finding.line.clone(),
+            commit: COMMIT.to_owned(),
+            target_hash: finding.target_hash.clone(),
+        })
+        .collect();
+    assert_eq!(links.len(), 2, "{links:?}");
+
+    let states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| edited_homonyms.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+            ..TraceJudgeOptions::default()
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(states, vec![TraceState::Alive; links.len()]);
+
+    let planned = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |path: &Path| edited_homonyms.read(path),
+        |path: &Path| original.read(path),
+        PlanOptions {
+            head_files: Some(&project_files),
+            base_files: Some(&project_files),
+            scip: None,
+            ..PlanOptions::default()
+        },
+    );
+    assert!(planned.is_empty(), "{planned:?}");
+}
+
+#[test]
+fn tier1_multi_hop_detects_two_hop_imported_callee_and_terminates_on_cycles() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv = make_item(SPEC, "I1", &["src/order.rs#process"]);
+    inv.title = "order calls step1 then step2".to_owned();
+    let mut acc = make_item(SPEC, "A1", &[]);
+    acc.covers = vec![make_iri(SPEC, "I1")];
+    acc.checks = vec!["tests/order.rs#checks_order".to_owned()];
+
+    let mut cycle_inv = make_item(SPEC, "I2", &["src/cycle_a.rs#ping"]);
+    cycle_inv.title = "cycle terminates deterministically".to_owned();
+    let mut cycle_acc = make_item(SPEC, "A2", &[]);
+    cycle_acc.covers = vec![make_iri(SPEC, "I2")];
+    cycle_acc.checks = vec!["tests/cycle.rs#checks_cycle".to_owned()];
+
+    let layer = make_layer(vec![inv, acc, cycle_inv, cycle_acc]);
+    let project_files = vec![
+        "Cargo.toml".to_owned(),
+        "src/lib.rs".to_owned(),
+        "src/order.rs".to_owned(),
+        "src/mid.rs".to_owned(),
+        "src/leaf.rs".to_owned(),
+        "src/cycle_a.rs".to_owned(),
+        "src/cycle_b.rs".to_owned(),
+        "tests/order.rs".to_owned(),
+        "tests/cycle.rs".to_owned(),
+    ];
+    let make_files = |leaf_value: u64| {
+        HandFiles::default()
+            .with(
+                "Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+            )
+            .with(
+                "src/lib.rs",
+                "pub mod order;\npub mod mid;\npub mod leaf;\npub mod cycle_a;\npub mod cycle_b;\n",
+            )
+            .with(
+                "src/order.rs",
+                "use crate::mid::step1;\npub fn process(x: u64) -> u64 { step1(x) }\n",
+            )
+            .with(
+                "src/mid.rs",
+                "use crate::leaf::step2;\npub fn step1(x: u64) -> u64 { step2(x) }\n",
+            )
+            .with(
+                "src/leaf.rs",
+                &format!("pub fn step2(x: u64) -> u64 {{ x.min({leaf_value}) }}\n"),
+            )
+            .with(
+                "src/cycle_a.rs",
+                "use crate::cycle_b::pong;\npub fn ping(n: u64) -> u64 { if n == 0 { 0 } else { pong(n - 1) } }\n",
+            )
+            .with(
+                "src/cycle_b.rs",
+                "use crate::cycle_a::ping;\npub fn pong(n: u64) -> u64 { if n == 0 { 0 } else { ping(n - 1) } }\n",
+            )
+            .with(
+                "tests/order.rs",
+                "use app::order::process;\n#[test]\nfn checks_order() { assert_eq!(process(150), 100); }\n",
+            )
+            .with(
+                "tests/cycle.rs",
+                "use app::cycle_a::ping;\n#[test]\nfn checks_cycle() { assert_eq!(ping(2), 0); }\n",
+            )
+    };
+    let original = make_files(100);
+    let edited_hop2 = make_files(500);
+
+    let findings = check_intent(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+    )
+    .unwrap();
+    let order_links: Vec<TraceLink> = findings
+        .iter()
+        .filter(|finding| finding.block == "I1" && finding.verdict == IntentVerdict::Convergence)
+        .map(|finding| TraceLink {
+            item: IntentId::make(SPEC, "I1").unwrap(),
+            place: finding.place.clone(),
+            file: finding.file.clone(),
+            evidence_line: finding.line.clone(),
+            commit: COMMIT.to_owned(),
+            target_hash: finding.target_hash.clone(),
+        })
+        .collect();
+    assert_eq!(order_links.len(), 2, "{order_links:?}");
+
+    let states: Vec<TraceState> = judge_trace_links_with_options(
+        &order_links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| edited_hop2.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+            ..TraceJudgeOptions::default()
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(states, vec![TraceState::Drift; order_links.len()]);
+
+    let planned = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |path: &Path| edited_hop2.read(path),
+        |path: &Path| original.read(path),
+        PlanOptions {
+            head_files: Some(&project_files),
+            base_files: Some(&project_files),
+            scip: None,
+            ..PlanOptions::default()
+        },
+    );
+    assert_eq!(planned, vec!["tests/order.rs#checks_order".to_owned()]);
+}
+
+#[test]
+fn tier2_scip_multi_hop_detects_three_hop_trait_implementation_drift_and_plan() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv = make_item(SPEC, "I1", &["src/refund.rs#refund"]);
+    inv.title = "refund enforces 3-hop policy chain".to_owned();
+    let mut acc = make_item(SPEC, "A1", &[]);
+    acc.covers = vec![make_iri(SPEC, "I1")];
+    acc.checks = vec!["tests/refund.rs#caps_refund".to_owned()];
+    let layer = make_layer(vec![inv, acc]);
+
+    let project_files = vec![
+        "Cargo.toml".to_owned(),
+        "src/lib.rs".to_owned(),
+        "src/refund.rs".to_owned(),
+        "src/policy.rs".to_owned(),
+        "src/strict.rs".to_owned(),
+        "src/limiter.rs".to_owned(),
+        "src/floor.rs".to_owned(),
+        "tests/refund.rs".to_owned(),
+    ];
+    let make_files = |floor_limit: u64| {
+        HandFiles::default()
+            .with(
+                "Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+            )
+            .with(
+                "src/lib.rs",
+                "pub mod refund;\npub mod policy;\npub mod strict;\npub mod limiter;\npub mod floor;\n",
+            )
+            .with(
+                "src/refund.rs",
+                "pub fn refund(policy: &dyn crate::policy::Policy, amount: u64) -> u64 {\n    policy.cap(amount)\n}\n",
+            )
+            .with(
+                "src/policy.rs",
+                "pub trait Policy { fn cap(&self, amount: u64) -> u64; }\n",
+            )
+            .with(
+                "src/strict.rs",
+                "pub struct StrictPolicy;\nimpl StrictPolicy {\n    pub fn cap(&self, amount: u64) -> u64 {\n        let limiter = crate::limiter::Limiter;\n        limiter.clamp(amount)\n    }\n}\n",
+            )
+            .with(
+                "src/limiter.rs",
+                "pub struct Limiter;\nimpl Limiter {\n    pub fn clamp(&self, amount: u64) -> u64 {\n        crate::floor::apply_floor(amount)\n    }\n}\n",
+            )
+            .with(
+                "src/floor.rs",
+                &format!("pub fn apply_floor(amount: u64) -> u64 {{ amount.min({floor_limit}) }}\n"),
+            )
+            .with(
+                "tests/refund.rs",
+                "use app::refund::refund;\n#[test]\nfn caps_refund() { assert_eq!(refund(&app::strict::StrictPolicy, 150), 100); }\n",
+            )
+    };
+    let original = make_files(100);
+    let edited_hop3 = make_files(999);
+
+    let policy_sym = "rust-analyzer cargo pkg 0.1.0 Policy#cap().";
+    let strict_sym = "rust-analyzer cargo pkg 0.1.0 StrictPolicy#cap().";
+    let clamp_sym = "rust-analyzer cargo pkg 0.1.0 Limiter#clamp().";
+    let floor_sym = "rust-analyzer cargo pkg 0.1.0 floor/apply_floor().";
+    let scip = encode_scip_index(&[
+        encode_scip_document(
+            "src/refund.rs",
+            &[encode_scip_occurrence(1, policy_sym, 0)],
+            &[],
+        ),
+        encode_scip_document(
+            "src/policy.rs",
+            &[encode_scip_occurrence(0, policy_sym, 1)],
+            &[],
+        ),
+        encode_scip_document(
+            "src/strict.rs",
+            &[
+                encode_scip_occurrence(2, strict_sym, 1),
+                encode_scip_occurrence(4, clamp_sym, 0),
+            ],
+            &[encode_scip_symbol(
+                strict_sym,
+                &[encode_scip_impl_relationship(policy_sym)],
+            )],
+        ),
+        encode_scip_document(
+            "src/limiter.rs",
+            &[
+                encode_scip_occurrence(2, clamp_sym, 1),
+                encode_scip_occurrence(3, floor_sym, 0),
+            ],
+            &[],
+        ),
+        encode_scip_document(
+            "src/floor.rs",
+            &[encode_scip_occurrence(0, floor_sym, 1)],
+            &[],
+        ),
+    ]);
+
+    let findings = check_intent_with_scip(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+        Some(&scip),
+    )
+    .unwrap();
+    let links: Vec<TraceLink> = findings
+        .iter()
+        .filter(|finding| finding.block == "I1" && finding.verdict == IntentVerdict::Convergence)
+        .map(|finding| TraceLink {
+            item: IntentId::make(SPEC, "I1").unwrap(),
+            place: finding.place.clone(),
+            file: finding.file.clone(),
+            evidence_line: finding.line.clone(),
+            commit: COMMIT.to_owned(),
+            target_hash: finding.target_hash.clone(),
+        })
+        .collect();
+    assert_eq!(links.len(), 2, "{links:?}");
+
+    let states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| edited_hop3.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: Some(&scip),
+            ..TraceJudgeOptions::default()
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(states, vec![TraceState::Drift; links.len()]);
+
+    let planned = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |path: &Path| edited_hop3.read(path),
+        |path: &Path| original.read(path),
+        PlanOptions {
+            head_files: Some(&project_files),
+            base_files: Some(&project_files),
+            scip: Some(&scip),
+            ..PlanOptions::default()
+        },
+    );
+    assert_eq!(planned, vec!["tests/refund.rs#caps_refund".to_owned()]);
+}
+
+#[test]
+fn tier1_multi_hop_scopes_go_python_typescript_and_aliased_imports_without_homonym_leak() {
+    let reader = AstGrepReader::load().unwrap();
+
+    let mut go_inv = make_item(SPEC, "I1", &["cmd/order.go#Process"]);
+    go_inv.title = "go order uses leaf step2".to_owned();
+    let mut go_acc = make_item(SPEC, "A1", &[]);
+    go_acc.covers = vec![make_iri(SPEC, "I1")];
+    go_acc.checks = vec!["cmd/order_test.go#TestOrder".to_owned()];
+
+    let mut py_inv = make_item(SPEC, "I2", &["order.py#process"]);
+    py_inv.title = "python order uses leaf step2".to_owned();
+    let mut py_acc = make_item(SPEC, "A2", &[]);
+    py_acc.covers = vec![make_iri(SPEC, "I2")];
+    py_acc.checks = vec!["test_order.py#test_order".to_owned()];
+
+    let mut ts_inv = make_item(SPEC, "I3", &["src/order.ts#process"]);
+    ts_inv.title = "ts order uses namespace and alias".to_owned();
+    let mut ts_acc = make_item(SPEC, "A3", &[]);
+    ts_acc.covers = vec![make_iri(SPEC, "I3")];
+    ts_acc.checks = vec!["tests/order.test.ts#checks order".to_owned()];
+
+    let mut rs_inv = make_item(SPEC, "I4", &["src/order.rs#process"]);
+    rs_inv.title = "rust order isolates cross-function qualifiers and follows alias".to_owned();
+    let mut rs_acc = make_item(SPEC, "A4", &[]);
+    rs_acc.covers = vec![make_iri(SPEC, "I4")];
+    rs_acc.checks = vec!["tests/order.rs#checks_order".to_owned()];
+
+    let layer = make_layer(vec![
+        go_inv, go_acc, py_inv, py_acc, ts_inv, ts_acc, rs_inv, rs_acc,
+    ]);
+
+    let project_files = vec![
+        "go.mod".to_owned(),
+        "cmd/order.go".to_owned(),
+        "cmd/order_test.go".to_owned(),
+        "mid/mid.go".to_owned(),
+        "leaf/leaf.go".to_owned(),
+        "order.py".to_owned(),
+        "mid.py".to_owned(),
+        "leaf.py".to_owned(),
+        "test_order.py".to_owned(),
+        "package.json".to_owned(),
+        "src/order.ts".to_owned(),
+        "src/mid.ts".to_owned(),
+        "src/leaf.ts".to_owned(),
+        "src/aliased.ts".to_owned(),
+        "tests/order.test.ts".to_owned(),
+        "Cargo.toml".to_owned(),
+        "src/lib.rs".to_owned(),
+        "src/order.rs".to_owned(),
+        "src/mid.rs".to_owned(),
+        "src/other.rs".to_owned(),
+        "src/leaf.rs".to_owned(),
+        "tests/order.rs".to_owned(),
+    ];
+
+    let make_files = |homonym_val: u64, real_val: u64| {
+        HandFiles::default()
+            .with("go.mod", "module app\n\ngo 1.22\n")
+            .with(
+                "cmd/order.go",
+                "package cmd\n\nimport \"app/mid\"\n\nfunc Process(x int) int {\n\treturn mid.Step1(x)\n}\n",
+            )
+            .with(
+                "cmd/order_test.go",
+                "package cmd_test\n\nimport (\n\t\"testing\"\n\t\"app/cmd\"\n)\n\nfunc TestOrder(t *testing.T) {\n\tif cmd.Process(10) != 10 {\n\t\tt.Fatal(\"bad\")\n\t}\n}\n",
+            )
+            .with(
+                "mid/mid.go",
+                "package mid\n\nimport \"app/leaf\"\n\nfunc parse(x int) int { return x }\n\nfunc Step1(x int) int {\n\treturn leaf.Step2(parse(x))\n}\n",
+            )
+            .with(
+                "leaf/leaf.go",
+                &format!(
+                    "package leaf\n\nfunc Step2(x int) int {{ return x + {real_val} }}\nfunc parse() int {{ return {homonym_val} }}\n"
+                ),
+            )
+            .with(
+                "order.py",
+                "from mid import step1\n\ndef process(x):\n    return step1(x)\n",
+            )
+            .with(
+                "mid.py",
+                "import leaf\n\ndef parse(x):\n    return x\n\ndef step1(x):\n    return leaf.step2(parse(x))\n",
+            )
+            .with(
+                "leaf.py",
+                &format!(
+                    "def step2(x):\n    return x + {real_val}\n\ndef parse():\n    return {homonym_val}\n"
+                ),
+            )
+            .with(
+                "test_order.py",
+                "from order import process\n\ndef test_order():\n    assert process(1) == 2\n",
+            )
+            .with("package.json", "{\"name\": \"app\"}\n")
+            .with(
+                "src/order.ts",
+                "import { step1 } from './mid';\nexport function process(x: number): number { return step1(x); }\n",
+            )
+            .with(
+                "src/mid.ts",
+                "import * as ns from './leaf';\nimport { scale as applyScale } from './aliased';\nfunction parse(x: number): number { return x; }\nexport function step1(x: number): number { return ns.step2(applyScale(parse(x))); }\n",
+            )
+            .with(
+                "src/leaf.ts",
+                &format!(
+                    "export function step2(x: number): number {{ return x + {real_val}; }}\nexport function parse(): number {{ return {homonym_val}; }}\n"
+                ),
+            )
+            .with(
+                "src/aliased.ts",
+                &format!("export function scale(x: number): number {{ return x * {real_val}; }}\n"),
+            )
+            .with(
+                "tests/order.test.ts",
+                "import { process } from '../src/order';\ntest('checks order', () => { expect(process(1)).toBe(2); });\n",
+            )
+            .with(
+                "Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+            )
+            .with(
+                "src/lib.rs",
+                "pub mod order;\npub mod mid;\npub mod other;\npub mod leaf;\n",
+            )
+            .with(
+                "src/order.rs",
+                "use crate::mid::step1;\npub fn process(raw: &str) -> u64 { step1(raw) }\n",
+            )
+            .with(
+                "src/mid.rs",
+                "use crate::other;\nuse crate::leaf::step2 as run_step2;\npub fn step1(raw: &str) -> u64 {\n    let base = other::keep(raw.parse::<u64>().unwrap_or(0));\n    run_step2(base)\n}\npub fn unrelated_fn() -> u64 {\n    other::parse()\n}\n",
+            )
+            .with(
+                "src/other.rs",
+                &format!(
+                    "pub fn keep(x: u64) -> u64 {{ x }}\npub fn parse() -> u64 {{ {homonym_val} }}\n"
+                ),
+            )
+            .with(
+                "src/leaf.rs",
+                &format!("pub fn step2(x: u64) -> u64 {{ x + {real_val} }}\n"),
+            )
+            .with(
+                "tests/order.rs",
+                "use app::order::process;\n#[test]\nfn checks_order() { assert_eq!(process(\"1\"), 2); }\n",
+            )
+    };
+
+    let original = make_files(1, 1);
+    let homonym_edited = make_files(999, 1);
+    let real_edited = make_files(1, 777);
+
+    let findings = check_intent(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+    )
+    .unwrap();
+    let links: Vec<TraceLink> = findings
+        .iter()
+        .filter(|finding| {
+            finding.verdict == IntentVerdict::Convergence && !finding.target_hash.is_empty()
+        })
+        .map(|finding| TraceLink {
+            item: IntentId::make(SPEC, &finding.block).unwrap(),
+            place: finding.place.clone(),
+            file: finding.file.clone(),
+            evidence_line: finding.line.clone(),
+            commit: COMMIT.to_owned(),
+            target_hash: finding.target_hash.clone(),
+        })
+        .collect();
+    assert_eq!(links.len(), 8, "{links:?}");
+
+    let homonym_states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| homonym_edited.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+            ..TraceJudgeOptions::default()
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(homonym_states, vec![TraceState::Alive; links.len()]);
+
+    let homonym_plan = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |path: &Path| homonym_edited.read(path),
+        |path: &Path| original.read(path),
+        PlanOptions {
+            head_files: Some(&project_files),
+            base_files: Some(&project_files),
+            scip: None,
+            ..PlanOptions::default()
+        },
+    );
+    assert!(homonym_plan.is_empty(), "{homonym_plan:?}");
+
+    let real_states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| real_edited.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+            ..TraceJudgeOptions::default()
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(real_states, vec![TraceState::Drift; links.len()]);
+
+    let real_plan = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |path: &Path| real_edited.read(path),
+        |path: &Path| original.read(path),
+        PlanOptions {
+            head_files: Some(&project_files),
+            base_files: Some(&project_files),
+            scip: None,
+            ..PlanOptions::default()
+        },
+    );
+    assert_eq!(
+        real_plan,
+        vec![
+            "cmd/order_test.go#TestOrder".to_owned(),
+            "test_order.py#test_order".to_owned(),
+            "tests/order.rs#checks_order".to_owned(),
+            "tests/order.test.ts#checks order".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn depth_zero_tier1_guards_unrelated_member_homonyms_and_tracks_related_container_methods() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv = make_item(SPEC, "I1", &["src/order.rs#process"]);
+    inv.title = "order validates input".to_owned();
+    let mut acc = make_item(SPEC, "A1", &[]);
+    acc.covers = vec![make_iri(SPEC, "I1")];
+    acc.checks = vec!["tests/order.rs#checks_order".to_owned()];
+    let layer = make_layer(vec![inv, acc]);
+    let project_files = vec![
+        "Cargo.toml".to_owned(),
+        "src/lib.rs".to_owned(),
+        "src/order.rs".to_owned(),
+        "tests/order.rs".to_owned(),
+    ];
+    let make_files = |unrelated_body: &str, related_body: &str| {
+        HandFiles::default()
+            .with(
+                "Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+            )
+            .with("src/lib.rs", "pub mod order;\n")
+            .with(
+                "src/order.rs",
+                &format!(
+                    "pub struct Order;\nimpl Order {{\n    pub fn validate(&self, amount: u64) -> u64 {{ {related_body} }}\n}}\npub struct Other;\nimpl Other {{\n    pub fn parse(&self) -> u64 {{ {unrelated_body} }}\n}}\npub fn process(raw: &str, order: &Order) -> u64 {{\n    let parsed = raw.parse::<u64>().unwrap_or(0);\n    order.validate(parsed)\n}}\n"
+                ),
+            )
+            .with(
+                "tests/order.rs",
+                "use app::order::{Order, process};\n#[test]\nfn checks_order() { assert_eq!(process(\"10\", &Order), 10); }\n",
+            )
+    };
+    let original = make_files("1", "amount");
+    let unrelated_edited = make_files("999", "amount");
+    let related_edited = make_files("1", "amount.min(100)");
+
+    let findings = check_intent(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+    )
+    .unwrap();
+    let links: Vec<TraceLink> = findings
+        .iter()
+        .filter(|finding| finding.block == "I1" && finding.verdict == IntentVerdict::Convergence)
+        .map(|finding| TraceLink {
+            item: IntentId::make(SPEC, "I1").unwrap(),
+            place: finding.place.clone(),
+            file: finding.file.clone(),
+            evidence_line: finding.line.clone(),
+            commit: COMMIT.to_owned(),
+            target_hash: finding.target_hash.clone(),
+        })
+        .collect();
+    assert_eq!(links.len(), 2, "{links:?}");
+
+    let unrelated_states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| unrelated_edited.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+            ..TraceJudgeOptions::default()
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(unrelated_states, vec![TraceState::Alive; links.len()]);
+
+    let unrelated_plan = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |path: &Path| unrelated_edited.read(path),
+        |path: &Path| original.read(path),
+        PlanOptions {
+            head_files: Some(&project_files),
+            base_files: Some(&project_files),
+            scip: None,
+            ..PlanOptions::default()
+        },
+    );
+    assert!(unrelated_plan.is_empty(), "{unrelated_plan:?}");
+
+    let related_states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| related_edited.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: None,
+            ..TraceJudgeOptions::default()
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(related_states, vec![TraceState::Drift; links.len()]);
+
+    let related_plan = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |path: &Path| related_edited.read(path),
+        |path: &Path| original.read(path),
+        PlanOptions {
+            head_files: Some(&project_files),
+            base_files: Some(&project_files),
+            scip: None,
+            ..PlanOptions::default()
+        },
+    );
+    assert_eq!(related_plan, vec!["tests/order.rs#checks_order".to_owned()]);
+}
+
+#[test]
+fn tier2_scip_expands_same_file_helper_at_depth_zero_to_trait_impl() {
+    let reader = AstGrepReader::load().unwrap();
+    let mut inv = make_item(SPEC, "I1", &["src/refund.rs#refund"]);
+    inv.title = "refund enforces cap via local helper and trait".to_owned();
+    let mut acc = make_item(SPEC, "A1", &[]);
+    acc.covers = vec![make_iri(SPEC, "I1")];
+    acc.checks = vec!["tests/refund.rs#caps_refund".to_owned()];
+    let layer = make_layer(vec![inv, acc]);
+    let project_files = vec![
+        "Cargo.toml".to_owned(),
+        "src/lib.rs".to_owned(),
+        "src/refund.rs".to_owned(),
+        "src/policy.rs".to_owned(),
+        "src/strict.rs".to_owned(),
+        "tests/refund.rs".to_owned(),
+    ];
+    let make_files = |cap_limit: u64| {
+        HandFiles::default()
+            .with(
+                "Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+            )
+            .with(
+                "src/lib.rs",
+                "pub mod refund;\npub mod policy;\npub mod strict;\n",
+            )
+            .with(
+                "src/refund.rs",
+                "fn run_local_cap(policy: &dyn crate::policy::Policy, amount: u64) -> u64 {\n    policy.cap(amount)\n}\npub fn refund(policy: &dyn crate::policy::Policy, amount: u64) -> u64 {\n    run_local_cap(policy, amount)\n}\n",
+            )
+            .with(
+                "src/policy.rs",
+                "pub trait Policy { fn cap(&self, amount: u64) -> u64; }\n",
+            )
+            .with(
+                "src/strict.rs",
+                &format!(
+                    "pub struct StrictPolicy;\nimpl StrictPolicy {{\n    pub fn cap(&self, amount: u64) -> u64 {{ amount.min({cap_limit}) }}\n}}\n"
+                ),
+            )
+            .with(
+                "tests/refund.rs",
+                "use app::refund::refund;\n#[test]\nfn caps_refund() { assert_eq!(refund(&app::strict::StrictPolicy, 150), 100); }\n",
+            )
+    };
+    let original = make_files(100);
+    let edited_impl = make_files(999);
+
+    let policy_sym = "rust-analyzer cargo pkg 0.1.0 Policy#cap().";
+    let strict_sym = "rust-analyzer cargo pkg 0.1.0 StrictPolicy#cap().";
+    let scip = encode_scip_index(&[
+        encode_scip_document(
+            "src/refund.rs",
+            &[encode_scip_occurrence(1, policy_sym, 0)],
+            &[],
+        ),
+        encode_scip_document(
+            "src/policy.rs",
+            &[encode_scip_occurrence(0, policy_sym, 1)],
+            &[],
+        ),
+        encode_scip_document(
+            "src/strict.rs",
+            &[encode_scip_occurrence(2, strict_sym, 1)],
+            &[encode_scip_symbol(
+                strict_sym,
+                &[encode_scip_impl_relationship(policy_sym)],
+            )],
+        ),
+    ]);
+
+    let findings = check_intent_with_scip(
+        &layer,
+        &read_concept_text(""),
+        Some(&project_files),
+        &reader,
+        |path: &Path| original.read(path),
+        None,
+        COMMIT,
+        Some(&scip),
+    )
+    .unwrap();
+    let links: Vec<TraceLink> = findings
+        .iter()
+        .filter(|finding| finding.block == "I1" && finding.verdict == IntentVerdict::Convergence)
+        .map(|finding| TraceLink {
+            item: IntentId::make(SPEC, "I1").unwrap(),
+            place: finding.place.clone(),
+            file: finding.file.clone(),
+            evidence_line: finding.line.clone(),
+            commit: COMMIT.to_owned(),
+            target_hash: finding.target_hash.clone(),
+        })
+        .collect();
+    assert_eq!(links.len(), 2, "{links:?}");
+
+    let states: Vec<TraceState> = judge_trace_links_with_options(
+        &links,
+        &layer,
+        &[],
+        Some(&reader),
+        |path: &Path| edited_impl.read(path),
+        |_| true,
+        TraceJudgeOptions {
+            project_files: Some(&project_files),
+            scip: Some(&scip),
+            ..TraceJudgeOptions::default()
+        },
+    )
+    .into_iter()
+    .map(|judgment| judgment.state)
+    .collect();
+    assert_eq!(states, vec![TraceState::Drift; links.len()]);
+
+    let planned = list_impacted_tests_with_options(
+        &layer,
+        &reader,
+        |path: &Path| edited_impl.read(path),
+        |path: &Path| original.read(path),
+        PlanOptions {
+            head_files: Some(&project_files),
+            base_files: Some(&project_files),
+            scip: Some(&scip),
+            ..PlanOptions::default()
+        },
+    );
+    assert_eq!(planned, vec!["tests/refund.rs#caps_refund".to_owned()]);
 }

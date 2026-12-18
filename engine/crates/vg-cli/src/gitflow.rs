@@ -2,10 +2,11 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::Context as _;
-use vg_store::{Ontology, Store, Texts};
+use vg_store::{CODE_FACTS_CACHE_FILE, Ontology, ProofFloor, Store, Texts};
 use vg_verify::{
-    IntentFinding, NewLinkReview, PlanOptions, ScipIndex, TraceState,
-    list_impacted_tests_with_options, read_junit_report,
+    CodeReader, IntentFinding, NewLinkReview, PlanOptions, ScipIndex, SnapshotCodeReader,
+    TopologyKind, TopologyOptions, TraceState, audit_topology, list_impacted_tests_with_options,
+    read_junit_report,
 };
 
 use crate::code_reader::load_code_reader;
@@ -14,7 +15,7 @@ use crate::new_links;
 use crate::rules::{format_published, format_rule_lines};
 use crate::setup::{self, Report};
 use crate::trace::{
-    TraceFolder, count_state, format_trace_line, judge_trace_folder_with_scip, list_drifts,
+    TraceFolder, count_state, format_trace_line, judge_trace_folder_with_reader, list_drifts,
     read_trace_folder,
 };
 
@@ -393,18 +394,28 @@ struct IntentOutcome {
     findings: Vec<IntentFinding>,
 }
 
-fn print_trace_section(
+fn print_trace_section<R: CodeReader>(
     store: &Store,
     dir: &Path,
+    project_files: Option<&[String]>,
     folder: &TraceFolder,
     findings: &[IntentFinding],
+    reader: &R,
     scip: Option<&ScipIndex>,
 ) -> anyhow::Result<()> {
     if folder.files == 0 {
         return Ok(());
     }
     let layer = store.read_intent_layer()?;
-    let judgments = judge_trace_folder_with_scip(store, dir, &layer, folder, scip)?;
+    let judgments = judge_trace_folder_with_reader(
+        store,
+        dir,
+        &layer,
+        folder,
+        project_files,
+        Some(reader),
+        scip,
+    )?;
     println!("\n## Trace layer\n");
     let drifts = list_drifts(&layer, &judgments);
     for (name, judgment) in &drifts {
@@ -417,6 +428,68 @@ fn print_trace_section(
         drifts.len(),
         count_state(&judgments, TraceState::Past),
         count_state(&judgments, TraceState::Unchecked)
+    );
+    Ok(())
+}
+
+fn print_topology_section<R: CodeReader>(
+    store: &Store,
+    dir: &Path,
+    project_files: Option<&[String]>,
+    scip: Option<&ScipIndex>,
+    ignore_patterns: &[String],
+    reader: &R,
+) -> anyhow::Result<()> {
+    println!("\n## Topology audit\n");
+    let Some(files) = project_files else {
+        println!("Topology audit skipped: git cannot list the project files here");
+        return Ok(());
+    };
+    let layer = store.read_intent_layer()?;
+    let map = store.read_concept_map()?;
+    let ontology = store.load().unwrap_or_default();
+    let settled = vg_build::read_settled_links(store).unwrap_or_default();
+    let audit = audit_topology(
+        &layer,
+        &map,
+        &ontology,
+        &settled,
+        files,
+        reader,
+        |path: &Path| std::fs::read(dir.join(path)),
+        TopologyOptions {
+            scip,
+            ignore_patterns,
+        },
+    );
+    let mut untracked_hubs = 0usize;
+    let mut undeclared_couplings = 0usize;
+    let mut fragmented_concepts = 0usize;
+    for finding in &audit.findings {
+        match finding.kind {
+            TopologyKind::UntrackedHub => untracked_hubs += 1,
+            TopologyKind::UndeclaredCoupling => undeclared_couplings += 1,
+            TopologyKind::FragmentedConcept => fragmented_concepts += 1,
+        }
+        println!(
+            "{}\t{}\t{}",
+            finding.kind.read_name(),
+            finding.subject,
+            finding.detail
+        );
+    }
+    if !audit.findings.is_empty() {
+        println!();
+    }
+    println!(
+        "Topology audit: {} finding(s) ({} untracked hub, {} undeclared coupling, {} fragmented concept; {} files, {} edges, {} communities)",
+        audit.findings.len(),
+        untracked_hubs,
+        undeclared_couplings,
+        fragmented_concepts,
+        audit.audited_files,
+        audit.directed_edges,
+        audit.communities
     );
     Ok(())
 }
@@ -540,20 +613,25 @@ fn format_stale_files(files: &[String]) -> String {
     )
 }
 
-fn print_intent_section(
+#[allow(clippy::too_many_arguments)]
+fn print_intent_section<R: CodeReader>(
     dir: &Path,
+    project_files: Option<&[String]>,
     base: Option<&str>,
     report_text: Option<&str>,
     stale_report: Option<&StaleReportCheck>,
     scip: Option<&ScipIndex>,
+    min_proof_override: Option<ProofFloor>,
+    reader: &R,
     folder: &TraceFolder,
 ) -> anyhow::Result<IntentOutcome> {
-    let project_files = new_links::list_project_files(dir);
     let section = crate::intent::check_intent_section(
         dir,
-        project_files.as_deref(),
+        project_files,
         report_text,
         scip,
+        min_proof_override,
+        reader,
         &new_links::find_base_commit(dir, base)
             .map(|_| new_links::read_head(dir))
             .unwrap_or_default(),
@@ -583,7 +661,7 @@ fn print_intent_section(
         println!("{line}");
     }
     if section.is_some() {
-        match review_new_links_since(dir, base, project_files.as_deref(), scip)? {
+        match review_new_links_since(dir, base, project_files, scip)? {
             Ok(review) => {
                 for line in list_new_link_lines(&review) {
                     println!("{line}");
@@ -667,6 +745,16 @@ fn resolve_plan_base(dir: &Path, explicit: Option<&str>) -> anyhow::Result<Strin
     new_links::find_base_commit(dir, Some("HEAD")).map_err(|reason| anyhow::anyhow!("{reason}"))
 }
 
+pub(crate) struct VerifyCommand<'a> {
+    pub(crate) base: Option<&'a str>,
+    pub(crate) test_report: Option<&'a Path>,
+    pub(crate) scip_path: Option<&'a Path>,
+    pub(crate) plan: bool,
+    pub(crate) min_proof: Option<&'a str>,
+    pub(crate) topology: bool,
+    pub(crate) no_code_cache: bool,
+}
+
 fn print_verify_plan(
     dir: &Path,
     store: &Store,
@@ -675,6 +763,7 @@ fn print_verify_plan(
 ) -> anyhow::Result<()> {
     let base_rev = resolve_plan_base(dir, base)?;
     let scip = load_scip_index(dir, scip_path)?;
+    let config = store.read_config()?;
     let layer = store.read_intent_layer()?;
     let reader = load_code_reader()?;
     let blobs = BlobReader::open(dir);
@@ -692,6 +781,8 @@ fn print_verify_plan(
             head_files: head_files.as_deref(),
             base_files: base_files.as_deref(),
             scip: scip.as_ref(),
+            tier1_max_hops: config.verify.read_tier1_max_hops(),
+            max_callee_hops: config.verify.read_max_callee_hops(),
         },
     );
     for test in tests {
@@ -700,44 +791,83 @@ fn print_verify_plan(
     Ok(())
 }
 
-pub(crate) fn verify(
-    explicit: Option<&Path>,
-    base: Option<&str>,
-    test_report: Option<&Path>,
-    scip_path: Option<&Path>,
-    plan: bool,
-) -> anyhow::Result<()> {
-    if plan {
+pub(crate) fn verify(explicit: Option<&Path>, command: VerifyCommand<'_>) -> anyhow::Result<()> {
+    if command.plan {
         let dir = setup::find_project_dir(explicit)?;
         let store = Store::open(&dir);
-        return print_verify_plan(&dir, &store, base, scip_path);
+        return print_verify_plan(&dir, &store, command.base, command.scip_path);
     }
-    let report_text = test_report.map(read_test_report).transpose()?;
+    let min_proof_override = match command.min_proof {
+        Some(raw) => Some(ProofFloor::parse_level(raw).ok_or_else(|| {
+            anyhow::anyhow!(
+                "unknown --min-proof level {raw:?}; expected heuristic, structural, semantic, or runtime"
+            )
+        })?),
+        None => None,
+    };
+    let report_text = command.test_report.map(read_test_report).transpose()?;
     let dir = setup::find_project_dir(explicit)?;
-    let scip = load_scip_index(&dir, scip_path)?;
+    let scip = load_scip_index(&dir, command.scip_path)?;
     let store = Store::open(&dir);
+    let config = store.read_config()?;
     let mut report = Report::default();
     setup::check_ontology(&mut report, &store, &dir);
     println!("\n{} failed, {} warning(s)", report.failed, report.warned);
     if report.failed == 0
-        && let Some(text) = summarize(&dir, base, false)?
+        && let Some(text) = summarize(&dir, command.base, false)?
     {
         println!("\n{text}");
     }
     let folder = read_trace_folder(&store, &dir)?;
-    let stale_report = test_report
+    let stale_report = command
+        .test_report
         .map(|path| check_report_freshness(&dir, &store, path))
         .transpose()?
         .flatten();
+    let project_files = new_links::list_project_files(&dir);
+    let base_reader = load_code_reader()?;
+    let cached_bytes = if command.no_code_cache {
+        None
+    } else {
+        store.read_cache_bytes(CODE_FACTS_CACHE_FILE).ok().flatten()
+    };
+    let snapshot_reader =
+        SnapshotCodeReader::load_or_empty(base_reader.as_ref(), cached_bytes.as_deref());
     let intent = print_intent_section(
         &dir,
-        base,
+        project_files.as_deref(),
+        command.base,
         report_text.as_deref(),
         stale_report.as_ref(),
         scip.as_ref(),
+        min_proof_override,
+        &snapshot_reader,
         &folder,
     )?;
-    print_trace_section(&store, &dir, &folder, &intent.findings, scip.as_ref())?;
+    if command.topology || config.verify.topology {
+        print_topology_section(
+            &store,
+            &dir,
+            project_files.as_deref(),
+            scip.as_ref(),
+            &config.verify.topology_ignore,
+            &snapshot_reader,
+        )?;
+    }
+    print_trace_section(
+        &store,
+        &dir,
+        project_files.as_deref(),
+        &folder,
+        &intent.findings,
+        &snapshot_reader,
+        scip.as_ref(),
+    )?;
+    if !command.no_code_cache
+        && let Some(encoded) = snapshot_reader.encode_if_dirty(project_files.as_deref())
+    {
+        let _ = store.write_cache_bytes(CODE_FACTS_CACHE_FILE, &encoded);
+    }
     let failed = report.failed + intent.failed;
     anyhow::ensure!(failed == 0, "{failed} check(s) failed");
     record_verified_commit(&store, &dir)?;

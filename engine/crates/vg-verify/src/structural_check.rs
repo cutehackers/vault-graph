@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 use std::str::FromStr;
@@ -6,14 +6,15 @@ use std::str::FromStr;
 use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_core::{AstGrep, Node, Pattern};
 use ast_grep_language::SupportLang;
-use vg_store::{ConceptMap, IntentEntry, IntentLayer, is_pattern_match};
+use vg_store::{ConceptMap, IntentEntry, IntentLayer, ProofFloor, is_pattern_match};
 
-use crate::code_facts::{CodeReader, LanguageSupport, Link, LinkKind};
-use crate::code_graph::{draw_arrows, find_evidence};
-use crate::import_resolve::{ImportResolver, Resolution};
+use crate::code_facts::{CodeReader, LanguageSupport};
+use crate::code_graph::{CodeGraph, EdgeOrigin};
+use crate::import_resolve::ImportResolver;
 use crate::intent_check::{
-    FileText, IntentFinding, IntentVerdict, ProjectReading, TargetHashScope, describe_intent_file,
-    is_outside_project, list_live_items, sort_findings, split_place,
+    FileText, IntentFinding, IntentVerdict, ProjectReading, ProofStrength, TargetHashScope,
+    apply_proof_floor, describe_intent_file, is_outside_project, list_live_items, sort_findings,
+    split_place,
 };
 use crate::invariant_check::describe_invariant_place;
 use crate::query::normalize_place;
@@ -246,6 +247,7 @@ where
     if scoped.is_empty() {
         return IntentFinding {
             verdict: IntentVerdict::Unchecked,
+            proof: ProofStrength::None,
             spec: item.spec.clone(),
             block: item.block.clone(),
             place,
@@ -298,16 +300,22 @@ where
             !(is_forbid && lang == SupportLang::Rust && is_inside_rust_test_block(matched))
         }) {
             let line_text = find_source_line(&source, matched.start_pos().line());
-            let (verdict, evidence) = if is_forbid {
+            let (verdict, proof, evidence) = if is_forbid {
                 (
                     IntentVerdict::InvariantViolation,
+                    ProofStrength::None,
                     format!("forbidden AST pattern matched: {line_text}"),
                 )
             } else {
-                (IntentVerdict::Convergence, line_text.clone())
+                (
+                    IntentVerdict::Convergence,
+                    ProofStrength::Structural,
+                    line_text.clone(),
+                )
             };
             return IntentFinding {
                 verdict,
+                proof,
                 spec: item.spec.clone(),
                 block: item.block.clone(),
                 place,
@@ -323,6 +331,7 @@ where
     if checked_files == 0 {
         return IntentFinding {
             verdict: IntentVerdict::Unchecked,
+            proof: ProofStrength::None,
             spec: item.spec.clone(),
             block: item.block.clone(),
             place,
@@ -337,6 +346,7 @@ where
     if compiled_count == 0 {
         return IntentFinding {
             verdict: IntentVerdict::Unchecked,
+            proof: ProofStrength::None,
             spec: item.spec.clone(),
             block: item.block.clone(),
             place,
@@ -348,19 +358,22 @@ where
         };
     }
 
-    let (verdict, evidence) = if is_forbid {
+    let (verdict, proof, evidence) = if is_forbid {
         (
             IntentVerdict::Convergence,
+            ProofStrength::Structural,
             format!("ast_forbid verified ({checked_files} file(s)): {pattern}"),
         )
     } else {
         (
             IntentVerdict::InvariantViolation,
+            ProofStrength::None,
             format!("required AST pattern not found: {pattern}"),
         )
     };
     IntentFinding {
         verdict,
+        proof,
         spec: item.spec.clone(),
         block: item.block.clone(),
         place,
@@ -411,117 +424,12 @@ fn resolve_endpoint_files(
         .collect()
 }
 
-fn collect_outgoing_links<R, F>(
-    file: &str,
-    reading: &mut ProjectReading<'_, R, F>,
-    resolver: &ImportResolver,
-    scip: Option<&ScipIndex>,
-    cache: &mut BTreeMap<String, Option<Vec<(String, String)>>>,
-) -> Option<Vec<(String, String)>>
-where
-    R: CodeReader,
-    F: Fn(&Path) -> io::Result<Vec<u8>>,
-{
-    if let Some(cached) = cache.get(file) {
-        return cached.clone();
+fn map_origin_to_proof(origin: EdgeOrigin) -> ProofStrength {
+    match origin {
+        EdgeOrigin::StringPath => ProofStrength::Heuristic,
+        EdgeOrigin::AstImport | EdgeOrigin::AstReexport => ProofStrength::Structural,
+        EdgeOrigin::ScipReference => ProofStrength::Semantic,
     }
-    let source = match reading.read_text(file) {
-        FileText::Read(text) => text.clone(),
-        FileText::Missing | FileText::Failed(_) => {
-            cache.insert(file.to_owned(), None);
-            return None;
-        }
-    };
-    let Ok(facts) = reading.read_facts(file, &source).clone() else {
-        cache.insert(file.to_owned(), None);
-        return None;
-    };
-    let mut drawn = draw_arrows(resolver, file, &source, &facts);
-    if let Some(index) = scip {
-        index.augment_arrows(file, &source, &mut drawn);
-    }
-    let lines: Vec<&str> = source.lines().map(str::trim).collect();
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut outgoing = Vec::new();
-    for arrow in drawn.arrows {
-        if arrow.to != file && seen.insert(arrow.to.clone()) {
-            outgoing.push((arrow.to, arrow.evidence));
-        }
-    }
-    for reexport in &facts.reexports {
-        let link = Link {
-            line: reexport.line,
-            end_line: reexport.end_line,
-            kind: LinkKind::Import,
-            text: String::new(),
-            targets: vec![reexport.target.clone()],
-        };
-        for (target, resolution) in resolver.resolve(file, &link) {
-            let Resolution::Files(files) = resolution else {
-                continue;
-            };
-            let evidence = find_evidence(&lines, &link, &target);
-            for next_file in files {
-                if next_file != file && seen.insert(next_file.clone()) {
-                    outgoing.push((next_file, evidence.clone()));
-                }
-            }
-        }
-    }
-    cache.insert(file.to_owned(), Some(outgoing.clone()));
-    Some(outgoing)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn find_forbidden_link_path<R, F>(
-    from_file: &str,
-    from_files: &BTreeSet<String>,
-    to_files: &BTreeSet<String>,
-    reading: &mut ProjectReading<'_, R, F>,
-    resolver: &ImportResolver,
-    scip: Option<&ScipIndex>,
-    cache: &mut BTreeMap<String, Option<Vec<(String, String)>>>,
-) -> Option<(String, String, Vec<String>)>
-where
-    R: CodeReader,
-    F: Fn(&Path) -> io::Result<Vec<u8>>,
-{
-    let direct = collect_outgoing_links(from_file, reading, resolver, scip, cache)?;
-    let mut visited: BTreeSet<String> = BTreeSet::from([from_file.to_owned()]);
-    let mut queue: VecDeque<(String, String, Vec<String>)> = VecDeque::new();
-    for (next_file, evidence) in direct {
-        if to_files.contains(&next_file) {
-            return Some((next_file, evidence, Vec::new()));
-        }
-        if !from_files.contains(&next_file)
-            && visited.len() < MAX_LINK_VISITS
-            && visited.insert(next_file.clone())
-        {
-            queue.push_back((next_file, evidence, Vec::new()));
-        }
-    }
-    while let Some((current, first_evidence, hops)) = queue.pop_front() {
-        if hops.len() >= MAX_LINK_HOPS {
-            continue;
-        }
-        let Some(edges) = collect_outgoing_links(&current, reading, resolver, scip, cache) else {
-            continue;
-        };
-        let mut next_hops = hops;
-        next_hops.push(current);
-        for (next_file, _) in edges {
-            if to_files.contains(&next_file) {
-                return Some((next_file, first_evidence, next_hops));
-            }
-            if !from_files.contains(&next_file)
-                && visited.len() < MAX_LINK_VISITS
-                && visited.insert(next_file.clone())
-            {
-                queue.push_back((next_file, first_evidence.clone(), next_hops.clone()));
-            }
-        }
-    }
-    None
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -533,9 +441,9 @@ fn check_link_rule<R, F>(
     map: &ConceptMap,
     reading: &mut ProjectReading<'_, R, F>,
     resolver: Option<&ImportResolver>,
+    graph: &mut CodeGraph,
     project_files: Option<&[String]>,
     scip: Option<&ScipIndex>,
-    edge_cache: &mut BTreeMap<String, Option<Vec<(String, String)>>>,
     commit: &str,
 ) -> IntentFinding
 where
@@ -547,6 +455,7 @@ where
     let (Some(files), Some(resolver)) = (project_files, resolver) else {
         return IntentFinding {
             verdict: IntentVerdict::Unchecked,
+            proof: ProofStrength::None,
             spec: item.spec.clone(),
             block: item.block.clone(),
             place,
@@ -564,6 +473,7 @@ where
     if from_files.is_empty() || to_files.is_empty() {
         return IntentFinding {
             verdict: IntentVerdict::Unchecked,
+            proof: ProofStrength::None,
             spec: item.spec.clone(),
             block: item.block.clone(),
             place,
@@ -577,65 +487,153 @@ where
 
     let mut checked = 0usize;
     let mut first_from = String::new();
+    let mut readable_from_files = Vec::new();
     for from_file in &from_files {
-        let Some(edges) = collect_outgoing_links(from_file, reading, resolver, scip, edge_cache)
-        else {
-            continue;
-        };
-        checked += 1;
-        if first_from.is_empty() {
-            first_from = from_file.clone();
+        if graph
+            .read_outgoing(from_file, reading, resolver, scip)
+            .is_some()
+        {
+            checked += 1;
+            if first_from.is_empty() {
+                first_from = from_file.clone();
+            }
+            readable_from_files.push(from_file.clone());
         }
-        if is_forbid {
-            if let Some((target_file, first_evidence, hops)) = find_forbidden_link_path(
+    }
+
+    let mut best_forbid: Option<(usize, String, crate::code_graph::GraphPath)> = None;
+    let mut best_require: Option<(usize, String, crate::code_graph::GraphPath)> = None;
+
+    if is_forbid {
+        for from_file in &readable_from_files {
+            let Some(path) = graph.find_shortest_path(
                 from_file,
                 &from_files,
                 &to_files,
                 reading,
                 resolver,
                 scip,
-                edge_cache,
-            ) {
-                let evidence = if hops.is_empty() {
-                    format!(
-                        "forbidden link {from_name} -> {to_name}: {first_evidence} ({target_file})"
-                    )
-                } else {
-                    format!(
-                        "forbidden link {from_name} -> {to_name}: {first_evidence} via {} ({target_file})",
-                        hops.join(" -> ")
-                    )
-                };
-                return IntentFinding {
-                    verdict: IntentVerdict::InvariantViolation,
-                    spec: item.spec.clone(),
-                    block: item.block.clone(),
-                    place,
-                    file: from_file.clone(),
-                    evidence,
-                    line: first_evidence,
-                    commit: commit.to_owned(),
-                    target_hash: String::new(),
-                };
-            }
-        } else if let Some((_, evidence)) = edges.iter().find(|(to, _)| to_files.contains(to)) {
-            return IntentFinding {
-                verdict: IntentVerdict::Convergence,
-                spec: item.spec.clone(),
-                block: item.block.clone(),
-                place,
-                file: from_file.clone(),
-                evidence: evidence.clone(),
-                line: evidence.clone(),
-                commit: commit.to_owned(),
-                target_hash: String::new(),
+                EdgeOrigin::StringPath,
+                MAX_LINK_HOPS,
+                MAX_LINK_VISITS,
+            ) else {
+                continue;
             };
+            let hop_count = path.hops.len();
+            let is_better = best_forbid
+                .as_ref()
+                .is_none_or(|(best_hops, _, best_path)| {
+                    (
+                        std::cmp::Reverse(hop_count),
+                        path.weakest_origin,
+                        path.strongest_origin,
+                    ) > (
+                        std::cmp::Reverse(*best_hops),
+                        best_path.weakest_origin,
+                        best_path.strongest_origin,
+                    )
+                });
+            if is_better {
+                best_forbid = Some((hop_count, from_file.clone(), path));
+            }
         }
+    } else {
+        for min_origin in [
+            EdgeOrigin::ScipReference,
+            EdgeOrigin::AstImport,
+            EdgeOrigin::StringPath,
+        ] {
+            for from_file in &readable_from_files {
+                let Some(path) = graph.find_shortest_path(
+                    from_file,
+                    &from_files,
+                    &to_files,
+                    reading,
+                    resolver,
+                    scip,
+                    min_origin,
+                    MAX_LINK_HOPS,
+                    MAX_LINK_VISITS,
+                ) else {
+                    continue;
+                };
+                let hop_count = path.hops.len();
+                let is_better = best_require
+                    .as_ref()
+                    .is_none_or(|(best_hops, _, best_path)| {
+                        (
+                            path.weakest_origin,
+                            std::cmp::Reverse(hop_count),
+                            path.strongest_origin,
+                        ) > (
+                            best_path.weakest_origin,
+                            std::cmp::Reverse(*best_hops),
+                            best_path.strongest_origin,
+                        )
+                    });
+                if is_better {
+                    best_require = Some((hop_count, from_file.clone(), path));
+                }
+            }
+            if best_require.is_some() {
+                break;
+            }
+        }
+    }
+
+    if let Some((_, from_file, path)) = best_forbid {
+        let origin_label = path.weakest_origin.read_name();
+        let evidence = if path.hops.is_empty() {
+            format!(
+                "forbidden link {from_name} -> {to_name}: {} ({}) [{origin_label}]",
+                path.first_evidence, path.to
+            )
+        } else {
+            format!(
+                "forbidden link {from_name} -> {to_name}: {} via {} ({}) [{origin_label}]",
+                path.first_evidence,
+                path.hops.join(" -> "),
+                path.to
+            )
+        };
+        return IntentFinding {
+            verdict: IntentVerdict::InvariantViolation,
+            proof: ProofStrength::None,
+            spec: item.spec.clone(),
+            block: item.block.clone(),
+            place,
+            file: from_file,
+            evidence,
+            line: path.first_evidence,
+            commit: commit.to_owned(),
+            target_hash: String::new(),
+        };
+    }
+
+    if let Some((_, from_file, path)) = best_require {
+        let evidence = if path.hops.is_empty() {
+            path.first_evidence.clone()
+        } else {
+            format!("{} via {}", path.first_evidence, path.hops.join(" -> "))
+        };
+        return IntentFinding {
+            verdict: IntentVerdict::Convergence,
+            proof: map_origin_to_proof(path.weakest_origin),
+            spec: item.spec.clone(),
+            block: item.block.clone(),
+            place,
+            file: from_file,
+            evidence,
+            line: path.first_evidence,
+            commit: commit.to_owned(),
+            target_hash: String::new(),
+        };
     }
 
     if checked == 0 {
         return IntentFinding {
             verdict: IntentVerdict::Unchecked,
+            proof: ProofStrength::None,
             spec: item.spec.clone(),
             block: item.block.clone(),
             place,
@@ -647,19 +645,38 @@ where
         };
     }
 
-    let (verdict, evidence) = if is_forbid {
+    let (verdict, proof, evidence) = if is_forbid {
+        let all_scip_covered = scip.is_some_and(|index| {
+            graph.is_reachable_scip_covered(
+                &from_files,
+                &to_files,
+                reading,
+                resolver,
+                index,
+                MAX_LINK_HOPS,
+                MAX_LINK_VISITS,
+            )
+        });
+        let proof = if all_scip_covered {
+            ProofStrength::Semantic
+        } else {
+            ProofStrength::Structural
+        };
         (
             IntentVerdict::Convergence,
+            proof,
             format!("forbid_link verified ({checked} file(s)): {from_name} -> {to_name}"),
         )
     } else {
         (
             IntentVerdict::InvariantViolation,
+            ProofStrength::None,
             format!("required link not found: {from_name} -> {to_name}"),
         )
     };
     IntentFinding {
         verdict,
+        proof,
         spec: item.spec.clone(),
         block: item.block.clone(),
         place,
@@ -684,13 +701,6 @@ where
     R: CodeReader,
     F: Fn(&Path) -> io::Result<Vec<u8>>,
 {
-    let items: Vec<&IntentEntry> = list_live_items(layer)
-        .into_iter()
-        .filter(|item| item.kind == "I" && !item.verifies.is_empty())
-        .collect();
-    if items.is_empty() {
-        return Vec::new();
-    }
     let resolver = project_files.map(|files| {
         ImportResolver::load(files, |path| {
             read_file(Path::new(path))
@@ -699,16 +709,71 @@ where
         })
     });
     let mut reading = ProjectReading::new(reader, |path: &Path| read_file(path));
-    let mut edge_cache = BTreeMap::new();
+    let mut graph = CodeGraph::default();
+    let scope = TargetHashScope {
+        project_files,
+        resolver: resolver.as_ref(),
+        scip,
+        ..TargetHashScope::default()
+    };
+    check_structural_invariants_in_session(
+        layer,
+        map,
+        project_files,
+        &mut reading,
+        resolver.as_ref(),
+        &mut graph,
+        scope,
+        ProofFloor::Heuristic,
+        commit,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_structural_invariants_in_session<R, F>(
+    layer: &IntentLayer,
+    map: &ConceptMap,
+    project_files: Option<&[String]>,
+    reading: &mut ProjectReading<'_, R, F>,
+    resolver: Option<&ImportResolver>,
+    graph: &mut CodeGraph,
+    scope: TargetHashScope<'_>,
+    min_proof: ProofFloor,
+    commit: &str,
+) -> Vec<IntentFinding>
+where
+    R: CodeReader,
+    F: Fn(&Path) -> io::Result<Vec<u8>>,
+{
+    let items: Vec<&IntentEntry> = list_live_items(layer)
+        .into_iter()
+        .filter(|item| item.kind == "I" && !item.verifies.is_empty())
+        .collect();
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let ast_floor = min_proof.min(ProofFloor::Structural);
+    let link_floor = if min_proof == ProofFloor::Runtime {
+        ProofFloor::Structural
+    } else {
+        min_proof
+    };
     let mut findings = Vec::new();
     for item in items {
         for rule in &item.verifies {
-            let finding = match parse_verify_rule(rule) {
+            let parsed = parse_verify_rule(rule);
+            let rule_floor = match parsed {
+                Some(ParsedRule::AstForbid(_) | ParsedRule::AstRequire(_)) => ast_floor,
+                Some(ParsedRule::ForbidLink(_, _) | ParsedRule::RequireLink(_, _)) | None => {
+                    link_floor
+                }
+            };
+            let mut finding = match parsed {
                 Some(ParsedRule::AstForbid(pattern)) => {
-                    check_ast_rule(item, pattern, true, &mut reading, project_files, commit)
+                    check_ast_rule(item, pattern, true, reading, project_files, commit)
                 }
                 Some(ParsedRule::AstRequire(pattern)) => {
-                    check_ast_rule(item, pattern, false, &mut reading, project_files, commit)
+                    check_ast_rule(item, pattern, false, reading, project_files, commit)
                 }
                 Some(ParsedRule::ForbidLink(from, to)) => check_link_rule(
                     item,
@@ -716,11 +781,11 @@ where
                     to,
                     true,
                     map,
-                    &mut reading,
-                    resolver.as_ref(),
+                    reading,
+                    resolver,
+                    graph,
                     project_files,
-                    scip,
-                    &mut edge_cache,
+                    scope.scip,
                     commit,
                 ),
                 Some(ParsedRule::RequireLink(from, to)) => check_link_rule(
@@ -729,15 +794,16 @@ where
                     to,
                     false,
                     map,
-                    &mut reading,
-                    resolver.as_ref(),
+                    reading,
+                    resolver,
+                    graph,
                     project_files,
-                    scip,
-                    &mut edge_cache,
+                    scope.scip,
                     commit,
                 ),
                 None => IntentFinding {
                     verdict: IntentVerdict::Unchecked,
+                    proof: ProofStrength::None,
                     spec: item.spec.clone(),
                     block: item.block.clone(),
                     place: describe_invariant_place(item),
@@ -748,17 +814,10 @@ where
                     target_hash: String::new(),
                 },
             };
-            let mut finding = finding;
             if finding.verdict == IntentVerdict::Convergence {
-                finding.target_hash = reading.compute_target_hash_with_scope(
-                    &item.places,
-                    TargetHashScope {
-                        project_files,
-                        resolver: resolver.as_ref(),
-                        scip,
-                    },
-                );
+                finding.target_hash = reading.compute_target_hash_with_scope(&item.places, scope);
             }
+            apply_proof_floor(std::slice::from_mut(&mut finding), rule_floor);
             findings.push(finding);
         }
     }

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use vg_model::TraceLink;
-use vg_store::IntentLayer;
+use vg_store::{DEFAULT_MAX_CALLEE_HOPS, DEFAULT_TIER1_MAX_HOPS, IntentLayer};
 
 use crate::code_facts::{AstGrepReader, CodeReader, FileFacts, Link, LinkKind};
 use crate::import_resolve::ImportResolver;
@@ -614,7 +614,7 @@ fn is_relation_evidence_alive<R: CodeReader>(
     evidence_line: &str,
     layer: Option<&IntentLayer>,
 ) -> bool {
-    if let Ok(evidence_facts) = reader.read_facts(Path::new(path), evidence_line) {
+    if let Ok(evidence_facts) = reader.read_snippet_facts(Path::new(path), evidence_line) {
         let expected_imports: Vec<&Link> = evidence_facts
             .links
             .iter()
@@ -723,10 +723,23 @@ pub fn is_trace_evidence_alive<R: CodeReader>(
     false
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct TraceJudgeOptions<'a> {
     pub project_files: Option<&'a [String]>,
     pub scip: Option<&'a ScipIndex>,
+    pub tier1_max_hops: usize,
+    pub max_callee_hops: usize,
+}
+
+impl Default for TraceJudgeOptions<'_> {
+    fn default() -> Self {
+        Self {
+            project_files: None,
+            scip: None,
+            tier1_max_hops: DEFAULT_TIER1_MAX_HOPS,
+            max_callee_hops: DEFAULT_MAX_CALLEE_HOPS,
+        }
+    }
 }
 
 pub fn judge_trace_links_with_reader<R, F, A>(
@@ -952,6 +965,8 @@ where
         project_files: options.project_files,
         resolver,
         scip: if use_scip { options.scip } else { None },
+        tier1_max_hops: options.tier1_max_hops,
+        max_callee_hops: options.max_callee_hops,
     };
     let Some(signature) = compute_drift_signature(
         places,
